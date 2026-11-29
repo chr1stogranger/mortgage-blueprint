@@ -1110,14 +1110,16 @@ export default function SetupContent(props) {
   );
   // Refi puts the 3-Point test on row one and FICO beside Home Value on row
   // two (Christo 2026-10-21), so FICO renders at either row's control height.
-  const ficoCell = (h) => (
+  // compact: purchase with an address hands FICO's width to the address, so
+  // the meets-minimum note drops the loan type ("✓ 620+").
+  const ficoCell = (h, compact = false) => (
    <div data-field="fico-input" className={isPulse("fico-input")} style={cell(false)}>
     <div style={overline}>
      Middle FICO
      {tip("Your credit score (FICO is the most common kind, 300–850). Not sure? Use the score from your bank or card app.\n\nLenders pull all three credit bureaus (Equifax, Experian, TransUnion), take the middle of your three scores, and use the lowest middle score if there's more than one borrower.")}
      {creditScore > 0 && (
       <span style={{ marginLeft: "auto", paddingLeft: 8, fontFamily: FONT, letterSpacing: 0, textTransform: "none", fontSize: 11, fontWeight: 600, color: ficoMeets ? T.green : T.red }}>
-       {ficoMeets ? `✓ ${loanType} ${calc.ficoMin}+` : `${calc.ficoMin - creditScore} pts short of ${calc.ficoMin}+`}
+       {ficoMeets ? (compact ? `✓ ${calc.ficoMin}+` : `✓ ${loanType} ${calc.ficoMin}+`) : (compact ? `${calc.ficoMin - creditScore} short` : `${calc.ficoMin - creditScore} pts short of ${calc.ficoMin}+`)}
       </span>
      )}
     </div>
@@ -1146,10 +1148,45 @@ export default function SetupContent(props) {
      onPick={k => setShowRefi3(k === "yes")} />
    </div>
   );
+  const purchaseAddr = !isRefi && showAddress;
+  // The address typeahead + county line. Purchase: it takes the ZIP cell's
+  // place on row one (Christo 2026-11-29: "the ZIP code portion turns into the
+  // property address… in one line"). Refi: row two, as before.
+  const addressCellBody = (
+   <>
+    <div style={overline}>
+     Property Address
+     {!isRefi && stripLink("Still shopping", () => pickPropertyMode("tbd"), "Back to ZIP only: the address is kept, and the worksheet says TBD")}
+    </div>
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+     <div style={{ flex: 1, minWidth: 0 }}>
+      <AddressAutocomplete compact value={addressInput || propertyAddress || ""} onChange={onAddressChange} onSelect={onAddressSelect} placeholder="Start typing the property address..." />
+     </div>
+     {/* Fallback: address picked (or typed) but no ZIP came with it. */}
+     {(addressInput || propertyAddress) && !zipOk && (
+      <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="postal-code" aria-label="Property ZIP code" placeholder="ZIP"
+       value={propertyZip || ""} onChange={e => onZipChange(e.target.value)}
+       style={{ ...numInput, width: 76, height: 42 }} />
+     )}
+    </div>
+    {/* The county drives the loan limit and tax rate, so it stays visible;
+        it goes orange when it can't be resolved (a wrong county is a wrong limit). */}
+    {zipOk && (
+     propertyCounty
+      ? <div title={`${propertyCounty} County sets the loan limit and tax rate`} style={{ fontSize: 11, color: T.textTertiary, marginTop: 6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+         <span style={{ color: T.green, fontWeight: 700 }}>✓</span> <strong style={{ color: T.textSecondary }}>{propertyCounty} County</strong>{isRefi ? ": sets the loan limit and tax rate" : `, ${STATE_ABBR_LOCAL[propertyState] || propertyState || ""} ${propertyZip}`}
+        </div>
+      : <div style={{ fontSize: 11, color: T.orange, fontWeight: 600, marginTop: 6, lineHeight: 1.4 }}>
+         County couldn't be resolved from {propertyZip}: loan limit and tax rate fall back to state defaults. Confirm it before quoting.
+        </div>
+    )}
+    {zipMovedNote}
+   </>
+  );
   return (
    <div className="qs-strip">
    <Card pad="12px 6px">
-    <div className="qs-strip-grid">
+    <div className={purchaseAddr ? "qs-strip-grid qs-strip-addr" : "qs-strip-grid"}>
     <div data-field="experience-level" className={isPulse("experience-level")} style={cell(true)}>
      <div style={overline}>Experience</div>
      {/* No level picked yet: the guided ring pulses on the choice itself. */}
@@ -1171,13 +1208,17 @@ export default function SetupContent(props) {
       options={[{ key: "Rate/Term", label: "Rate/Term" }, { key: "Cash-Out", label: "Cash-Out" }]}
       onPick={p => { setRefiPurpose(p); markTouched("refi-purpose"); }} />
     </div>
+    ) : purchaseAddr ? (
+    <div data-field="zip-code" className={isPulse("zip-code")} onBlur={() => { if (zipOk) markTouched("zip-code-done"); }} style={cell(false)}>
+     {addressCellBody}
+    </div>
     ) : (
     <div data-field="zip-code" className={isPulse("zip-code")} onBlur={() => { if (zipOk) markTouched("zip-code-done"); }} style={cell(false)}>
      <div style={overline}>
       ZIP Code
-      {/* The strip's Shopping / Have an address switch: a quiet link here,
-          the address row below once it's on (it reads as "Still shopping"). */}
-      {!showAddress && stripLink("+ Address", () => pickPropertyMode("address"), "Enter the property address")}
+      {/* The strip's Shopping / Have an address switch: this link swaps the
+          ZIP cell for the address cell ("Still shopping" swaps it back). */}
+      {stripLink("+ Address", () => pickPropertyMode("address"), "Enter the property address")}
      </div>
      <div style={{ display: "flex", alignItems: "center", gap: 8, height: 36 }}>
       <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="postal-code" aria-label="Property ZIP code" placeholder="94501"
@@ -1200,51 +1241,21 @@ export default function SetupContent(props) {
      {zipLettersHint}
     </div>
     )}
-    {isRefi ? threePtCell : ficoCell(36)}
+    {isRefi ? threePtCell : ficoCell(36, purchaseAddr)}
     </div>
     {/* Refi row two. The address spans the first two columns so Home Value
-        and FICO line up under Purpose and the 3-Point test. A purchase with
-        "Have an address" on gets the same row, address only (the ZIP cell
-        above keeps its ZIP, which the picked address fills). */}
-    {showAddress && (
+        and FICO line up under Purpose and the 3-Point test. */}
+    {isRefi && (
     <div className="qs-strip-grid qs-strip-row2" style={{ borderTop: `1px solid ${T.separator}`, marginTop: 12, paddingTop: 12 }}>
-     <div data-field={isRefi ? "zip-code" : "property-address"} className={isRefi ? isPulse("zip-code") : undefined} onBlur={() => { if (zipOk) markTouched("zip-code-done"); }} style={{ ...cell(true), gridColumn: "span 2" }}>
-      <div style={overline}>
-       Property Address
-       {!isRefi && stripLink("Still shopping", () => pickPropertyMode("tbd"), "Back to ZIP only: the address is kept, and the worksheet says TBD")}
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-       <div style={{ flex: 1, minWidth: 0 }}>
-        <AddressAutocomplete compact value={addressInput || propertyAddress || ""} onChange={onAddressChange} onSelect={onAddressSelect} placeholder="Start typing the property address..." />
-       </div>
-       {/* Fallback: address picked (or typed) but no ZIP came with it. */}
-       {(addressInput || propertyAddress) && !zipOk && (
-        <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="postal-code" aria-label="Property ZIP code" placeholder="ZIP"
-         value={propertyZip || ""} onChange={e => onZipChange(e.target.value)}
-         style={{ ...numInput, width: 76, height: 42 }} />
-       )}
-      </div>
-      {/* The county drives the loan limit and tax rate, so it stays visible;
-          it goes orange when it can't be resolved (a wrong county is a wrong limit). */}
-      {zipOk && (
-       propertyCounty
-        ? <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-           <span style={{ color: T.green, fontWeight: 700 }}>✓</span> <strong style={{ color: T.textSecondary }}>{propertyCounty} County</strong>: sets the loan limit and tax rate
-          </div>
-        : <div style={{ fontSize: 11, color: T.orange, fontWeight: 600, marginTop: 6, lineHeight: 1.4 }}>
-           County couldn't be resolved from {propertyZip}: loan limit and tax rate fall back to state defaults. Confirm it before quoting.
-          </div>
-      )}
-      {zipMovedNote}
+     <div data-field="zip-code" className={isPulse("zip-code")} onBlur={() => { if (zipOk) markTouched("zip-code-done"); }} style={{ ...cell(true), gridColumn: "span 2" }}>
+      {addressCellBody}
      </div>
-     {isRefi && <>
      <div style={cell(false)}>
       <div style={overline}>Home Value{tip("Current estimated market value. Sets your LTV and equity position.")}</div>
       {/* Inp brings its own 6px bottom margin; the cell supplies spacing here. */}
       <div style={{ marginBottom: -6 }}><Inp value={salesPrice} onChange={setSalesPrice} max={100000000} sm /></div>
      </div>
      {ficoCell(42)}
-     </>}
     </div>
     )}
    </Card>
