@@ -119,7 +119,7 @@ ${page.breadcrumbs.length > 2 ? `<nav aria-label="Breadcrumb" class="crumbs"><ol
 </div>
 </div>
 </div>
-${b.billUrl ? `<a class="pill hub-bill" data-bill href="${esc(b.billUrl)}" rel="noopener">${esc(b.billLabel)}</a>` : `<a class="pill hub-bill" data-bill hidden href="#" rel="noopener"></a>`}
+${b.billUrl ? `<a class="pill hub-bill" data-bill href="${esc(b.billUrl)}" target="_blank" rel="noopener">${esc(b.billLabel)}</a>` : `<a class="pill hub-bill" data-bill hidden href="#" target="_blank" rel="noopener"></a>`}
 <p class="hub-note"><span data-fixednote>${esc(est.note)}</span></p>
 </div>
 <div class="hub-map"><div class="taxmap" data-taxmap data-js="${TAX_MAP_JS}" data-src="${TAX_MAP_JSON}"${b.mapCounty ? ` data-county="${esc(b.mapCounty)}"` : ""}${b.mapRegion ? ` data-region="${esc(b.mapRegion)}"` : ""} hidden></div></div>
