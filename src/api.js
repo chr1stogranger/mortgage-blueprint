@@ -426,6 +426,36 @@ export async function extractStatements(scenarioId, shareToken = null) {
   return stmtCall('/api/statements', { method: 'POST', body: { action: 'extract', scenario_id: scenarioId } }, shareToken);
 }
 
+// ─── Notes tab — per-scenario notes page (2026-11-29) ──────────────────────
+// Text, calc lines and pasted screenshots in Ops' private `scenario-notes`
+// bucket (api/notes.js), never in state_data. The LO reads and writes; a
+// share-link borrower (pass shareToken) can only read, and only gets notes the
+// LO marked visible to the client.
+export async function fetchScenarioNotes(scenarioId, shareToken = null) {
+  return stmtCall(`/api/notes?scenario_id=${encodeURIComponent(scenarioId)}`, {}, shareToken);
+}
+
+export async function saveScenarioNotes(scenarioId, notes) {
+  return authFetch('/api/notes', { method: 'POST', body: { action: 'save', scenario_id: scenarioId, notes } });
+}
+
+// Two-step image upload: sign, then PUT straight to storage. Returns the new
+// image id and a signed view URL.
+export async function uploadNoteImage(scenarioId, blob) {
+  const contentType = blob.type || 'image/png';
+  const { image, upload_url } = await authFetch('/api/notes', {
+    method: 'POST',
+    body: { action: 'sign-upload', scenario_id: scenarioId, content_type: contentType, size: blob.size },
+  });
+  await putStatementToSignedUrl(upload_url, blob, contentType);
+  const { url } = await authFetch(`/api/notes?scenario_id=${encodeURIComponent(scenarioId)}&image=${encodeURIComponent(image)}&sign=1`);
+  return { image, url };
+}
+
+export async function deleteNoteImage(scenarioId, image) {
+  return authFetch('/api/notes', { method: 'DELETE', body: { scenario_id: scenarioId, image } });
+}
+
 // ─── Public listing (buydown flyer QR → ?listing=<token>) ───────────────────
 // No auth: the flyer's QR is scanned by home buyers who aren't signed in. Ops
 // serves the listing with CORS *. Throws an Error carrying `.status` so the

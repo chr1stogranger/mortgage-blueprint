@@ -78,6 +78,7 @@ const AssetsSheet = lazyWithRetry(() => import("./AssetsSheet"));
 import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, AmortContent, SellContent, RentVsBuyContent, InvestContent, CostsContent, CalculatorContent, QualifyContent, TaxContent, Prop19Content, TeamContent, CompareContent } from "./content/index.js";
 import MyHomeTab from "./components/MyHomeTab";
 import LoanTimelineTab, { LoanTimelineChip, readLiveLoan } from "./components/LoanTimelineTab";
+import NotesTab, { useScenarioNotes } from "./components/NotesTab.jsx";
 import UnifiedHeader from "./UnifiedHeader";
 import RefiPdfPagesPreview from "./components/RefiPdfPagesPreview";
 import StatementIntake from "./components/StatementIntake.jsx";
@@ -1133,12 +1134,12 @@ function WorkspaceHost({ T, isDesktop, sidebarW, incomes, debts, otherIncome, re
 // for MobileTabBar on every keystroke) ═══
 // Core destinations that stay PINNED above the section index. These are real
 // tab switches (not in-page scrolls), in the order Christo specified.
-const CORE_TAB_KEYS = ["overview", "timeline", "myhome", "refi", "refi3", "compare", "workspace", "learn", "team", "pipeline", "summary", "settings"];
+const CORE_TAB_KEYS = ["overview", "timeline", "myhome", "refi", "refi3", "compare", "workspace", "learn", "team", "notes", "pipeline", "summary", "settings"];
 // ═══ MOBILE BOTTOM TAB BAR (2026-09-06) ═══
 // Five fixed slots, identical for every user and flow (no reflow, no dead
 // buttons). Everything else in TABS lives behind "More". Shared with the
 // desktop drawer's icon map so the More sheet and sidebar agree.
-const NAV_ICONS = { overview: "home", timeline: "activity", myhome: "key", setup: "clipboard", calc: "calculator", costs: "dollar", income: "banknote", debts: "credit-card", assets: "landmark", qualify: "check", tax: "bar-chart", amort: "trending-up", invest: "grid", rentvbuy: "scale", learn: "graduation-cap", workspace: "grid", compare: "bar-chart", team: "users", pipeline: "activity", summary: "share", settings: "settings", reo: "home", sell: "dollar", refi: "refresh-cw", refi3: "target", prop19: "landmark" };
+const NAV_ICONS = { overview: "home", timeline: "activity", myhome: "key", setup: "clipboard", calc: "calculator", costs: "dollar", income: "banknote", debts: "credit-card", assets: "landmark", qualify: "check", tax: "bar-chart", amort: "trending-up", invest: "grid", rentvbuy: "scale", learn: "graduation-cap", workspace: "grid", compare: "bar-chart", team: "users", notes: "edit", pipeline: "activity", summary: "share", settings: "settings", reo: "home", sell: "dollar", refi: "refresh-cw", refi3: "target", prop19: "landmark" };
 // PricePoint takes the raised middle slot (Christo 2026-10-01); Learn moves
 // into the More sheet (moreSheetTabs picks up anything not on the bar).
 const BAR_TAB_KEYS = ["overview", "compare", "summary"];
@@ -8142,6 +8143,32 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const stmtShare = isBorrower ? (borrowerMode?.shareToken || null) : null;
  const stmtAvailable = (isCloud && !isBorrower && !!activeScenarioId)
   || (!!stmtShare && !!activeScenarioId && !scenarioReadOnly);
+
+ // ── Notes tab (2026-11-29): the LO's page of notes, calc lines and pasted
+ // screenshots for this scenario, kept in Ops storage (never state_data). The
+ // LO always has the tab; a share-link borrower gets it read-only only when
+ // the LO turned on "Visible to client". See components/NotesTab.jsx.
+ const notesApi = useScenarioNotes({
+  scenarioId: activeScenarioId || null,
+  shareToken: stmtShare,
+  enabled: !!activeScenarioId && ((isCloud && !isBorrower) || !!stmtShare),
+ });
+ const showNotesTab = (isCloud && !isBorrower)
+  || (!!stmtShare && notesApi.status === "ready" && notesApi.notes.visibleToClient === true && notesApi.notes.blocks.length > 0);
+ useEffect(() => {
+  if (tab === "notes" && !showNotesTab && notesApi.status !== "loading") setTab("overview");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [tab, showNotesTab, notesApi.status]);
+ // Scenario numbers the calc lines can use by name (read-only).
+ const noteVars = useMemo(() => {
+  const m = (v) => ({ v: Number(v) || 0, k: "money" });
+  return {
+   price: m(salesPrice), down: m(calc.dp), loan: m(calc.loan),
+   rate: { v: (Number(rate) || 0) / 100, k: "pct" }, term: { v: Number(term) || 0, k: "num" },
+   pi: m(calc.pi), payment: m(calc.housingPayment), tax: m(calc.yearlyTax), monthlyTax: m(calc.monthlyTax),
+   insurance: m(annualIns), hoa: m(hoa), cashToClose: m(calc.cashToClose),
+  };
+ }, [salesPrice, rate, term, annualIns, hoa, calc.dp, calc.loan, calc.pi, calc.housingPayment, calc.yearlyTax, calc.monthlyTax, calc.cashToClose]);
  useEffect(() => {
   // Scenario switched: whatever we held belongs to the old loan.
   if (stmtScenarioRef.current !== activeScenarioId) {
@@ -9273,6 +9300,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // escrow/title/insurance). Shared with Ops; borrowers get a read-only
   // tap-to-call view. (2026-07-06)
   ["team","Team"],
+  // Notes — the LO's notes, calc lines and pasted screenshots (2026-11-29).
+  // Borrowers see it only when the LO made it visible to the client.
+  ...(showNotesTab ? [["notes","Notes"]] : []),
   // Share sits right under Team (Chris 2026-11-23).
   ["summary","Share"],
   // My Pipeline — LO-only view of THEIR Ops/Arive loans (B5, 2026-07-17).
@@ -10848,6 +10878,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {tab === "sell" && <SellContent {...{T, isDesktop, calc, fmt, reos, debts, sellLinkedReoId, setSellLinkedReoId, sellPrice, setSellPrice, sellMortgagePayoff, setSellMortgagePayoff, sellCommission, setSellCommission, sellTransferTaxCity, setSellTransferTaxCity, sellEscrow, setSellEscrow, sellTitle, setSellTitle, sellOther, setSellOther, sellSellerCredit, setSellSellerCredit, sellCostBasis, setSellCostBasis, sellImprovements, setSellImprovements, sellYearsOwned, setSellYearsOwned, sellPrimaryRes, setSellPrimaryRes, married, taxState, TT_CITY_NAMES, getTTForCity, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton}} />}
 {/* ═══ DEAL TEAM ═══ */}
 {tab === "myhome" && homeReportLink && <MyHomeTab T={T} url={homeReportLink} />}
+{tab === "notes" && showNotesTab && <NotesTab T={T} isDesktop={isDesktop} isBorrower={isBorrower} clientName={activeBorrower?.name || ""} scenarioId={activeScenarioId} notesApi={notesApi} vars={noteVars} />}
 {tab === "timeline" && liveLoan && <LoanTimelineTab {...{T, isDesktop, isBorrower, liveLoan, Sec, Note}} clientName={activeBorrower?.name || ""} />}
 {tab === "team" && <TeamContent {...{T, isDesktop, isBorrower, isCloud, isRefi, activeBorrower, borrowerMode, auth, Hero, Card, Sec, Note, TextInp, onRenameClient: handleRenameClient}} />}
 {/* ═══ MY PIPELINE (LO only — per-LO Ops/Arive loans, B5) ═══ */}
