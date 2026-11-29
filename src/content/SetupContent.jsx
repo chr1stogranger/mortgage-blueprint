@@ -93,11 +93,11 @@ const STATE_ABBR_LOCAL = { Alabama: "AL", Alaska: "AK", Arizona: "AZ", Arkansas:
 
 export default function SetupContent(props) {
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
-  if (import.meta.env.DEV) devCheckProps("SetupContent", props, ["T", "isRefi", "setIsRefi", "salesPrice", "setSalesPrice", "downPct", "setDownPct", "downMode", "setDownMode", "loanType", "setLoanType", "propertyState", "setPropertyState", "propertyCounty", "setPropertyCounty", "city", "setCity", "propertyZip", "setPropertyZip", "propertyAddress", "setPropertyAddress", "setPropertyTBD", "addressInput", "setAddressInput", "AddressAutocomplete", "annualIns", "setAnnualIns", "hoa", "setHoa", "rate", "setRate", "term", "setTerm", "creditScore", "setCreditScore", "married", "setMarried", "firstTimeBuyer", "setFirstTimeBuyer", "refiPurpose", "setRefiPurpose", "taxState", "scenarioName", "ownsProperties", "setOwnsProperties", "hasSellProperty", "setHasSellProperty", "showInvestor", "setShowInvestor", "showRentVsBuy", "setShowRentVsBuy", "showProp19", "setShowProp19", "showRateLadder", "setShowRateLadder", "showVaResidual", "setShowVaResidual", "skillLevel", "onToggleSkillLevel", "Inp", "Sel", "SearchSelect", "Note", "Hero", "Card", "InfoTip", "gameMode", "TAB_PROGRESSION", "completedTabs", "isTabFieldsComplete", "markTouched", "isPulse", "calc", "fmt", "CITY_NAMES", "STATE_NAMES_PROP", "STATE_CITIES", "SKILL_PRESETS", "FILING_STATUSES", "showCompareHint", "setShowCompareHint", "setTab", "scenarioList", "isDesktop", "darkMode", "propTaxMode", "getTTCitiesForState", "getTTForCity", "COUNTY_AMI", "lookupZip", "Icon", "TextInp", "FieldLabel", "Sec", "GuidedNextButton", "ClusterContinue", "refiCurrentLoanType", "setRefiCurrentLoanType", "refiCurrentRateType", "setRefiCurrentRateType", "refiArmStartRate", "setRefiArmStartRate", "refiArmAdjustedDate", "setRefiArmAdjustedDate", "refiLastPaymentDate", "setRefiLastPaymentDate", "refiClosingPmtOverride", "setRefiClosingPmtOverride", "closingMonth", "setClosingMonth", "closingDay", "setClosingDay", "closingYear", "setClosingYear", "refiOriginalAmount", "setRefiOriginalAmount", "refiOriginalTerm", "setRefiOriginalTerm", "refiCurrentRate", "setRefiCurrentRate", "refiClosedDate", "setRefiClosedDate", "refiCurrentBalance", "setRefiCurrentBalance", "refiRemainingMonths", "setRefiRemainingMonths", "refiCurrentPayment", "setRefiCurrentPayment", "refiCurPrinOverride", "setRefiCurPrinOverride", "refiCurIntOverride", "setRefiCurIntOverride", "refiHasStatement", "setRefiHasStatement", "refiEscrowMode", "setRefiEscrowMode", "refiEscrowCombined", "setRefiEscrowCombined", "refiEscrowCombinedPeriod", "setRefiEscrowCombinedPeriod", "refiSecondLien", "setRefiSecondLien", "refiSecondKind", "setRefiSecondKind", "refiSecondBalance", "setRefiSecondBalance", "refiSecondRate", "setRefiSecondRate", "refiSecondPlan", "setRefiSecondPlan", "refiSecondPmtOverride", "setRefiSecondPmtOverride", "refiThirdLien", "setRefiThirdLien", "refiThirdKind", "setRefiThirdKind", "refiThirdBalance", "setRefiThirdBalance", "refiThirdRate", "setRefiThirdRate", "refiThirdPlan", "setRefiThirdPlan", "refiThirdPmtOverride", "setRefiThirdPmtOverride", "refiModified", "setRefiModified", "refiPrepayPenalty", "setRefiPrepayPenalty", "refiExtraCadence", "setRefiExtraCadence", "refiExtraOnceDate", "setRefiExtraOnceDate", "refiEscrowUnsure", "setRefiEscrowUnsure", "refiHasMaturity", "setRefiHasMaturity", "refiMaturityDate", "setRefiMaturityDate", "refiAnnualTax", "setRefiAnnualTax", "refiAnnualIns", "setRefiAnnualIns", "insEffectiveDate", "setInsEffectiveDate", "refiCurrentEscrow", "setRefiCurrentEscrow", "refiCurEscrowTax", "setRefiCurEscrowTax", "refiCurEscrowIns", "setRefiCurEscrowIns", "refiEscrowBalance", "setRefiEscrowBalance", "refiSkipMonths", "setRefiSkipMonths", "refiCurrentMI", "setRefiCurrentMI", "refiCurrentMIEstimated", "setRefiCurrentMIEstimated", "refiCashOut", "setRefiCashOut", "refiExtraPaid", "setRefiExtraPaid", "refiHomeValue", "setRefiHomeValue", "refiPayoffFees", "setRefiPayoffFees", "showRefi3", "setShowRefi3", "refiPreviewOpen", "setRefiPreviewOpen", "refiStatementNode", "refiPayoffDebts", "setRefiPayoffDebts", "debts", "debtFree"]);
+  if (import.meta.env.DEV) devCheckProps("SetupContent", props, ["T", "isRefi", "setIsRefi", "salesPrice", "setSalesPrice", "downPct", "setDownPct", "downMode", "setDownMode", "loanType", "setLoanType", "propertyState", "setPropertyState", "propertyCounty", "setPropertyCounty", "city", "setCity", "propertyZip", "setPropertyZip", "propertyAddress", "setPropertyAddress", "propertyTBD", "setPropertyTBD", "addressInput", "setAddressInput", "AddressAutocomplete", "annualIns", "setAnnualIns", "hoa", "setHoa", "rate", "setRate", "term", "setTerm", "creditScore", "setCreditScore", "married", "setMarried", "firstTimeBuyer", "setFirstTimeBuyer", "refiPurpose", "setRefiPurpose", "taxState", "scenarioName", "ownsProperties", "setOwnsProperties", "hasSellProperty", "setHasSellProperty", "showInvestor", "setShowInvestor", "showRentVsBuy", "setShowRentVsBuy", "showProp19", "setShowProp19", "showRateLadder", "setShowRateLadder", "showVaResidual", "setShowVaResidual", "skillLevel", "onToggleSkillLevel", "Inp", "Sel", "SearchSelect", "Note", "Hero", "Card", "InfoTip", "gameMode", "TAB_PROGRESSION", "completedTabs", "isTabFieldsComplete", "markTouched", "isPulse", "calc", "fmt", "CITY_NAMES", "STATE_NAMES_PROP", "STATE_CITIES", "SKILL_PRESETS", "FILING_STATUSES", "showCompareHint", "setShowCompareHint", "setTab", "scenarioList", "isDesktop", "darkMode", "propTaxMode", "getTTCitiesForState", "getTTForCity", "COUNTY_AMI", "lookupZip", "Icon", "TextInp", "FieldLabel", "Sec", "GuidedNextButton", "ClusterContinue", "refiCurrentLoanType", "setRefiCurrentLoanType", "refiCurrentRateType", "setRefiCurrentRateType", "refiArmStartRate", "setRefiArmStartRate", "refiArmAdjustedDate", "setRefiArmAdjustedDate", "refiLastPaymentDate", "setRefiLastPaymentDate", "refiClosingPmtOverride", "setRefiClosingPmtOverride", "closingMonth", "setClosingMonth", "closingDay", "setClosingDay", "closingYear", "setClosingYear", "refiOriginalAmount", "setRefiOriginalAmount", "refiOriginalTerm", "setRefiOriginalTerm", "refiCurrentRate", "setRefiCurrentRate", "refiClosedDate", "setRefiClosedDate", "refiCurrentBalance", "setRefiCurrentBalance", "refiRemainingMonths", "setRefiRemainingMonths", "refiCurrentPayment", "setRefiCurrentPayment", "refiCurPrinOverride", "setRefiCurPrinOverride", "refiCurIntOverride", "setRefiCurIntOverride", "refiHasStatement", "setRefiHasStatement", "refiEscrowMode", "setRefiEscrowMode", "refiEscrowCombined", "setRefiEscrowCombined", "refiEscrowCombinedPeriod", "setRefiEscrowCombinedPeriod", "refiSecondLien", "setRefiSecondLien", "refiSecondKind", "setRefiSecondKind", "refiSecondBalance", "setRefiSecondBalance", "refiSecondRate", "setRefiSecondRate", "refiSecondPlan", "setRefiSecondPlan", "refiSecondPmtOverride", "setRefiSecondPmtOverride", "refiThirdLien", "setRefiThirdLien", "refiThirdKind", "setRefiThirdKind", "refiThirdBalance", "setRefiThirdBalance", "refiThirdRate", "setRefiThirdRate", "refiThirdPlan", "setRefiThirdPlan", "refiThirdPmtOverride", "setRefiThirdPmtOverride", "refiModified", "setRefiModified", "refiPrepayPenalty", "setRefiPrepayPenalty", "refiExtraCadence", "setRefiExtraCadence", "refiExtraOnceDate", "setRefiExtraOnceDate", "refiEscrowUnsure", "setRefiEscrowUnsure", "refiHasMaturity", "setRefiHasMaturity", "refiMaturityDate", "setRefiMaturityDate", "refiAnnualTax", "setRefiAnnualTax", "refiAnnualIns", "setRefiAnnualIns", "insEffectiveDate", "setInsEffectiveDate", "refiCurrentEscrow", "setRefiCurrentEscrow", "refiCurEscrowTax", "setRefiCurEscrowTax", "refiCurEscrowIns", "setRefiCurEscrowIns", "refiEscrowBalance", "setRefiEscrowBalance", "refiSkipMonths", "setRefiSkipMonths", "refiCurrentMI", "setRefiCurrentMI", "refiCurrentMIEstimated", "setRefiCurrentMIEstimated", "refiCashOut", "setRefiCashOut", "refiExtraPaid", "setRefiExtraPaid", "refiHomeValue", "setRefiHomeValue", "refiPayoffFees", "setRefiPayoffFees", "showRefi3", "setShowRefi3", "refiPreviewOpen", "setRefiPreviewOpen", "refiStatementNode", "refiPayoffDebts", "setRefiPayoffDebts", "debts", "debtFree"]);
   const {
     T, isRefi, setIsRefi, salesPrice, setSalesPrice, downPct, setDownPct, downMode, setDownMode,
     loanType, setLoanType, propertyState, setPropertyState, propertyCounty, setPropertyCounty, city, setCity,
-    propertyZip, setPropertyZip, propertyAddress, setPropertyAddress, setPropertyTBD,
+    propertyZip, setPropertyZip, propertyAddress, setPropertyAddress, propertyTBD, setPropertyTBD,
     addressInput, setAddressInput, AddressAutocomplete,
     annualIns, setAnnualIns, hoa, setHoa, rate, setRate, term, setTerm,
     creditScore, setCreditScore, married, setMarried, firstTimeBuyer, setFirstTimeBuyer,
@@ -153,6 +153,30 @@ export default function SetupContent(props) {
   // Letters typed into a ZIP box used to vanish silently (QA 2026-10-27:
   // first users type their city) — say why instead.
   const [zipLetters, setZipLetters] = useState(false);
+  // Purchase "Shopping / Have an address" switch (Christo 2026-11-29: "when
+  // borrowers are looking at properties specifically, I want to know what the
+  // address is"). The saved fact is propertyTBD: it only turns false once an
+  // address is actually typed or picked, so flipping the switch on an empty
+  // box never prints "—" on the worksheet where it used to say TBD.
+  // wantAddress just holds the switch open until then. Shopping sets TBD back
+  // to true but KEEPS the address, so a borrower who loses one house and comes
+  // back for the next offer doesn't retype it; every reader (PDFs, Copy
+  // summary) already prints TBD whenever propertyTBD is true.
+  const [wantAddress, setWantAddress] = useState(false);
+  const showAddress = isRefi || wantAddress || propertyTBD === false;
+  // An address in a different ZIP than the one typed while shopping moves the
+  // county, tax rate and loan limit. Say so once instead of silently.
+  const [zipMoved, setZipMoved] = useState(null); // { from, to } | null
+  const pickPropertyMode = (k) => {
+   if (k === "address") { setWantAddress(true); if (addressInput || propertyAddress) setPropertyTBD(false); }
+   else { setWantAddress(false); setPropertyTBD(true); setZipMoved(null); }
+  };
+  // A refi always has its subject property. A scenario switched back to
+  // Shopping and then to Refinance would otherwise print TBD for the house
+  // whose address is sitting in the box.
+  React.useEffect(() => {
+   if (isRefi && propertyTBD && (addressInput || propertyAddress)) setPropertyTBD(false);
+  }, [isRefi, propertyTBD, addressInput, propertyAddress, setPropertyTBD]);
   const extraOn = refiExtraPaid > 0 || extraTouched;
   const [showCurSchedule, setShowCurSchedule] = useState(false);
   const [curSchedAll, setCurSchedAll] = useState(false);
@@ -240,7 +264,8 @@ export default function SetupContent(props) {
   // purchase, two for a refi.
   const quickStrip = isDesktop && hideModules;
 
-  // Refi address typeahead handlers, shared by the location card and the strip.
+  // Address typeahead handlers (refi, and purchase with "Have an address" on),
+  // shared by the location card and the strip.
   const onAddressChange = v => {
    setAddressInput(v);
    // Free-typed text is still the property address — a scenario saved
@@ -260,16 +285,31 @@ export default function SetupContent(props) {
    if (sel.state) setPropertyState(sel.state);
    if (sel.county) setPropertyCounty(sel.county);
    const z = String(sel.zip || "").replace(/[^0-9]/g, "").slice(0, 5);
+   if (!isRefi && z.length === 5 && propertyZip && propertyZip.length === 5 && z !== propertyZip) setZipMoved({ from: propertyZip, to: z });
+   else setZipMoved(null);
    if (z.length === 5) { setPropertyZip(z); markTouched("zip-code-done"); }
   };
   const onZipChange = v => { setZipLetters(/[a-z]/i.test(String(v))); const z = String(v).replace(/[^0-9]/g, "").slice(0, 5); setPropertyZip(z); if (z.length === 5) markTouched("zip-code-done"); };
   const zipKnown = !!(propertyZip && propertyZip.length === 5 && lookupZip(propertyZip));
   const zipLettersHint = zipLetters && <div role="status" style={{ fontSize: 11, color: T.orange, fontWeight: 600, marginTop: 4, fontFamily: FONT }}>Numbers only: type the 5-digit ZIP code</div>;
+  // Purchase only: the switch between a ZIP (still shopping) and the real
+  // address (a house in mind / under contract). Refi always has the address.
+  const propertyModeSeg = !isRefi && (
+   <PillSeg T={T} Icon={Icon} ariaLabel="Property address" value={showAddress ? "address" : "tbd"}
+    options={[{ key: "tbd", label: "Shopping" }, { key: "address", label: "Have an address" }]}
+    onPick={pickPropertyMode} />
+  );
+  const zipMovedNote = zipMoved && propertyZip === zipMoved.to && (
+   <div role="status" style={{ fontSize: 11, color: T.orange, fontWeight: 600, lineHeight: 1.5, marginTop: 4, marginBottom: 6, fontFamily: FONT }}>
+    ZIP changed from {zipMoved.from} to {zipMoved.to}: the tax rate and loan limit now follow the new address.
+   </div>
+  );
   const propertyLocationCard = (
    <div data-field="zip-code" className={isPulse("zip-code")} onBlur={() => { if (propertyZip && propertyZip.length === 5) markTouched("zip-code-done"); }} style={{ borderRadius: 14, transition: "all 0.3s", ...(locationFillsColumn ? { flex: 1, display: "flex", flexDirection: "column" } : {}) }}>
    <Card style={{ marginTop: isDesktop && (isRefi || hideModules) ? 0 : (isDesktop ? 12 : 0), ...(isDesktop ? { marginBottom: 0 } : { padding: "10px 14px", marginBottom: 8 }), ...(locationFillsColumn ? { flex: 1 } : {}) }}>
     {isDesktop && <div style={{ fontSize: 11, fontWeight: 600, color: T.textTertiary, fontFamily: FONT, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 10 }}>Property Location</div>}
-    {isRefi ? (
+    {propertyModeSeg && <div style={{ marginBottom: isDesktop ? 12 : 8 }}>{propertyModeSeg}</div>}
+    {showAddress ? (
      <>
       <AddressAutocomplete
        /* Legacy scenarios saved a propertyAddress with no addressInput — fall
@@ -312,6 +352,7 @@ export default function SetupContent(props) {
            County couldn't be resolved from {propertyZip}: loan limit and tax rate fall back to state defaults. Confirm it before quoting.
           </div>
       )}
+      {zipMovedNote}
       {/* Home value moves up under the address it belongs to, taking the
           banner's slot: on a refi it's the first number the LO needs and it
           drives LTV, so asking for it beside the property beats burying it
@@ -1060,6 +1101,13 @@ export default function SetupContent(props) {
   const ficoMeets = creditScore >= calc.ficoMin;
   // Info tip inside a mono-caps overline: reset the caps so the "i" and its popup read normally.
   const tip = text => <span style={{ display: "inline-flex", textTransform: "none", letterSpacing: "normal", fontFamily: FONT, fontWeight: 400 }}><InfoTip text={text} /></span>;
+  // Small right-aligned text button inside an overline (the purchase address switch).
+  const stripLink = (label, onClick, title) => (
+   <button type="button" onClick={onClick} title={title}
+    style={{ marginLeft: "auto", background: "none", border: "none", padding: "0 0 0 8px", cursor: "pointer", fontFamily: FONT, letterSpacing: 0, textTransform: "none", fontSize: 11, fontWeight: 600, color: T.blue }}>
+    {label}
+   </button>
+  );
   // Refi puts the 3-Point test on row one and FICO beside Home Value on row
   // two (Christo 2026-10-21), so FICO renders at either row's control height.
   const ficoCell = (h) => (
@@ -1125,7 +1173,12 @@ export default function SetupContent(props) {
     </div>
     ) : (
     <div data-field="zip-code" className={isPulse("zip-code")} onBlur={() => { if (zipOk) markTouched("zip-code-done"); }} style={cell(false)}>
-     <div style={overline}>ZIP Code</div>
+     <div style={overline}>
+      ZIP Code
+      {/* The strip's Shopping / Have an address switch: a quiet link here,
+          the address row below once it's on (it reads as "Still shopping"). */}
+      {!showAddress && stripLink("+ Address", () => pickPropertyMode("address"), "Enter the property address")}
+     </div>
      <div style={{ display: "flex", alignItems: "center", gap: 8, height: 36 }}>
       <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="postal-code" aria-label="Property ZIP code" placeholder="94501"
        value={propertyZip || ""}
@@ -1150,11 +1203,16 @@ export default function SetupContent(props) {
     {isRefi ? threePtCell : ficoCell(36)}
     </div>
     {/* Refi row two. The address spans the first two columns so Home Value
-        and FICO line up under Purpose and the 3-Point test. */}
-    {isRefi && (
+        and FICO line up under Purpose and the 3-Point test. A purchase with
+        "Have an address" on gets the same row, address only (the ZIP cell
+        above keeps its ZIP, which the picked address fills). */}
+    {showAddress && (
     <div className="qs-strip-grid qs-strip-row2" style={{ borderTop: `1px solid ${T.separator}`, marginTop: 12, paddingTop: 12 }}>
-     <div data-field="zip-code" className={isPulse("zip-code")} onBlur={() => { if (zipOk) markTouched("zip-code-done"); }} style={{ ...cell(true), gridColumn: "span 2" }}>
-      <div style={overline}>Property Address</div>
+     <div data-field={isRefi ? "zip-code" : "property-address"} className={isRefi ? isPulse("zip-code") : undefined} onBlur={() => { if (zipOk) markTouched("zip-code-done"); }} style={{ ...cell(true), gridColumn: "span 2" }}>
+      <div style={overline}>
+       Property Address
+       {!isRefi && stripLink("Still shopping", () => pickPropertyMode("tbd"), "Back to ZIP only: the address is kept, and the worksheet says TBD")}
+      </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
        <div style={{ flex: 1, minWidth: 0 }}>
         <AddressAutocomplete compact value={addressInput || propertyAddress || ""} onChange={onAddressChange} onSelect={onAddressSelect} placeholder="Start typing the property address..." />
@@ -1177,13 +1235,16 @@ export default function SetupContent(props) {
            County couldn't be resolved from {propertyZip}: loan limit and tax rate fall back to state defaults. Confirm it before quoting.
           </div>
       )}
+      {zipMovedNote}
      </div>
+     {isRefi && <>
      <div style={cell(false)}>
       <div style={overline}>Home Value{tip("Current estimated market value. Sets your LTV and equity position.")}</div>
       {/* Inp brings its own 6px bottom margin; the cell supplies spacing here. */}
       <div style={{ marginBottom: -6 }}><Inp value={salesPrice} onChange={setSalesPrice} max={100000000} sm /></div>
      </div>
      {ficoCell(42)}
+     </>}
     </div>
     )}
    </Card>
