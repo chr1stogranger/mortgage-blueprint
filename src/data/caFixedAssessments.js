@@ -17,3 +17,8 @@ export const CA_FIXED_ASSESSMENT_CITIES = {
   "Mill Valley": { est: 4500, low: 3800, high: 6900 },
   "San Francisco": { est: 1000, low: 750, high: 1200 },
 };
+
+/** A CA city's starting fixed-assessment estimate ($/yr), else the default. */
+export function fixedAssessmentEstimate(city) {
+  return (city && CA_FIXED_ASSESSMENT_CITIES[city]?.est) || CA_FIXED_ASSESSMENT_DEFAULT;
+}

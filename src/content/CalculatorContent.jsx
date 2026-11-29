@@ -9,6 +9,7 @@ import { refiStructureTargets, activeRefiStructure } from "../lib/refiStructures
 import { NV_CITY_TAX_RATES } from "../citiesData.js";
 import CityTaxRatesSheet from "../components/CityTaxRatesSheet.jsx";
 import { CA_CITY_TAX_INFO } from "../data/caTaxRates.js";
+import { CA_FIXED_ASSESSMENT_CITIES } from "../data/caFixedAssessments.js";
 import { CA_TAX_BILL_LOOKUP } from "../data/caTaxBillLookup.js";
 import { getPMIRate } from "../lib/finance.js";
 import { repayPillar, HELOC_RULES } from "../lib/nonQm.js";
@@ -242,7 +243,7 @@ export default function CalculatorContent(props) {
   taxExemptionLocked, setTaxExemptionLocked,
   taxBaseRateOverride, setTaxBaseRateOverride,
   propTaxExpanded, setPropTaxExpanded,
-  fixedAssessments, setFixedAssessments,
+  fixedAssessments, setFixedAssessments, resetFixedAssessments,
   CITY_TAX_RATES,
   taxExemptionOverride, setTaxExemptionOverride,
   propTaxCustomize, setPropTaxCustomize,
@@ -383,6 +384,12 @@ export default function CalculatorContent(props) {
   const taxAutoRate = calc.autoTaxRate;
   const taxCityLabel = propertyState === "California" ? (city || "CA") : (propertyState || "State");
   const taxAnyUnlocked = !taxRateLocked || !taxExemptionLocked;
+  // City range from the same table the calculator site uses (Christo 2026-11-29).
+  const fixedRow = propertyState === "California" ? CA_FIXED_ASSESSMENT_CITIES[city] : null;
+  const usd0 = (n) => "$" + n.toLocaleString("en-US");
+  const fixedTip = fixedRow
+    ? `Mello-Roos, bonds, parcel taxes. In ${city} they often run ${usd0(fixedRow.low)} to ${usd0(fixedRow.high)} a year, so we start at ${usd0(fixedRow.est)}. Check the county tax bill.`
+    : "Mello-Roos, bonds, parcel taxes. Check your county tax bill.";
   const taxDisplayRate = taxBaseRateOverride > 0 ? taxBaseRateOverride : taxAutoRate * 100;
 
   // Helper values used by the inline PMI breakdown
@@ -1578,7 +1585,7 @@ export default function CalculatorContent(props) {
           </div>
           <div style={trStyle}>
            <span style={{ ...labStyle, flexWrap: "wrap", rowGap: 2, minWidth: 0 }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>Fixed Assessments <InfoTip text="Mello-Roos, bonds, parcel taxes. Check your county tax bill." /></span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>Fixed Assessments <InfoTip text={fixedTip} /></span>
             {/* The county's own bill lookup, where those charges are listed (Christo 2026-10-22). */}
             {(() => {
              // propertyCounty first ("Alameda"), else the sourced city's county.
@@ -1604,7 +1611,7 @@ export default function CalculatorContent(props) {
          </div>
          {taxAnyUnlocked && (
           <div style={{ textAlign: "center", marginTop: 6 }}>
-           <span onClick={() => { setTaxRateLocked(true); setTaxExemptionLocked(true); setFixedAssessments(1500); const ar = propertyState === "California" ? (CITY_TAX_RATES[city] || 0.012) : propertyState === "Nevada" ? (NV_CITY_TAX_RATES[city] || STATE_PROPERTY_TAX_RATES["Nevada"] || 0.0102) : (STATE_PROPERTY_TAX_RATES[propertyState] || 0.0102); setTaxBaseRateOverride(parseFloat((ar * 100).toFixed(4))); const ip = loanPurpose === "Purchase Primary" || loanPurpose === "Refi Rate/Term" || loanPurpose === "Refi Cash-Out"; setTaxExemptionOverride(ip ? 7000 : 0); setPropTaxCustomize(false); }}
+           <span onClick={() => { setTaxRateLocked(true); setTaxExemptionLocked(true); resetFixedAssessments?.(); const ar = propertyState === "California" ? (CITY_TAX_RATES[city] || 0.012) : propertyState === "Nevada" ? (NV_CITY_TAX_RATES[city] || STATE_PROPERTY_TAX_RATES["Nevada"] || 0.0102) : (STATE_PROPERTY_TAX_RATES[propertyState] || 0.0102); setTaxBaseRateOverride(parseFloat((ar * 100).toFixed(4))); const ip = loanPurpose === "Purchase Primary" || loanPurpose === "Refi Rate/Term" || loanPurpose === "Refi Cash-Out"; setTaxExemptionOverride(ip ? 7000 : 0); setPropTaxCustomize(false); }}
             style={{ fontSize: 11, color: T.textTertiary, cursor: "pointer", textDecoration: "underline" }}>Reset to auto</span>
           </div>
          )}
