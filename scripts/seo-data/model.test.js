@@ -61,13 +61,13 @@ describe("generated data files", () => {
 describe("computed rates", () => {
   it("says so wherever a county's rates are summed from its bills", () => {
     const computed = CA_TAX_COUNTIES.filter((c) => c.computed);
-    expect(computed.map((c) => c.county)).toEqual(["San Bernardino"]);
+    expect(computed.map((c) => c.county)).toEqual(["Marin", "San Bernardino"]);
     for (const c of computed) {
       expect(CA_TAX_STALE_COUNTIES).toContain(c.county);
       expect(c.source).toMatch(/added up/);
       expect(byPath.get(caCountyTaxPath(c.county))?.lead).toMatch(/added up from the district rates/);
     }
-    expect(pageText(byPath.get("/property-tax/california/"))).toMatch(/San Bernardino County hasn't published/);
+    expect(pageText(byPath.get("/property-tax/california/"))).toMatch(/Marin County and San Bernardino County haven't published/);
   });
 });
 

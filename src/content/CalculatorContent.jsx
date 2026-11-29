@@ -94,7 +94,9 @@ function MiniEdit({ value, onChange, prefix = "", suffix = "", T, width = 76 }) 
   const fmtComma = (n) => {
     if (n === 0 || n === "0") return "0";
     if (n === "" || n == null) return "";
-    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    // Commas in the whole part only: 1.1214 must not become "1.1,214".
+    const [whole, frac] = String(n).split(".");
+    return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (frac !== undefined ? "." + frac : "");
   };
   const shown = focused
     ? (editStr !== null ? editStr : (value === 0 ? "" : String(value)))

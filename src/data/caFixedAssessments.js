@@ -12,5 +12,8 @@ export const CA_FIXED_ASSESSMENT_DEFAULT = 1500;
 
 export const CA_FIXED_ASSESSMENT_CITIES = {
   "Berkeley": { est: 5000, low: 3000, high: 7000 },
+  // From six FY 2026-27 bills (city, Tam Valley, Strawberry, Homestead Valley):
+  // $3,798 to $6,870, mostly sewer, school parcel taxes and fire (2026-11-29).
+  "Mill Valley": { est: 4500, low: 3800, high: 6900 },
   "San Francisco": { est: 1000, low: 750, high: 1200 },
 };

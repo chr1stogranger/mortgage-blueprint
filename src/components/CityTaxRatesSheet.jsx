@@ -241,7 +241,7 @@ export default function CityTaxRatesSheet({ T, isOpen, onClose, city, county }) 
     <div style={{ marginTop: 14 }}>{outLink(T, CA_TAX_HUB_URL, "Every California city's rate, with sources", { fontSize: 12 })}</div>
 
     <div style={{ fontSize: 10, color: T.textTertiary, lineHeight: 1.5, marginTop: 10 }}>
-     Source: each county's published tax rate book (San Francisco: the Treasurer's secured rate{COMPUTED_COUNTIES.length > 0 && `; ${COMPUTED_COUNTIES.join(", ")}: added up from its FY ${CA_TAX_CURRENT_FY} tax bills until its rate book is out`}). Other tax areas in the same city can differ; the property's tax bill is the final word.
+     Source: each county's published tax rate book (San Francisco: the Treasurer's secured rate{COMPUTED_COUNTIES.length > 0 && `; ${COMPUTED_COUNTIES.join(" and ")}: added up from ${COMPUTED_COUNTIES.length > 1 ? "their" : "its"} FY ${CA_TAX_CURRENT_FY} tax bills until ${COMPUTED_COUNTIES.length > 1 ? "their rate books are" : "its rate book is"} out`}). Other tax areas in the same city can differ; the property's tax bill is the final word.
     </div>
    </div>
   </BottomSheet>

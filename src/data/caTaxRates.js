@@ -80,17 +80,24 @@ export const CA_TAX_COUNTIES = [
   },
  },
  {
-  county: "Marin", fy: "2025-26",
-  source: "County of Marin Department of Finance, 2025-2026 Tax Rate Book",
-  url: "https://assets.marincounty.gov/marincounty-prod/public/2026-04/FY2025-26%20TaxRateBook.pdf",
+  // Added up from the county's bill data (Christo's call, 2026-11-29): its
+  // 2026-27 Tax Rate Book isn't out (the rate-book page lists 2025-26 as the
+  // newest). For each place, one parcel whose 2025-26 bill matched the
+  // 2025-26 book rate exactly, so it sits in the same primary Tax Rate Area;
+  // the rate is that parcel's 2026-27 ad-valorem lines (1% basic + school
+  // bonds + health bonds), added up. Drop `computed` and swap in the book's
+  // rates, source and url once it is out.
+  county: "Marin", fy: "2026-27", computed: true,
+  source: "County of Marin Department of Finance, FY 2026-27 secured tax bills (the county's 2026-27 rate book isn't out yet, so each rate is the ad-valorem rates on those bills, added up)",
+  url: "https://apps.marincounty.gov/TaxBillOnline",
   rates: {
-   "Belvedere": 1.0968, "Bolinas": 1.0752, "Corte Madera": 1.1213, "Dillon Beach": 1.0653,
-   "Fairfax": 1.2211, "Forest Knolls": 1.0981, "Greenbrae": 1.1321, "Inverness": 1.0653,
-   "Kentfield": 1.1321, "Lagunitas": 1.0981, "Larkspur": 1.1213, "Marshall": 1.0653,
-   "Mill Valley": 1.1214, "Muir Beach": 1.1214, "Nicasio": 1.0752, "Novato": 1.1184,
-   "Point Reyes Station": 1.0653, "Ross": 1.1257, "San Anselmo": 1.1681,
-   "San Geronimo": 1.0981, "San Rafael": 1.2056, "Sausalito": 1.1356, "Stinson Beach": 1.0752,
-   "Tiburon": 1.0968, "Tomales": 1.0853, "Woodacre": 1.0981,
+   "Belvedere": 1.0814, "Bolinas": 1.0708, "Corte Madera": 1.1188, "Dillon Beach": 1.0671,
+   "Fairfax": 1.204, "Forest Knolls": 1.0927, "Greenbrae": 1.1223, "Inverness": 1.0671,
+   "Kentfield": 1.1223, "Lagunitas": 1.0927, "Larkspur": 1.1188, "Marshall": 1.0671,
+   "Mill Valley": 1.1188, "Muir Beach": 1.1188, "Nicasio": 1.0708, "Novato": 1.0893,
+   "Point Reyes Station": 1.0671, "Ross": 1.1197, "San Anselmo": 1.156,
+   "San Geronimo": 1.0927, "San Rafael": 1.2067, "Sausalito": 1.144, "Stinson Beach": 1.0708,
+   "Tiburon": 1.0814, "Tomales": 1.0671, "Woodacre": 1.0927,
   },
  },
  {

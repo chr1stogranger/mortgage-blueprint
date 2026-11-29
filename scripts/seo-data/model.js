@@ -539,7 +539,10 @@ export function buildSite({ now, limitSource }) {
   const current = [...caByCounty.keys()].filter((k) => caByCounty.get(k)[0].fy === CA_TAX_CURRENT_FY);
   const vetSource = p("The disabled veteran exemption follows SB 296 (Chapter 727, Statutes of 2026) and the ", link(VET_SOURCE_URL, "State Board of Equalization's 2027 exemption amounts"), ".");
   const computedCounties = [...caByCounty.keys()].filter((k) => caByCounty.get(k)[0].computed).map(countyLabel);
-  const computedNote = computedCounties.length ? ` ${computedCounties.join(", ")} hasn't published its ${CA_TAX_CURRENT_FY} rate book yet, so its rates are added up from the district rates on its tax bills.` : "";
+  const computedNote = !computedCounties.length ? ""
+    : computedCounties.length === 1
+      ? ` ${computedCounties[0]} hasn't published its ${CA_TAX_CURRENT_FY} rate book yet, so its rates are added up from the district rates on its tax bills.`
+      : ` ${computedCounties.slice(0, -1).join(", ")} and ${computedCounties.at(-1)} haven't published their ${CA_TAX_CURRENT_FY} rate books yet, so their rates are added up from the district rates on their tax bills.`;
   const rankTable = (list, caption) => ({
     type: "table",
     caption,

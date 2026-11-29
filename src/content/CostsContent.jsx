@@ -403,7 +403,9 @@ function DashedInline({ value, onChange, prefix = "$", suffix = null, max }) {
   const fmtComma = (n) => {
     if (n === 0 || n === "0") return "0";
     if (n === "" || n == null) return "";
-    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    // Commas in the whole part only, never in the decimals.
+    const [whole, frac] = String(n).split(".");
+    return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (frac !== undefined ? "." + frac : "");
   };
   const shown = focused
     ? (editStr !== null ? editStr : (value === 0 ? "" : String(value)))
