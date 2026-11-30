@@ -81,7 +81,7 @@ export function AssetQualifierInputs({ T, calc, nonQm, setNonQm, Inp, isDesktop,
       <div style={{ ...overline(T, T.blue), marginBottom: 10 }}>Asset Qualifier</div>
       <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "repeat(4, 1fr)" : "1fr 1fr", gap: "0 10px" }}>
         <Inp label="Oldest borrower's age" value={nonQm.borrowerAge || 0} onChange={v => setNonQm({ borrowerAge: num(v) || null })} prefix="" max={110} sm
-          tip={"Sets the retirement-account percentage (59½+ counts more) and unlocks the Fannie Mae and Freddie Mac programs (62+)."} />
+          tip={"Sets the retirement-account percentage (59½+ counts more) and unlocks the Fannie Mae program (62+). At 62+ Freddie Mac divides bank and stock accounts by 240 months instead of 180."} />
         <Inp label="Household size" value={nonQm.householdSize} onChange={v => setNonQm({ householdSize: Math.max(1, num(v) || 1) })} prefix="" max={15} sm
           tip={"People in the household. Newrez's residual-income floor scales with it."} />
         <Inp label="Dependents" value={nonQm.dependents} onChange={v => setNonQm({ dependents: Math.max(0, num(v) || 0) })} prefix="" max={12} sm

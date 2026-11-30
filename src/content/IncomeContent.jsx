@@ -2,7 +2,7 @@ import { FONT, MONO } from "../lib/fonts.js";
 import { washOn } from "../lib/onColor.js";
 import { todayLocal } from "../lib/today.js";
 import React, { useState, useMemo, useEffect, Fragment } from "react";
-import { ASSET_INCOME_PRESETS, computeAssetIncome, assetIncomePct } from "../lib/nonQm.js";
+import { ASSET_INCOME_PRESETS, computeAssetIncome, assetIncomePct, programDivisors } from "../lib/nonQm.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import Icon from "../Icon";
 import { toMonthly, computeIncomeMethods, incomeDecline, isLumpSumIncome } from "../lib/finance.js"; // shared engine — was a drift-prone local copy
@@ -1144,7 +1144,11 @@ const presetPct = (preset, age) => ({
 });
 const assetIncomeDefaults = (age) => {
   const pr = ASSET_INCOME_PRESETS.find(x => x.id === DEFAULT_ASSET_PRESET) || ASSET_INCOME_PRESETS[0];
-  return { program: pr.id, pct: presetPct(pr, age), divisor: pr.divisor, assetIds: null };
+  return { program: pr.id, assetIds: null };
+};
+const divisorLabel = (pr, termMonths) => {
+  const r = pr.divisor === "term" ? `${termMonths} mo, loan term` : `${pr.divisor} mo`;
+  return pr.nonRetDivisor ? `÷ ${pr.nonRetDivisor} mo non-retirement, ${r} retirement` : `÷ ${r}`;
 };
 
 // Assets as income (Christo 2026-11-29): pick the accounts, closing comes off
@@ -1152,14 +1156,20 @@ const assetIncomeDefaults = (age) => {
 // result is written into the row's $/mo so it totals like any other income.
 function AssetIncomePanel({ item, setItem, ctx, T, ACCENT, isDesktop }) {
   const { assets = [], cashToClose = 0, extraDeposit = 0, termMonths = 360, borrowerAge = null, fmt } = ctx || {};
-  const pct = item.pct || assetIncomeDefaults(borrowerAge).pct;
-  const divisor = item.divisor ?? 240;
-  const res = computeAssetIncome({ assets, assetIds: item.assetIds ?? null, extraDeposit, cashToClose, pct, divisor, termMonths, borrowerAge });
+  // A preset is always read live (so a later age entry re-applies Freddie's
+  // 180/240 split); only "custom" uses the stored haircut and months.
+  const preset = ASSET_INCOME_PRESETS.find(x => x.id === item.program) || null;
+  const fallback = ASSET_INCOME_PRESETS.find(x => x.id === DEFAULT_ASSET_PRESET);
+  const live = preset || (item.program === "custom" ? null : fallback);
+  const liveDv = live ? programDivisors(live, borrowerAge, termMonths) : null;
+  const pct = live ? presetPct(live, borrowerAge) : (item.pct || presetPct(fallback, borrowerAge));
+  const divisor = liveDv ? liveDv.ret : (item.divisor ?? 240);
+  const nonRetDivisor = liveDv ? liveDv.nonRet : (item.nonRetDivisor ?? divisor);
+  const res = computeAssetIncome({ assets, assetIds: item.assetIds ?? null, extraDeposit, cashToClose, pct, divisor, nonRetDivisor, termMonths, borrowerAge });
   const monthly = Math.round(res.monthly * 100) / 100;
   useEffect(() => {
     if (Math.abs((Number(item.amount) || 0) - monthly) > 0.004) setItem(item.id, { amount: monthly });
   }, [monthly]); // eslint-disable-line react-hooks/exhaustive-deps
-  const preset = ASSET_INCOME_PRESETS.find(x => x.id === item.program) || null;
   const eligibleRows = res.rows.filter(r => r.eligible);
   const pickedIds = item.assetIds ?? null;
   const allOn = pickedIds === null;
@@ -1169,12 +1179,14 @@ function AssetIncomePanel({ item, setItem, ctx, T, ACCENT, isDesktop }) {
     setItem(item.id, { assetIds: next.length === eligibleRows.length ? null : next });
   };
   const pickPreset = (id) => {
-    if (id === "custom") { setItem(item.id, { program: "custom" }); return; }
-    const pr = ASSET_INCOME_PRESETS.find(x => x.id === id);
-    if (pr) setItem(item.id, { program: pr.id, pct: presetPct(pr, borrowerAge), divisor: pr.divisor });
+    if (id === "custom") { setItem(item.id, { program: "custom", pct, divisor: res.months, nonRetDivisor: res.nonRetMonths }); return; }
+    if (ASSET_INCOME_PRESETS.some(x => x.id === id)) setItem(item.id, { program: id });
   };
-  const setPct = (k, v) => setItem(item.id, { program: "custom", pct: { ...pct, [k]: Math.max(0, Math.min(100, v)) / 100 } });
+  // Any edit switches to custom, carrying the numbers on screen over.
+  const custom = (patch) => setItem(item.id, { program: "custom", pct, divisor: res.months, nonRetDivisor: res.nonRetMonths, ...patch });
+  const setPct = (k, v) => custom({ pct: { ...pct, [k]: Math.max(0, Math.min(100, v)) / 100 } });
   const months = res.months;
+  const nonRetMonths = res.nonRetMonths;
   const lbl = { fontFamily: MONO, fontSize: 10, letterSpacing: "0.06em", textTransform: "uppercase", color: T.textTertiary };
   const box = {
     height: 32, boxSizing: "border-box", borderRadius: 9999, border: `1px solid ${T.inputBorder}`,
@@ -1193,7 +1205,7 @@ function AssetIncomePanel({ item, setItem, ctx, T, ACCENT, isDesktop }) {
         <select value={preset ? preset.id : "custom"} onChange={(e) => pickPreset(e.target.value)}
           aria-label="Assets as income program" style={{ ...box, flex: isDesktop ? "0 1 360px" : "1 1 100%", cursor: "pointer" }}>
           {ASSET_INCOME_PRESETS.map(pr => (
-            <option key={pr.id} value={pr.id}>{pr.label} (÷ {pr.divisor === "term" ? `${termMonths} mo, loan term` : `${pr.divisor} mo`})</option>
+            <option key={pr.id} value={pr.id}>{pr.label} ({divisorLabel(pr, termMonths)})</option>
           ))}
           <option value="custom">Custom haircut and months</option>
         </select>
@@ -1202,9 +1214,15 @@ function AssetIncomePanel({ item, setItem, ctx, T, ACCENT, isDesktop }) {
         <label style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={lbl}>Cash</span>{num(Math.round(pct.deposit * 1000) / 10, v => setPct("deposit", v))}<span style={{ fontSize: 12, color: T.textTertiary }}>%</span></label>
         <label style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={lbl}>Stocks</span>{num(Math.round(pct.securities * 1000) / 10, v => setPct("securities", v))}<span style={{ fontSize: 12, color: T.textTertiary }}>%</span></label>
         <label style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={lbl}>Retirement</span>{num(Math.round(pct.retirement * 1000) / 10, v => setPct("retirement", v))}<span style={{ fontSize: 12, color: T.textTertiary }}>%</span></label>
-        <label style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={lbl}>Divide by</span>
-          {num(months, v => setItem(item.id, { program: "custom", divisor: Math.max(1, Math.round(v)) }))}
-          <span style={{ fontSize: 12, color: T.textTertiary }}>months</span></label>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: isDesktop ? 16 : 10, marginBottom: 10 }}>
+        <span style={lbl}>Divide by</span>
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.textSecondary, fontFamily: FONT }}>Cash &amp; stocks
+          {num(nonRetMonths, v => custom({ nonRetDivisor: Math.max(1, Math.round(v)) }))}
+          <span style={{ color: T.textTertiary }}>mo</span></label>
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.textSecondary, fontFamily: FONT }}>Retirement
+          {num(months, v => custom({ divisor: Math.max(1, Math.round(v)) }))}
+          <span style={{ color: T.textTertiary }}>mo</span></label>
       </div>
       {eligibleRows.length === 0 ? (
         <div style={{ fontSize: 12, color: T.textSecondary, fontFamily: FONT, padding: "6px 0" }}>
@@ -1222,14 +1240,16 @@ function AssetIncomePanel({ item, setItem, ctx, T, ACCENT, isDesktop }) {
               <span style={{ color: T.text, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.label}<span style={{ color: T.textTertiary }}> · {r.type}</span></span>
               {isDesktop && <span style={{ color: T.textSecondary, textAlign: "right" }}>{fmt(r.value)}</span>}
               {isDesktop && <span style={{ color: r.toClosing > 0 ? T.orange : T.textTertiary, textAlign: "right" }}>{r.toClosing > 0 ? `−${fmt(r.toClosing)} closing` : "none to closing"}</span>}
-              {isDesktop && <span style={{ color: T.textSecondary, textAlign: "right" }}>× {pctLabel(r.pct)}</span>}
+              {isDesktop && <span style={{ color: T.textSecondary, textAlign: "right" }}>× {pctLabel(r.pct)} ÷ {r.months}</span>}
               <span style={{ color: r.on ? T.text : T.textTertiary, fontWeight: 600, textAlign: "right" }}>{r.on ? fmt(r.counted) : "not used"}</span>
             </label>
           ))}
         </div>
       )}
       <div style={{ marginTop: 8, padding: "8px 10px", borderRadius: 8, background: `${ACCENT}10`, color: ACCENT, fontSize: 12, fontFamily: FONT, lineHeight: 1.45 }}>
-        {fmt(res.pool)} counted after closing ÷ {months} months = <strong>{fmt(monthly)}/mo</strong>
+        {nonRetMonths === months
+          ? <>{fmt(res.pool)} counted after closing ÷ {months} months = <strong>{fmt(monthly)}/mo</strong></>
+          : <>{fmt(res.rows.filter(r => r.type !== "Retirement").reduce((a, r) => a + r.counted, 0))} ÷ {nonRetMonths} + {fmt(res.rows.filter(r => r.type === "Retirement").reduce((a, r) => a + r.counted, 0))} retirement ÷ {months} = <strong>{fmt(monthly)}/mo</strong></>}
         {cashToClose > 0 && <span style={{ color: T.textSecondary }}> · {fmt(cashToClose)} to close comes out first: earmarked accounts, then the ones not picked here.</span>}
       </div>
       {res.unfunded > 0 && (
@@ -1240,6 +1260,11 @@ function AssetIncomePanel({ item, setItem, ctx, T, ACCENT, isDesktop }) {
       {preset?.minAge && (age === null || age < preset.minAge) && (
         <div style={{ marginTop: 6, fontSize: 12, color: T.orange, fontFamily: FONT }}>
           {preset.label.split(",")[0]} requires a borrower {preset.minAge}+ per your program matrix{age === null ? " (age not entered)" : ""}.
+        </div>
+      )}
+      {age === null && live?.retirementAge && res.rows.some(r => r.on && r.type !== "Retirement") && (
+        <div style={{ marginTop: 6, fontSize: 12, color: T.textTertiary, fontFamily: FONT }}>
+          Age not entered: bank and stock accounts divided by {live.nonRetDivisor}. At {live.retirementAge}+ they divide by {months}.
         </div>
       )}
       {age === null && res.rows.some(r => r.on && r.type === "Retirement") && preset && preset.pct.retUnder !== preset.pct.retOver && (

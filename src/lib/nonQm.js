@@ -110,6 +110,20 @@ export function tlsResidualFloor(dependents) {
   return 2500 + (d >= 1 ? 250 : 0) + Math.max(0, d - 1) * 150;
 }
 
+/**
+ * Months a program divides by, split by account kind. `ret` covers retirement
+ * accounts; `nonRet` covers checking, savings and stocks. Most programs use one
+ * number for both. Freddie uses 180 for non-retirement accounts unless the
+ * borrower has reached retirementAge (unknown age = the shorter divisor).
+ */
+export function programDivisors(pg, borrowerAge, termMonths) {
+  const ret = pg.divisor === "term" ? Math.max(1, Number(termMonths) || 360) : Number(pg.divisor) || 1;
+  const age = Number(borrowerAge) > 0 ? Number(borrowerAge) : null;
+  const atRetirement = pg.retirementAge && age !== null && age >= pg.retirementAge;
+  const nonRet = pg.nonRetDivisor && !atRetirement ? pg.nonRetDivisor : ret;
+  return { ret, nonRet };
+}
+
 // ── The matrix ──────────────────────────────────────────────────────────────
 // pct: share of balance counted per bucket. retUnder / retOver = retirement
 // under / at-or-over 59½. null = not eligible in that program.
@@ -184,10 +198,13 @@ export const AQ_PROGRAMS = [
   },
   {
     id: "freddie", lender: "Freddie Mac", program: "Assets as repayment",
-    test: "dti", divisor: 240, maxDti: 0.50, otherIncome: true, minAge: 62, agency: true, maxUnits: 2,
+    // Christo 2026-11-29: Freddie now divides non-retirement accounts
+    // (checking, savings, stocks…) by 180 months unless the borrower is of
+    // retirement age; retirement accounts stay at 240. No longer 62+ only.
+    test: "dti", divisor: 240, nonRetDivisor: 180, retirementAge: 62, maxDti: 0.50, otherIncome: true, agency: true, maxUnits: 2,
     pct: { deposit: 1, securities: 1, retUnder: 1, retOver: 1 },
     maxLtv: 0.80, minFico: 620, statements: "Standard (2 months)",
-    notes: ["Reserves per LPA, not modeled."],
+    notes: ["Non-retirement accounts ÷ 180 months (÷ 240 at 62+); retirement ÷ 240.", "Reserves per LPA, not modeled."],
   },
 ];
 
@@ -315,9 +332,16 @@ export function evaluateAssetPrograms(p) {
       r.detail = `Must exceed the loan plus 60 months of every payment, and leave ${fmtK(pg.residualFloor)}/mo residual.`;
     } else {
       // Divide-and-DTI.
-      const divisor = pg.divisor === "term" ? Math.max(1, Number(p.termMonths) || 360) : pg.divisor;
+      const dv = programDivisors(pg, age, p.termMonths);
+      const divisor = dv.ret;
       const pool = afterClose - (pg.reservesBeforeDivide ? reserves : 0);
-      const monthly = Math.max(0, pool) / divisor;
+      // Split divisor (Freddie): non-retirement and retirement divide separately.
+      // Reserves held back come out of non-retirement first.
+      let monthly = Math.max(0, pool) / divisor;
+      if (dv.nonRet !== dv.ret && pool > 0) {
+        const retPart = Math.min(pool, left.retirement * retPct);
+        monthly = (pool - retPart) / dv.nonRet + retPart / dv.ret;
+      }
       const income = monthly + (pg.otherIncome ? otherIncome : 0);
       const dti = income > 0 ? allPayments / income : Infinity;
       if (!pg.reservesBeforeDivide && reserves > 0 && afterClose < reserves) blockers.push(`Needs ${reserveMonths} months of reserves`);
@@ -336,7 +360,7 @@ export function evaluateAssetPrograms(p) {
       r.monthlyIncome = monthly; r.income = income; r.dti = dti; r.maxDti = pg.maxDti;
       r.margin = income * pg.maxDti - allPayments;
       r.headline = isFinite(dti) ? `DTI ${(dti * 100).toFixed(1)}% vs ${Math.round(pg.maxDti * 100)}% max` : "No qualifying income";
-      r.detail = `${fmtK(Math.max(0, pool))} ÷ ${divisor} = ${fmtK(monthly)}/mo asset income${pg.otherIncome && otherIncome > 0 ? ` + ${fmtK(otherIncome)} other` : ""}.`;
+      r.detail = `${fmtK(Math.max(0, pool))} ÷ ${dv.nonRet !== dv.ret ? `${dv.nonRet} (non-retirement) / ${dv.ret} (retirement)` : divisor} = ${fmtK(monthly)}/mo asset income${pg.otherIncome && otherIncome > 0 ? ` + ${fmtK(otherIncome)} other` : ""}.`;
     }
     r.pass = testPass && blockers.length === 0;
     return r;
@@ -465,6 +489,7 @@ export const ASSET_INCOME_PRESETS = AQ_PROGRAMS
   .filter((pg) => pg.divisor)
   .map((pg) => ({
     id: pg.id, label: `${pg.lender}, ${pg.program}`, divisor: pg.divisor, pct: pg.pct,
+    nonRetDivisor: pg.nonRetDivisor || null, retirementAge: pg.retirementAge || null,
     minAge: pg.minAge || null, agency: !!pg.agency,
   }));
 
@@ -492,13 +517,15 @@ export function assetIncomePct(type, pct, borrowerAge) {
  * @param {number} p.extraDeposit  net sale proceeds
  * @param {number} p.cashToClose   total cash due at closing (0 on a refi)
  * @param {object} p.pct           {deposit, securities, retirement} or a preset's {…, retUnder, retOver}
- * @param {number|"term"} p.divisor months to divide by
+ * @param {number|"term"} p.divisor months to divide by (retirement accounts, and everything when nonRetDivisor is unset)
+ * @param {number|null} [p.nonRetDivisor] months for checking, savings and stocks when they differ
  * @param {number} p.termMonths    used when divisor is "term"
  * @param {number|null} p.borrowerAge
  */
 export function computeAssetIncome(p) {
   const assets = Array.isArray(p.assets) ? p.assets : [];
   const months = p.divisor === "term" ? Math.max(1, Number(p.termMonths) || 360) : Math.max(1, Number(p.divisor) || 1);
+  const nonRetMonths = Number(p.nonRetDivisor) > 0 ? Math.round(Number(p.nonRetDivisor)) : months;
   const picked = (a) => AQ_BUCKET[a.type] && (p.assetIds == null || p.assetIds.some((id) => String(id) === String(a.id)));
   let need = Math.max(0, Number(p.cashToClose) || 0);
   for (const a of assets) {
@@ -533,9 +560,12 @@ export function computeAssetIncome(p) {
       const share = assetIncomePct(a.type, p.pct, p.borrowerAge);
       const eligible = !!AQ_BUCKET[a.type];
       const on = eligible && picked(a);
+      const rowMonths = AQ_BUCKET[a.type] === "retirement" ? months : nonRetMonths;
+      const counted = on ? left * share : 0;
       return { id: a.id, type: a.type, label: [a.bank, a.last4 ? `…${a.last4}` : ""].filter(Boolean).join(" ") || a.type,
-        value, toClosing: value - left, left, pct: share, eligible, on, counted: on ? left * share : 0 };
+        value, toClosing: value - left, left, pct: share, eligible, on, counted, months: rowMonths, monthly: counted / rowMonths };
     });
   const pool = rows.reduce((s, r) => s + r.counted, 0);
-  return { rows, pool, months, monthly: pool / months, unfunded: need };
+  const monthly = rows.reduce((s, r) => s + r.monthly, 0);
+  return { rows, pool, months, nonRetMonths, monthly, unfunded: need };
 }

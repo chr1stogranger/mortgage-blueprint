@@ -102,10 +102,18 @@ describe("evaluateAssetPrograms", () => {
     expect(r.bluepoint.dti).toBeCloseTo(12000 / (2500000 / 84), 6);
     expect(r.bluepoint.pass).toBe(true);
   });
-  it("Fannie counts no bank balances; Freddie needs 62+", () => {
+  it("Fannie counts no bank balances; Freddie divides bank money by 180 under 62", () => {
     expect(r.fannie.pass).toBe(null);
-    expect(r.freddie.pass).toBe(false);
-    expect(r.freddie.blockers[0]).toMatch(/62\+/);
+    expect(r.freddie.blockers.some(b => /62\+/.test(b))).toBe(false);
+    expect(r.freddie.monthlyIncome).toBeCloseTo(2500000 / 180, 6);
+    expect(r.freddie.pass).toBe(false); // loan over the agency limit, DTI too high
+  });
+  it("Freddie: 240 for everything at 62+, retirement always 240", () => {
+    const old = byId(evaluateAssetPrograms({ ...base, borrowerAge: 65 }));
+    expect(old.freddie.monthlyIncome).toBeCloseTo(2500000 / 240, 6);
+    const mix = byId(evaluateAssetPrograms({ ...base, cashToClose: 0,
+      assets: [{ type: "Checking", value: 360000 }, { type: "Retirement", value: 480000 }] }));
+    expect(mix.freddie.monthlyIncome).toBeCloseTo(360000 / 180 + 480000 / 240, 6);
   });
   it("A&D: 55% max, minimum assets lesser of 1.1× loan or $1M", () => {
     expect(r.ad.dti).toBeCloseTo(0.2958, 4);
@@ -202,6 +210,10 @@ describe("computeAssetIncome (Other income → Assets as Income)", () => {
     // 20k gift, then 150k: checking 100k, stocks 50k
     expect(r.rows.find(x => x.id === 2).left).toBe(150000);
     expect(r.pool).toBe(150000 * 0.8 + 500000 * 0.7);
+  });
+  it("splits the divisor: bank and stocks ÷ 180, retirement ÷ 240", () => {
+    const r = computeAssetIncome({ assets, assetIds: [1, 2, 3], cashToClose: 0, pct: { deposit: 1, securities: 1, retirement: 1 }, divisor: 240, nonRetDivisor: 180 });
+    expect(r.monthly).toBeCloseTo(300000 / 180 + 500000 / 240, 6);
   });
   it("honors each account's own closing earmark first and divides by the term", () => {
     const r = computeAssetIncome({ assets: [{ id: 3, type: "Retirement", value: 400000, forClosing: 40000 }],
