@@ -115,6 +115,21 @@ export default function UnifiedHeader({
     return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(v);
   };
   const pct = (v, d = 1) => ((v || 0) * 100).toFixed(d) + "%";
+  // Bar width, for the numbers row's three desktop sizes (see `roomy`).
+  const [barW, setBarW] = useState(() => (typeof window !== "undefined" ? window.innerWidth : 1200));
+  // Numbers row on desktop (Chris 2026-11-29, picked from a mock): full dollar
+  // figures, all white, and the five pillars in place of the status pill.
+  //   roomy — full window: long labels ("Purchase Price"), the down payment in
+  //           dollars beside the percent, pillars as named checks.
+  //   (mid) — split view and narrower windows: short labels, pillars as dots
+  //           with a count.
+  //   tight — very narrow bar: today's rounded figures and status pill.
+  // Phones keep the compact strip.
+  const roomy = isDesktop && barW >= 1080;
+  const tight = isDesktop && barW < 640;
+  const fmtFull = (v) => (v == null || !isFinite(v) || isNaN(v)) ? "$0"
+    : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(v);
+  const fmtBar = (v) => (isDesktop && !tight ? fmtFull(v) : fmt(v));
 
   // "Whose file am I in?" — for a signed-in LO with a client open, the active
   // client RECORD is the source of truth. The per-scenario free-text
@@ -307,6 +322,38 @@ export default function UnifiedHeader({
     </div>
   );
 
+  // The pillars themselves on the desktop bar: named checks when roomy, dots
+  // with a count otherwise. Same popover as the pill. Green = met, the theme's
+  // track color = not answered yet, red = not met.
+  const pillarState = (c) => (c === T.green ? "ok" : c === T.red ? "no" : "wait");
+  const pillarMark = (pl, size) => {
+    const st = pillarState(pl.color);
+    return (
+      <span aria-hidden="true" style={{ width: size, height: size, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
+        fontSize: size * 0.6, fontWeight: 800, lineHeight: 1, fontFamily: FONT,
+        background: st === "wait" ? T.ringTrack : pl.color, color: st === "wait" ? T.textSecondary : navyBar ? "#0B2545" : "#fff" }}>
+        {st === "ok" ? "✓" : st === "no" ? "!" : "?"}
+      </span>
+    );
+  };
+  const pillarStrip = (
+    <div data-stat-trigger="" role="button" tabIndex={0} aria-label={`Qualification: ${passedPillars} of ${totalPillars} pillars met`} title="View qualification"
+      onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setStatPop(pv => pv && pv.key === "qualbadge" ? null : { key: "qualbadge", x: r.left + r.width / 2, y: r.bottom }); }}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
+      style={{ display: "flex", alignItems: roomy ? "flex-start" : "center", gap: roomy ? 12 : 5, cursor: "pointer", flexShrink: 0, borderRadius: 8, padding: "2px 4px",
+        paddingLeft: 16, borderLeft: `1px solid ${T.separator}` }}>
+      {roomy ? pillars.map((pl) => (
+        <span key={pl.label} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
+          {pillarMark(pl, 20)}
+          <span style={{ fontSize: 9.5, fontWeight: 600, color: T.textSecondary, fontFamily: FONT, whiteSpace: "nowrap", lineHeight: 1 }}>{pl.label === "Res" ? "Reserves" : pl.label}</span>
+        </span>
+      )) : <>
+        {pillars.map((pl) => <span key={pl.label} title={pl.label === "Res" ? "Reserves" : pl.label} style={{ display: "inline-flex" }}>{pillarMark(pl, 16)}</span>)}
+        <span style={{ fontSize: 11, fontWeight: 700, color: T.text, fontFamily: FONT, marginLeft: 4, whiteSpace: "nowrap" }}>{passedPillars} of {totalPillars}</span>
+      </>}
+    </div>
+  );
+
   // ── Stat cell (responsive sizing) ──
   // Under 380px the five uppercase labels plus their carets overflow the
   // strip, so step the label down and drop the caret glyph.
@@ -316,7 +363,7 @@ export default function UnifiedHeader({
   // 2026-09-23): crowded mode uses the short label, tighter tracking and no
   // caret. The popover still carries the full name.
   const crowded = !isDesktop && (isRefi || calc.qualifyingIncome > 0);
-  const Stat = ({ label, short, value, color, statKey }) => (
+  const Stat = ({ label, short, value, color, statKey, sub }) => (
     <div
       data-stat-trigger={statKey ? "" : undefined}
       onClick={statKey ? (e) => { const r = e.currentTarget.getBoundingClientRect(); setStatPop(pv => pv && pv.key === statKey ? null : { key: statKey, x: r.left + r.width / 2, y: r.bottom }); } : undefined}
@@ -332,7 +379,7 @@ export default function UnifiedHeader({
         fontSize: isDesktop ? 17 : 13, fontWeight: 700,
         color: color || T.text, fontFamily: FONT,
         letterSpacing: "-0.02em", whiteSpace: "nowrap", textAlign: "center",
-      }}>{value}</div>
+      }}>{value}{sub && isDesktop && !tight && <span style={{ fontSize: 11, fontWeight: 600, color: T.textTertiary, marginLeft: 5, letterSpacing: 0 }}>{sub}</span>}</div>
     </div>
   );
 
@@ -350,28 +397,28 @@ export default function UnifiedHeader({
   // cash-out walk — the line, what's drawn and the combined LTV matter.
   const helocAlone = calc.heloc && calc.heloc.standalone && calc.heloc.line;
   const statRow = helocAlone ? (<>
-    <Stat label="Value" value={fmt(salesPrice)} statKey="price" />
-    <Stat label="HELOC Line" short="Line" value={fmt(calc.heloc.line.line)} statKey="price" />
-    <Stat label="Drawn" value={fmt(calc.heloc.pmts ? calc.heloc.pmts.drawn : 0)} color={T.green} statKey="price" />
-    <Stat label="Payment" value={fmt(calc.displayPayment)} color={T.blue} statKey="payment" />
+    <Stat label="Value" value={fmtBar(salesPrice)} statKey="price" />
+    <Stat label="HELOC Line" short="Line" value={fmtBar(calc.heloc.line.line)} statKey="price" />
+    <Stat label="Drawn" value={fmtBar(calc.heloc.pmts ? calc.heloc.pmts.drawn : 0)} statKey="price" />
+    <Stat label={roomy ? "Monthly Payment" : "Payment"} value={fmtBar(calc.displayPayment)} statKey="payment" />
     <Stat label="CLTV" value={pct(calc.heloc.line.cltv, 0)} color={calc.heloc.line.cltv > 0.9 + 1e-9 ? T.red : T.text} statKey="qualbadge" />
   </>) : isRefi ? (<>
-    <Stat label="Value" value={fmt(salesPrice)} statKey="price" />
-    <Stat label="Loan Amount" short="Loan" value={fmt(calc.refiNewLoanAmt || 0)} statKey="price" />
-    <Stat label="Savings" value={`${(calc.refiMonthlyTotalSavings || 0) < 0 ? "−" : ""}${fmt(Math.abs(Math.round(calc.refiMonthlyTotalSavings || 0)))}/mo`} color={(calc.refiMonthlyTotalSavings || 0) >= 0 ? T.green : T.red} statKey="savings" />
-    <Stat label="Payment" value={fmt(calc.displayPayment)} color={T.blue} statKey="payment" />
-    <Stat label="Net Cash" value={`${(calc.refiNetCashInHand || 0) < 0 ? "−" : ""}${fmt(Math.abs(Math.round(calc.refiNetCashInHand || 0)))}`} color={(calc.refiNetCashInHand || 0) >= 0 ? T.green : T.red} statKey="netcash" />
+    <Stat label="Value" value={fmtBar(salesPrice)} statKey="price" />
+    <Stat label="Loan Amount" short="Loan" value={fmtBar(calc.refiNewLoanAmt || 0)} statKey="price" />
+    <Stat label="Savings" value={`${(calc.refiMonthlyTotalSavings || 0) < 0 ? "−" : ""}${fmtBar(Math.abs(Math.round(calc.refiMonthlyTotalSavings || 0)))}/mo`} color={(calc.refiMonthlyTotalSavings || 0) >= 0 ? T.green : T.red} statKey="savings" />
+    <Stat label={roomy ? "Monthly Payment" : "Payment"} value={fmtBar(calc.displayPayment)} statKey="payment" />
+    <Stat label="Net Cash" value={`${(calc.refiNetCashInHand || 0) < 0 ? "−" : ""}${fmtBar(Math.abs(Math.round(calc.refiNetCashInHand || 0)))}`} color={(calc.refiNetCashInHand || 0) >= 0 ? T.green : T.red} statKey="netcash" />
   </>) : (<>
-    <Stat label="Price" value={fmt(salesPrice)} statKey="price" />
-    <Stat label="Down" value={((downPct || 0)).toFixed(0) + "%"} statKey="down" />
-    <Stat label={isDesktop ? "Cash to Close" : "Cash Close"} short="To Close" value={orDash(fmt(calc.cashToClose))} color={T.green} statKey="cashclose" />
-    <Stat label="Payment" value={orDash(fmt(calc.displayPayment))} color={T.blue} statKey="payment" />
+    <Stat label={roomy ? "Purchase Price" : "Price"} value={fmtBar(salesPrice)} statKey="price" />
+    <Stat label={roomy ? "Down Payment" : "Down"} value={((downPct || 0)).toFixed(0) + "%"} sub={roomy && !noPrice ? fmtFull((Number(salesPrice) || 0) * (downPct || 0) / 100) : null} statKey="down" />
+    <Stat label={isDesktop ? "Cash to Close" : "Cash Close"} short="To Close" value={orDash(fmtBar(calc.cashToClose))} statKey="cashclose" />
+    <Stat label={roomy ? "Monthly Payment" : "Payment"} value={orDash(fmtBar(calc.displayPayment))} statKey="payment" />
     {calc.qualMethod === "dscr" ? (
       calc.dscr && calc.dscr.ratio !== null && <Stat label="DSCR" value={calc.dscr.ratio.toFixed(2)} color={calc.dscr.pass ? T.text : T.red} statKey="qualbadge" />
     ) : calc.qualMethod === "assets" ? (
       calc.aqSummary && calc.aqSummary.anyData && <Stat label="Programs" value={`${calc.aqSummary.passCount}/${calc.aqSummary.total}`} color={calc.aqSummary.passCount > 0 ? T.text : T.red} statKey="qualbadge" />
     ) : calc.qualifyingIncome > 0 && (
-      <Stat label="DTI" value={pct(calc.yourDTI, 1)} color={calc.yourDTI <= calc.maxDTI ? T.text : T.red} statKey="dti" />
+      <Stat label="DTI" value={pct(calc.yourDTI, 1)} sub={`${roomy ? "max" : "/"} ${pct(calc.maxDTI, 0)}`} color={calc.yourDTI <= calc.maxDTI ? T.text : T.red} statKey="dti" />
     )}
   </>);
 
@@ -411,6 +458,8 @@ export default function UnifiedHeader({
     const publish = () => {
       const h = Math.ceil(el.getBoundingClientRect().height);
       if (h > 0) document.documentElement.style.setProperty("--bp-header-h", `${h}px`);
+      const w = Math.round(el.getBoundingClientRect().width);
+      if (w > 0) setBarW((prev) => (Math.abs(prev - w) > 1 ? w : prev));
     };
     publish();
     if (typeof ResizeObserver === "undefined") return;
@@ -698,12 +747,12 @@ export default function UnifiedHeader({
         <div style={{
           display: "flex", alignItems: "center",
           justifyContent: "space-around",
-          padding: "0 48px",
+          padding: roomy ? "0 48px" : "0 20px", gap: 8,
           height: 48,
           borderTop: `1px solid ${T.separator}`,
         }}>
           {statRow}
-          {qualBadge}
+          {tight ? qualBadge : pillarStrip}
         </div>
       ) : (
         <div style={{
