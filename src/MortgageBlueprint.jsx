@@ -1953,6 +1953,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [married, setMarried] = useState("Single");
  const [taxState, setTaxState] = useState("California");
  const [appreciationRate, setAppreciationRate] = useState(3);
+ // Tax-only income: the borrower's real gross income when it differs from
+ // qualifying income (bonus/RSU/1099 not used to qualify, etc.). null = use
+ // qualifying income. Never touches DTI (Christo 2026-11-29).
+ const [taxIncomeOverride, setTaxIncomeOverride] = useState(null);
  // ── Schedule E modeler ──
  // Assessed land / improvement values, read off the client's property tax bill.
  // Both 0 = fall back to a 50/50 split (Christo 2026-07-21) — a neutral starting
@@ -2685,7 +2689,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   propTaxMode, taxBaseRateOverride, fixedAssessments, fixedAssessmentsAuto, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
   ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis,
-  prepaidDays, coeDays, closingMonth, closingDay, closingYear, propertyTaxesInstallment, sellersProratedTaxCredit, debts, married, taxState, appreciationRate,
+  prepaidDays, coeDays, closingMonth, closingDay, closingYear, propertyTaxesInstallment, sellersProratedTaxCredit, debts, married, taxState, appreciationRate, taxIncomeOverride,
   sellPrice, sellMortgagePayoff, sellCommission, sellTransferTaxCity,
   sellEscrow, sellTitle, sellOther, sellSellerCredit, sellProration,
   sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned, sellLinkedReoId,
@@ -2837,6 +2841,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (s.married) setMarried(s.married === "Yes" ? "MFJ" : s.married === "No" ? "Single" : s.married);
   if (s.taxState) setTaxState(s.taxState);
   if (s.appreciationRate !== undefined) setAppreciationRate(s.appreciationRate);
+  setTaxIncomeOverride(Number(s.taxIncomeOverride) > 0 ? Number(s.taxIncomeOverride) : null);
   if (s.sellPrice !== undefined) setSellPrice(s.sellPrice);
   if (s.sellMortgagePayoff !== undefined) setSellMortgagePayoff(s.sellMortgagePayoff);
   if (s.sellCommission !== undefined) setSellCommission(s.sellCommission);
@@ -3828,7 +3833,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   propTaxMode, taxBaseRateOverride, fixedAssessments, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
   ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis,
-  prepaidDays, coeDays, debts, married, taxState, appreciationRate, sellPrice, sellMortgagePayoff,
+  prepaidDays, coeDays, debts, married, taxState, appreciationRate, taxIncomeOverride, sellPrice, sellMortgagePayoff,
   sellCommission, sellTransferTaxCity, sellEscrow, sellTitle, sellOther, sellSellerCredit,
   sellProration, sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned,
   incomes, otherIncome, otherIncome2, otherIncomeItems, assets, creditScore, creditReport, extraPayment, payExtra, maxDtiOverrides,
@@ -7720,7 +7725,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // Tax base: qualifying income WITHOUT the subject property's 75% rent. That
   // 75% is a DTI convention; the rental's real tax effect comes in once, at
   // its actual Schedule E net, via computeRentalTaxEffect below (2026-10-27).
-  const yearlyInc = annualIncome - multiUnitRentalIncome * 12;
+  const qualYearlyInc = annualIncome - multiUnitRentalIncome * 12;
+  // LO/borrower can replace it with their actual income for the tax estimate
+  // only (Tax tab, Filing Status). DTI keeps qualifying income.
+  const taxIncomeOverridden = Number(taxIncomeOverride) > 0;
+  const yearlyInc = taxIncomeOverridden ? Number(taxIncomeOverride) : qualYearlyInc;
   // Tax-savings engine extracted to lib/finance.js (audit M-1) — year-1 estimate.
   const {
    fedStdDeduction, stStdDeduction, fedPropTax, saltCap, mortIntDeductLimit,
@@ -8050,7 +8059,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiNewEscrowPortion, sellerProration, autoPrepaidDays,
    totalPrepaids, initialEscrow, escrowTaxMonths, escrowInsMonths, closeMonth, totalPrepaidExp, totalCredits, cashToClose, emdAmt, emdCredit,
    reserveMonths, reservesReq, ficoMin, ficoCheck, dtiCheck: finalDtiCheck, cashCheck: cashCheckAll, resCheck, minDPpct, recDPpct, dpWarning, threePctPath, threePctEligible, homeReadyLimit, amiAnnual, qualifyingAnnual, homeReadyRelevant: threePctEligible && !firstTimeBuyer && loanType === "Conventional" && homeReadyLimit > 0,
-   yearlyInc, fedStdDeduction, stStdDeduction, fedPropTax, saltCap, mortIntDeductLimit, totalMortInt, deductibleLoanPct, fedMortInt, fedItemized,
+   yearlyInc, qualYearlyInc, taxIncomeOverridden, fedStdDeduction, stStdDeduction, fedPropTax, saltCap, mortIntDeductLimit, totalMortInt, deductibleLoanPct, fedMortInt, fedItemized,
    stateMortInt, stateItemized, schedATax, schedAMortInt, fedTaxBefore, fedTaxAfter, fedSavings,
    stateTaxBefore, stateTaxAfter, stateSavings, totalTaxSavings, monthlyTaxSavings,
    fedDelta, fedItemizes, stateDelta, stateItemizes, fedWaterfall, stWaterfall, fedTopRate, stTopRate, combinedTopRate,
@@ -8109,7 +8118,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   propTaxMode, taxBaseRateOverride, fixedAssessments, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, transferTaxSplit, transferTaxCountySplit, discountPts, buydownType, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
   customFees, hiddenFees,
-  sellerTaxBasis, prepaidDays, coeDays, closingMonth, closingDay, closingYear, debts, married, taxState, appreciationRate,
+  sellerTaxBasis, prepaidDays, coeDays, closingMonth, closingDay, closingYear, debts, married, taxState, appreciationRate, taxIncomeOverride,
   sellPrice, sellMortgagePayoff, sellCommission, sellTransferTaxCity,
   sellEscrow, sellTitle, sellOther, sellSellerCredit, sellProration,
   sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned,
@@ -10916,7 +10925,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ QUALIFY ═══ */}
 {tab === "qualify" && <QualifyContent {...{T, isDesktop, calc, fmt, pct, maxDtiOverrides, setMaxDtiOverrides, canEditMaxDti: isCloud && !isBorrower, isRefi, loanType, firstTimeBuyer, downPct, setDownPct, creditScore, setCreditScore: setCreditScoreUi, refiPurpose, refiLtvCheck, allGood, someGood, refiPillarCount, purchPillarCount, setTab, handlePillarClick, isPulse, isTabUnlocked, affordIncome, affordDebts, affordDown, affordTerm, affordRate, affordLoanType, affordTargetDTI, setAffordTargetDTI, debts, debtFree, salesPrice, setSalesPrice, rate, setRate, term, setTerm, setLoanType, userLoanTypeRef, setAutoJumboSwitch, confirmAffordApply, setConfirmAffordApply, getHighBalLimit: getCountyHighBal, propType, incomes, subjectRentalIncome, otherIncome, otherIncome2, reos, propertyCounty, propertyState, StopLight, Card, Sec, Inp, Note, Progress, Hero, MRow, GuidedNextButton}} />}
 {/* ═══ TAX SAVINGS / SCHEDULE E ═══ */}
-{tab === "tax" && <TaxContent {...{T, isDesktop, calc, fmt, loanPurpose, subjectRentalIncome, appreciationRate, setAppreciationRate, assessedLand, setAssessedLand, assessedImprovements, setAssessedImprovements, rentalSharePctOverride, setRentalSharePctOverride, schedEVacancyPct, setSchedEVacancyPct, schedEMgmtPct, setSchedEMgmtPct, occupiedUnits, setOccupiedUnits, propType, married, setMarried, FILING_STATUSES, taxState, setTaxState, STATE_NAMES, STATE_TAX, FED_BRACKETS, FED_STD_DEDUCTION, showFedBrackets, setShowFedBrackets, showStateBrackets, setShowStateBrackets, isPulse, markTouched, setTab, Hero, Card, Sec, Inp, Sel, Note, MRow, InfoTip, GuidedNextButton}} />}
+{tab === "tax" && <TaxContent {...{T, isDesktop, calc, fmt, taxIncomeOverride, setTaxIncomeOverride, loanPurpose, subjectRentalIncome, appreciationRate, setAppreciationRate, assessedLand, setAssessedLand, assessedImprovements, setAssessedImprovements, rentalSharePctOverride, setRentalSharePctOverride, schedEVacancyPct, setSchedEVacancyPct, schedEMgmtPct, setSchedEMgmtPct, occupiedUnits, setOccupiedUnits, propType, married, setMarried, FILING_STATUSES, taxState, setTaxState, STATE_NAMES, STATE_TAX, FED_BRACKETS, FED_STD_DEDUCTION, showFedBrackets, setShowFedBrackets, showStateBrackets, setShowStateBrackets, isPulse, markTouched, setTab, Hero, Card, Sec, Inp, Sel, Note, MRow, InfoTip, GuidedNextButton}} />}
 {/* ═══ CALIFORNIA PROP 19 TRANSFER ═══ */}
 {tab === "prop19" && <Prop19Content {...{T, isDesktop, fmt, prop19, prop19Eligibility, setProp19Eligibility, prop19OldTaxableValue, setProp19OldTaxableValue, prop19OldSalePrice, setProp19OldSalePrice, prop19SaleDate, setProp19SaleDate, prop19PurchaseDate, setProp19PurchaseDate, prop19TransfersUsed, setProp19TransfersUsed, city, propertyCounty, prop19RateOverride, setProp19RateOverride, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, Hero, Card, Sec, Inp, Note, MRow}} />}
 {/* ═══ SELLER NET ═══ */}
@@ -11343,6 +11352,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    assessedLand, setAssessedLand, assessedImprovements, setAssessedImprovements,
    rentalSharePctOverride, setRentalSharePctOverride,
    schedEVacancyPct, setSchedEVacancyPct, schedEMgmtPct, setSchedEMgmtPct,
+   /* Tax-only income override (Filing Status card, 2026-11-29) */
+   taxIncomeOverride, setTaxIncomeOverride,
    /* Rent line in Payment Breakdown + units occupied (2026-10-27) */
    rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount,
    /* Sell */

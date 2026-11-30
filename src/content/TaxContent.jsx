@@ -1,4 +1,4 @@
-import { FONT } from "../lib/fonts.js";
+import { FONT, MONO } from "../lib/fonts.js";
 import { washOn } from "../lib/onColor.js";
 import React from "react";
 import { devCheckProps } from "../lib/devPropCheck.js";
@@ -9,9 +9,10 @@ import PassiveLossNote from "../components/PassiveLossNote";
 
 export default function TaxContent(props) {
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
-  if (import.meta.env.DEV) devCheckProps("TaxContent", props, ["T", "isDesktop", "calc", "fmt", "loanPurpose", "subjectRentalIncome", "appreciationRate", "setAppreciationRate", "assessedLand", "setAssessedLand", "assessedImprovements", "setAssessedImprovements", "rentalSharePctOverride", "setRentalSharePctOverride", "schedEVacancyPct", "setSchedEVacancyPct", "schedEMgmtPct", "setSchedEMgmtPct", "occupiedUnits", "setOccupiedUnits", "propType", "married", "setMarried", "FILING_STATUSES", "taxState", "setTaxState", "STATE_NAMES", "STATE_TAX", "FED_BRACKETS", "FED_STD_DEDUCTION", "showFedBrackets", "setShowFedBrackets", "showStateBrackets", "setShowStateBrackets", "isPulse", "markTouched", "setTab", "Hero", "Card", "Sec", "Inp", "Sel", "Note", "MRow", "InfoTip", "GuidedNextButton"]);
+  if (import.meta.env.DEV) devCheckProps("TaxContent", props, ["T", "isDesktop", "calc", "fmt", "taxIncomeOverride", "setTaxIncomeOverride", "loanPurpose", "subjectRentalIncome", "appreciationRate", "setAppreciationRate", "assessedLand", "setAssessedLand", "assessedImprovements", "setAssessedImprovements", "rentalSharePctOverride", "setRentalSharePctOverride", "schedEVacancyPct", "setSchedEVacancyPct", "schedEMgmtPct", "setSchedEMgmtPct", "occupiedUnits", "setOccupiedUnits", "propType", "married", "setMarried", "FILING_STATUSES", "taxState", "setTaxState", "STATE_NAMES", "STATE_TAX", "FED_BRACKETS", "FED_STD_DEDUCTION", "showFedBrackets", "setShowFedBrackets", "showStateBrackets", "setShowStateBrackets", "isPulse", "markTouched", "setTab", "Hero", "Card", "Sec", "Inp", "Sel", "Note", "MRow", "InfoTip", "GuidedNextButton"]);
   const {
   T, isDesktop, calc, fmt,
+  taxIncomeOverride = null, setTaxIncomeOverride = null,
   loanPurpose, subjectRentalIncome, appreciationRate, setAppreciationRate,
   assessedLand, setAssessedLand, assessedImprovements, setAssessedImprovements,
   rentalSharePctOverride, setRentalSharePctOverride,
@@ -195,6 +196,29 @@ export default function TaxContent(props) {
  const mStateSav = stateSav / 12;
 
  const FILING_LABELS = { Single: "Single", MFJ: "Married, Joint", MFS: "Married, Separate", HOH: "Head of Household" };
+ // Tax-only income override (Filing Status card). The pill beside every
+ // "Income" figure says which income the estimate uses and jumps to the
+ // switch, so an LO can swap in the borrower's real income in one click.
+ const overridden = !!calc.taxIncomeOverridden;
+ const jumpToTaxIncome = () => {
+  if (!overridden && setTaxIncomeOverride) setTaxIncomeOverride(Math.max(1, Math.round(calc.qualYearlyInc || 0)) || 1);
+  const el = typeof document !== "undefined" ? document.querySelector('[data-field="tax-income-override"]') : null;
+  if (el) {
+   el.scrollIntoView({ behavior: "smooth", block: "center" });
+   setTimeout(() => el.querySelector("input")?.focus(), 350);
+  }
+ };
+ const incomeLabel = () => (
+  <div style={{ fontSize: 11, color: T.textSecondary, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+   Income
+   {setTaxIncomeOverride ? (
+    <button onClick={jumpToTaxIncome} title={overridden ? "Using the actual income you entered. Click to change it." : "Using qualifying income. Click to enter their actual income for taxes."}
+     style={{ padding: "1px 7px", borderRadius: 9999, border: `1px solid ${overridden ? T.blue : T.separator}`, background: overridden ? `${T.blue}12` : "transparent", color: overridden ? T.blue : T.textTertiary, fontSize: 9, fontFamily: MONO, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", cursor: "pointer", lineHeight: 1.5 }}>
+     {overridden ? "Actual · Edit" : "Qualifying · Edit"}
+    </button>
+   ) : null}
+  </div>
+ );
  const hasStateIncomeTax = stateInfo.type !== "none";
  const saltIsCapped = (calc.saltUncapped || 0) > (calc.saltCap || 0);
  const saltPhasing = calc.yearlyInc > (married === "MFS" ? 252500 : 505000);
@@ -367,6 +391,32 @@ export default function TaxContent(props) {
     <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 10 }}>
      Affects the standard deductions (federal and {taxState}), both bracket tables, and the SALT and mortgage-interest caps. Married Filing Jointly typically gets the largest deductions; Married, Separate uses half caps.
     </div>
+    {setTaxIncomeOverride && (
+     <div data-field="tax-income-override" style={{ marginTop: 16, paddingTop: 14, borderTop: `1px solid ${T.separator}` }}>
+      <div style={{ fontSize: 10, fontFamily: MONO, fontWeight: 600, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary, marginBottom: 8 }}>Income for the tax estimate</div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+       {[
+        { key: "qual", label: `Qualifying income${calc.qualYearlyInc > 0 ? ` · ${fmt(calc.qualYearlyInc)}` : ""}`, on: !overridden, pick: () => setTaxIncomeOverride(null) },
+        { key: "actual", label: "Actual income (different)", on: overridden, pick: () => { if (!overridden) setTaxIncomeOverride(Math.max(1, Math.round(calc.qualYearlyInc || 0)) || 1); } },
+       ].map(o => (
+        <button key={o.key} onClick={o.pick} aria-pressed={o.on}
+         style={{ padding: "10px 18px", borderRadius: 9999, border: o.on ? `2px solid ${T.blue}` : `1px solid ${T.separator}`, background: o.on ? `${T.blue}15` : T.inputBg, color: o.on ? T.blue : T.textSecondary, fontWeight: 600, fontSize: 13, fontFamily: FONT, cursor: "pointer", transition: "all 0.15s" }}>
+         {o.label}
+        </button>
+       ))}
+      </div>
+      {overridden && (
+       <div style={{ marginTop: 12, maxWidth: 320 }}>
+        <Inp label="Actual gross income (annual)" value={Number(taxIncomeOverride) || 0} onChange={v => setTaxIncomeOverride(Number(v) > 0 ? Number(v) : 1)} />
+       </div>
+      )}
+      <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 10, lineHeight: 1.6 }}>
+       {overridden
+        ? `The tax savings below use this figure. Qualifying income${calc.qualYearlyInc > 0 ? ` (${fmt(calc.qualYearlyInc)})` : ""} still drives DTI and approval.`
+        : "Use this when their real income differs from what they qualify on, such as bonus, RSUs or side income the lender doesn't count. It changes the tax estimate only, never DTI."}
+      </div>
+     </div>
+    )}
    </Card>
   </Sec>
 
@@ -383,7 +433,7 @@ export default function TaxContent(props) {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
        <div style={{ background: `${T.orange}08`, borderRadius: 10, padding: "10px 12px", border: `1px solid ${T.orange}22` }}>
         <div style={{ fontSize: 10, color: T.orange, fontWeight: 700, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>Year 1: Before Owning</div>
-        <div style={{ fontSize: 11, color: T.textSecondary }}>Income</div>
+        {incomeLabel()}
         <div style={{ fontSize: 14, fontWeight: 700, fontFamily: FONT }}>{fmt(calc.yearlyInc)}</div>
         <div style={{ fontSize: 11, color: T.textSecondary, marginTop: 4, display: "flex", alignItems: "center", flexWrap: "wrap" }}>{fedRenterItemizes ? `Best Deduction (itemized: ${taxState} tax)` : "Best Deduction (standard)"}{InfoTip && <InfoTip text={TIPS.bestDeduction} />}</div>
         <div style={{ fontSize: 13, fontWeight: 600, fontFamily: FONT, color: T.textSecondary }}>−{fmt(fedDeductionBefore)}</div>
@@ -392,7 +442,7 @@ export default function TaxContent(props) {
        </div>
        <div style={{ background: `${T.green}08`, borderRadius: 10, padding: "10px 12px", border: `1px solid ${T.green}22` }}>
         <div style={{ fontSize: 10, color: T.green, fontWeight: 700, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>Year 2: After Owning</div>
-        <div style={{ fontSize: 11, color: T.textSecondary }}>Income</div>
+        {incomeLabel()}
         <div style={{ fontSize: 14, fontWeight: 700, fontFamily: FONT }}>{fmt(calc.yearlyInc)}</div>
         <div style={{ fontSize: 11, color: T.textSecondary, marginTop: 4 }}>{calc.fedItemizes ? "Itemized Deduction" : "Standard Deduction"}</div>
         <div style={{ fontSize: 13, fontWeight: 600, fontFamily: FONT, color: T.textSecondary }}>−{fmt(fedDeductionAfter)}</div>
@@ -455,7 +505,7 @@ export default function TaxContent(props) {
        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
         <div style={{ background: `${T.orange}08`, borderRadius: 10, padding: "10px 12px", border: `1px solid ${T.orange}22` }}>
          <div style={{ fontSize: 10, color: T.orange, fontWeight: 700, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>Year 1: Before Owning</div>
-         <div style={{ fontSize: 11, color: T.textSecondary }}>Income</div>
+         {incomeLabel()}
          <div style={{ fontSize: 14, fontWeight: 700, fontFamily: FONT }}>{fmt(calc.yearlyInc)}</div>
          <div style={{ fontSize: 11, color: T.textSecondary, marginTop: 4 }}>Standard Deduction</div>
          <div style={{ fontSize: 13, fontWeight: 600, fontFamily: FONT, color: T.textSecondary }}>−{fmt(calc.stStdDeduction)}</div>
@@ -464,7 +514,7 @@ export default function TaxContent(props) {
         </div>
         <div style={{ background: `${T.green}08`, borderRadius: 10, padding: "10px 12px", border: `1px solid ${T.green}22` }}>
          <div style={{ fontSize: 10, color: T.green, fontWeight: 700, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>Year 2: After Owning</div>
-         <div style={{ fontSize: 11, color: T.textSecondary }}>Income</div>
+         {incomeLabel()}
          <div style={{ fontSize: 14, fontWeight: 700, fontFamily: FONT }}>{fmt(calc.yearlyInc)}</div>
          <div style={{ fontSize: 11, color: T.textSecondary, marginTop: 4 }}>{calc.stateItemizes ? "Itemized Deduction" : "Standard Deduction"}</div>
          <div style={{ fontSize: 13, fontWeight: 600, fontFamily: FONT, color: T.textSecondary }}>−{fmt(stateDeductionAfter)}</div>
