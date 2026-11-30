@@ -936,7 +936,7 @@ function EscrowCalendar({
 
 export default function CostsContent(props) {
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
-  if (import.meta.env.DEV) devCheckProps("CostsContent", props, ["T", "isDesktop", "calc", "fmt", "fmt2", "isRefi", "downPct", "underwritingFee", "setUnderwritingFee", "processingFee", "setProcessingFee", "adminFee", "setAdminFee", "lenderWireFee", "setLenderWireFee", "discountPts", "setDiscountPts", "originatorComp", "setOriginatorComp", "appraisalFee", "setAppraisalFee", "creditReportFee", "setCreditReportFee", "floodCertFee", "setFloodCertFee", "mersFee", "setMersFee", "taxServiceFee", "setTaxServiceFee", "escrowFee", "setEscrowFee", "courierFee", "setCourierFee", "loanTieInFee", "setLoanTieInFee", "notaryFee", "setNotaryFee", "envProtectionLien", "setEnvProtectionLien", "titleInsurance", "setTitleInsurance", "titleSearch", "setTitleSearch", "settlementFee", "setSettlementFee", "transferTaxCity", "setTransferTaxCity", "transferTaxSplit", "setTransferTaxSplit", "transferTaxCountySplit", "setTransferTaxCountySplit", "city", "propertyState", "propertyCounty", "salesPrice", "getTTCitiesForState", "getTTForCity", "recordingFee", "setRecordingFee", "ownersTitleIns", "setOwnersTitleIns", "homeWarranty", "setHomeWarranty", "hoa", "hoaTransferFee", "setHoaTransferFee", "buyerPaysComm", "setBuyerPaysComm", "buyerCommPct", "setBuyerCommPct", "closingMonth", "setClosingMonth", "closingDay", "setClosingDay", "closingYear", "setClosingYear", "propertyTaxesInstallment", "setPropertyTaxesInstallment", "sellersProratedTaxCredit", "setSellersProratedTaxCredit", "annualIns", "setAnnualIns", "includeEscrow", "setIncludeEscrow", "lenderCredit", "setLenderCredit", "sellerCredit", "setSellerCredit", "realtorCredit", "setRealtorCredit", "emd", "setEmd", "emdPct", "setEmdPct", "emdPaid", "setEmdPaid", "customFees", "setCustomFees", "hiddenFees", "setHiddenFees", "emdLocked", "setEmdLocked", "emdFlat", "setEmdFlat", "Hero", "Card", "Sec", "Inp", "Sel", "Note", "MRow", "GuidedNextButton", "skillLevel", "isPulse", "markTouched", "ClusterContinue"]);
+  if (import.meta.env.DEV) devCheckProps("CostsContent", props, ["T", "isDesktop", "calc", "fmt", "fmt2", "isRefi", "downPct", "underwritingFee", "setUnderwritingFee", "processingFee", "setProcessingFee", "adminFee", "setAdminFee", "lenderWireFee", "setLenderWireFee", "discountPts", "setDiscountPts", "originatorComp", "setOriginatorComp", "appraisalFee", "setAppraisalFee", "creditReportFee", "setCreditReportFee", "floodCertFee", "setFloodCertFee", "mersFee", "setMersFee", "taxServiceFee", "setTaxServiceFee", "escrowFee", "setEscrowFee", "courierFee", "setCourierFee", "loanTieInFee", "setLoanTieInFee", "notaryFee", "setNotaryFee", "envProtectionLien", "setEnvProtectionLien", "titleInsurance", "setTitleInsurance", "titleSearch", "setTitleSearch", "settlementFee", "setSettlementFee", "transferTaxCity", "setTransferTaxCity", "transferTaxSplit", "setTransferTaxSplit", "transferTaxCountySplit", "setTransferTaxCountySplit", "city", "propertyState", "propertyCounty", "salesPrice", "getTTCitiesForState", "getTTForCity", "recordingFee", "setRecordingFee", "ownersTitleIns", "setOwnersTitleIns", "homeWarranty", "setHomeWarranty", "hoa", "hoaTransferFee", "setHoaTransferFee", "buyerPaysComm", "setBuyerPaysComm", "buyerCommPct", "setBuyerCommPct", "closingMonth", "setClosingMonth", "closingDay", "setClosingDay", "closingYear", "setClosingYear", "propertyTaxesInstallment", "setPropertyTaxesInstallment", "sellersProratedTaxCredit", "setSellersProratedTaxCredit", "annualIns", "setAnnualIns", "includeEscrow", "setIncludeEscrow", "lenderCredit", "setLenderCredit", "sellerCredit", "setSellerCredit", "sellerCreditPct", "setSellerCreditPct", "realtorCredit", "setRealtorCredit", "emd", "setEmd", "emdPct", "setEmdPct", "emdPaid", "setEmdPaid", "customFees", "setCustomFees", "hiddenFees", "setHiddenFees", "emdLocked", "setEmdLocked", "emdFlat", "setEmdFlat", "Hero", "Card", "Sec", "Inp", "Sel", "Note", "MRow", "GuidedNextButton", "skillLevel", "isPulse", "markTouched", "ClusterContinue"]);
   const {
   T, isDesktop, calc, fmt, fmt2,
   isRefi, downPct,
@@ -984,6 +984,7 @@ export default function CostsContent(props) {
   setRefiNewEscrowTax, setRefiNewEscrowIns,
   lenderCredit, setLenderCredit,
   sellerCredit, setSellerCredit,
+  sellerCreditPct = null, setSellerCreditPct = () => {},
   realtorCredit, setRealtorCredit,
   emd, setEmd, emdPct, setEmdPct, emdPaid, setEmdPaid,
   Hero, Card, Sec, Inp, Sel, Note, MRow,
@@ -1703,8 +1704,34 @@ export default function CostsContent(props) {
         <LetterSection title="Credits" total={`−${fmt2((calc.totalCredits || 0) - (isRefi ? 0 : (calc.emdCredit || 0)))}`} totalColor={T.green}>
         {!isRefi && (
           <FeeRow label="Seller Credit"   value={sellerCredit}  onChange={setSellerCredit}  alwaysEdit
-            hidden={isHidden("sellerCredit")} onDelete={() => deleteBuiltin("sellerCredit")}
-            explainer="Negotiated credit from seller toward buyer's closing costs" />
+            readOnly={sellerCreditPct != null}
+            hidden={isHidden("sellerCredit")} onDelete={() => { setSellerCreditPct(null); deleteBuiltin("sellerCredit"); }}
+            calc={sellerCreditPct != null && salesPrice > 0 ? `${sellerCreditPct}% × ${fmt(salesPrice)}` : null}
+            prefixEditor={(
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <span role="group" aria-label="Enter seller credit as dollars or percent of price" style={{ display: "inline-flex", border: `1px solid ${T.separator}`, borderRadius: 9999, overflow: "hidden" }}>
+                  {[["$", false], ["%", true]].map(([lab, isPct]) => {
+                    const on = (sellerCreditPct != null) === isPct;
+                    return (
+                      <button key={lab} type="button" aria-pressed={on}
+                        title={isPct ? "Enter as a percent of the price" : "Enter a dollar amount"}
+                        onClick={() => {
+                          if (on) return;
+                          if (isPct) setSellerCreditPct(salesPrice > 0 && sellerCredit > 0 ? Math.round(sellerCredit / salesPrice * 10000) / 100 : 0);
+                          else setSellerCreditPct(null);
+                        }}
+                        style={{ border: "none", cursor: on ? "default" : "pointer", padding: "1px 9px", fontSize: 11, fontWeight: 700, fontFamily: FONT, background: on ? (T.cta || ACCENT) : "transparent", color: on ? "#fff" : T.textSecondary }}>
+                        {lab}
+                      </button>
+                    );
+                  })}
+                </span>
+                {sellerCreditPct != null && (
+                  <CompactNumPill value={sellerCreditPct} onChange={setSellerCreditPct} suffix="%" min={0} max={100} width={52} title="Seller credit as a percent of the sales price" />
+                )}
+              </span>
+            )}
+            explainer="Negotiated credit from seller toward buyer's closing costs. Enter a dollar amount, or a percent of the price that follows the price as it changes." />
         )}
         {!isRefi && (
           <FeeRow label="Realtor Credit"  value={realtorCredit} onChange={setRealtorCredit} alwaysEdit

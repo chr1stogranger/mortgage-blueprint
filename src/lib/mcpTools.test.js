@@ -44,8 +44,8 @@ describe("tool registry", () => {
 });
 
 describe("estimate_max_home_price", () => {
-  it("matches the Qualify solver: $150K, $500/mo debts, $60K, 6.5%, Texas → $730,000", async () => {
-    const r = await run("estimate_max_home_price", { annual_income: 150000, monthly_debts: 500, cash_available: 60000, interest_rate: 6.5, state: "Texas" });
+  it("matches the Qualify solver with no closing costs: $150K, $500/mo debts, $60K, 6.5%, Texas → $730,000", async () => {
+    const r = await run("estimate_max_home_price", { annual_income: 150000, monthly_debts: 500, cash_available: 60000, interest_rate: 6.5, state: "Texas", closing_costs_pct: 0 });
     expect(r.isError).toBeUndefined();
     const s = r.structuredContent;
     expect(s.max_price).toBe(730000);
@@ -61,7 +61,7 @@ describe("estimate_max_home_price", () => {
     expect(s.assumptions.join(" ")).toMatch(/Texas's average effective rate of 1\.68%/);
   });
   it("normalizes a 2-letter / abbreviated state and refuses a non-state instead of guessing", async () => {
-    expect((await run("estimate_max_home_price", { annual_income: 150000, monthly_debts: 500, cash_available: 60000, interest_rate: 6.5, state: "tx" })).structuredContent.max_price).toBe(730000);
+    expect((await run("estimate_max_home_price", { annual_income: 150000, monthly_debts: 500, cash_available: 60000, interest_rate: 6.5, state: "tx", closing_costs_pct: 0 })).structuredContent.max_price).toBe(730000);
     expect(resolveStateName("District of Columbia")).toBe("District of Columbia");
     // normalizeState doesn't know abbreviations like "Calif." — the tool must
     // refuse rather than fall back to a default tax rate.
@@ -70,6 +70,16 @@ describe("estimate_max_home_price", () => {
       expect(bad.isError).toBe(true);
       expect(text(bad)).toMatch(/US state/);
     }
+  });
+  it("takes 2.5% closing costs out of the cash before the down payment by default", async () => {
+    const r = await run("estimate_max_home_price", { annual_income: 150000, monthly_debts: 500, cash_available: 60000, interest_rate: 6.5, state: "Texas" });
+    const s = r.structuredContent;
+    expect(s.closing_costs_pct).toBe(2.5);
+    expect(s.closing_costs).toBeCloseTo(s.max_price * 0.025, 0);
+    expect(s.cash_to_close).toBeLessThanOrEqual(60000.01);
+    expect(s.max_price).toBeLessThan(730000);
+    expect(s.assumptions.join(" ")).toMatch(/Closing costs and prepaids estimated at 2\.5% of price/);
+    expect(text(r)).toMatch(/Cash to close \$[\d,]+: \$[\d,]+ down/);
   });
   it("explains a jumbo switch above the county limit", async () => {
     const r = await run("estimate_max_home_price", { annual_income: 480000, monthly_debts: 500, cash_available: 700000, interest_rate: 6.5, state: "CA", county: "Alameda", city: "Oakland" });

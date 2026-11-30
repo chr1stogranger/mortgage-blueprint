@@ -85,7 +85,8 @@ function payment(s) {
 const maxPriceInput = z.object({
   annual_income: z.number().positive().describe("Gross (pre-tax) annual household income, $."),
   monthly_debts: z.number().min(0).describe("Monthly debt payments on the credit report (car, student loans, card minimums), $. Not rent."),
-  cash_available: z.number().min(0).describe("Cash available for the down payment, $."),
+  cash_available: z.number().min(0).describe("All cash the buyer can bring to closing, $. Closing costs come out of it first; the rest goes to the down payment."),
+  closing_costs_pct: z.number().min(0).max(10).default(2.5).describe("Closing costs and prepaids as a percent of price, paid from cash_available before the down payment. Default 2.5."),
   interest_rate: RATE,
   term_years: TERM,
   loan_type: LOAN_TYPE,
@@ -97,6 +98,7 @@ const maxPriceInput = z.object({
 
 const maxPriceOutput = z.object({
   max_price: z.number(), down_payment: z.number(), down_payment_pct: z.number(),
+  closing_costs: z.number(), cash_to_close: z.number(), closing_costs_pct: z.number(),
   loan_amount: z.number(), total_loan_amount: z.number(),
   monthly_payment: PAYMENT_OUT,
   dti_pct: z.number(), program: z.string(), max_dti_pct: z.number(),
@@ -120,16 +122,18 @@ export function estimateMaxHomePrice(a) {
   }
   const tb = propertyTaxBasis(state, a.city);
   const monthlyIncome = a.annual_income / 12;
+  const ccPct = a.closing_costs_pct ?? 2.5;
   const r = solveMaxPrice({
     monthlyIncome, monthlyDebts: a.monthly_debts, cashAvailable: a.cash_available,
     rate: a.interest_rate, termYears: a.term_years, loanType: a.loan_type,
     confLimit, effTaxRate: tb.rate, insMonthly: null, hoaMonthly: a.monthly_hoa || 0,
+    closingCostPct: ccPct / 100,
   });
   const maxDTI = programMaxDTI(a.loan_type);
   if (!r.ok && r.reason === "debts-exceed") {
     return errorResult(`Debts of ${money(a.monthly_debts)}/mo exceed what ${a.loan_type} allows at this income: ${maxDTI}% of ${money(monthlyIncome)}/mo gross is ${money(monthlyIncome * maxDTI / 100)}, leaving nothing for a house payment.`);
   }
-  if (!r.ok) return errorResult(`There isn't enough cash for the minimum ${a.loan_type} down payment at any workable price. Ask how much cash the user has for a down payment.`);
+  if (!r.ok) return errorResult(`${money(a.cash_available)} doesn't cover the minimum ${a.loan_type} down payment plus ${ccPct}% closing costs at any workable price. Ask how much cash the user can bring to closing.`);
   if (r.maxPrice <= 0) return errorResult("At these inputs the estimate comes out under $10,000, which isn't meaningful. Check the income, debts and cash figures with the user.");
 
   const prog = r.program;
@@ -137,7 +141,7 @@ export function estimateMaxHomePrice(a) {
     limitNote,
     tb.assumption,
     "Homeowners insurance estimated at 0.35% of price a year ($1,200 minimum)",
-    "All of the cash goes to the down payment; closing costs (often 2–5% of price) are not set aside",
+    `Closing costs and prepaids estimated at ${ccPct}% of price (${money(r.closing)}) come out of the cash first; the remaining ${money(r.dp)} goes to the down payment`,
     `Qualifies at the ${prog.type} maximum debt-to-income ratio of ${prog.maxDTI}%`,
   ];
   if (prog.type === "Conventional") assumptions.push("Conventional mortgage insurance estimated at a flat 0.5% of the loan a year when the loan is over 80% of price");
@@ -147,11 +151,11 @@ export function estimateMaxHomePrice(a) {
 
   const jumboLine = `Above ${money(confLimit)} this becomes a jumbo loan: 20% down, 43% DTI.`;
   const cap = r.limitedBy === "jumbo" ? `Capped by the ${money(confLimit)} loan limit, not income. ${jumboLine}`
-    : r.limitedBy === "cash" ? `Capped by the down payment: a higher price needs more than ${money(a.cash_available)} down for ${prog.type}.`
+    : r.limitedBy === "cash" ? `Capped by cash to close: a higher price needs more than ${money(a.cash_available)} for the ${prog.minDPpct}% minimum down plus closing costs on ${prog.type}.`
     : `Capped by the ${prog.maxDTI}% max DTI for ${prog.type}.`;
   const lines = [
     `Estimated max home price: ${money(r.maxPrice)} (${a.loan_type}, ${a.term_years}-year at ${rateText(a.interest_rate)}, ${state}).`,
-    `Down ${money(r.dp)} (${r.dpPct.toFixed(1)}%) · loan ${money(r.loan)} · about ${money(r.total)}/mo: principal & interest ${money(r.pi)}, tax ${money(r.tax)}, insurance ${money(r.ins)}${r.mi > 0 ? `, mortgage insurance ${money(r.mi)}` : ""}${a.monthly_hoa > 0 ? `, HOA ${money(a.monthly_hoa)}` : ""} · DTI ${(r.dti * 100).toFixed(1)}%.`,
+    `Cash to close ${money(r.dp + r.closing)}: ${money(r.dp)} down (${r.dpPct.toFixed(1)}%) + ${money(r.closing)} closing costs · loan ${money(r.loan)} · about ${money(r.total)}/mo: principal & interest ${money(r.pi)}, tax ${money(r.tax)}, insurance ${money(r.ins)}${r.mi > 0 ? `, mortgage insurance ${money(r.mi)}` : ""}${a.monthly_hoa > 0 ? `, HOA ${money(a.monthly_hoa)}` : ""} · DTI ${(r.dti * 100).toFixed(1)}%.`,
     cap,
   ];
   if (r.isJumbo) lines.push(`${jumboLine}${r.maxConfPrice > 0 ? ` Max price that keeps the loan under the limit on ${a.loan_type} rules: ${money(r.maxConfPrice)}.` : ""}`);
@@ -161,6 +165,7 @@ export function estimateMaxHomePrice(a) {
 
   return okResult(lines.join("\n"), {
     max_price: r.maxPrice, down_payment: r2(r.dp), down_payment_pct: r2(r.dpPct),
+    closing_costs: r2(r.closing), cash_to_close: r2(r.dp + r.closing), closing_costs_pct: ccPct,
     loan_amount: r2(r.loan), total_loan_amount: r2(r.totalLoan),
     monthly_payment: payment({ pi: r.pi, tax: r.tax, ins: r.ins, mi: r.mi, hoa: a.monthly_hoa || 0, total: r.total }),
     dti_pct: r2(r.dti * 100), program: prog.type, max_dti_pct: prog.maxDTI,
