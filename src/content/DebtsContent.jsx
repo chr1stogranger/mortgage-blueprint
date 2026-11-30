@@ -159,6 +159,9 @@ export default function DebtsContent(props) {
   DEBT_TYPES, GuidedNextButton, ClusterContinue,
   openMismoImport,
   Sec, creditReport = null, setCreditReport, canEditCredit = false, creditScore, setCreditScore, loanType, borrowerNames,
+  // "credit" = only the Credit Report card, "debts" = everything after it
+  // (Overview shows them as two sections); omitted = both (the Debts tab).
+  part,
 } = props;
 
   const [linkOpenId, setLinkOpenId] = useState(null);
@@ -335,10 +338,12 @@ export default function DebtsContent(props) {
     `}</style>
     {/* Bureau-by-bureau scores + pull dates. First in Credit & Debts: scores, then
         the debts off the same credit report. Saving sets the scenario credit score. */}
-    <CreditReportCard T={T} isDesktop={isDesktop} Sec={Sec} Card={Card} creditReport={creditReport} setCreditReport={setCreditReport} canEdit={canEditCredit} creditScore={creditScore} setCreditScore={setCreditScore} ficoMin={calc.ficoMin} loanType={loanType} borrowerNames={borrowerNames} />
+    {part !== "debts" && <CreditReportCard T={T} isDesktop={isDesktop} Sec={Sec} Card={Card} creditReport={creditReport} setCreditReport={setCreditReport} canEdit={canEditCredit} creditScore={creditScore} setCreditScore={setCreditScore} ficoMin={calc.ficoMin} loanType={loanType} borrowerNames={borrowerNames} />}
+    {part !== "credit" && <>
 
-    {/* ─── Own Properties toggle — full width, structural (gates REO tab) ─── */}
-    <div data-field="debts-section" style={{ marginTop: 20, marginBottom: 16 }}>
+    {/* ─── Own Properties toggle — full width, structural (gates REO tab).
+        First thing in the Debts section when Overview splits Credit out. ─── */}
+    <div data-field="debts-section" style={{ marginTop: part === "debts" ? 0 : 20, marginBottom: 16 }}>
       {guideTouched.has("owns-properties-toggle") && ClusterContinue && <ClusterContinue stepId="debts-section" />}
       <div data-field="owns-properties-toggle" className={isPulse("owns-properties-toggle")} style={{ borderRadius: 14, transition: "all 0.3s" }}>
         <Card>
@@ -582,5 +587,6 @@ export default function DebtsContent(props) {
     })()}
 
     <GuidedNextButton />
+    </>}
   </>);
 }

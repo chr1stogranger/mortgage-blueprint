@@ -374,11 +374,16 @@ export default function OverviewTab(props) {
       </CollapsibleSection>
 
       {/* ═══════════════════════════════════════
-          SECTION 5: DEBTS
+          SECTION 5: CREDIT, then DEBTS (split 2026-11-30)
           ═══════════════════════════════════════ */}
       <SectionDivider T={T} />
-      <CollapsibleSection title="Credit & Debts" T={T} id="overview-debts" heroStyle={true}>
-        <LockedSection locked={!!borrowerLocks?.debts} T={T} label="Credit & Debts"><DebtsContent {...props} /></LockedSection>
+      <CollapsibleSection title="Credit" T={T} id="overview-credit" heroStyle={true}>
+        <LockedSection locked={!!borrowerLocks?.debts} T={T} label="Credit"><DebtsContent {...props} part="credit" /></LockedSection>
+      </CollapsibleSection>
+
+      <SectionDivider T={T} />
+      <CollapsibleSection title="Debts" T={T} id="overview-debts" heroStyle={true}>
+        <LockedSection locked={!!borrowerLocks?.debts} T={T} label="Debts"><DebtsContent {...props} part="debts" /></LockedSection>
       </CollapsibleSection>
 
       {/* ═══════════════════════════════════════

@@ -166,6 +166,9 @@ export default function UnifiedHeader({
     window.addEventListener("wheel", onWheel, { passive: true });
     return () => { document.removeEventListener("pointerdown", onDown, true); window.removeEventListener("wheel", onWheel); };
   }, [statPop]);
+  // Top-bar payment = full PITI + MI + HOA (Christo 2026-11-30), not the
+  // escrow-dependent servicer payment. Standalone HELOC keeps its own payment.
+  const allInPayment = calc.housingPayment || calc.displayPayment || 0;
   const statContent = (key) => {
     if (key === "price") {
       const dp = Math.max(0, salesPrice - (calc.baseLoan || 0));
@@ -228,14 +231,24 @@ export default function UnifiedHeader({
         ["__t", "Net Cash", fmt(Math.round(calc.refiNetCashInHand || 0))],
       ] };
     }
+    if (key === "payment" && calc.heloc && calc.heloc.standalone) {
+      return { title: "Monthly Payment", section: "overview-payment", rows: [["__t", "Total Payment", fmt(calc.displayPayment)]] };
+    }
     if (key === "payment") {
-      const rows = [["Principal & Interest", fmt(calc.pi)]];
-      if (calc.purchEscTax ?? includeEscrow) rows.push(["Property Tax", fmt(calc.monthlyTax)]);
-      if (calc.purchEscIns ?? includeEscrow) rows.push(["Insurance", fmt(calc.ins)]);
-      if ((calc.monthlyMI || 0) > 0) rows.push([loanType === "FHA" ? "MIP" : "PMI", fmt(calc.monthlyMI)]);
-      rows.push(["__t", "Total Payment", fmt(calc.displayPayment)]);
-      // HOA goes to the association, not the servicer (2026-11-25).
-      if ((hoa || 0) > 0) rows.push(["HOA (paid separately)", fmt(hoa)]);
+      // All-in monthly (Christo 2026-11-30): P&I + tax + insurance + MI + HOA,
+      // whatever is escrowed. The mortgage (servicer) payment shows under it.
+      const r = isRefi && (calc.refiNewLoanAmt || 0) > 0;
+      const piV = r ? calc.refiNewPi : calc.pi, taxV = r ? calc.refiNewMonthlyTax : calc.monthlyTax,
+        insV = r ? calc.refiNewMonthlyIns : calc.ins, miV = r ? calc.refiNewMI : calc.monthlyMI;
+      const rows = [["Principal & Interest", fmt(piV)]];
+      if ((taxV || 0) > 0) rows.push(["Property Tax", fmt(taxV)]);
+      if ((insV || 0) > 0) rows.push(["Insurance", fmt(insV)]);
+      if ((miV || 0) > 0) rows.push([loanType === "FHA" ? "MIP" : "PMI", fmt(miV)]);
+      if ((hoa || 0) > 0) rows.push(["HOA", fmt(hoa)]);
+      const rest = (allInPayment || 0) - [piV, taxV, insV, miV, hoa].reduce((a, v) => a + (Number(v) || 0), 0);
+      if (rest > 1) rows.push(["Second lien", fmt(rest)]);
+      rows.push(["__t", "Total Monthly", fmt(allInPayment)]);
+      if (Math.round(calc.displayPayment || 0) !== Math.round(allInPayment || 0)) rows.push(["Mortgage payment (to servicer)", fmt(calc.displayPayment)]);
       return { title: "Monthly Payment", section: "overview-payment", rows };
     }
     if (key === "dti") {
@@ -410,13 +423,13 @@ export default function UnifiedHeader({
     <Stat label="Value" value={fmtBar(salesPrice)} statKey="price" />
     <Stat label="Loan Amount" short="Loan" value={fmtBar(calc.refiNewLoanAmt || 0)} statKey="price" />
     <Stat label="Savings" value={`${(calc.refiMonthlyTotalSavings || 0) < 0 ? "−" : ""}${fmtBar(Math.abs(Math.round(calc.refiMonthlyTotalSavings || 0)))}/mo`} color={(calc.refiMonthlyTotalSavings || 0) >= 0 ? T.green : T.red} statKey="savings" />
-    <Stat label={roomy ? "Monthly Payment" : "Payment"} value={fmtBar(calc.displayPayment)} statKey="payment" />
+    <Stat label={roomy ? "Monthly Payment" : "Payment"} value={fmtBar(allInPayment)} statKey="payment" />
     <Stat label="Net Cash" value={`${(calc.refiNetCashInHand || 0) < 0 ? "−" : ""}${fmtBar(Math.abs(Math.round(calc.refiNetCashInHand || 0)))}`} color={(calc.refiNetCashInHand || 0) >= 0 ? T.green : T.red} statKey="netcash" />
   </>) : (<>
     <Stat label={roomy ? "Purchase Price" : "Price"} value={fmtBar(salesPrice)} statKey="price" />
     <Stat label={roomy ? "Down Payment" : "Down"} value={((downPct || 0)).toFixed(0) + "%"} sub={roomy && !noPrice ? fmtFull((Number(salesPrice) || 0) * (downPct || 0) / 100) : null} statKey="down" />
     <Stat label={isDesktop ? "Cash to Close" : "Cash Close"} short="To Close" value={orDash(fmtBar(calc.cashToClose))} statKey="cashclose" />
-    <Stat label={roomy ? "Monthly Payment" : "Payment"} value={orDash(fmtBar(calc.displayPayment))} statKey="payment" />
+    <Stat label={roomy ? "Monthly Payment" : "Payment"} value={orDash(fmtBar(allInPayment))} statKey="payment" />
     {calc.qualMethod === "dscr" ? (
       calc.dscr && calc.dscr.ratio !== null && <Stat label="DSCR" value={calc.dscr.ratio.toFixed(2)} color={calc.dscr.pass ? T.text : T.red} statKey="qualbadge" />
     ) : calc.qualMethod === "assets" ? (
