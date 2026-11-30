@@ -46,6 +46,7 @@ import { DEFAULT_APPLY_URL, getApplyUrl, applyHref } from "./lib/applyUrl.js";
 import { readLoCode, identityFromLoCard } from "./lib/loLink.js";
 import Icon from "./Icon";
 import { CA_TAX_HUB_URL } from "./lib/seoPaths.js";
+import TaxSitePanel, { TAX_PANEL_MIN_W, TAX_PANEL_MAX_W, canFrameTaxSite } from "./components/TaxSitePanel.jsx";
 import MobileTabBar, { MOBILE_TAB_BAR_HEIGHT, useKeyboardOpen } from "./components/MobileTabBar.jsx";
 import { logTeamTap, setTeamTapContext } from "./lib/teamTap.js";
 import { teamPeople, TeamSidebarBlock, TeamRail, TeamStrip, TeamSheetBody, TEAM_STRIP_HEIGHT } from "./components/TeamContact.jsx";
@@ -5510,6 +5511,22 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   try { return Math.max(560, Math.round(window.innerWidth * 0.52)); } catch { return 640; }
  });
  const [refiPreviewDragging, setRefiPreviewDragging] = useState(false);
+ // Property-tax site docked on the right (Christo 2026-11-29): opened from
+ // "All cities' rates", stays open across tabs and reloads until closed.
+ const [taxPanelOpen, setTaxPanelOpen] = useState(() => { try { return localStorage.getItem('bp_tax_panel_open') === '1'; } catch { return false; } });
+ useEffect(() => { try { localStorage.setItem('bp_tax_panel_open', taxPanelOpen ? '1' : '0'); } catch { /* ignore */ } }, [taxPanelOpen]);
+ const [taxPanelW, setTaxPanelW] = useState(() => {
+  try { const w = parseInt(localStorage.getItem('bp_tax_panel_w'), 10); if (w >= TAX_PANEL_MIN_W && w <= TAX_PANEL_MAX_W) return w; } catch { /* ignore */ }
+  try { return Math.min(620, Math.max(TAX_PANEL_MIN_W, Math.round(window.innerWidth * 0.4))); } catch { return 560; }
+ });
+ useEffect(() => {
+  const open = () => { setTaxPanelOpen(true); setRefiPreviewOpen(false); };
+  window.addEventListener('bp:open-tax-site', open);
+  return () => window.removeEventListener('bp:open-tax-site', open);
+ }, []);
+ // Blueprint mode only, on blueprint.realstack.app (the pages refuse other
+ // framers), and never on top of the Live PDF panel.
+ const taxPanelShown = taxPanelOpen && appMode === "blueprint" && canFrameTaxSite() && !(isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC");
  const startRefiPreviewResize = (e) => {
   e.preventDefault();
   setRefiPreviewDragging(true);
@@ -9589,6 +9606,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   {/* ── Docked live PDF preview — a resizable RIGHT panel, the Ops pattern
       (Christo 2026-08-04). Flush to the edge, full height, drag the left rail
       to resize; the main container gets matching right padding. Desktop only. */}
+  {taxPanelShown && (
+   <TaxSitePanel T={T} darkMode={darkMode} onClose={() => setTaxPanelOpen(false)} city={city} docked={isDesktop} width={taxPanelW} setWidth={setTaxPanelW} />
+  )}
   {isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC" && (
    <div style={{ position: "fixed", top: 96, right: 0, bottom: 0, width: refiPreviewW, zIndex: 900, display: "flex", flexDirection: "column", background: darkMode ? "rgba(10,17,32,0.88)" : "rgba(240,246,252,0.92)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", borderLeft: `1px solid ${T.glassBorder || T.separator}`, boxShadow: darkMode ? "-8px 0 30px rgba(0,0,0,0.35)" : "-8px 0 30px rgba(10,17,32,0.10)", overflow: "hidden" }}>
     {/* Resize rail */}
@@ -9747,7 +9767,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     </div>
    </div>
   )}
-  <div style={{ minHeight: "100vh", background: "transparent", position: "relative", zIndex: 1, color: T.text, fontFamily: FONT, width: "100%", overflowX: "clip", boxSizing: "border-box", display: isDesktop ? "flex" : "block", paddingRight: (isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC") ? refiPreviewW : 0 }}>
+  <div style={{ minHeight: "100vh", background: "transparent", position: "relative", zIndex: 1, color: T.text, fontFamily: FONT, width: "100%", overflowX: "clip", boxSizing: "border-box", display: isDesktop ? "flex" : "block", paddingRight: (isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC") ? refiPreviewW : (taxPanelShown && isDesktop) ? taxPanelW : 0 }}>
    <style>{`html, body, #root { overflow-x: hidden !important; max-width: 100vw !important; width: 100% !important; -webkit-text-size-adjust: 100%; box-sizing: border-box !important; background: ${T.bg}; }
     *, *::before, *::after { box-sizing: border-box; }
     input::placeholder { color: ${T.textTertiary} !important; opacity: 0.7; font-weight: 400 !important; }

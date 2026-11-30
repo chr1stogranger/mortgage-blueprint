@@ -8,7 +8,7 @@ import { devCheckProps } from "../lib/devPropCheck.js";
 import { refiStructureTargets, activeRefiStructure } from "../lib/refiStructures.js";
 import { NV_CITY_TAX_RATES } from "../citiesData.js";
 import CityTaxRatesSheet from "../components/CityTaxRatesSheet.jsx";
-import TaxSitePanel, { canFrameTaxSite } from "../components/TaxSitePanel.jsx";
+import { canFrameTaxSite, openTaxSitePanel } from "../components/TaxSitePanel.jsx";
 import { CA_CITY_TAX_INFO } from "../data/caTaxRates.js";
 import { CA_FIXED_ASSESSMENT_CITIES } from "../data/caFixedAssessments.js";
 import { CA_TAX_BILL_LOOKUP } from "../data/caTaxBillLookup.js";
@@ -270,9 +270,6 @@ export default function CalculatorContent(props) {
   // so that Property Tax and PMI breakdowns expand/collapse together.
   const [pmiExpanded, setPmiExpanded] = useState(false);
   const [cityRatesOpen, setCityRatesOpen] = useState(false);
-  // On blueprint.realstack.app the button opens the public tax hub in a right
-  // panel (Christo 2026-11-29); the native app and localhost keep the sheet.
-  const [taxSiteOpen, setTaxSiteOpen] = useState(false);
   const [piExpanded, setPiExpanded] = useState(false); // Principal & Interest split disclosure
   // A ?listing= flyer opens with its buydown already mapped out — show the
   // year table instead of a collapsed "Details" link (MortgageBlueprint sets
@@ -1587,9 +1584,11 @@ export default function CalculatorContent(props) {
           <div style={trStyle}>
            <span style={{ ...labStyle, flexWrap: "wrap", rowGap: 2, minWidth: 0 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>Base Rate ({taxCityLabel}) <LockBtn locked={taxRateLocked} onClick={toggleRateLock} /></span>
-            {/* Compare against every sourced CA city (Christo 2026-10-22). */}
+            {/* Compare against every sourced CA city (Christo 2026-10-22). On
+                blueprint.realstack.app it opens the tax site docked on the
+                right (Christo 2026-11-29); the native app keeps the sheet. */}
             {propertyState === "California" && (
-             <button type="button" onClick={() => (canFrameTaxSite() ? setTaxSiteOpen(true) : setCityRatesOpen(true))}
+             <button type="button" onClick={() => (canFrameTaxSite() ? openTaxSitePanel() : setCityRatesOpen(true))}
               style={{ background: "none", border: "none", padding: 0, marginLeft: 3, cursor: "pointer", fontSize: 11, fontWeight: 600, fontFamily: FONT, color: T.blue, whiteSpace: "nowrap" }}>
               All cities' rates
              </button>
@@ -2206,6 +2205,5 @@ export default function CalculatorContent(props) {
 
  <GuidedNextButton />
  <CityTaxRatesSheet T={T} isOpen={cityRatesOpen} onClose={() => setCityRatesOpen(false)} city={city} county={propertyCounty} />
- <TaxSitePanel T={T} isOpen={taxSiteOpen} onClose={() => setTaxSiteOpen(false)} city={city} />
 </>);
 }
