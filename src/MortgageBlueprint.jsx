@@ -12336,6 +12336,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       <PricePoint
        T={T}
        isDesktop={false}
+       fill
        FONT={FONT}
        realtorPartner={realtorPartner}
        appMode={null}

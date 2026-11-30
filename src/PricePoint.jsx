@@ -1285,7 +1285,7 @@ const onKeyActivate = (fn) => (e) => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(e); }
 };
 
-export default function PricePoint({ T, isDesktop, FONT, onRunNumbers, onBackToBlueprint, onOpenMarkets, realtorPartner, appMode, setAppMode, sidebarTab, sidebarTabKey, onTabChange, homeZip }) {
+export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumbers, onBackToBlueprint, onOpenMarkets, realtorPartner, appMode, setAppMode, sidebarTab, sidebarTabKey, onTabChange, homeZip }) {
   // Run migration BEFORE any useState initializers read localStorage
   const [needsFreshFetch] = useState(() => migrateLocalStorage());
 
@@ -5118,6 +5118,8 @@ export default function PricePoint({ T, isDesktop, FONT, onRunNumbers, onBackToB
   // ═══════════════════════════════════════════════════════════════
   // RENDER
   // ═══════════════════════════════════════════════════════════════
+  // `fill` (split view's right pane, Chris 2026-11-29): no width cap at all, so
+  // the phone layout stretches to the pane instead of sitting as a 480px column.
   // ── Desktop canvas width per view (isDesktop = shell's ≥900px breakpoint).
   // Game views go wide for the two-column property card, pickers/stats get
   // grid room, the rest just breathe. Below 900px nothing changes (480 col).
@@ -5129,7 +5131,7 @@ export default function PricePoint({ T, isDesktop, FONT, onRunNumbers, onBackToB
   return (
     // No 100vh floor on desktop: inside the shell (40px bottom padding) it
     // made every PricePoint page scroll ~56px with nothing below the fold.
-    <div ref={ppRootRef} style={{ maxWidth: isDesktop ? (DESKTOP_VIEW_WIDTH[view] || 520) : 480, margin: "0 auto", width: "100%", minHeight: isDesktop ? undefined : "100vh", fontFamily: FONT, color: T.text, boxSizing: "border-box", position: "relative" }}>
+    <div ref={ppRootRef} style={{ maxWidth: fill ? "none" : isDesktop ? (DESKTOP_VIEW_WIDTH[view] || 520) : 480, margin: "0 auto", width: "100%", minHeight: isDesktop ? undefined : "100vh", fontFamily: FONT, color: T.text, boxSizing: "border-box", position: "relative" }}>
       {ppBellSlot && createPortal(renderBellButton(32), ppBellSlot)}
       <style>{`
         /* The shell's global input::placeholder rule (white @15%, built for
@@ -6897,7 +6899,7 @@ export default function PricePoint({ T, isDesktop, FONT, onRunNumbers, onBackToB
 
       {/* ═══ BOTTOM TAB BAR — shared shell component (2026-09-06) ═══ */}
       {showTabBar && (
-        <MobileTabBar T={T} maxWidth={isDesktop ? 520 : 480}
+        <MobileTabBar T={T} maxWidth={fill ? "none" : isDesktop ? 520 : 480}
           items={PP_TABS}
           activeId={Object.keys(TAB_VIEWS).find(k => TAB_VIEWS[k]) || "daily"}
           onSelect={handleTab} />
