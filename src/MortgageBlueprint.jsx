@@ -1534,7 +1534,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // the plain sidebar colors.
  const navyChrome = !darkMode && EMBED !== "ops";
  const SH = navyChrome
-  ? { bg: "#0B2545", text: "#fff", ter: "rgba(255,255,255,0.72)", stack: "#9DBBFF", sep: "rgba(255,255,255,0.14)", segBg: "rgba(255,255,255,0.1)", segOn: "#fff", segOnText: "#0B2545", segText: "rgba(255,255,255,0.8)", segSplit: "rgba(157,187,255,0.28)", dotBg: "#fff", dotText: "#0B2545", dotBorder: "rgba(11,37,69,0.2)" }
+  ? { bg: "#0B2545", text: "#fff", ter: "rgba(255,255,255,0.72)", stack: "#6E90FF", sep: "rgba(255,255,255,0.14)", segBg: "rgba(255,255,255,0.1)", segOn: "#fff", segOnText: "#0B2545", segText: "rgba(255,255,255,0.8)", segSplit: "rgba(157,187,255,0.28)", dotBg: "#fff", dotText: "#0B2545", dotBorder: "rgba(11,37,69,0.2)" }
   : { bg: "transparent", text: T.text, ter: T.textTertiary, stack: "#3B6BF5", sep: T.separator, segBg: T.pillBg, segOn: T.card, segOnText: T.blue, segText: T.textSecondary, segSplit: `${T.blue}18`, dotBg: T.card, dotText: T.textSecondary, dotBorder: T.cardBorder };
  // Match Ops inside the Ops panel also follows Ops' light/dark (not saved:
  // Blueprint's own Theme setting comes back when the panel lets go).
@@ -5543,6 +5543,21 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   window.addEventListener('resize', onResize);
   return () => window.removeEventListener('resize', onResize);
  }, [taxPanelShown]);
+ // Live co-editing (Christo 2026-11-29): the tax panel goes out with presence,
+ // and when the LO opens or closes it the borrower's opens or closes too, so
+ // they watch the tax figures move with the price. Only on the LO's change
+ // (like scenario follow), so a borrower can close it and stay closed.
+ useEffect(() => { sync.setPresenceInfo({ tax_panel: !!taxPanelShown }); }, [taxPanelShown]); // eslint-disable-line react-hooks/exhaustive-deps
+ const loTaxPanel = loOnScenario ? !!loOnScenario.tax_panel : null;
+ const lastLoTaxPanelRef = useRef(null);
+ useEffect(() => {
+  if (!isBorrower || loTaxPanel === null) return;
+  const prev = lastLoTaxPanelRef.current;
+  lastLoTaxPanelRef.current = loTaxPanel;
+  if (prev === loTaxPanel) return;
+  if (loTaxPanel) { setTaxPanelOpen(true); setRefiPreviewOpen(false); }
+  else if (prev !== null) setTaxPanelOpen(false);
+ }, [isBorrower, loTaxPanel]);
  const taxDockW = Math.min(taxPanelW, taxWinW - (sidebarCollapsed ? 56 : sidebarWidth) - 760);
  const taxDocked = isDesktop && taxDockW >= TAX_PANEL_MIN_W;
  const startRefiPreviewResize = (e) => {
