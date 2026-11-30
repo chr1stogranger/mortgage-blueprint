@@ -1528,6 +1528,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   try { localStorage.setItem('bp_theme_mode', next); } catch {}
  };
  T = themeFor(darkMode, brand, !!bgResolved?.tone); // constant objects — reference is stable per mode, brand and background kind
+ // Sidebar corner + app switch palette (Chris 2026-11-29). Navy in light mode
+ // to match the top bar (UnifiedHeader); dark mode and the Ops side panel keep
+ // the plain sidebar colors.
+ const navyChrome = !darkMode && EMBED !== "ops";
+ const SH = navyChrome
+  ? { bg: "#0B2545", text: "#fff", ter: "rgba(255,255,255,0.72)", stack: "#9DBBFF", sep: "rgba(255,255,255,0.14)", segBg: "rgba(255,255,255,0.1)", segOn: "#fff", segOnText: "#0B2545", segText: "rgba(255,255,255,0.8)", segSplit: "rgba(157,187,255,0.28)", dotBg: "#fff", dotText: "#0B2545", dotBorder: "rgba(11,37,69,0.2)" }
+  : { bg: "transparent", text: T.text, ter: T.textTertiary, stack: "#3B6BF5", sep: T.separator, segBg: T.pillBg, segOn: T.card, segOnText: T.blue, segText: T.textSecondary, segSplit: `${T.blue}18`, dotBg: T.card, dotText: T.textSecondary, dotBorder: T.cardBorder };
  // Match Ops inside the Ops panel also follows Ops' light/dark (not saved:
  // Blueprint's own Theme setting comes back when the panel lets go).
  useEffect(() => {
@@ -9778,8 +9785,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     [id^="overview-"] { scroll-margin-top: calc(var(--bp-header-h, calc(92px + env(safe-area-inset-top, 0px))) + ${isDesktop ? 8 : 44}px); }
     /* Split button appears on hover */
     .split-btn { opacity: 0 !important; }
-    div:hover > .split-btn { opacity: 0.6 !important; }
-    .split-btn:hover { opacity: 1 !important; background: ${T.pillBg}; }
+    div:hover > .split-btn { opacity: 0.85 !important; }
+    .split-btn:hover { opacity: 1 !important; }
     /* Split divider */
     .split-divider { width: 6px; cursor: col-resize; background: transparent; position: relative; flex-shrink: 0; transition: background 0.15s; }
     .split-divider:hover, .split-divider:active { background: ${T.blue}30; }
@@ -9828,7 +9835,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      display: "flex", flexDirection: "column",
      transition: "width 0.2s, min-width 0.2s, transform 0.25s ease",
      overflow: "hidden", zIndex: !isDesktop ? 1000 : 60, flexShrink: 0,
-     paddingTop: !isDesktop ? "max(0px, env(safe-area-inset-top))" : 0,
+     paddingTop: !isDesktop && !navyChrome ? "max(0px, env(safe-area-inset-top))" : 0,
     }}>
      {/* Mobile-only dark/light toggle — sits to the left of the close X,
          matching the desktop sidebar's monochrome sun/moon icon. */}
@@ -9839,7 +9846,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
         background: "transparent", border: "none", cursor: "pointer",
         width: 32, height: 32, padding: 0,
         display: "flex", alignItems: "center", justifyContent: "center",
-        color: T.textSecondary, borderRadius: 8,
+        color: SH.ter, borderRadius: 8,
        }}>
        <Icon name={themeMode === 'dark' ? "sun" : "moon"} size={18} />
       </button>
@@ -9853,7 +9860,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
         background: "transparent", border: "none", cursor: "pointer",
         width: 32, height: 32, padding: 0,
         display: "flex", alignItems: "center", justifyContent: "center",
-        color: T.textSecondary, borderRadius: 8,
+        color: SH.ter, borderRadius: 8,
        }}>
        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
@@ -9863,9 +9870,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
          2026-11-17): same 32px logo, product overline, 18px toggle with hover;
          collapsed keeps the logo with the toggle under it. Keep in step with
          loan-pipeline/src/MortgagePipeline.jsx. */}
-     <div style={{ padding: (sidebarCollapsed && isDesktop) ? "12px 8px 14px" : "12px 16px 14px", borderBottom: `1px solid ${T.separator}` }}>
+     {/* The corner (Chris 2026-11-29): navy in light mode and exactly as tall as
+         the top bar beside it, so the bar reads as one flat strip across. Row
+         one is the logo, row two the app switch, level with the bar's numbers. */}
+     <div style={{ padding: (sidebarCollapsed && isDesktop) ? "10px 8px" : "10px 12px 9px", background: SH.bg, borderBottom: `1px solid ${SH.sep}`, boxSizing: "border-box", flexShrink: 0,
+       display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 10,
+       ...(isDesktop ? { height: appMode === "blueprint" ? "var(--bp-header-h, 96px)" : 96 } : { paddingTop: navyChrome ? "calc(12px + max(0px, env(safe-area-inset-top)))" : 12 }) }}>
       {(!sidebarCollapsed || !isDesktop) && <>
-       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
          <svg viewBox="0 0 100 100" fill="none" aria-label="RealStack" style={{width:32,height:32,borderRadius:8,overflow:"hidden",flexShrink:0,boxShadow:"0 6px 16px -4px rgba(59,107,245,0.6)"}}>
           <defs><linearGradient id="bp-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#3B6BF5"/><stop offset="100%" stopColor="#2B4FCE"/></linearGradient></defs>
@@ -9887,60 +9899,56 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
           <polygon points="50,85 92,80 92,83 50,88" fill="rgba(255,255,255,0.10)"/>
          </svg>
          <div>
-          <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", lineHeight: 1.1 }}><span style={{ color: T.text }}>Real</span><span style={{ color: "#3B6BF5" }}>Stack</span></div>
-          <div style={{ fontSize: 9, color: T.textTertiary, fontWeight: 600, letterSpacing: "0.15em", fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif", textTransform: "uppercase", lineHeight: 1, marginTop: 2 }}>Blueprint</div>
+          <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", lineHeight: 1.1 }}><span style={{ color: SH.text }}>Real</span><span style={{ color: SH.stack }}>Stack</span></div>
+          <div style={{ fontSize: 9, color: SH.ter, fontWeight: 600, letterSpacing: "0.15em", fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif", textTransform: "uppercase", lineHeight: 1, marginTop: 2 }}>Blueprint</div>
          </div>
         </div>
         {/* Collapse is a desktop-only affordance; on mobile the drawer just closes. */}
         {isDesktop && (
          <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
-          <button aria-label={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={cycleTheme} title={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} style={{ background: "none", border: "none", cursor: "pointer", color: T.textTertiary, padding: "4px", display: "flex", borderRadius: 4 }}>
+          <button aria-label={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={cycleTheme} title={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} style={{ background: "none", border: "none", cursor: "pointer", color: SH.ter, padding: "4px", display: "flex", borderRadius: 4 }}>
            <Icon name={themeMode === 'dark' ? "sun" : "moon"} size={16} />
           </button>
-          <button aria-label="Collapse sidebar" onClick={() => setSidebarCollapsed(true)} title="Collapse sidebar" style={{ background: "none", border: "none", cursor: "pointer", color: T.textTertiary, padding: 4, display: "flex", borderRadius: 4, transition: "color 0.2s" }}
-           onMouseEnter={e => e.currentTarget.style.color = T.text} onMouseLeave={e => e.currentTarget.style.color = T.textTertiary}>
+          <button aria-label="Collapse sidebar" onClick={() => setSidebarCollapsed(true)} title="Collapse sidebar" style={{ background: "none", border: "none", cursor: "pointer", color: SH.ter, padding: 4, display: "flex", borderRadius: 4, transition: "color 0.2s" }}
+           onMouseEnter={e => e.currentTarget.style.color = SH.text} onMouseLeave={e => e.currentTarget.style.color = SH.ter}>
            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
           </button>
          </div>
         )}
        </div>
-       {/* Mode Toggle with Split affordance */}
-       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-        {[["blueprint","settings","Blueprint"],["pricepoint","target","PricePoint"],["markets","trending-up","Markets"]].map(([k,ico,l]) => {
+       {/* App switch (Chris 2026-11-29): one slim three-way switch instead of
+           three stacked rows, so the corner stays as short as the top bar.
+           Hover a segment for its split-view button; the app open on the
+           right in split view carries a close button instead. */}
+       <div role="tablist" aria-label="RealStack apps" style={{ display: "flex", gap: 2, background: SH.segBg, borderRadius: 9999, padding: 2 }}>
+        {[["blueprint","Blueprint"],["pricepoint","PricePoint"],["markets","Markets"]].map(([k,l]) => {
          const isActive = k === appMode;
          // Blueprint's split slot is a second Blueprint ("blueprint2"), so it
          // works beside Blueprint itself as well as beside PricePoint/Markets.
          const splitKey = k === "blueprint" ? "blueprint2" : k;
          const isSplit = splitMode && splitKey === splitApp;
+         const dot = { position: "absolute", top: -5, right: -1, width: 16, height: 16, padding: 0, borderRadius: 9999, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+          background: SH.dotBg, color: SH.dotText, border: `1px solid ${SH.dotBorder}`, boxShadow: "0 1px 3px rgba(0,0,0,0.25)", zIndex: 1 };
          return (
-          <div key={k} style={{ display: "flex", alignItems: "center", gap: 2, position: "relative" }}>
-           <button onClick={() => { if (splitMode && k !== appMode && k !== splitApp) { setSplitApp(k); } else { closeSplit(); setAppMode(k); } if (!isDesktop) setMobileMenuOpen(false); }} style={{
-            display: "flex", alignItems: "center", gap: 8, flex: 1, padding: "7px 10px", borderRadius: 8,
-            border: "none", fontSize: 12, fontWeight: isActive || isSplit ? 700 : 500, fontFamily: FONT,
-            background: isActive ? `${T.blue}15` : isSplit ? `${T.blue}08` : "transparent",
-            color: isActive ? T.blue : isSplit ? T.blue : T.textTertiary,
-            cursor: "pointer", transition: "all 0.2s", textAlign: "left",
-           }}><Icon name={ico} size={14} /> {l}
-            {isSplit && <span style={{ fontSize: 8, opacity: 0.5, marginLeft: "auto" }}>R</span>}
-           </button>
-           {/* Split button — show on hover for non-active modes */}
-           {(k !== appMode || k === "blueprint") && !isSplit && !EMBED && (
+          <div key={k} style={{ position: "relative", flex: "1 1 auto", display: "flex", minWidth: 0 }}>
+           <button role="tab" aria-selected={isActive} onClick={() => { if (splitMode && k !== appMode && k !== splitApp) { setSplitApp(k); } else { closeSplit(); setAppMode(k); } if (!isDesktop) setMobileMenuOpen(false); }} style={{
+            flex: 1, minWidth: 0, padding: isDesktop ? "4px 6px" : "7px 6px", borderRadius: 9999, border: "none", fontSize: 11, fontWeight: isActive || isSplit ? 700 : 600, fontFamily: FONT,
+            whiteSpace: "nowrap", cursor: "pointer", transition: "background 0.2s, color 0.2s",
+            background: isActive ? SH.segOn : isSplit ? SH.segSplit : "transparent",
+            color: isActive ? SH.segOnText : SH.segText,
+            boxShadow: isActive ? "0 1px 2px rgba(0,0,0,0.18)" : "none",
+           }}>{l}</button>
+           {/* Split button: shown on hover (the .split-btn rule above). */}
+           {(k !== appMode || k === "blueprint") && !isSplit && !EMBED && isDesktop && (
             <button aria-label={k === appMode ? "Open a second Blueprint side by side" : `Open ${l} in split view`} onClick={(e) => { e.stopPropagation(); openSplit(splitKey); }}
              title={k === appMode ? "Open a second Blueprint side by side" : `Open ${l} in split view`}
-             className="split-btn"
-             style={{
-              background: "none", border: "none", cursor: "pointer", padding: "4px",
-              color: T.textTertiary, opacity: 0, transition: "opacity 0.15s", display: "flex",
-              borderRadius: 4, flexShrink: 0,
-             }}>
-             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+             className="split-btn" style={{ ...dot, opacity: 0, transition: "opacity 0.15s" }}>
+             <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
             </button>
            )}
            {isSplit && (
-            <button aria-label="Close split view" onClick={(e) => { e.stopPropagation(); closeSplit(); }}
-             title="Close split view"
-             style={{ background: "none", border: "none", cursor: "pointer", padding: "4px", color: T.textTertiary, display: "flex", borderRadius: 4, flexShrink: 0 }}>
-             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            <button aria-label="Close split view" onClick={(e) => { e.stopPropagation(); closeSplit(); }} title="Close split view" style={dot}>
+             <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
            )}
           </div>
@@ -9949,7 +9957,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        </div>
       </>}
       {(sidebarCollapsed && isDesktop) && (
-       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, flex: 1, justifyContent: "center" }}>
         <svg viewBox="0 0 100 100" fill="none" aria-label="RealStack" style={{width:32,height:32,borderRadius:8,overflow:"hidden",flexShrink:0,boxShadow:"0 6px 16px -4px rgba(59,107,245,0.6)"}}>
          <defs><linearGradient id="bp-bg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#3B6BF5"/><stop offset="100%" stopColor="#2B4FCE"/></linearGradient></defs>
          <rect width="100" height="100" fill="url(#bp-bg2)"/>
@@ -9969,8 +9977,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
          <polygon points="8,80 50,85 50,88 8,83" fill="rgba(255,255,255,0.20)"/>
          <polygon points="50,85 92,80 92,83 50,88" fill="rgba(255,255,255,0.10)"/>
         </svg>
-        <button aria-label="Expand sidebar" onClick={() => setSidebarCollapsed(false)} title="Expand sidebar" style={{ background: "none", border: "none", cursor: "pointer", color: T.textTertiary, padding: 4, display: "flex", borderRadius: 4, transition: "color 0.2s" }}
-         onMouseEnter={e => e.currentTarget.style.color = T.text} onMouseLeave={e => e.currentTarget.style.color = T.textTertiary}>
+        <button aria-label="Expand sidebar" onClick={() => setSidebarCollapsed(false)} title="Expand sidebar" style={{ background: "none", border: "none", cursor: "pointer", color: SH.ter, padding: 4, display: "flex", borderRadius: 4, transition: "color 0.2s" }}
+         onMouseEnter={e => e.currentTarget.style.color = SH.text} onMouseLeave={e => e.currentTarget.style.color = SH.ter}>
          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
         </button>
        </div>
