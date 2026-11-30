@@ -536,6 +536,14 @@ export default function CalculatorContent(props) {
   const ringProps = hoaInRing
    ? { segments: ringSegs, total: calc.displayPayment + hoa, label: "TOTAL MONTHLY", sub: `Mortgage ${fmt(calc.displayPayment)}` }
    : { segments: paySegs, total: calc.displayPayment };
+  // Total Payment band: same number as the ring, with whatever is paid
+  // outside the mortgage named underneath.
+  const bandTotal = (calc.displayPayment || 0) + (hoaInRing ? hoa : 0);
+  const bandOutside = [!escTax ? `${fmt(dispTax)} tax` : null, !escIns ? `${fmt(dispIns)} insurance` : null, hoa > 0 && !hoaInRing ? `${fmt(hoa)} HOA` : null].filter(Boolean);
+  const bandNote = helocAlone ? "" : [
+   hoaInRing ? `Mortgage ${fmt(calc.displayPayment)} + ${fmt(hoa)} HOA` : null,
+   bandOutside.length ? `+ ${bandOutside.join(" + ")} paid yourself` : null,
+  ].filter(Boolean).join(" · ");
   const legendRows = [
     { label: "Principal", value: dispPrin, color: T.cyan || T.blue },
     { label: "Interest",  value: dispPI - dispPrin, color: T.blue },
@@ -1868,7 +1876,9 @@ export default function CalculatorContent(props) {
         the card's bottom to stay level with Estimated Refi Cost / Cash to
         Close. Shows the escrow the borrower now pays on their own plus the
         full PITI the underwriter actually qualifies them on. */}
-    {(!escTax || !escIns || hoa > 0) && (
+    {/* Folded into the Total band's subline (Christo 2026-11-29) except in
+        net-of-rent mode, where the band shows the payment minus rent. */}
+    {netMode && (!escTax || !escIns || hoa > 0) && (
      <div style={{
        borderTop: `1px solid ${T.orange}38`,
        background: `${T.orange}12`,
@@ -1988,6 +1998,12 @@ export default function CalculatorContent(props) {
        fontFamily: FONT,
      }}>
       {netMode ? "Net Payment" : "Total Payment"}
+      {/* What sits outside the mortgage payment, in one quiet line instead of
+          the orange strip (Christo 2026-11-29). Matches the ring: with HOA in
+          the ring the total includes it; tax/ins paid yourself are listed. */}
+      {!netMode && bandNote && (
+       <div style={{ fontSize: 11, fontWeight: 500, letterSpacing: 0, textTransform: "none", marginTop: 3, color: T.plaid ? "rgba(255,255,255,0.75)" : T.textSecondary }}>{bandNote}</div>
+      )}
      </div>
      <div style={{
        fontFamily: FONT,
@@ -1995,7 +2011,7 @@ export default function CalculatorContent(props) {
        fontWeight: 800,
        color: T.plaid ? "#fff" : T.blue,
        letterSpacing: "-0.02em",
-     }}>{!isRefi && !(salesPrice > 0) ? "--" : `${fmt(netMode ? (calc.displayPayment || 0) - (subjectRentalIncome || 0) : calc.displayPayment)}/mo`}</div>
+     }}>{!isRefi && !(salesPrice > 0) ? "--" : `${fmt(netMode ? (calc.displayPayment || 0) - (subjectRentalIncome || 0) : bandTotal)}/mo`}</div>
     </div>
     {/* Advanced — the net-payment ladder, tucked UNDER the Total band. */}
     <div
