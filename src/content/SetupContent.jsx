@@ -937,7 +937,10 @@ export default function SetupContent(props) {
     {/* marginTop -1 tucks the first rows' borderTop under the card edge
         (no "Modules" title above them here). */}
     <div style={modulesOnly ? { marginTop: -1, ...(isDesktop ? { display: "grid", gridTemplateColumns: "1fr 1fr", columnGap: 24 } : {}) } : {}}>
-    {/* First-Time Homebuyer — Yes/No (purchase only) */}
+    {/* First-Time Homebuyer — Yes/No (purchase only). Yes answers No to
+        "Own other properties?" and "Selling a home too?" (Chris 2026-11-29):
+        a first-time buyer owns nothing to list or sell. Either can still be
+        flipped back by hand. */}
     {!isRefi && (
     <div data-field="fthb" className={isPulse("fthb")} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", borderTop: `1px solid ${T.separator}`, transition: "background 0.2s" }}>
      <div>
@@ -949,7 +952,7 @@ export default function SetupContent(props) {
      <YesNoSeg
       T={T}
       value={firstTimeBuyer}
-      onYes={() => { setFirstTimeBuyer(true); markTouched("fthb"); }}
+      onYes={() => { setFirstTimeBuyer(true); setOwnsProperties(false); setHasSellProperty(false); markTouched("fthb"); }}
       onNo={() => { setFirstTimeBuyer(false); markTouched("fthb"); }}
      />
     </div>

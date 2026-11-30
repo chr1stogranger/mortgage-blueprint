@@ -1694,6 +1694,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  //      until then the subdomain won't resolve; the ?mode= and path links do).
  const [appMode, setAppMode] = useState(() => {
   try {
+   // A reload always lands on Blueprint (Chris 2026-11-29), even from
+   // /pricepoint or /markets — only a fresh visit follows the link. The
+   // section subdomains still imply their section.
+   const host0 = window.location.hostname || '';
+   const nav = performance.getEntriesByType?.('navigation')?.[0];
+   if (nav?.type === 'reload' && !host0.startsWith('pricepoint.') && !host0.startsWith('markets.')) return 'blueprint';
    const params = new URLSearchParams(window.location.search);
    const m = params.get('mode');
    if (m === 'pricepoint' || m === 'markets' || m === 'blueprint') return m;
