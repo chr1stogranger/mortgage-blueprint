@@ -1,5 +1,6 @@
 import { FONT } from "../lib/fonts.js";
 import { blueFill } from "../lib/onColor.js";
+import { PLAID_BAND } from "../lib/backgrounds.js";
 import React from "react";
 import Icon from "../Icon";
 import { devCheckProps } from "../lib/devPropCheck.js";
@@ -199,7 +200,8 @@ function DebtToIncomeSummary({
       boxShadow: `0 0 0 1px ${T.blue}10`,
     }}>
       {/* Top header band */}
-      <div style={headerStyle}>Debt to Income Summary</div>
+      {/* Title on the Plaid band, white type (Chris 2026-11-29). */}
+      <div style={{ ...headerStyle, ...PLAID_BAND, borderBottom: "none" }}>Debt to Income Summary</div>
 
       {/* 2-column body — Income | Debts rendered as ONE grid so each row's two
           cells share a height (grid row = tallest cell). AMI removed per Christo. */}

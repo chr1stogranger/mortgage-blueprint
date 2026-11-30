@@ -1,4 +1,5 @@
 import { FONT } from "../lib/fonts.js";
+import { PLAID_BAND } from "../lib/backgrounds.js";
 import React from "react";
 
 
@@ -123,10 +124,10 @@ export default function CashToCloseSummary({
         ))}
       </div>
 
-      {/* Total band */}
+      {/* Total band: the headline figure on the Plaid band, white type
+          (Chris 2026-11-29), same as the tabs' summary totals. */}
       <div style={{
-        background: T.subFoot,
-        borderTop: `1.5px solid ${T.subHeadBorder}`,
+        ...PLAID_BAND,
         padding: "16px 18px",
         display: "flex",
         justifyContent: "space-between",
@@ -135,7 +136,7 @@ export default function CashToCloseSummary({
         <div style={{
           fontSize: 12,
           fontWeight: 700,
-          color: totalColor === ACCENT ? T.subHeadText : totalColor,
+          color: "rgba(255,255,255,0.85)",
           letterSpacing: "0.08em",
           textTransform: "uppercase",
           fontFamily: FONT,
@@ -146,7 +147,7 @@ export default function CashToCloseSummary({
           fontFamily: FONT,
           fontSize: 22,
           fontWeight: 800,
-          color: totalColor,
+          color: totalColor === ACCENT ? "#fff" : "#B4FBE2",
           letterSpacing: "-0.02em",
         }}>{empty ? "--" : isRefi && total < 0 ? `−${fmt(Math.abs(total))}` : fmt(total)}</div>
       </div>
