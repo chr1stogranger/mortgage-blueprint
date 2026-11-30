@@ -1156,7 +1156,19 @@ export default function SetupContent(props) {
    <>
     <div style={overline}>
      Property Address
-     {!isRefi && stripLink("Still shopping", () => pickPropertyMode("tbd"), "Back to ZIP only: the address is kept, and the worksheet says TBD")}
+     {/* Purchase: the county sits in the header beside Still shopping, so the
+         cell has no line under the address (Christo 2026-11-29). State and ZIP
+         are already in the address itself. */}
+     {!isRefi && (
+      <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "baseline", minWidth: 0, gap: 10 }}>
+       {zipOk && propertyCounty && (
+        <span title={`${propertyCounty} County sets the loan limit and tax rate`} style={{ fontFamily: FONT, letterSpacing: 0, textTransform: "none", fontSize: 11, fontWeight: 600, color: T.textSecondary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+         <span style={{ color: T.green, fontWeight: 700 }}>✓</span> {propertyCounty} County
+        </span>
+       )}
+       {stripLink("Still shopping", () => pickPropertyMode("tbd"), "Back to ZIP only: the address is kept, and the worksheet says TBD")}
+      </span>
+     )}
     </div>
     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
      <div style={{ flex: 1, minWidth: 0 }}>
@@ -1173,8 +1185,8 @@ export default function SetupContent(props) {
         it goes orange when it can't be resolved (a wrong county is a wrong limit). */}
     {zipOk && (
      propertyCounty
-      ? <div title={`${propertyCounty} County sets the loan limit and tax rate`} style={{ fontSize: 11, color: T.textTertiary, marginTop: 6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-         <span style={{ color: T.green, fontWeight: 700 }}>✓</span> <strong style={{ color: T.textSecondary }}>{propertyCounty} County</strong>{isRefi ? ": sets the loan limit and tax rate" : `, ${STATE_ABBR_LOCAL[propertyState] || propertyState || ""} ${propertyZip}`}
+      ? isRefi && <div title={`${propertyCounty} County sets the loan limit and tax rate`} style={{ fontSize: 11, color: T.textTertiary, marginTop: 6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+         <span style={{ color: T.green, fontWeight: 700 }}>✓</span> <strong style={{ color: T.textSecondary }}>{propertyCounty} County</strong>: sets the loan limit and tax rate
         </div>
       : <div style={{ fontSize: 11, color: T.orange, fontWeight: 600, marginTop: 6, lineHeight: 1.4 }}>
          County couldn't be resolved from {propertyZip}: loan limit and tax rate fall back to state defaults. Confirm it before quoting.

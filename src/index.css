@@ -159,7 +159,7 @@ button:focus:not(:focus-visible) {
 /* Purchase with an address: the ZIP cell becomes the address cell, so it takes
    the width and FICO gives some up (Christo 2026-11-29). */
 .qs-strip-grid.qs-strip-addr {
-  grid-template-columns: minmax(225px, 1.1fr) minmax(200px, 1fr) minmax(300px, 2.2fr) minmax(170px, 0.85fr);
+  grid-template-columns: minmax(225px, 1.1fr) minmax(200px, 1fr) minmax(300px, 1.9fr) minmax(210px, 1.05fr);
 }
 @container (max-width: 920px) {
   .qs-strip-grid, .qs-strip-grid.qs-strip-addr { grid-template-columns: 1fr 1fr; row-gap: 14px; }
