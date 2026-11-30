@@ -49,6 +49,7 @@ export default function ReoContent(props) {
   sellTitle, setSellTitle,
   sellOther, setSellOther,
   sellSellerCredit, setSellSellerCredit,
+  sellSellerCreditPct = null, setSellSellerCreditPct,
   sellCostBasis, setSellCostBasis,
   sellImprovements, setSellImprovements,
   sellYearsOwned, setSellYearsOwned,
@@ -525,6 +526,7 @@ export default function ReoContent(props) {
               sellTitle={sellTitle} setSellTitle={setSellTitle}
               sellOther={sellOther} setSellOther={setSellOther}
               sellSellerCredit={sellSellerCredit} setSellSellerCredit={setSellSellerCredit}
+              sellSellerCreditPct={sellSellerCreditPct} setSellSellerCreditPct={setSellSellerCreditPct}
               sellCostBasis={sellCostBasis} setSellCostBasis={setSellCostBasis}
               sellImprovements={sellImprovements} setSellImprovements={setSellImprovements}
               sellYearsOwned={sellYearsOwned} setSellYearsOwned={setSellYearsOwned}

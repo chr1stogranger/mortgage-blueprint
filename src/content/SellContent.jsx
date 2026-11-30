@@ -18,6 +18,7 @@ export default function SellContent(props) {
   sellTitle, setSellTitle,
   sellOther, setSellOther,
   sellSellerCredit, setSellSellerCredit,
+  sellSellerCreditPct = null, setSellSellerCreditPct,
   sellCostBasis, setSellCostBasis,
   sellImprovements, setSellImprovements,
   sellYearsOwned, setSellYearsOwned,
@@ -183,7 +184,33 @@ export default function SellContent(props) {
   </div>
   <div style={twoUp}>
    <Inp sm label="Other Costs" value={sellOther} onChange={setSellOther} />
-   <Inp sm label="Seller Credit" value={sellSellerCredit} onChange={setSellSellerCredit} />
+   {(() => {
+    // $ / % switch, same as the buyer's Seller Credit on Costs (2026-11-30).
+    const isPct = sellSellerCreditPct != null;
+    const canPct = typeof setSellSellerCreditPct === "function";
+    const toggle = canPct ? (
+     <span role="group" aria-label="Enter seller credit as dollars or percent of the sale price" style={{ display: "inline-flex", border: `1px solid ${T.separator}`, borderRadius: 9999, overflow: "hidden" }}>
+      {[["$", false], ["%", true]].map(([lab, wantPct]) => {
+       const on = isPct === wantPct;
+       return (
+        <button key={lab} type="button" aria-pressed={on}
+         title={wantPct ? "Enter as a percent of the sale price" : "Enter a dollar amount"}
+         onClick={() => {
+          if (on) return;
+          if (wantPct) setSellSellerCreditPct(sellPrice > 0 && sellSellerCredit > 0 ? Math.round(sellSellerCredit / sellPrice * 10000) / 100 : 0);
+          else setSellSellerCreditPct(null);
+         }}
+         style={{ border: "none", cursor: on ? "default" : "pointer", padding: "2px 9px", fontSize: 11, fontWeight: 700, fontFamily: FONT, background: on ? (T.cta || T.blue) : "transparent", color: on ? "#fff" : T.textSecondary }}>
+         {lab}
+        </button>
+       );
+      })}
+     </span>
+    ) : null;
+    return isPct
+     ? <Inp sm label={`Seller Credit · ${fmt(sellSellerCredit)}`} value={sellSellerCreditPct} onChange={setSellSellerCreditPct} prefix="" suffix="%" step={0.25} max={100} rightSlot={toggle} tip="Credit to the buyer as a percent of the sale price. It follows the price as the price changes." />
+     : <Inp sm label="Seller Credit" value={sellSellerCredit} onChange={setSellSellerCredit} rightSlot={toggle} />;
+   })()}
   </div>
   <div style={{ marginTop: 14, paddingTop: 16, borderTop: `1px solid ${T.separator}` }}>
    <h3 style={railHeading}>Capital Gains Estimate</h3>
