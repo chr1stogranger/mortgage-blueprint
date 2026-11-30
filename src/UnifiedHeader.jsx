@@ -438,9 +438,11 @@ export default function UnifiedHeader({
               aria-current={tab === "summary" ? "page" : undefined}
               style={{
                 fontSize: 10, fontWeight: 600,
-                color: tab === "summary" ? '#fff' : T.blue,
-                background: tab === "summary" ? '#3B6BF5' : navyBar ? 'rgba(255,255,255,0.12)' : 'rgba(59,107,245,0.08)',
-                border: `1px solid ${navyBar ? 'rgba(255,255,255,0.2)' : 'rgba(59,107,245,0.2)'}`,
+                // On the navy bar the pill is white: white type and icon, white
+                // outline (Chris 2026-11-29; the sky blue read as washed out).
+                color: tab === "summary" || navyBar ? '#fff' : T.blue,
+                background: tab === "summary" ? '#3B6BF5' : navyBar ? 'rgba(255,255,255,0.14)' : 'rgba(59,107,245,0.08)',
+                border: `1px solid ${navyBar ? 'rgba(255,255,255,0.85)' : 'rgba(59,107,245,0.2)'}`,
                 borderRadius: 9999, padding: isDesktop ? '3px 10px' : '7px 11px', minHeight: isDesktop ? undefined : 32,
                 cursor: 'pointer', fontFamily: FONT, marginLeft: 6,
                 whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0,
