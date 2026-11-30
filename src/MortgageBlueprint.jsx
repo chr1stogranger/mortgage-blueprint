@@ -280,7 +280,7 @@ function pct(v, d = 1) { if (PRIVACY) return "••.•%"; return ((v || 0) * 1
 let PRIVACY = false;
 function priv(str) { if (!PRIVACY) return str; if (typeof str !== "string") str = String(str); return str.replace(/\$[\d,]+\.?\d*/g, "$•••••").replace(/(?<!\w)\d{4,}(?!\w)/g, m => "•".repeat(m.length)); }
 // DARK/LIGHT theme tokens moved to lib/theme.js (audit L-4)
-let T = themeFor(true, "plaid", false);
+let T = themeFor(true, "blueprint", false);
 // On a colored background (Settings → Appearance → Background) the 6%-alpha
 // pillBg is effectively clear, yet the tone rule counts it as a surface and
 // keeps its theme text colors: segmented toggles went blue-on-blue (Learn tab,

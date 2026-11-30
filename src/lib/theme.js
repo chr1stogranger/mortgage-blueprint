@@ -175,7 +175,9 @@ const ON_COLOR = {
   dark: { onColor: true, pillBg: "rgba(14,22,40,0.86)", cardGlass: "rgba(14,22,40,0.86)", glass: "rgba(14,22,40,0.86)", banner: "#0B2545" },
 };
 export const BRAND_KEY = "bp_brand";
-export const DEFAULT_BRAND = "plaid";
+// Blueprint when never chosen (Chris 2026-11-29: "everything as the Blueprint
+// default for now").
+export const DEFAULT_BRAND = "blueprint";
 export function readBrand() {
   try { const v = localStorage.getItem(BRAND_KEY); if (v === "plaid" || v === "blueprint") return v; } catch { /* private mode */ }
   return DEFAULT_BRAND;
