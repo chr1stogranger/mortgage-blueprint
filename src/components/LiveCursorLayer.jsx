@@ -75,7 +75,7 @@ export default function LiveCursorLayer({ users = [], tab, scenarioId, sendCurso
   }, [subscribeCursor]);
 
   const online = new Set(users.map(u => u.email));
-  const targets = Object.values(cursors).filter(c => c.a && online.has(c.email) && c.tab === tab && c.scenario_id === (scenarioId || null));
+  const targets = !subscribeCursor ? [] : Object.values(cursors).filter(c => c.a && online.has(c.email) && c.tab === tab && c.scenario_id === (scenarioId || null));
   const sig = targets.map(c => `${c.email}|${c.a.key}|${c.a.fx ?? ''}|${c.a.fy ?? ''}|${c.a.dx ?? ''}|${c.a.dy ?? ''}`).join(',');
 
   const [dots, setDots] = useState([]);

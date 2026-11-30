@@ -3214,18 +3214,32 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   };
  }, [followEmail]);
 
- // Per-client "borrower follows my screen" switch, on unless turned off.
- // Saved on this device as a list of borrower ids that are OFF.
- const [followOffIds, setFollowOffIds] = useState(() => { try { return JSON.parse(localStorage.getItem('bp_follow_off') || '[]'); } catch { return []; } });
+ // Per-client live switches (Settings → Live with this client): "borrower
+ // follows my screen" and "live cursors", both on unless turned off. Saved on
+ // the client record (borrowers.live_prefs, Ops migration
+ // 2026-11-30_borrower_live_prefs.sql) and mirrored on this device, which is
+ // all there is until that SQL runs.
+ const [localLivePrefs, setLocalLivePrefs] = useState(() => {
+  let m = {};
+  try { m = JSON.parse(localStorage.getItem('bp_live_prefs') || '{}') || {}; } catch { /* fresh */ }
+  try { for (const id of JSON.parse(localStorage.getItem('bp_follow_off') || '[]')) m[id] = { follow: false, ...(m[id] || {}) }; } catch { /* none */ }
+  return m;
+ });
  const leadBorrowerId = !isBorrower ? activeBorrower?.id || null : null;
- const leadOn = !leadBorrowerId || !followOffIds.includes(leadBorrowerId);
- const setLeadOn = (on) => {
+ const livePrefs = { follow: true, cursors: true, ...(leadBorrowerId ? localLivePrefs[leadBorrowerId] : null), ...(leadBorrowerId && activeBorrower?.live_prefs && typeof activeBorrower.live_prefs === 'object' ? activeBorrower.live_prefs : null) };
+ const leadOn = !leadBorrowerId || livePrefs.follow !== false;
+ const cursorsOn = isBorrower || !leadBorrowerId || livePrefs.cursors !== false;
+ const setLivePref = (k, v) => {
   if (!leadBorrowerId) return;
-  setFollowOffIds(prev => {
-   const next = on ? prev.filter(id => id !== leadBorrowerId) : [...new Set([...prev, leadBorrowerId])];
-   try { localStorage.setItem('bp_follow_off', JSON.stringify(next)); } catch { /* private mode */ }
-   return next;
+  const next = { follow: livePrefs.follow !== false, cursors: livePrefs.cursors !== false, [k]: v };
+  setLocalLivePrefs(prev => {
+   const m = { ...prev, [leadBorrowerId]: next };
+   try { localStorage.setItem('bp_live_prefs', JSON.stringify(m)); } catch { /* private mode */ }
+   return m;
   });
+  setActiveBorrower(b => (b && b.id === leadBorrowerId ? { ...b, live_prefs: next } : b));
+  setBorrowerList(prev => prev.map(b => (b.id === leadBorrowerId ? { ...b, live_prefs: next } : b)));
+  updateBorrower({ id: leadBorrowerId, live_prefs: next }).catch(() => { /* column not added yet: device copy holds it */ });
  };
  useEffect(() => { if (!isBorrower) sync.setPresenceInfo({ lead: leadOn }); }, [isBorrower, leadOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -10686,7 +10700,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   )}
   {activeScenarioId && (
    <LiveCursorLayer users={sync.onlineUsers} tab={tab} scenarioId={activeScenarioId}
-    sendCursor={sync.sendCursor} subscribeCursor={sync.subscribeCursor} />
+    sendCursor={cursorsOn ? sync.sendCursor : null} subscribeCursor={cursorsOn ? sync.subscribeCursor : null} />
   )}
   {/* ═══ CONSENT MODAL ═══ */}
   {/* Blueprint only: it's about entering income/debts/credit. On PricePoint
@@ -12220,11 +12234,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    </button>
  </SetShell>}
  {!isBorrower && isCloud && activeBorrower?.id && <SetShell title="Live with this client" meta={activeBorrower.name || undefined}>
-   <SetRow last title="Borrower follows my screen"
+   <SetRow title="Borrower follows my screen"
     sub={leadOn
-     ? `On: when you're both in this file, ${activeBorrower.name ? activeBorrower.name.split(" ")[0] : "your client"} sees your tab, scrolling and tax panel as you move. Saved for this client on this device.`
-     : `Off: ${activeBorrower.name ? activeBorrower.name.split(" ")[0] : "your client"} moves around the file on their own. Edits still show live. Saved for this client on this device.`}
-    right={<SetSwitch on={leadOn} label="Borrower follows my screen" onClick={() => { setLeadOn(!leadOn); Haptics.light(); }} />} />
+     ? `On: when you're both in this file, ${activeBorrower.name ? activeBorrower.name.split(" ")[0] : "your client"} sees your tab, scrolling and tax panel as you move.`
+     : `Off: ${activeBorrower.name ? activeBorrower.name.split(" ")[0] : "your client"} moves around the file on their own. Edits still show live.`}
+    right={<SetSwitch on={leadOn} label="Borrower follows my screen" onClick={() => { setLivePref('follow', !leadOn); Haptics.light(); }} />} />
+   <SetRow last title="Live cursors"
+    sub={cursorsOn
+     ? `On: you and ${activeBorrower.name ? activeBorrower.name.split(" ")[0] : "your client"} see each other's mouse pointer when you're both in this file.`
+     : `Off: no pointers either way. Field outlines still show where each of you is.`}
+    right={<SetSwitch on={cursorsOn} label="Live cursors" onClick={() => { setLivePref('cursors', !cursorsOn); Haptics.light(); }} />} />
  </SetShell>}
  {/* Loan-officer setup only for a signed-in LO (Christo 2026-10-27): a
      homebuyer saw Chris's contact fields as editable inputs, plus email
