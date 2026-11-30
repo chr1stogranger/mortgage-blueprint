@@ -621,6 +621,7 @@ export default function UnifiedHeader({
               clientLabel={(!isBorrower && activeBorrower && (activeBorrower.name || "").trim()) ? activeBorrower.name.trim() : ""}
               switchScenario={switchScenario} actions={scenarioActions} canEdit={!!canEditScenarios}
               shared={sharedBlueprints}
+              ariveUrl={!isBorrower ? clientAriveUrl : ""}
             />
           </div>
         )}
@@ -837,7 +838,7 @@ export default function UnifiedHeader({
  * scenario, with a per-row kebab revealing Rename / Duplicate / Delete inline,
  * and a "+ New scenario" footer. Mirrors the desktop sidebar's scnMenu.
  */
-function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, switchScenario, actions, canEdit, compact = false, shared = null }) {
+function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, switchScenario, actions, canEdit, compact = false, shared = null, ariveUrl = "" }) {
   const [open, setOpen] = useState(false);
   const [menuFor, setMenuFor] = useState(null);      // scenario name with the action strip open
   const [editing, setEditing] = useState(null);      // scenario name being renamed
@@ -846,7 +847,7 @@ function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, sw
   const btnRef = useRef(null);
   // Blueprints a loan officer shared with this person (phones reach them here).
   const hasShared = (shared?.items || []).some((b) => b?.share_token && b.share_token !== shared.currentToken);
-  const interactive = scenarioList.length > 1 || canEdit || hasShared;
+  const interactive = scenarioList.length > 1 || canEdit || hasShared || !!ariveUrl;
   const label = clientLabel ? `${clientLabel} · ${scenarioName || "Scenario 1"}` : (scenarioName || "Scenario 1");
   const openMenu = () => {
     if (!interactive) return;
@@ -882,6 +883,18 @@ function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, sw
         <>
           <div onClick={close} onWheel={close} style={{ position: "fixed", inset: 0, zIndex: 99998 }} />
           <div role="listbox" style={{ position: "fixed", left: 12, right: 12, top: rect.bottom + 6, maxHeight: "calc(100vh - 160px)", overflowY: "auto", background: (P || T).card, border: `1px solid ${(P || T).cardBorder}`, borderRadius: 16, padding: 8, boxShadow: "0 10px 30px rgba(0,0,0,0.38)", zIndex: 99999, fontFamily: FONT }}>
+            {/* The client's file in Arive (LO only) — phones have no name in the
+                header to tap, so it leads this menu (Chris 2026-11-29). */}
+            {ariveUrl && (
+              <>
+                <a href={ariveUrl} target="_blank" rel="noopener noreferrer" onClick={close}
+                  style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 46, padding: "0 12px", borderRadius: 10, textDecoration: "none", color: (P || T).blue, fontSize: 13, fontWeight: 600, fontFamily: FONT }}>
+                  <Icon name="external-link" size={15} />
+                  <span style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{clientLabel ? `Open ${clientLabel}'s file in Arive` : "Open file in Arive"}</span>
+                </a>
+                <div style={{ height: 1, background: (P || T).separator, margin: "2px 8px 4px" }} />
+              </>
+            )}
             <div style={{ display: "flex", alignItems: "center", padding: "6px 12px 8px" }}>
               <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: 0.2, color: (P || T).textTertiary }}>Scenarios</span>
               <span style={{ marginLeft: "auto", fontSize: 11, fontWeight: 500, color: (P || T).textTertiary }}>{scenarioList.length}</span>
