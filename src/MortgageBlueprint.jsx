@@ -106,6 +106,7 @@ import { whenLabel } from "./lib/whenLabel.js";
 import useBlueprintSync, { changedKeys } from "./hooks/useBlueprintSync";
 import PresenceBar from "./components/PresenceBar";
 import LivePresenceLayer from "./components/LivePresenceLayer";
+import LiveCursorLayer from "./components/LiveCursorLayer";
 import { presenceRoot, findByKey, outlineBoxFor, scrollAnchor } from "./lib/fieldPresence";
 import LockControls from "./components/LockControls";
 import SharedBlueprints from './components/SharedBlueprints';
@@ -10682,6 +10683,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   {activeScenarioId && (
    <LivePresenceLayer users={sync.onlineUsers} tab={tab}
     onLocalField={(field, active) => sync.setPresenceInfo({ field, field_active: active })} />
+  )}
+  {activeScenarioId && (
+   <LiveCursorLayer users={sync.onlineUsers} tab={tab} scenarioId={activeScenarioId}
+    sendCursor={sync.sendCursor} subscribeCursor={sync.subscribeCursor} />
   )}
   {/* ═══ CONSENT MODAL ═══ */}
   {/* Blueprint only: it's about entering income/debts/credit. On PricePoint

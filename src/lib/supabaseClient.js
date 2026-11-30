@@ -472,9 +472,9 @@ export function subscribeToVersionHistory(scenarioId, onNewVersion) {
  * @param {function} onPresenceChange - called with array of present users
  * @returns {{ channel, track, unsubscribe }}
  */
-export function createPresenceChannel(roomId, userInfo, location, onPresenceChange) {
+export function createPresenceChannel(roomId, userInfo, location, onPresenceChange, onCursor) {
   const supabase = getSupabaseClient();
-  if (!supabase) return { channel: null, track: () => {}, unsubscribe: () => {} };
+  if (!supabase) return { channel: null, track: () => {}, sendCursor: () => {}, unsubscribe: () => {} };
 
   const tabKey = `${userInfo.email || 'anonymous'}#${Math.random().toString(36).slice(2, 10)}`;
   const channel = supabase.channel(`presence:borrower:${roomId}`, {
@@ -501,6 +501,9 @@ export function createPresenceChannel(roomId, userInfo, location, onPresenceChan
       }
       onPresenceChange(users);
     })
+    // Live cursors ride broadcast, not presence: they change many times a
+    // second, and presence changes re-render the whole Blueprint.
+    .on('broadcast', { event: 'cursor' }, ({ payload }) => { if (payload && payload.email !== userInfo.email) onCursor?.(payload); })
     .subscribe(async (status) => {
       if (status === 'SUBSCRIBED') {
         subscribed = true;
@@ -516,6 +519,10 @@ export function createPresenceChannel(roomId, userInfo, location, onPresenceChan
       current = { ...current, ...partial };
       if (!subscribed || pending) return;
       pending = setTimeout(() => { pending = null; channel.track(payload()); }, 150);
+    },
+    sendCursor: (c) => {
+      if (!subscribed) return;
+      channel.send({ type: 'broadcast', event: 'cursor', payload: { email: userInfo.email, name: userInfo.name, ...c } });
     },
     unsubscribe: () => {
       if (pending) clearTimeout(pending);

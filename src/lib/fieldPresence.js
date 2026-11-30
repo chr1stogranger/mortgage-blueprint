@@ -176,3 +176,39 @@ export function scrollAnchor(root, minTop = 0) {
   }
   return null;
 }
+
+/**
+ * A mouse position another layout can redraw: the control the pointer is
+ * over (as a fraction across/down it) or, between controls, the nearest one
+ * plus a pixel offset from its top-left corner.
+ */
+export function pointAnchor(root, x, y) {
+  if (!root) return null;
+  let best = null, bestD = Infinity, bestR = null;
+  for (const c of root.querySelectorAll(CONTROL_SEL)) {
+    if (!isVisible(c)) continue;
+    const r = c.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    const dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+    const dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) { best = c; bestD = d; bestR = r; if (d === 0) break; }
+  }
+  if (!best) return null;
+  const key = keyFor(best, root);
+  if (!key) return null;
+  const r3 = (n) => Math.round(n * 1000) / 1000;
+  return bestD === 0
+    ? { key, fx: r3((x - bestR.left) / bestR.width), fy: r3((y - bestR.top) / bestR.height) }
+    : { key, dx: Math.round(x - bestR.left), dy: Math.round(y - bestR.top) };
+}
+
+/** Viewport point for a pointAnchor, measured against element `el`. */
+export function pointFromAnchor(el, a) {
+  if (!el || !a) return null;
+  const r = el.getBoundingClientRect();
+  if (!r.width && !r.height) return null;
+  return typeof a.fx === 'number'
+    ? { x: r.left + a.fx * r.width, y: r.top + a.fy * r.height }
+    : { x: r.left + (a.dx || 0), y: r.top + (a.dy || 0) };
+}

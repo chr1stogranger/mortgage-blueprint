@@ -136,6 +136,7 @@ export default function useBlueprintSync({
   const subscriptionsRef = useRef([]);
   const presenceRef = useRef(null);
   const hereRef = useRef({});          // my { tab, field, field_active } for presence
+  const cursorSubsRef = useRef(new Set());   // live-cursor listeners (LivePresenceLayer)
   const lastUserInputAtRef = useRef(0);    // last real keystroke/tap in this window
   const lastRemoteApplyAtRef = useRef(0);  // last time a remote change was applied here
   const pendingLocalRef = useRef(false);   // unsaved local edits existed when it was
@@ -285,7 +286,8 @@ export default function useBlueprintSync({
           if (!prev || String(u.online_at) > String(prev.online_at)) byEmail.set(u.email, u);
         }
         setOnlineUsers([...byEmail.values()]);
-      }
+      },
+      (c) => { for (const fn of cursorSubsRef.current) fn(c); }
     );
 
     presenceRef.current = presence;
@@ -305,6 +307,13 @@ export default function useBlueprintSync({
 
   // Where I am inside the blueprint: { tab, field, field_active } — drives the
   // other person's field outline + initials, and their Jump/Follow.
+  // Live cursors (broadcast, not presence — see createPresenceChannel).
+  const sendCursor = useCallback((c) => { presenceRef.current?.sendCursor?.(c); }, []);
+  const subscribeCursor = useCallback((fn) => {
+    cursorSubsRef.current.add(fn);
+    return () => cursorSubsRef.current.delete(fn);
+  }, []);
+
   const setPresenceInfo = useCallback((partial) => {
     hereRef.current = { ...hereRef.current, ...partial };
     presenceRef.current?.track(partial);
@@ -453,6 +462,8 @@ export default function useBlueprintSync({
     isEcho,             // (state) => true if the DB already holds exactly this state
     shouldWrite,        // (state) => false for echoes and remote-change knock-ons
     setPresenceInfo,    // ({ tab, field, field_active }) => broadcast where I am
+    sendCursor,         // (anchor) => broadcast my mouse pointer
+    subscribeCursor,    // (fn) => unsubscribe; fn gets the other person's pointer
     // Undo / restore change state from a shortcut or a sheet button, not a
     // form control — mark it as this person's edit so it gets written.
     noteUserInput: () => { lastUserInputAtRef.current = Date.now(); },
