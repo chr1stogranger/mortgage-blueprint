@@ -13,7 +13,17 @@ import Icon from '../Icon';
 import { presenceColor, roleLabel } from '../lib/fieldPresence';
 import PresenceAvatar, { whereLabel } from './PresenceAvatar';
 
-export default function PresenceBar({ T, onlineUsers = [], followEmail = null, onJump, onToggleFollow }) {
+// Why someone's mouse pointer isn't on my screen (presence `pointer`,
+// Christo 2026-11-30). Nothing sent = a tab still running the version from
+// before live pointers, which a reload fixes.
+function pointerNote(user) {
+  if (user.pointer === 'mouse') return null;
+  if (user.pointer === 'touch') return 'On a touch screen, so no pointer';
+  if (user.pointer === 'off') return 'Pointer turned off';
+  return 'Older version open: pointer shows after a reload';
+}
+
+export default function PresenceBar({ T, onlineUsers = [], followEmail = null, pointerNotes = false, onJump, onToggleFollow }) {
   if (onlineUsers.length === 0) return null;
 
   return (
@@ -60,6 +70,9 @@ export default function PresenceBar({ T, onlineUsers = [], followEmail = null, o
                     fontSize: 11, color: T.textSecondary, lineHeight: 1.3, maxWidth: 200,
                     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                   }}>{user.field_active ? 'In ' : ''}{where}</span>
+                )}
+                {pointerNotes && pointerNote(user) && (
+                  <span style={{ fontSize: 10.5, color: T.textTertiary, lineHeight: 1.3, whiteSpace: 'nowrap' }}>{pointerNote(user)}</span>
                 )}
               </span>
             </button>

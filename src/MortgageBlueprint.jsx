@@ -3174,7 +3174,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // client, Christo 2026-11-30) for when both happen to be in the file at once
  // and aren't walking through it together. Presence then says lead: false
  // and nothing below moves the borrower's screen.
- const loLead = loOnScenario && loOnScenario.lead !== false ? loOnScenario : null;
+ // The borrower can also step off the LO's screen and back on with the live
+ // pill in the top bar ("Exploring" / "Following Chris", Christo
+ // 2026-11-30). Not saved: every visit starts out following.
+ const [exploring, setExploring] = useState(false);
+ const loLead = !exploring && loOnScenario && loOnScenario.lead !== false ? loOnScenario : null;
  const loScenarioId = loLead?.scenario_id || null;
  const lastLoScenarioRef = useRef(null);
  useEffect(() => {
@@ -3274,6 +3278,67 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   updateBorrower({ id: leadBorrowerId, live_prefs: next }).catch(() => { /* column not added yet: device copy holds it */ });
  };
  useEffect(() => { if (!isBorrower) sync.setPresenceInfo({ lead: leadOn }); }, [isBorrower, leadOn]); // eslint-disable-line react-hooks/exhaustive-deps
+ // Say whether my mouse pointer can show up on their screen, so theirs can
+ // explain a missing one: "touch" (phone / tablet, nothing to send), "off"
+ // (switched off), "mouse". A client from before this sends nothing, which
+ // means an older version still open (Christo 2026-11-30: William's avatar
+ // showed but his pointer didn't). A borrower also says whether they're
+ // following the LO or exploring on their own.
+ useEffect(() => {
+  let fine = false;
+  try { fine = window.matchMedia("(any-pointer: fine)").matches; } catch { /* old browser */ }
+  sync.setPresenceInfo({ pointer: !cursorsOn ? "off" : fine ? "mouse" : "touch", ...(isBorrower ? { following: !exploring } : {}) });
+ }, [cursorsOn, exploring, isBorrower]); // eslint-disable-line react-hooks/exhaustive-deps
+
+ // ── Live mode pill (top bar) ──
+ // One look at the header says how this live session works right now, and
+ // one click switches it: Presenting ⇄ Side by side for the LO (the same
+ // per-client switch as Settings → Live with this client), Following ⇄
+ // Exploring for the borrower, Follow / Stop for a teammate.
+ const liveFirst = (u) => String(u?.name || u?.email || "").split(/[\s@]/)[0] || "them";
+ const followLoNow = () => {
+  setExploring(false);
+  const u = loOnScenario;
+  if (!u || u.lead === false) return;
+  // Catch up at once, rather than waiting for the LO's next move.
+  const otherScenario = u.scenario_id && u.scenario_id !== activeScenarioId && borrowerScenarios.some(x => x.id === u.scenario_id);
+  if (otherScenario) { lastLoScenarioRef.current = u.scenario_id; borrowerOpenScenario(u.scenario_id, { keepTab: true }); }
+  let t = u.tab;
+  if (t === "workspace" && !isDesktop) t = "overview";
+  const moveTab = !!t && t !== "settings" && t !== "pipeline" && t !== tab;
+  if (moveTab) { loTabJustMovedRef.current = Date.now(); setTab(t); }
+  if (u.page_scroll) setTimeout(() => scrollToPageAnchor(u.page_scroll), otherScenario ? 600 : moveTab ? 250 : 0);
+  if (u.tax_panel) { setTaxPanelOpen(true); setRefiPreviewOpen(false); }
+ };
+ let liveMode = null;
+ if (isBorrower) {
+  const lo = loOnScenario, n = liveFirst(lo);
+  if (lo && lo.lead === false) liveMode = { tone: "idle", label: "Side by side", title: `${n} is in your Blueprint too. Your screens move on their own.` };
+  else if (lo && exploring) liveMode = { tone: "idle", label: "Exploring", action: `Follow ${n}`, title: `You're looking around on your own. Click to follow ${n}'s screen again.`, onClick: followLoNow };
+  else if (lo) liveMode = { tone: "live", label: `Following ${n}`, action: "Explore", title: `Your screen follows ${n}'s. Click to look around on your own.`, onClick: () => setExploring(true) };
+ } else if (followed) {
+  const n = liveFirst(followed);
+  liveMode = { tone: "live", label: `Following ${n}`, action: "Stop", title: `Your screen follows ${n}'s. Click to stop.`, onClick: () => setFollowEmail(null) };
+ } else if (sync.onlineUsers.length) {
+  const here = sync.onlineUsers.filter(u => u.user_type === "borrower");
+  const names = here.map(liveFirst).join(" and ");
+  if (here.length && leadOn) {
+   const away = here.filter(u => u.following === false);
+   liveMode = {
+    tone: "live",
+    label: away.length && away.length === here.length ? `Presenting · ${here.length > 1 ? "all" : liveFirst(away[0])} exploring` : "Presenting",
+    action: leadBorrowerId ? "Stop" : null,
+    title: `${names} ${here.length > 1 ? "follow" : "follows"} your screen: tab, scrolling and the tax panel.${away.length ? ` ${away.map(liveFirst).join(" and ")} stepped off to look around.` : ""} Click to stop, for this client (also in Settings).`,
+    onClick: leadBorrowerId ? () => setLivePref("follow", false) : null,
+   };
+  } else if (here.length) {
+   liveMode = { tone: "idle", label: "Side by side", action: leadBorrowerId ? "Present" : null, title: `${names} ${here.length > 1 ? "are" : "is"} in this Blueprint too, moving on their own. Click to have their screen follow yours.`, onClick: leadBorrowerId ? () => setLivePref("follow", true) : null };
+  } else {
+   const lead = sync.onlineUsers.find(u => u.scenario_id === activeScenarioId) || sync.onlineUsers[0];
+   const n = liveFirst(lead);
+   liveMode = { tone: "idle", label: "Side by side", action: `Follow ${n}`, title: `${n} is in this Blueprint too. Click to follow ${n}'s screen.`, onClick: () => { setFollowEmail(lead.email); jumpToPresence(lead); } };
+  }
+ }
 
  // ── Live co-editing: the borrower's page follows the LO's tab + scroll ──
  // Everyone reports where they're scrolled to as a control anchor (key +
@@ -3315,6 +3380,21 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   setTab(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [loTab]);
+ // Scroll to someone's reported place: their anchor control if it's on
+ // screen (retrying while a new tab renders), else the page fraction.
+ const scrollToPageAnchor = (s) => {
+  if (!s) return;
+  let tries = 0;
+  const go = () => {
+   let top = null;
+   const el = s.key ? findByKey(presenceRoot(), s.key) : null;
+   if (el) top = window.scrollY + el.getBoundingClientRect().top - (s.off || 0) * window.innerHeight;
+   else if (s.key && ++tries < 6) { setTimeout(go, 120); return; }
+   if (top === null) top = (s.frac || 0) * Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+   window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  };
+  go();
+ };
  const loScroll = loFollowOk && leader.tab === tab ? leader.page_scroll || null : null;
  const loScrollSig = loScroll ? `${leaderEmail}|${loScroll.frac}|${loScroll.key}|${loScroll.off}` : null;
  const lastLoScrollRef = useRef(null);
@@ -3327,18 +3407,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // moves; clicking Follow jumps straight to where that person is.
   const fresh = prev === null || prev.split("|")[0] !== String(leaderEmail);
   if (fresh && isBorrower) return;
-  const s = loScroll;
-  let tries = 0;
-  const go = () => {
-   let top = null;
-   const el = s.key ? findByKey(presenceRoot(), s.key) : null;
-   if (el) top = window.scrollY + el.getBoundingClientRect().top - (s.off || 0) * window.innerHeight;
-   else if (s.key && ++tries < 6) { setTimeout(go, 120); return; }   // tab may still be rendering
-   if (top === null) top = (s.frac || 0) * Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-   window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
-  };
   // Right after a tab switch, let the new tab render (and its scroll-to-top run) first.
-  setTimeout(go, Date.now() - loTabJustMovedRef.current < 600 ? 200 : 0);
+  const s = loScroll;
+  setTimeout(() => scrollToPageAnchor(s), Date.now() - loTabJustMovedRef.current < 600 ? 200 : 0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [loScrollSig]);
  useEffect(() => {
@@ -10529,8 +10600,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     scenarioName={scenarioName} scenarioList={scenarioList} switchScenario={switchScenario}
     saving={saving} loaded={loaded} cloudSyncStatus={cloudSyncStatus} sync={sync}
     onOpenApp={openApp} ppSeen={ppSeen}
+    liveMode={liveMode}
     presencePanel={sync.onlineUsers.length > 0 ? (
-     <PresenceBar T={T} onlineUsers={sync.onlineUsers} followEmail={followEmail}
+     <PresenceBar T={T} onlineUsers={sync.onlineUsers} followEmail={followEmail} pointerNotes={cursorsOn}
       onJump={(u) => { setFollowEmail(null); jumpToPresence(u); }}
       onToggleFollow={(email) => { setFollowEmail(email); const u = email && sync.onlineUsers.find(x => x.email === email); if (u) jumpToPresence(u); }} />
     ) : null}
@@ -10729,7 +10801,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       because as an in-flow row it left a ~90px band above the Overview. */}
   {sync.onlineUsers.length > 0 && !isDesktop && (
    <div style={{ padding: '8px 16px 0' }}>
-    <PresenceBar T={T} onlineUsers={sync.onlineUsers} followEmail={followEmail}
+    <PresenceBar T={T} onlineUsers={sync.onlineUsers} followEmail={followEmail} pointerNotes={cursorsOn}
      onJump={(u) => { setFollowEmail(null); jumpToPresence(u); }}
      onToggleFollow={(email) => { setFollowEmail(email); const u = email && sync.onlineUsers.find(x => x.email === email); if (u) jumpToPresence(u); }} />
    </div>

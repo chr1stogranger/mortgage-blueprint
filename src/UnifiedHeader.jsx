@@ -6,6 +6,7 @@ import { repayPillar } from "./lib/nonQm.js";
 import useEscape from "./hooks/useEscape.js";
 import SharedBlueprints from "./components/SharedBlueprints";
 import useDeployVersion from "./hooks/useDeployVersion.js";
+import LiveModePill from "./components/LiveModePill.jsx";
 import { PresenceStack } from "./components/PresenceAvatar";
 import { SIDEBAR_W } from "./lib/layout.js";
 
@@ -38,6 +39,9 @@ export default function UnifiedHeader({
   /* Presence: the "who's here" list, shown as a dropdown off "N online"
      (desktop). Was an in-flow row that pushed the page down ~90px. */
   presencePanel = null,
+  /* Live session mode pill ("Presenting", "Following Chris", "Exploring",
+     "Side by side"), left of the avatars. See LiveModePill. */
+  liveMode = null,
   /* PricePoint discovery (2026-10-01): the phone wordmark opens an app picker. */
   onOpenApp = null, ppSeen = true,
   /* Financials */
@@ -680,6 +684,7 @@ export default function UnifiedHeader({
               the "+" (Christo 2026-11-24), like Google Sheets. Click opens
               the Jump / Follow list. Desktop only: phones keep the in-flow
               PresenceBar row. */}
+          {liveMode && <LiveModePill T={T} mode={liveMode} compact={!isDesktop} />}
           {isDesktop && sync?.onlineUsers?.length > 0 && (
             <span style={{ position: "relative", display: "inline-flex", flexShrink: 0 }}>
               <PresenceStack T={T} users={sync.onlineUsers} open={presenceOpen}
