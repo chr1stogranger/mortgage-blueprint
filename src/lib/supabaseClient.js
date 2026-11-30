@@ -14,6 +14,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
+import { markSignInPending, confirmPendingSignIn } from './lastSignIn.js';
 import { Capacitor } from '@capacitor/core';
 import { EMBED } from './embed.js';
 
@@ -107,8 +108,9 @@ export function getSupabaseClient() {
   // change (INITIAL_SESSION fires on load) so authenticated borrowers receive
   // live updates for their own scenarios.
   try {
-    client.auth.onAuthStateChange((_event, session) => {
+    client.auth.onAuthStateChange((event, session) => {
       try { client.realtime.setAuth(session?.access_token ?? null); } catch { /* noop */ }
+      if (event === 'SIGNED_IN') confirmPendingSignIn();
     });
   } catch { /* noop */ }
 
@@ -130,6 +132,7 @@ export async function signInWithMagicLink(email, { shareToken = null, name = '' 
   const redirectTo = new URL(redirectOrigin());
   if (shareToken) redirectTo.searchParams.set('share', shareToken);
 
+  markSignInPending('email');
   const { error } = await supabase.auth.signInWithOtp({
     email: email.trim().toLowerCase(),
     options: {
@@ -171,6 +174,7 @@ export async function verifyEmailCode(email, code) {
 export async function signInWithGoogle({ shareToken = null } = {}) {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error('Sync is not configured');
+  markSignInPending('google');
 
   if (IS_NATIVE) {
     // shareToken is intentionally not threaded through the deep link — the

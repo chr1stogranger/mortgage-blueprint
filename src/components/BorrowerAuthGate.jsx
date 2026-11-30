@@ -17,6 +17,8 @@ import { FONT } from "../lib/fonts.js";
 import { useState, useEffect, useRef } from 'react';
 import { fetchSharedData } from '../api';
 import { WEB_ORIGIN } from '../apiBase';
+import { lastSignInMethod } from '../lib/lastSignIn.js';
+import LastUsedBadge from './LastUsedBadge.jsx';
 import {
   getSession,
   onAuthStateChange,
@@ -560,11 +562,12 @@ export default function BorrowerAuthGate({ shareToken: givenToken, resolveToken,
               background: '#fff', color: '#3c4043',
               border: '1px solid #dadce0', borderRadius: 12,
               fontSize: 15, fontWeight: 500, cursor: 'pointer',
-              fontFamily: FONT, transition: 'all 0.15s',
+              fontFamily: FONT, transition: 'all 0.15s', position: 'relative',
             }}
           >
             <GoogleIcon />
             Continue with Google
+            {lastSignInMethod() === 'google' && <LastUsedBadge />}
           </button>
 
           {/* Divider */}
@@ -587,11 +590,12 @@ export default function BorrowerAuthGate({ shareToken: givenToken, resolveToken,
                 background: 'transparent', color: T.textSecondary,
                 border: `1px solid ${T.cardBorder}`, borderRadius: 12,
                 fontSize: 14, fontWeight: 500, cursor: 'pointer',
-                fontFamily: FONT, transition: 'all 0.15s',
+                fontFamily: FONT, transition: 'all 0.15s', position: 'relative',
               }}
             >
               <MailIcon />
               Sign in with email
+              {lastSignInMethod() === 'email' && <LastUsedBadge />}
             </button>
           ) : (
             <form onSubmit={handleRequestMagicLink}>

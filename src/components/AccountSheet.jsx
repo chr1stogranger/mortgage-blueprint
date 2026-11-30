@@ -13,6 +13,8 @@ import { FONT, MONO } from "../lib/fonts.js";
 import { useState, useEffect, useRef } from 'react';
 import { signInWithMagicLink, signInWithGoogle, verifyEmailCode } from '../lib/supabaseClient';
 import { exportMyData } from '../lib/cloudScenarios';
+import { lastSignInMethod } from '../lib/lastSignIn.js';
+import LastUsedBadge from './LastUsedBadge.jsx';
 
 
 const GoogleIcon = () => (
@@ -67,6 +69,7 @@ export default function AccountSheet({ open, onClose, accountHook, onResetSync, 
   const accent = '#3B6BF5';
   const red = '#e5484d';
 
+  const lastMethod = lastSignInMethod();
   const pill = (bg, color, extra = {}) => ({
     padding: '12px 20px', borderRadius: 9999, border: 'none',
     fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: FONT,
@@ -173,8 +176,9 @@ export default function AccountSheet({ open, onClose, accountHook, onResetSync, 
               Create a free account to keep your blueprints backed up and in sync on every device. No account needed to keep using the calculator. Everything stays on this device.
             </div>
 
-            <button onClick={handleGoogle} style={pill('#fff', '#3c4043', { border: '1px solid #dadce0' })}>
+            <button onClick={handleGoogle} style={pill('#fff', '#3c4043', { border: '1px solid #dadce0', position: 'relative' })}>
               <GoogleIcon /> Continue with Google
+              {lastMethod === 'google' && <LastUsedBadge />}
             </button>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '16px 0', color: tertiary, fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
@@ -202,10 +206,12 @@ export default function AccountSheet({ open, onClose, accountHook, onResetSync, 
                 disabled={!email.trim() || busy}
                 style={pill(
                   email.trim() && !busy ? 'linear-gradient(135deg, #3B6BF5, #2B4FCE)' : 'rgba(59,107,245,0.2)',
-                  '#fff'
+                  '#fff',
+                  { position: 'relative' }
                 )}
               >
                 {busy ? 'Sending…' : 'Email me a sign-in link'}
+                {lastMethod === 'email' && <LastUsedBadge />}
               </button>
             </form>
 

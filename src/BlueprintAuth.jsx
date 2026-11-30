@@ -9,6 +9,8 @@
  */
 import { useState, useEffect, useCallback, useRef, createContext, useContext } from "react";
 import { getSession, onAuthStateChange, signOut as supabaseSignOut, signInWithGoogleIdToken, signInWithMicrosoftIdToken } from "./lib/supabaseClient";
+import { lastSignInMethod, rememberSignInMethod } from "./lib/lastSignIn.js";
+import LastUsedBadge from "./components/LastUsedBadge.jsx";
 import { microsoftEnabled, preloadMicrosoft, signInWithMicrosoft, silentMicrosoftIdToken, clearMicrosoftSession, isMicrosoftUser, isPopupClosed } from "./lib/microsoftAuth.js";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "https://ops.realstack.app";
@@ -207,6 +209,7 @@ export default function BlueprintAuth({ children }) {
       localStorage.setItem("bp_user", JSON.stringify(userData));
       localStorage.setItem("bp_token", sessionToken);
       localStorage.removeItem("bp_signed_out");
+      rememberSignInMethod(response.provider === "microsoft" ? "microsoft" : "google");
       setUser(userData);
       setToken(sessionToken);
       setError("");
@@ -369,17 +372,21 @@ export default function BlueprintAuth({ children }) {
   };
 
   // ─── Login modal (overlays Blueprint, doesn't block it) ──────────────────
-  const loginModal = showLogin && !user && !localMode ? (
+  const loginModalOpen = showLogin && !user && !localMode;
+  const lastMethod = loginModalOpen ? lastSignInMethod() : null;
+  const loginModal = loginModalOpen ? (
     <div style={styles.overlay} onClick={(e) => { if (e.target === e.currentTarget) setShowLogin(false); }}>
       <div style={styles.card}>
         <div style={styles.logo}><span>Real</span><span style={{ color: "#3B6BF5" }}>Stack</span> Blueprint</div>
         <div style={styles.subtitle}>Sign in to sync scenarios across devices</div>
-        <button style={styles.googleBtn} onClick={handleGoogleClick}>
+        <button style={{ ...styles.googleBtn, position: "relative" }} onClick={handleGoogleClick}>
           <GoogleIcon /> Sign in with Google
+          {lastMethod === "google" && <LastUsedBadge />}
         </button>
         {microsoftEnabled() && (
-          <button style={{ ...styles.googleBtn, marginTop: 10 }} onClick={handleMicrosoftClick}>
+          <button style={{ ...styles.googleBtn, position: "relative", marginTop: 10 }} onClick={handleMicrosoftClick}>
             <MicrosoftIcon /> Sign in with Microsoft
+            {lastMethod === "microsoft" && <LastUsedBadge />}
           </button>
         )}
         <button style={styles.skipBtn} onClick={handleSkip}>
