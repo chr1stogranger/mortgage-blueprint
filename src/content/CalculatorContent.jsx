@@ -935,14 +935,21 @@ export default function CalculatorContent(props) {
      title: `${loanType} needs ${calc.minDPpct}% down${minDownSuffix}`,
      body: `You're at ${downPct}% · add ${(calc.minDPpct - downPct).toFixed(1)}% to qualify` },
    { key: "jumbo", show: !!autoJumboSwitch, color: T.orange,
-     title: `Jumbo: ${fmt(Math.round(isRefi ? (calc.refiNewLoanAmt || 0) : salesPrice * (1 - downPct / 100)))} loan is over the ${fmt(getHighBalLimit(propType))} high-balance limit${UNIT_COUNT[propType] > 1 ? ` (${propType.toLowerCase()})` : ""}`,
+     // Says the APP made the switch: "Jumbo: … / Show Conventional anyway" read
+     // as a nag on a loan the LO had already put on Jumbo (Chris 2026-11-30).
+     // Keep Jumbo adopts the choice so the alert stops coming back.
+     title: `Switched to Jumbo: ${fmt(Math.round(isRefi ? (calc.refiNewLoanAmt || 0) : salesPrice * (1 - downPct / 100)))} is over the ${fmt(getHighBalLimit(propType))} limit${UNIT_COUNT[propType] > 1 ? ` (${propType.toLowerCase()})` : ""}`,
      body: "Loans this size usually need 20% down, a 700+ credit score, and monthly debts under about 43–50% of income.",
-     action: <button type="button" onClick={() => {
+     action: <div style={{ display: "flex", flexDirection: "column", alignItems: "stretch", gap: 5, flexShrink: 0 }}>
+      <button type="button" onClick={() => { userLoanTypeRef.current = "Jumbo"; setAutoJumboSwitch(false); }}
+       style={{ flexShrink: 0, background: T.cta || T.blue, border: `1px solid ${T.cta || T.blue}`, borderRadius: 9999, padding: "4px 10px", color: "#fff", fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Keep Jumbo</button>
+      <button type="button" onClick={() => {
        // Bring today's conventional rate back with it, if Jumbo's was in use.
        const j = liveRateFor(liveRates, "Jumbo", term), c = liveRateFor(liveRates, "Conventional", term);
        if (j != null && c != null && Math.abs(Number(rate) - j) < 0.0005) setRate(c);
        setLoanType("Conventional"); userLoanTypeRef.current = "Conventional"; setAutoJumboSwitch(false); }}
-       style={{ flexShrink: 0, background: "none", border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "4px 10px", color: T.blue, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Show Conventional anyway</button> },
+       style={{ flexShrink: 0, background: "none", border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "4px 10px", color: T.blue, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Back to Conventional</button>
+     </div> },
    // "Keep Conventional" on an over-limit loan used to clear every warning
    // and read as fully eligible (QA 2026-10-27). Stays up while it's true.
    { key: "conv-over-limit", show: !isRefi && loanType === "Conventional" && !autoJumboSwitch && salesPrice > 0 && downPct > 0 && salesPrice * (1 - downPct / 100) > getHighBalLimit(propType), color: T.red,
