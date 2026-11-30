@@ -3971,6 +3971,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    setActiveScenarioId(null);
    setBorrowerScenarios([]);
    setScenarioList([]);
+   // Clear the deleted client's name and numbers off the page too (they
+   // stayed in the form until a refresh, Chris 2026-11-29). No rate key, so
+   // live rates fill the blank file (same rule as a new client).
+   const blank = { ...blankStateRef.current };
+   delete blank.rate;
+   loadState(blank);
+   setScenarioName('Scenario 1');
    setDeleteClientStep(0);
    setTab('overview');
   } catch (e) {
@@ -9640,7 +9647,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       (Christo 2026-08-04). Flush to the edge, full height, drag the left rail
       to resize; the main container gets matching right padding. Desktop only. */}
   {taxPanelShown && (
-   <TaxSitePanel T={T} darkMode={darkMode} onClose={() => setTaxPanelOpen(false)} city={propertyState === "California" ? city : ""} price={salesPrice} homeowner={calc.exemption > 0} docked={isDesktop} squeezes={taxDocked} width={taxDocked ? taxDockW : Math.min(taxPanelW, Math.round(taxWinW * 0.5))} setWidth={setTaxPanelW} />
+   <TaxSitePanel T={T} darkMode={darkMode} onClose={() => setTaxPanelOpen(false)} city={propertyState === "California" ? city : ""} price={salesPrice} homeowner={calc.exemption > 0} docked={isDesktop} squeezes={taxDocked} width={taxDocked ? taxDockW : Math.min(taxPanelW, Math.round(taxWinW * 0.5))} setWidth={setTaxPanelW}
+     onLocal={(p) => sync.setPresenceInfo({ ...(p.view ? { tax_view: p.view } : {}), ...(typeof p.scroll === "number" ? { tax_scroll: p.scroll } : {}) })}
+     follow={isBorrower && loOnScenario?.tax_panel ? { view: loOnScenario.tax_view, scroll: loOnScenario.tax_scroll } : null} />
   )}
   {isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC" && (
    <div style={{ position: "fixed", top: 96, right: 0, bottom: 0, width: refiPreviewW, zIndex: 900, display: "flex", flexDirection: "column", background: darkMode ? "rgba(10,17,32,0.88)" : "rgba(240,246,252,0.92)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", borderLeft: `1px solid ${T.glassBorder || T.separator}`, boxShadow: darkMode ? "-8px 0 30px rgba(0,0,0,0.35)" : "-8px 0 30px rgba(10,17,32,0.10)", overflow: "hidden" }}>

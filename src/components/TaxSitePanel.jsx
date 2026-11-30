@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon";
@@ -27,9 +27,49 @@ export const openTaxSitePanel = () => {
 export const TAX_PANEL_MIN_W = 380;
 export const TAX_PANEL_MAX_W = 1100;
 
-export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeowner, docked, squeezes, width, setWidth }) {
+export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeowner, docked, squeezes, width, setWidth, onLocal, follow }) {
  const cityUrl = caCityTaxUrl(city);
  const [view, setView] = useState("hub");
+ const frameRef = useRef(null);
+ // ── Live co-editing (Chris 2026-11-29) ──
+ // onLocal({ view, scroll }) reports where I am in the panel (scroll as a 0–1
+ // fraction, so a narrow phone and a wide desktop line up on the same part of
+ // the page). follow = the LO's { view, scroll } on the borrower's side: the
+ // panel moves with them. The pages are same-origin, so the frame is readable.
+ const onLocalRef = useRef(onLocal);
+ onLocalRef.current = onLocal;
+ const followRef = useRef(follow);
+ followRef.current = follow;
+ useEffect(() => { onLocalRef.current?.({ view }); }, [view]);
+ useEffect(() => { if (follow?.view && (follow.view !== "city" || cityUrl)) setView(follow.view); }, [follow?.view, cityUrl]);
+ const applyScroll = () => {
+  const f = followRef.current;
+  const w = frameRef.current?.contentWindow;
+  if (!w || typeof f?.scroll !== "number") return;
+  try {
+   const max = w.document.documentElement.scrollHeight - w.innerHeight;
+   if (max <= 0) return;
+   w.scrollTo({ top: Math.round(f.scroll * max), behavior: "smooth" });
+  } catch { /* cross-origin (never on the live site) */ }
+ };
+ useEffect(applyScroll, [follow?.scroll]); // eslint-disable-line react-hooks/exhaustive-deps
+ const onFrameLoad = () => {
+  const w = frameRef.current?.contentWindow;
+  if (!w) return;
+  try {
+   let t = null;
+   w.addEventListener("scroll", () => {
+    if (t) return;
+    t = setTimeout(() => {
+     t = null;
+     const max = w.document.documentElement.scrollHeight - w.innerHeight;
+     onLocalRef.current?.({ scroll: max > 0 ? Math.round((w.scrollY / max) * 1000) / 1000 : 0 });
+    }, 120);
+   }, { passive: true });
+  } catch { /* cross-origin */ }
+  // A reload (new price) starts at the top; put the follower back where the LO is.
+  setTimeout(applyScroll, 250);
+ };
  const [dragging, setDragging] = useState(false);
  useEffect(() => { if (!cityUrl && view === "city") setView("hub"); }, [cityUrl, view]);
 
@@ -104,7 +144,7 @@ export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeow
     </button>
    </div>
    {/* While dragging, the frame would swallow pointer events and stall the resize. */}
-   <iframe key={src} src={src} title="California property tax rates"
+   <iframe key={src} ref={frameRef} onLoad={onFrameLoad} src={src} title="California property tax rates"
     style={{ flex: 1, width: "100%", border: "none", background: "#fff", pointerEvents: dragging ? "none" : "auto" }} />
   </aside>
  );
