@@ -5527,6 +5527,18 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Blueprint mode only, on blueprint.realstack.app (the pages refuse other
  // framers), and never on top of the Live PDF panel.
  const taxPanelShown = taxPanelOpen && appMode === "blueprint" && canFrameTaxSite() && !(isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC");
+ // Dock only while the page keeps ~760px for its two columns; on a narrower
+ // window the panel floats over the right edge instead of crushing the page.
+ const [taxWinW, setTaxWinW] = useState(() => (typeof window !== "undefined" ? window.innerWidth : 1440));
+ useEffect(() => {
+  if (!taxPanelShown) return;
+  const onResize = () => setTaxWinW(window.innerWidth);
+  onResize();
+  window.addEventListener('resize', onResize);
+  return () => window.removeEventListener('resize', onResize);
+ }, [taxPanelShown]);
+ const taxDockW = Math.min(taxPanelW, taxWinW - (sidebarCollapsed ? 56 : sidebarWidth) - 760);
+ const taxDocked = isDesktop && taxDockW >= TAX_PANEL_MIN_W;
  const startRefiPreviewResize = (e) => {
   e.preventDefault();
   setRefiPreviewDragging(true);
@@ -9607,7 +9619,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       (Christo 2026-08-04). Flush to the edge, full height, drag the left rail
       to resize; the main container gets matching right padding. Desktop only. */}
   {taxPanelShown && (
-   <TaxSitePanel T={T} darkMode={darkMode} onClose={() => setTaxPanelOpen(false)} city={city} docked={isDesktop} width={taxPanelW} setWidth={setTaxPanelW} />
+   <TaxSitePanel T={T} darkMode={darkMode} onClose={() => setTaxPanelOpen(false)} city={city} docked={isDesktop} squeezes={taxDocked} width={taxDocked ? taxDockW : Math.min(taxPanelW, Math.round(taxWinW * 0.5))} setWidth={setTaxPanelW} />
   )}
   {isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC" && (
    <div style={{ position: "fixed", top: 96, right: 0, bottom: 0, width: refiPreviewW, zIndex: 900, display: "flex", flexDirection: "column", background: darkMode ? "rgba(10,17,32,0.88)" : "rgba(240,246,252,0.92)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", borderLeft: `1px solid ${T.glassBorder || T.separator}`, boxShadow: darkMode ? "-8px 0 30px rgba(0,0,0,0.35)" : "-8px 0 30px rgba(10,17,32,0.10)", overflow: "hidden" }}>
@@ -9767,7 +9779,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     </div>
    </div>
   )}
-  <div style={{ minHeight: "100vh", background: "transparent", position: "relative", zIndex: 1, color: T.text, fontFamily: FONT, width: "100%", overflowX: "clip", boxSizing: "border-box", display: isDesktop ? "flex" : "block", paddingRight: (isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC") ? refiPreviewW : (taxPanelShown && isDesktop) ? taxPanelW : 0 }}>
+  <div style={{ minHeight: "100vh", background: "transparent", position: "relative", zIndex: 1, color: T.text, fontFamily: FONT, width: "100%", overflowX: "clip", boxSizing: "border-box", display: isDesktop ? "flex" : "block", paddingRight: (isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC") ? refiPreviewW : (taxPanelShown && taxDocked) ? taxDockW : 0 }}>
    <style>{`html, body, #root { overflow-x: hidden !important; max-width: 100vw !important; width: 100% !important; -webkit-text-size-adjust: 100%; box-sizing: border-box !important; background: ${T.bg}; }
     *, *::before, *::after { box-sizing: border-box; }
     input::placeholder { color: ${T.textTertiary} !important; opacity: 0.7; font-weight: 400 !important; }

@@ -9,7 +9,8 @@ import { CA_TAX_HUB_PATH, SEO_ORIGIN, caCityTaxUrl } from "../lib/seoPaths.js";
 // (/property-tax/california/: map, city search, every rate) beside the
 // Blueprint. It docks like the Live PDF panel: the page squeezes to make room
 // (MortgageBlueprint pads its root by the panel's width), so both stay usable,
-// and it stays open across tabs and reloads until closed. Phones get it as a
+// and it stays open across tabs and reloads until closed. A window too narrow
+// to spare the page ~760px floats it over the right edge instead (squeezes=false). Phones get it as a
 // full-screen overlay. The pages only allow same-origin framing (vercel.json
 // frame-ancestors / frame-src 'self'), so callers check canFrameTaxSite()
 // first and fall back to the in-app sheet elsewhere (native app, localhost).
@@ -26,7 +27,7 @@ export const openTaxSitePanel = () => {
 export const TAX_PANEL_MIN_W = 380;
 export const TAX_PANEL_MAX_W = 1100;
 
-export default function TaxSitePanel({ T, darkMode, onClose, city, docked, width, setWidth }) {
+export default function TaxSitePanel({ T, darkMode, onClose, city, docked, squeezes, width, setWidth }) {
  const cityUrl = caCityTaxUrl(city);
  const [view, setView] = useState("hub");
  const [dragging, setDragging] = useState(false);
@@ -60,7 +61,7 @@ export default function TaxSitePanel({ T, darkMode, onClose, city, docked, width
   <aside aria-label="California property tax rates"
    style={{ position: "fixed", top: docked ? "var(--bp-header-h, 96px)" : 0, right: 0, bottom: 0, width: docked ? width : "100%",
     zIndex: docked ? 900 : 1200, background: T.card, borderLeft: `1px solid ${T.glassBorder || T.separator}`,
-    boxShadow: darkMode ? "-8px 0 30px rgba(0,0,0,0.35)" : "-8px 0 30px rgba(10,17,32,0.10)", display: "flex", flexDirection: "column" }}>
+    boxShadow: darkMode ? "-8px 0 30px rgba(0,0,0,0.35)" : `-8px 0 30px rgba(10,17,32,${squeezes ? 0.10 : 0.22})`, display: "flex", flexDirection: "column" }}>
    {docked && (
     <div onPointerDown={startResize} title="Drag to resize"
      style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 7, cursor: "col-resize", zIndex: 2, background: dragging ? `${T.blue}33` : "transparent" }} />
