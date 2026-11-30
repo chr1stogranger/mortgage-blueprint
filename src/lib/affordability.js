@@ -26,6 +26,11 @@
  * @property {number|null} [insMonthly] null → max($1,200, 0.35% of price)/12
  * @property {number} [hoaMonthly]
  * @property {number|null} [maxDtiPct] LO's max DTI (percent) for this file; null → program default
+ * @property {number} [closingCostPct] closing costs + prepaids as a fraction of price, paid out of
+ *           cashAvailable before the down payment (0 → all cash goes down, the MCP default)
+ * @property {number} [closingCostFixed] closing items that don't move with price (debts paid off at escrow) ($)
+ * @property {number|null} [minDownPct] the scenario's own minimum down (percent) for the chosen
+ *           program, e.g. 3% first-time buyer Conventional; null → program default
  */
 
 /**
@@ -80,27 +85,37 @@ export function affordabilityModel(p) {
   const programDTI = maxOverride ?? programMaxDTI(affordLoanType);
   const r = (p.rate / 100) / 12;
   const n = p.termYears * 12;
+  const ccPct = Math.max(0, p.closingCostPct || 0);
+  const ccFixed = Math.max(0, p.closingCostFixed || 0);
+  // Closing costs come out of the cash first; what's left can go down
+  // (Christo 2026-11-29: the max must respect what they said they'd bring).
+  const closingFor = (price) => ccFixed + price * ccPct;
+  const cashForDown = (price) => Math.max(0, affordDown - closingFor(price));
+  const minDownOverride = p.minDownPct != null && p.minDownPct >= 0 ? p.minDownPct : null;
   // Dynamic loan program: if loan > conforming limit, switch to Jumbo rules
   const getProgram = (price, dpAmt) => {
    const loan = price - dpAmt;
    const isJumbo = loan > confLimit && affordLoanType !== "Jumbo";
    // A loan that crosses into Jumbo keeps Jumbo's 43% unless the LO set this file lower.
    if (isJumbo) return { type: "Jumbo", minDPpct: 20, maxDTI: Math.min(43, maxOverride ?? 43), fhaUp: 0, vaFF: 0, miRate: 0 };
-   if (affordLoanType === "Jumbo") return { type: "Jumbo", minDPpct: 20, maxDTI: programDTI, fhaUp: 0, vaFF: 0, miRate: 0 };
-   if (affordLoanType === "FHA") return { type: "FHA", minDPpct: 3.5, maxDTI: programDTI, fhaUp: 0.0175, vaFF: 0, miRate: 0.0055 };
-   if (affordLoanType === "VA") return { type: "VA", minDPpct: 0, maxDTI: programDTI, fhaUp: 0, vaFF: 0.023, miRate: 0 };
-   return { type: "Conventional", minDPpct: 5, maxDTI: programDTI, fhaUp: 0, vaFF: 0, miRate: 0 };
+   if (affordLoanType === "Jumbo") return { type: "Jumbo", minDPpct: minDownOverride ?? 20, maxDTI: programDTI, fhaUp: 0, vaFF: 0, miRate: 0 };
+   if (affordLoanType === "FHA") return { type: "FHA", minDPpct: minDownOverride ?? 3.5, maxDTI: programDTI, fhaUp: 0.0175, vaFF: 0, miRate: 0.0055 };
+   if (affordLoanType === "VA") return { type: "VA", minDPpct: minDownOverride ?? 0, maxDTI: programDTI, fhaUp: 0, vaFF: 0.023, miRate: 0 };
+   return { type: "Conventional", minDPpct: minDownOverride ?? 5, maxDTI: programDTI, fhaUp: 0, vaFF: 0, miRate: 0 };
   };
   const calcPmt = (price) => {
+   const closing = closingFor(price);
+   const avail = affordDown - closing;
+   if (avail < 0) return null;
    // First pass: estimate DP with base program
-   const baseProg = getProgram(price, Math.min(affordDown, price));
+   const baseProg = getProgram(price, Math.min(avail, price));
    const reqDP = price * baseProg.minDPpct / 100;
-   if (baseProg.minDPpct > 0 && affordDown < reqDP) return null;
-   const dp = Math.min(affordDown, price);
+   if (baseProg.minDPpct > 0 && avail < reqDP) return null;
+   const dp = Math.min(avail, price);
    // Re-check program with actual loan amount
    const prog = getProgram(price, dp);
    const progReqDP = price * prog.minDPpct / 100;
-   if (prog.minDPpct > 0 && affordDown < progReqDP) return null;
+   if (prog.minDPpct > 0 && avail < progReqDP) return null;
    const actualDP = Math.max(dp, progReqDP);
    const actualLoan = price - actualDP;
    const ltv = price > 0 ? actualLoan / price : 0;
@@ -114,12 +129,12 @@ export function affordabilityModel(p) {
    if (prog.type === "FHA") mi = totalLoan * prog.miRate / 12;
    else if (prog.type !== "VA" && prog.type !== "Jumbo" && ltv > 0.8) mi = totalLoan * 0.005 / 12;
    const maxPmt = affordIncome * (prog.maxDTI / 100) - affordDebts;
-   return { dp: actualDP, loan: actualLoan, totalLoan, ltv, pi, tax, ins, mi, fhaUp, vaFF, total: pi + tax + ins + mi + hoaMo, prog, maxPmt, isJumbo: prog.type === "Jumbo" && affordLoanType !== "Jumbo" };
+   return { closing, cashToClose: actualDP + closing, dp: actualDP, loan: actualLoan, totalLoan, ltv, pi, tax, ins, mi, fhaUp, vaFF, total: pi + tax + ins + mi + hoaMo, prog, maxPmt, isJumbo: prog.type === "Jumbo" && affordLoanType !== "Jumbo" };
   };
   const jumboDPmax = Math.floor(affordDown / 0.20);
-  const baseDPpct = affordLoanType === "VA" ? 0 : affordLoanType === "FHA" ? 3.5 : affordLoanType === "Conventional" ? 5 : 20;
+  const baseDPpct = minDownOverride ?? (affordLoanType === "VA" ? 0 : affordLoanType === "FHA" ? 3.5 : affordLoanType === "Conventional" ? 5 : 20);
   const baseDPmax = baseDPpct > 0 ? Math.floor(affordDown / (baseDPpct / 100)) : 20000000;
-  return { programDTI, calcPmt, baseDPmax, jumboDPmax };
+  return { programDTI, calcPmt, baseDPmax, jumboDPmax, cashForDown };
 }
 
 /**
@@ -137,7 +152,7 @@ export function solveMaxPrice(p) {
   const affordDown = p.cashAvailable;
   const affordLoanType = p.loanType;
   const confLimit = p.confLimit;
-  const { programDTI, calcPmt, baseDPmax, jumboDPmax } = affordabilityModel(p);
+  const { programDTI, calcPmt, baseDPmax, jumboDPmax, cashForDown } = affordabilityModel(p);
   const maxHousingPayment = affordIncome * (programDTI / 100) - affordDebts;
   if (!(affordIncome > 0)) return { ok: false, reason: "no-income" };
   if (maxHousingPayment <= 0) return { ok: false, reason: "debts-exceed" };
@@ -167,7 +182,7 @@ export function solveMaxPrice(p) {
    let cLo = 0, cHi = Math.min(baseDPmax, 20000000);
    for (let i = 0; i < 80; i++) {
     const mid = Math.round((cLo + cHi) / 2);
-    const dp2 = Math.min(affordDown, mid);
+    const dp2 = Math.min(cashForDown(mid), mid);
     const loan2 = mid - dp2;
     if (loan2 > confLimit) { cHi = mid; continue; }
     const pmt = calcPmt(mid);

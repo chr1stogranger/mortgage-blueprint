@@ -8220,7 +8220,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  React.useEffect(() => {
   if (calc.qualifyingIncome > 0) setAffordIncome(Math.round(calc.qualifyingIncome));
   setAffordDebts(Math.round((calc.totalMonthlyDebts || 0) + (calc.reoNegativeDebt || 0)));
-  if (calc.totalForClosing > 0) setAffordDown(calc.totalForClosing);
+  setAffordDown(Math.max(0, calc.totalForClosing || 0));
   if (rate > 0) setAffordRate(rate);
   if (term > 0) setAffordTerm(term);
   if (loanType) { setAffordLoanType(loanType); setAffordTargetDTI(loanType === "FHA" ? 56.99 : loanType === "VA" ? 60 : loanType === "Jumbo" ? 43 : 50); }

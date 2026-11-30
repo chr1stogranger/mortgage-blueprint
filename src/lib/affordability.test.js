@@ -116,3 +116,31 @@ describe("LO max DTI override", () => {
     expect(maxDtiOverrideFor(undefined, "Conventional")).toBeNull();
   });
 });
+
+describe("solveMaxPrice — cash to close, min down (Christo 2026-11-29)", () => {
+  const conv = { monthlyDebts: 500, rate: 6.5, termYears: 30, confLimit: 832750, effTaxRate: 0.0168, insMonthly: null, hoaMonthly: 0, monthlyIncome: 12500, loanType: "Conventional" };
+  it("closing costs come out of the cash before the down payment", () => {
+    const r = solveMaxPrice({ ...conv, cashAvailable: 60000, closingCostPct: 0.02 });
+    expect(r.ok).toBe(true);
+    expect(r.closing).toBeCloseTo(r.maxPrice * 0.02, 2);
+    expect(r.dp + r.closing).toBeLessThanOrEqual(60000 + 0.01);
+    expect(r.maxPrice).toBeLessThan(solveMaxPrice({ ...conv, cashAvailable: 60000 }).maxPrice);
+  });
+  it("cash-bound: min down + closing costs use up the cash", () => {
+    const r = solveMaxPrice({ ...conv, monthlyIncome: 40000, cashAvailable: 30000, closingCostPct: 0.03 });
+    expect(r.limitedBy).toBe("cash");
+    expect(r.maxPrice).toBeLessThanOrEqual(30000 / 0.08);
+    expect(r.maxPrice).toBeGreaterThan(30000 / 0.08 - 2000);
+  });
+  it("a 3% first-time-buyer minimum stretches the same cash further", () => {
+    const five = solveMaxPrice({ ...conv, monthlyIncome: 40000, cashAvailable: 30000 });
+    const three = solveMaxPrice({ ...conv, monthlyIncome: 40000, cashAvailable: 30000, minDownPct: 3 });
+    expect(three.maxPrice).toBeGreaterThan(five.maxPrice);
+    expect(three.program.minDPpct).toBe(3);
+  });
+  it("fixed closing items (payoffs at escrow) reduce the down payment", () => {
+    const r = solveMaxPrice({ ...conv, cashAvailable: 60000, closingCostFixed: 10000 });
+    expect(r.closing).toBe(10000);
+    expect(r.dp).toBeLessThanOrEqual(50000);
+  });
+});

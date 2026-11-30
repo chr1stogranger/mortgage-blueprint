@@ -476,7 +476,7 @@ export default function QualifyContent(props) {
  {/* The solver prices one DTI-qualified loan. DSCR, Asset Qualifier and a
      1st + HELOC qualify differently, so it stays out rather than mislead. */}
  {!isRefi && (calc.qualMethod !== "dti" || loanType === "HELOC") && (
-  <Note color={T.blue} title="What Can I Afford? works on DTI loans" style={{ marginTop: 20 }}>
+  <Note color={T.blue} title="What Can I Qualify For? works on DTI loans" style={{ marginTop: 20 }}>
    {calc.qualMethod === "dscr" ? "DSCR qualifies on the property's rent. Raise the rent or lower the loan to move the ratio."
     : calc.qualMethod === "assets" ? "Asset Qualifier qualifies on your accounts. The program table shows how much room each lender leaves."
     : "A 1st + HELOC splits the loan in two. Switch to Conventional to solve for a max price."}
@@ -485,11 +485,11 @@ export default function QualifyContent(props) {
  {!isRefi && calc.qualMethod === "dti" && loanType !== "HELOC" && <>
  <div style={{ height: 2, background: `linear-gradient(90deg, transparent, ${T.blue}40, transparent)`, margin: "20px 0 8px" }} />
  <div style={{ marginTop: 12 }}>
-  <Hero value="What Can I Afford?" label="Reverse-engineer your max purchase price" color={T.blue} />
+  <Hero value="What Can I Qualify For?" label="Your max purchase price: cash to close, max DTI, loan limits and minimum down" color={T.blue} />
  </div>
  {calc.qualifyingIncome > 0 && (
   <div style={{ fontSize: 12, color: T.textTertiary, padding: "0 2px", marginBottom: 12, fontFamily: FONT }}>
-   Auto-filled from your calculator. Income, debts, rate, term & loan type. Override any field below.
+   Auto-filled from your calculator: income, debts, cash for closing, rate, term and loan type. Closing costs scale with price at this scenario's rate.
   </div>
  )}
  {(() => {
@@ -502,31 +502,57 @@ export default function QualifyContent(props) {
   const insMo = calc.ins > 0 ? calc.ins : null;
   const hoaMo = Math.max(0, (calc.housingPayment || 0) - (calc.pi || 0) - (calc.monthlyTax || 0) - (calc.ins || 0) - (calc.monthlyMI || 0));
   // Solver math lives in lib/affordability.js (shared with the MCP server).
-  const affordInputs = { monthlyIncome: affordIncome, monthlyDebts: affordDebts, cashAvailable: affordDown, rate: affordRate, termYears: affordTerm, loanType: affordLoanType, confLimit, effTaxRate, insMonthly: insMo, hoaMonthly: hoaMo, maxDtiPct: maxDtiOverrideFor(maxDtiOverrides, affordLoanType) };
+  // Closing costs + prepaids come out of the cash before the down payment
+  // (Christo 2026-11-29). Priced off this scenario: everything in cash to
+  // close except the down payment, as a share of price, plus debts paid off
+  // at escrow as a fixed amount. No price yet → 3%.
+  const ccFixed = Math.max(0, calc.payoffAtClosing || 0);
+  const ccNonDown = (calc.cashToClose || 0) - (calc.dp || 0) - ccFixed;
+  const closingCostPct = salesPrice > 0 && calc.cashToClose > 0 ? Math.max(0, ccNonDown) / salesPrice : 0.03;
+  // The scenario's own minimum down (3% first-time buyer Conventional, etc.).
+  const minDownPct = ["Conventional", "FHA", "VA", "Jumbo"].includes(affordLoanType) && affordLoanType === loanType && calc.minDPpct != null ? calc.minDPpct : null;
+  const affordInputs = { monthlyIncome: affordIncome, monthlyDebts: affordDebts, cashAvailable: affordDown, rate: affordRate, termYears: affordTerm, loanType: affordLoanType, confLimit, effTaxRate, insMonthly: insMo, hoaMonthly: hoaMo, maxDtiPct: maxDtiOverrideFor(maxDtiOverrides, affordLoanType), closingCostPct, closingCostFixed: ccFixed, minDownPct };
   const solved = solveMaxPrice(affordInputs);
   // No income entered: point to the Income tab (same card style as the
   // "Add income to see DTI" prompt) instead of the debts-exceed warning.
   if (!solved.ok && solved.reason === "no-income") return (
    <div onClick={() => setTab("income")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer" }}>
-    <Note color={T.orange} title="Add income to see what you can afford" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Income tab</Note>
+    <Note color={T.orange} title="Add income to see what you qualify for" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Income tab</Note>
    </div>
   );
   if (!solved.ok && solved.reason === "debts-exceed") return <Card><div style={{ textAlign: "center", padding: 20, color: T.red, fontWeight: 600 }}>Your debts exceed your target DTI at this income level. Reduce debts or increase income.</div></Card>;
-  if (!solved.ok) return <Card><div style={{ textAlign: "center", padding: 20, color: T.red, fontWeight: 600 }}>Not enough cash for minimum down payment at any viable price.</div></Card>;
-  const { maxPrice, dp: actualDP, loan: loanAmt, total: totalPmt, dpPct, dti: actualDTI, program: finalProg, isJumbo: hitsJumbo, limitedBy, maxConfPrice } = solved;
+  if (!solved.ok && !(affordDown > 0)) return (
+   <div onClick={() => setTab("assets")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer" }}>
+    <Note color={T.orange} title="Add cash for closing to see what you qualify for" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Assets tab</Note>
+   </div>
+  );
+  if (!solved.ok) return <Card><div style={{ textAlign: "center", padding: 20, color: T.red, fontWeight: 600 }}>{fmt(affordDown)} for closing doesn't cover the minimum down payment plus closing costs at any workable price.</div></Card>;
+  const { maxPrice, dp: actualDP, loan: loanAmt, total: totalPmt, dpPct, dti: actualDTI, program: finalProg, isJumbo: hitsJumbo, limitedBy, maxConfPrice, closing: closingAtMax, maxPmt } = solved;
+  const shownMaxDti = finalProg.maxDTI.toFixed(finalProg.maxDTI % 1 ? 2 : 0);
+  // The four limits on the max, with the one that binds flagged.
+  const limits = [
+   { key: "cash", label: "Cash to close", value: fmt(affordDown),
+     sub: `${fmt(closingAtMax)} closing costs + ${fmt(actualDP)} down`, binds: limitedBy === "cash" },
+   { key: "dti", label: "Max DTI", value: `${shownMaxDti}%`,
+     sub: `Up to ${fmt(maxPmt)}/mo for housing · this price ${fmt(totalPmt)}/mo`, binds: limitedBy === "dti" },
+   { key: "limit", label: "Loan limit", value: fmt(confLimit),
+     sub: hitsJumbo ? `${fmt(loanAmt)} loan is Jumbo (over the ${affordLoanType} limit)` : `${fmt(loanAmt)} loan · above this is Jumbo`, binds: limitedBy === "jumbo" },
+   { key: "down", label: "Minimum down", value: `${finalProg.minDPpct}%`,
+     sub: `${fmt(maxPrice * finalProg.minDPpct / 100)} at this price${finalProg.type !== affordLoanType ? ` (${finalProg.type})` : ""}`, binds: limitedBy === "cash" },
+  ];
   return (<>
    <Sec title="Your Maximum Purchase Price">
     {/* Solid Grange-blue hero, white type (Christo 2026-09-23: "mega pop").
         The pale tint read as just another card over the background canvas. */}
     <Card style={{ background: blueFill(T, `linear-gradient(135deg, ${T.blue}, ${T.accentDeep})`), border: "none", boxShadow: `0 10px 30px ${T.onColor ? "rgba(11,37,69,0.35)" : `${T.blue}40`}` }}>
      <div style={{ textAlign: "center", padding: "14px 0" }}>
-      <div style={{ fontSize: 11, fontWeight: 700, color: "rgba(255,255,255,0.8)", textTransform: "uppercase", letterSpacing: 1.5 }}>You Can Afford Up To</div>
+      <div style={{ fontSize: 11, fontWeight: 700, color: "rgba(255,255,255,0.8)", textTransform: "uppercase", letterSpacing: 1.5 }}>You Qualify Up To</div>
       <div style={{ fontSize: isDesktop ? 48 : 40, fontWeight: 800, color: "#fff", fontFamily: FONT, letterSpacing: "-0.03em", lineHeight: 1.1, margin: "8px 0" }}>{fmt(maxPrice)}</div>
       <div style={{ fontSize: 13, color: "rgba(255,255,255,0.85)" }}>with {fmt(actualDP)} down ({dpPct.toFixed(1)}%) · {fmt(loanAmt)} loan · {fmt(totalPmt)}/mo · {(actualDTI * 100).toFixed(1)}% DTI</div>
       <div style={{ fontSize: 12, color: "rgba(255,255,255,0.9)", marginTop: 8, maxWidth: 520, marginLeft: "auto", marginRight: "auto", lineHeight: 1.5 }}>
        {limitedBy === "jumbo" ? <>Capped by the <b>{fmt(confLimit)}</b> high-balance loan limit, not DTI. A bigger loan is Jumbo: 20% down and a 43% max DTI, which this income doesn't clear.</>
-        : limitedBy === "cash" ? <>Capped by the down payment: a higher price needs more than {fmt(affordDown)} down for this loan type.</>
-        : <>Capped by the {(finalProg.maxDTI).toFixed(finalProg.maxDTI % 1 ? 2 : 0)}% max DTI for {finalProg.type}.</>}
+        : limitedBy === "cash" ? <>Capped by cash to close: a higher price needs more than {fmt(affordDown)} for the {finalProg.minDPpct}% minimum down plus closing costs.</>
+        : <>Capped by the {shownMaxDti}% max DTI for {finalProg.type}.</>}
       </div>
       {hitsJumbo && (
        <div style={{ marginTop: 12, padding: "8px 14px", background: "rgba(255,255,255,0.16)", border: "1px solid rgba(255,255,255,0.25)", borderRadius: 10, display: "inline-block" }}>
@@ -547,6 +573,22 @@ export default function QualifyContent(props) {
       </div>
      </Card>
     )}
+   </Sec>
+   <Sec title="What Sets Your Max">
+    <Card>
+     {limits.map((l, i) => (
+      <div key={l.key} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: i < limits.length - 1 ? `1px solid ${T.separator}` : "none" }}>
+       <div style={{ minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+         <span style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{l.label}</span>
+         {l.binds && <span style={{ fontSize: 10, fontWeight: 700, color: T.cta || T.blue, border: `1px solid ${T.cta || T.blue}`, borderRadius: 9999, padding: "1px 8px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Sets your max</span>}
+        </div>
+        <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 2 }}>{l.sub}</div>
+       </div>
+       <div style={{ fontSize: 16, fontWeight: 700, color: T.text, fontFamily: FONT, flexShrink: 0 }}>{l.value}</div>
+      </div>
+     ))}
+    </Card>
    </Sec>
    <div id="qualify-details" />
    {/* "Estimated Monthly Payment" block removed per Christo — the new Debt to Income
