@@ -9648,8 +9648,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       to resize; the main container gets matching right padding. Desktop only. */}
   {taxPanelShown && (
    <TaxSitePanel T={T} darkMode={darkMode} onClose={() => setTaxPanelOpen(false)} city={propertyState === "California" ? city : ""} price={salesPrice} homeowner={calc.exemption > 0} docked={isDesktop} squeezes={taxDocked} width={taxDocked ? taxDockW : Math.min(taxPanelW, Math.round(taxWinW * 0.5))} setWidth={setTaxPanelW}
-     onLocal={(p) => sync.setPresenceInfo({ ...(p.view ? { tax_view: p.view } : {}), ...(typeof p.scroll === "number" ? { tax_scroll: p.scroll } : {}) })}
-     follow={isBorrower && loOnScenario?.tax_panel ? { view: loOnScenario.tax_view, scroll: loOnScenario.tax_scroll } : null} />
+     onLocal={(p) => sync.setPresenceInfo({ ...(p.view ? { tax_view: p.view } : {}), ...(typeof p.scroll === "number" ? { tax_scroll: p.scroll } : {}), ...(p.field ? { tax_field: p.field, tax_field_active: !!p.field_active } : {}) })}
+     follow={isBorrower && loOnScenario?.tax_panel ? { view: loOnScenario.tax_view, scroll: loOnScenario.tax_scroll } : null}
+     others={sync.onlineUsers.filter(u => u.tax_panel && u.tax_field && u.scenario_id === activeScenarioId).map(u => ({ email: u.email, name: u.name, field: u.tax_field, active: u.tax_field_active, view: u.tax_view }))} />
   )}
   {isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC" && (
    <div style={{ position: "fixed", top: 96, right: 0, bottom: 0, width: refiPreviewW, zIndex: 900, display: "flex", flexDirection: "column", background: darkMode ? "rgba(10,17,32,0.88)" : "rgba(240,246,252,0.92)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", borderLeft: `1px solid ${T.glassBorder || T.separator}`, boxShadow: darkMode ? "-8px 0 30px rgba(0,0,0,0.35)" : "-8px 0 30px rgba(10,17,32,0.10)", overflow: "hidden" }}>

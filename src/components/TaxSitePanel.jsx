@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon";
 import { CA_TAX_HUB_PATH, SEO_ORIGIN, caCityTaxUrl } from "../lib/seoPaths.js";
+import { controlFor, keyFor, findByKey, outlineBoxFor, initialsOf, presenceColor } from "../lib/fieldPresence";
 
 // ── Property-tax site in a docked right panel (Christo 2026-11-29) ──
 // "All cities' rates" in the Tax breakdown opens the public CA tax hub
@@ -27,7 +28,7 @@ export const openTaxSitePanel = () => {
 export const TAX_PANEL_MIN_W = 380;
 export const TAX_PANEL_MAX_W = 1100;
 
-export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeowner, docked, squeezes, width, setWidth, onLocal, follow }) {
+export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeowner, docked, squeezes, width, setWidth, onLocal, follow, others = [] }) {
  const cityUrl = caCityTaxUrl(city);
  const [view, setView] = useState("hub");
  const frameRef = useRef(null);
@@ -66,10 +67,68 @@ export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeow
      onLocalRef.current?.({ scroll: max > 0 ? Math.round((w.scrollY / max) * 1000) / 1000 : 0 });
     }, 120);
    }, { passive: true });
+   // The field I'm in, same keys as the Blueprint's outline (LivePresenceLayer),
+   // with the frame's body as the root.
+   const d = w.document;
+   let lastKey = null;
+   const send = (target, active) => {
+    const el = controlFor(target, d.body);
+    const key = el && keyFor(el, d.body);
+    if (!key) return;
+    lastKey = key;
+    onLocalRef.current?.({ field: key, field_active: active });
+   };
+   d.addEventListener("focusin", (e) => send(e.target, true));
+   d.addEventListener("focusout", () => setTimeout(() => {
+    if (!controlFor(d.activeElement, d.body) && lastKey) onLocalRef.current?.({ field: lastKey, field_active: false });
+   }, 0));
+   d.addEventListener("pointerdown", (e) => {
+    const el = controlFor(e.target, d.body);
+    if (el && el.matches('button,[role="button"],[role="switch"],[role="tab"],[role="checkbox"]')) send(el, false);
+   }, true);
   } catch { /* cross-origin */ }
   // A reload (new price) starts at the top; put the follower back where the LO is.
   setTimeout(applyScroll, 250);
  };
+ // Everyone else's field in the panel: outline + initials over the frame,
+ // solid while they're in it, dashed for the last one they touched. Only
+ // when they're on the same page of the panel (All cities vs. the city).
+ const targets = others.filter(u => u.field && (u.view || "hub") === view);
+ const sig = targets.map(u => `${u.email}|${u.field}|${u.active ? 1 : 0}`).join(",");
+ const [boxes, setBoxes] = useState([]);
+ useEffect(() => {
+  if (!targets.length) { setBoxes([]); return; }
+  let raf = 0, lastResolve = 0, prevStr = "", els = new Map();
+  const frame = (t) => {
+   const f = frameRef.current;
+   let d = null;
+   try { d = f?.contentWindow?.document; } catch { /* cross-origin */ }
+   if (d?.body) {
+    if (t - lastResolve > 500) {
+     lastResolve = t;
+     els = new Map();
+     for (const u of targets) { const el = findByKey(d.body, u.field); if (el) els.set(u.email, outlineBoxFor(el)); }
+    }
+    const fr = f.getBoundingClientRect();
+    const next = [];
+    for (const u of targets) {
+     const el = els.get(u.email);
+     if (!el || !el.isConnected) continue;
+     const r = el.getBoundingClientRect();
+     if (r.width === 0 || r.bottom < 0 || r.top > fr.height) continue;
+     next.push({ email: u.email, top: fr.top + r.top, left: fr.left + r.left, width: r.width, height: r.height,
+      active: !!u.active, color: presenceColor(u.email), initials: initialsOf(u.name, u.email), name: u.name || u.email,
+      clipTop: Math.max(0, -r.top), frameTop: fr.top, frameBottom: fr.bottom });
+    }
+    const str = JSON.stringify(next);
+    if (str !== prevStr) { prevStr = str; setBoxes(next); }
+   }
+   raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+  return () => cancelAnimationFrame(raf);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [sig, view]);
  const [dragging, setDragging] = useState(false);
  useEffect(() => { if (!cityUrl && view === "city") setView("hub"); }, [cityUrl, view]);
 
@@ -146,6 +205,23 @@ export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeow
    {/* While dragging, the frame would swallow pointer events and stall the resize. */}
    <iframe key={src} ref={frameRef} onLoad={onFrameLoad} src={src} title="California property tax rates"
     style={{ flex: 1, width: "100%", border: "none", background: "#fff", pointerEvents: dragging ? "none" : "auto" }} />
+   {targets.length > 0 && boxes.map(b => (
+    <div key={b.email} aria-hidden="true" style={{
+     position: "fixed", top: b.top - 3, left: b.left - 3, width: b.width + 6, height: b.height + 6,
+     borderRadius: 14, boxSizing: "border-box", pointerEvents: "none", zIndex: 3,
+     border: `2px ${b.active ? "solid" : "dashed"} ${b.color}`, opacity: b.active ? 1 : 0.6,
+     clipPath: `inset(${b.clipTop ? b.clipTop + 3 : 0}px 0 ${Math.max(0, b.top + b.height + 3 - b.frameBottom)}px 0)`,
+     transition: "opacity .2s",
+    }}>
+     <div title={b.name} style={{
+      position: "absolute", top: -10, right: 10, height: 18, minWidth: 18, padding: "0 6px",
+      borderRadius: 9999, background: b.color, color: "#fff", boxSizing: "border-box",
+      fontSize: 10, fontWeight: 700, fontFamily: FONT, letterSpacing: "0.04em",
+      display: b.clipTop ? "none" : "flex", alignItems: "center", justifyContent: "center",
+      boxShadow: "0 2px 6px rgba(10,17,32,0.25)",
+     }}>{b.initials}</div>
+    </div>
+   ))}
   </aside>
  );
  return createPortal(panel, document.body);
