@@ -105,6 +105,10 @@ export default function UnifiedHeader({
   const P = T;
   const navyBar = !darkMode && embed !== "ops";
   if (navyBar) T = navyTheme(P);
+  // The client's name in bright RealStack blue (Chris 2026-11-29): #6E90FF, the
+  // brand's lighter blue, 5.2:1 on the navy bar. Plain Grange blue is only 3.4:1
+  // there. The sidebar's "Stack" wordmark uses the same color.
+  const nameBlue = navyBar ? "#6E90FF" : T.blue;
   // A newer deploy than this tab is running → blue Update pill (as in Ops).
   const updateReady = useDeployVersion();
   // ── Format helpers ──
@@ -569,7 +573,7 @@ export default function UnifiedHeader({
                   title={`Open ${clientLabel}'s file in Arive`}
                   style={{
                     display: "inline-flex", alignItems: "center", gap: 4, minWidth: 0,
-                    fontSize: 14, fontWeight: 600, color: T.blue, fontFamily: FONT,
+                    fontSize: 14, fontWeight: navyBar ? 700 : 600, color: nameBlue, fontFamily: FONT,
                     letterSpacing: "-0.01em", textDecoration: "none", cursor: "pointer",
                   }}>
                   <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 260 }}>{clientLabel}</span>
@@ -577,8 +581,8 @@ export default function UnifiedHeader({
                 </a>
               ) : (
               <span style={{
-                fontSize: isDesktop ? 14 : 12, fontWeight: 600,
-                color: T.blue, fontFamily: FONT,
+                fontSize: isDesktop ? 14 : 12, fontWeight: navyBar ? 700 : 600,
+                color: nameBlue, fontFamily: FONT,
                 whiteSpace: "nowrap", letterSpacing: "-0.01em",
                 minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
                 maxWidth: isDesktop ? 260 : 130,
