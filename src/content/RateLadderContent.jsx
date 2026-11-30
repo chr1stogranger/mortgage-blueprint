@@ -57,7 +57,7 @@ function NumCell({ T, value, onCommit, suffix, width = 78, step = 0.125, ariaLab
 function Pill({ T, children, onClick, primary, disabled, title }) {
   return (
     <button onClick={onClick} disabled={disabled} title={title} style={{
-      border: `1px solid ${primary ? T.blue : T.inputBorder}`, background: primary ? T.blue : "transparent", color: primary ? "#fff" : T.blue,
+      border: `1px solid ${primary ? T.blue : T.inputBorder}`, background: primary ? (T.cta || T.blue) : "transparent", color: primary ? "#fff" : T.blue,
       borderRadius: 9999, padding: "5px 12px", fontSize: 12, fontWeight: 700, cursor: disabled ? "not-allowed" : "pointer", fontFamily: FONT, whiteSpace: "nowrap", opacity: disabled ? 0.5 : 1,
     }}>{children}</button>
   );
@@ -374,7 +374,7 @@ export default function RateLadderContent(props) {
                     <td style={{ ...cellBase, color: r.pts < 0 ? T.green : T.text }}>{money(loan * r.pts / 100)}</td>
                     {r.isBase ? (
                       <td colSpan={(showTax ? 7 : 5) + 2 + ROI_YEARS.length} style={{ ...cellBase, textAlign: "left" }}>
-                        <span style={{ padding: "3px 10px", borderRadius: 9999, background: T.blue, color: "#fff", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", fontFamily: FONT }}>{Math.abs(r.pts) < 1e-9 ? "PAR" : "START"}</span>
+                        <span style={{ padding: "3px 10px", borderRadius: 9999, background: T.cta || T.blue, color: "#fff", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", fontFamily: FONT }}>{Math.abs(r.pts) < 1e-9 ? "PAR" : "START"}</span>
                         <span style={{ marginLeft: 8, color: T.textSecondary, fontSize: 12 }}>Starting rate. Every other row steps out from here, one rate at a time.</span>
                       </td>
                     ) : r.dominated ? (

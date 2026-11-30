@@ -56,7 +56,7 @@ export default function CreditReportCard({ T, isDesktop, Sec, Card, creditReport
 
   const label = { fontSize: 12, fontWeight: 600, color: T.textSecondary, fontFamily: FONT };
   const sub = { fontSize: 10.5, color: T.textTertiary, fontFamily: FONT, fontWeight: 500 };
-  const pill = (primary) => ({ display: "inline-flex", alignItems: "center", gap: 6, borderRadius: 9999, padding: "8px 16px", fontSize: 13, fontWeight: 600, fontFamily: FONT, cursor: "pointer", border: primary ? "none" : `1px solid ${T.inputBorder}`, background: primary ? T.blue : "transparent", color: primary ? "#fff" : T.text });
+  const pill = (primary) => ({ display: "inline-flex", alignItems: "center", gap: 6, borderRadius: 9999, padding: "8px 16px", fontSize: 13, fontWeight: 600, fontFamily: FONT, cursor: "pointer", border: primary ? "none" : `1px solid ${T.inputBorder}`, background: primary ? (T.cta || T.blue) : "transparent", color: primary ? "#fff" : T.text });
   const input = { width: "100%", minWidth: 0, boxSizing: "border-box", background: T.inputBg, border: `1px solid ${T.inputBorder}`, borderRadius: 10, padding: "8px 6px", color: T.text, fontSize: 16, fontWeight: 600, fontFamily: FONT, outline: "none", textAlign: "center", fontVariantNumeric: "tabular-nums" };
 
   // ── Empty: one line and a way in ──

@@ -73,7 +73,7 @@ function RateRow({ x, T, mine, showCounty, rowRef }) {
     )}
    </div>
    <div aria-hidden style={{ width: 72, height: 6, borderRadius: 3, background: T.ringTrack, flexShrink: 0, overflow: "hidden" }}>
-    <div style={{ width: `${w}%`, height: "100%", borderRadius: 3, background: T.blue, opacity: mine ? 1 : 0.45 }} />
+    <div style={{ width: `${w}%`, height: "100%", borderRadius: 3, background: T.cta || T.blue, opacity: mine ? 1 : 0.45 }} />
    </div>
    <span style={{ width: 66, textAlign: "right", fontSize: 13, fontWeight: 600, fontFamily: FONT, color: mine ? T.blue : T.text, flexShrink: 0 }}>
     {fmtPct(x.pct)}

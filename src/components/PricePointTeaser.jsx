@@ -2,6 +2,7 @@ import { FONT, MONO } from "../lib/fonts.js";
 import React, { useEffect, useRef, useState } from "react";
 import { apiUrl } from "../apiBase.js";
 import Icon from "../Icon.jsx";
+import { isPricePointZip } from "../lib/ppMarkets.js";
 
 /**
  * PricePointTeaser — a real for-sale home in the Blueprint's own ZIP, pitched
@@ -12,6 +13,10 @@ import Icon from "../Icon.jsx";
  * 10-min edge), and this card keeps the listings per ZIP in localStorage for
  * 24h, so it's at most one request per ZIP per device per day. One home a day
  * per ZIP (picked by date), so the card doesn't reshuffle on every render.
+ *
+ * Only shown for ZIPs inside a PricePoint launch market (Christo 2026-11-29:
+ * a Mill Valley buyer got "Guess this home in Mill Valley", a city the game
+ * isn't set up for).
  *
  * Swipe it sideways (or tap ×) to hide it for the rest of the day.
  */
@@ -34,7 +39,7 @@ export default function PricePointTeaser({ T, zip, city, onPlay, style }) {
   const startX = useRef(null);
 
   useEffect(() => {
-    if (hidden || !/^\d{5}$/.test(zip || "")) { setHome(null); return; }
+    if (hidden || !/^\d{5}$/.test(zip || "") || !isPricePointZip(zip)) { setHome(null); return; }
     let cancelled = false;
     const pick = (listings) => {
       const withPhoto = listings.filter(l => l && l.photo && l.zpid);

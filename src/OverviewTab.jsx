@@ -267,8 +267,10 @@ export default function OverviewTab(props) {
           is what gets sent. */}
       {vis("new") && <CollapsibleSection compact={!isDesktop} title={isRefi ? "New Loan" : "Monthly Payment"} T={T} id="overview-payment" heroStyle={true}
         headerRight={setTab ? (
-          <button type="button" className="bp-rainbow-pill" onClick={() => setTab("summary")}
-            style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: isDesktop ? "3.5px 10.5px" : "2.5px 8.5px", borderRadius: 9999, fontSize: 12, fontWeight: 700, fontFamily: FONT, cursor: "pointer", whiteSpace: "nowrap" }}>
+          <button type="button" className={T.plaid || T.onColor ? "bp-rainbow-pill" : undefined} onClick={() => setTab("summary")}
+            style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: isDesktop ? "3.5px 10.5px" : "2.5px 8.5px", borderRadius: 9999, fontSize: 12, fontWeight: 700, fontFamily: FONT, cursor: "pointer", whiteSpace: "nowrap",
+              // Blueprint brand: the white pill with blue type it had before the Plaid work.
+              ...(T.plaid || T.onColor ? null : { border: "1.5px solid transparent", background: "#fff", color: T.blue }) }}>
             <Icon name="share" size={12} />{shareLabel || "Share"}
           </button>
         ) : null}>

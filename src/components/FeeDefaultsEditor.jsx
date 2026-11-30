@@ -132,7 +132,7 @@ export default function FeeDefaultsEditor({ T, isDesktop, store, onChange, synce
                   onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
                   style={{ flex: "1 1 140px", minWidth: 0, height: 34, boxSizing: "border-box", padding: "0 10px", borderRadius: 8, background: T.inputBg, border: `1px solid ${T.inputBorder}`, color: T.text, fontFamily: FONT, fontSize: isDesktop ? 14 : 16, outline: "none" }} />
                 <Money T={T} isDesktop={isDesktop} value={draft.amount} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} ariaLabel="Fee amount" />
-                <button type="submit" disabled={!draft.label.trim()} style={{ padding: "8px 14px", borderRadius: 9999, border: "none", background: T.blue, color: "#fff", fontWeight: 700, fontSize: 13, fontFamily: FONT, cursor: draft.label.trim() ? "pointer" : "default", opacity: draft.label.trim() ? 1 : 0.5 }}>Add</button>
+                <button type="submit" disabled={!draft.label.trim()} style={{ padding: "8px 14px", borderRadius: 9999, border: "none", background: T.cta || T.blue, color: "#fff", fontWeight: 700, fontSize: 13, fontFamily: FONT, cursor: draft.label.trim() ? "pointer" : "default", opacity: draft.label.trim() ? 1 : 0.5 }}>Add</button>
                 <button type="button" onClick={() => setAdding(null)} style={{ ...linkBtn, color: T.textTertiary }}>Cancel</button>
               </form>
             ) : (

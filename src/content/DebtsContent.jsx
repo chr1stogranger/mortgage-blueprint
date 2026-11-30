@@ -530,12 +530,12 @@ export default function DebtsContent(props) {
       return (
         <div>
           <Card plaid pad={16}>
-            <div style={{ ...labelStyle, color: "rgba(255,255,255,0.8)" }}>Total Monthly Debts</div>
+            <div style={{ ...labelStyle, color: T.sumLab }}>Total Monthly Debts</div>
             {/* Amber total — uniform with Income / Assets / REO heroes (debt-free flips to green). */}
-            <div style={{ fontSize: 22, fontWeight: 800, fontFamily: FONT, color: debtFree ? "#B4FBE2" : "#fff", letterSpacing: "-0.02em", marginTop: 2 }}>
-              {fmt(countedInDti)}<span style={{ fontSize: 13, color: "rgba(255,255,255,0.8)", fontWeight: 600 }}>/mo counted in DTI</span>
+            <div style={{ fontSize: 22, fontWeight: 800, fontFamily: FONT, color: debtFree ? T.sumGood : T.sumNum, letterSpacing: "-0.02em", marginTop: 2 }}>
+              {fmt(countedInDti)}<span style={{ fontSize: 13, color: T.sumLab, fontWeight: 600 }}>/mo counted in DTI</span>
             </div>
-            <div style={{ fontSize: 11, color: "rgba(255,255,255,0.8)", marginTop: 2 }}>
+            <div style={{ fontSize: 11, color: T.sumLab, marginTop: 2 }}>
               {debtFree ? "Debt-free" : parts.length ? parts.join(" · ") : "No debts entered yet"}
             </div>
           </Card>

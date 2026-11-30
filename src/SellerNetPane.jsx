@@ -29,7 +29,7 @@ function InfoTip({ text }) {
         <div onClick={() => setOpen(false)} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.35)" }} />
         <div style={{ position: "relative", zIndex: 1, background: T.card, border: `1px solid ${T.separator}`, borderRadius: 14, padding: 18, fontSize: 12, lineHeight: 1.6, color: T.textSecondary, width: "min(300px, 85vw)", boxShadow: "0 8px 30px rgba(0,0,0,0.25)", whiteSpace: "pre-line" }}>
           {text}
-          <button onClick={() => setOpen(false)} style={{ marginTop: 10, width: "100%", padding: 8, background: T.blue, border: "none", borderRadius: 10, fontSize: 12, fontWeight: 600, color: "#fff", cursor: "pointer", fontFamily: FONT }}>Got it</button>
+          <button onClick={() => setOpen(false)} style={{ marginTop: 10, width: "100%", padding: 8, background: T.cta || T.blue, border: "none", borderRadius: 10, fontSize: 12, fontWeight: 600, color: "#fff", cursor: "pointer", fontFamily: FONT }}>Got it</button>
         </div>
       </div>
     )}

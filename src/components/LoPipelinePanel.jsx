@@ -211,7 +211,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
         <Icon name="lock" size={22} style={{ color: T.textTertiary }} />
         <div style={{ marginTop: 10, fontFamily: font, fontSize: 14, fontWeight: 600, color: T.text }}>Your session expired</div>
         <div style={{ marginTop: 4, fontFamily: font, fontSize: 12.5, color: T.textSecondary }}>Sign in again to see your pipeline.</div>
-        <button onClick={() => auth?.requestLogin?.()} style={{ ...pillBtn, marginTop: 14, background: T.accent, border: "none", color: "#fff" }}>
+        <button onClick={() => auth?.requestLogin?.()} style={{ ...pillBtn, marginTop: 14, background: T.cta || T.accent, border: "none", color: "#fff" }}>
           <Icon name="key" size={13} /> Sign in
         </button>
       </div>

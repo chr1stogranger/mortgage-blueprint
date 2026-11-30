@@ -30,7 +30,7 @@ export default function MyHomeTab({ T, url }) {
         <a href={url} target="_blank" rel="noopener noreferrer" onClick={open}
           style={{
             display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8,
-            padding: "13px 24px", borderRadius: 9999, background: T.blue, color: "#fff",
+            padding: "13px 24px", borderRadius: 9999, background: T.cta || T.blue, color: "#fff",
             fontSize: 15, fontWeight: 700, fontFamily: FONT, textDecoration: "none",
           }}>
           Open my home report

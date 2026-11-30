@@ -47,10 +47,6 @@ export const BACKGROUNDS = [
 
 export const backgroundById = (id) => BACKGROUNDS.find((b) => b.id === id) || null;
 
-// The Plaid band as a surface inside the app (headline totals, "That gives
-// us", Cash to Close, the DTI summary title). White type goes on top.
-export const PLAID_BAND = { background: backgroundById("plaid").css, backgroundSize: "auto, auto, cover", color: "#fff" };
-
 export const BG_CHOICE_KEY = "bp_bg_choice";
 
 export function readBgChoice() {

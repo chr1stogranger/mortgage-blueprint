@@ -547,12 +547,12 @@ export default function ReoContent(props) {
       const equity = totals.value - totals.liens;
       return (<>
         <Card plaid pad={16}>
-          <div style={{ ...labelStyle, color: "rgba(255,255,255,0.8)" }}>REO DTI Impact</div>
+          <div style={{ ...labelStyle, color: T.sumLab }}>REO DTI Impact</div>
           {/* Amber total — uniform with the other summary heroes; the sign says which side of DTI it lands on. */}
-          <div style={{ fontSize: 22, fontWeight: 800, fontFamily: FONT, color: "#fff", letterSpacing: "-0.02em", marginTop: 2 }}>
-            {totals.dtiImpact >= 0 ? "+" : "−"}{fmt(Math.abs(totals.dtiImpact))}<span style={{ fontSize: 13, color: "rgba(255,255,255,0.8)", fontWeight: 600 }}>/mo</span>
+          <div style={{ fontSize: 22, fontWeight: 800, fontFamily: FONT, color: T.sumNum, letterSpacing: "-0.02em", marginTop: 2 }}>
+            {totals.dtiImpact >= 0 ? "+" : "−"}{fmt(Math.abs(totals.dtiImpact))}<span style={{ fontSize: 13, color: T.sumLab, fontWeight: 600 }}>/mo</span>
           </div>
-          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.8)", marginTop: 2 }}>
+          <div style={{ fontSize: 11, color: T.sumLab, marginTop: 2 }}>
             {totals.dtiImpact >= 0 ? "Net positive: adds to qualifying income" : "Net negative: adds to monthly debt obligations"}
           </div>
         </Card>

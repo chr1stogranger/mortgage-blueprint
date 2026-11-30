@@ -195,6 +195,21 @@ button:focus:not(:focus-visible) {
 .bp-rainbow-pill:hover { border-color: transparent; background: linear-gradient(#2B2B2B, #2B2B2B) padding-box, var(--bp-rainbow) border-box; }
 .bp-rainbow-pill:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
+/* Plaid brand (Settings → Appearance, lib/theme.js BRANDS): Plaid never fills
+   a button with a band color, so every button or link filled with T.cta
+   (#0B5CB9, light mode; lib/theme.js) becomes the same ink pill. Same approach
+   as Ops' Plaid theme: match the inline style React writes. Selected toggles,
+   switches, links, text and charts are filled with T.blue and keep it. */
+html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)"], [style*="background-color: rgb(11, 92, 185)"]) {
+  background: linear-gradient(#111111, #111111) padding-box, conic-gradient(from 210deg, #3DF59A, #18D8E8, #6B7BFF, #F08AE0, #F7A54A, #F5E14A, #3DF59A) border-box !important;
+  border: 1.5px solid transparent !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)"], [style*="background-color: rgb(11, 92, 185)"]):hover {
+  background: linear-gradient(#2B2B2B, #2B2B2B) padding-box, conic-gradient(from 210deg, #3DF59A, #18D8E8, #6B7BFF, #F08AE0, #F7A54A, #F5E14A, #3DF59A) border-box !important;
+}
+
 /* Settings: Blueprint settings starts the second column whenever two fit
    (2 x 420 + 18 gap). Left to itself the browser balanced Danger Zone onto
    the top of the right column. Below that width a forced break would push a

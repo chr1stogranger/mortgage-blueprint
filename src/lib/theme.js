@@ -14,6 +14,14 @@
 // package needs a publishing strategy (npm vs. workspace) — decide before
 // attempting; until then, keep the three repos' palettes in sync manually.
 
+import { backgroundById } from "./backgrounds.js";
+
+// Brand bands: the saturated strip a headline figure sits on, white type.
+const BAND_PLAID = { background: backgroundById("plaid").css, backgroundSize: "auto, auto, cover", color: "#fff", boxShadow: "0 6px 20px rgba(11,74,168,0.22)" };
+const BAND_BLUEPRINT = { background: "linear-gradient(135deg, #3B6BF5, #2B4FCE)", color: "#fff", boxShadow: "0 6px 20px rgba(59,107,245,0.22)" };
+// Thin Plaid edge along the top of a detail card.
+export const PLAID_EDGE = "linear-gradient(90deg, #0B4AA8, #0A78CC 45%, #13C4C2)";
+
 export const DARK = {
  bg: "#0a1120", bg2: "#0d1524", card: "#121c30", cardBorder: "rgba(255,255,255,0.08)",
  cardShadow: "0 1px 3px rgba(0,0,0,0.5)", cardHover: "#1a2740",
@@ -120,3 +128,66 @@ export const RIBBONS = [
  [139, 123, 240],  // violet
  [222, 158, 205],  // soft pink
 ];
+
+// ── Brands (Chris 2026-11-29) ────────────────────────────────────────────────
+// Two complete looks, picked in Settings → Appearance (`bp_brand`):
+//
+//   "plaid"     — navy section banners, navy-tint card headings, headline
+//                 totals on the Plaid band (deep blue → aqua, engraved lines),
+//                 white detail cards with a Plaid edge, ink pills with a
+//                 rainbow edge for primary buttons, Plaid blue as the accent.
+//                 The base LIGHT/DARK objects above already carry its banner
+//                 and heading tokens.
+//   "blueprint" — the look before the Plaid work started (2026-11-18): Grange
+//                 blue section banners, blue-wash card headings with blue
+//                 lettering, plain white summary cards with amber totals,
+//                 Grange blue buttons.
+//
+// Read the brand through tokens, never by comparing colors:
+//   T.plaid     true under the Plaid brand
+//   T.band      style for a headline band (Plaid band / Grange blue gradient)
+//   T.sumNum / T.sumLab / T.sumGood   type colors on a summary total card
+const WASH = { subHead: "linear-gradient(135deg, #3B6BF518, #3B6BF50c)", subHeadText: "#3B6BF5", subHeadBorder: "#3B6BF538", subFoot: "#3B6BF50E" };
+const BRANDS = {
+  plaid: {
+    light: { brand: "plaid", plaid: true, band: BAND_PLAID, sumNum: "#fff", sumLab: "rgba(255,255,255,0.8)", sumGood: "#B4FBE2",
+      // Plaid blue, between the band's deep #0B4AA8 and mid #0A78CC: 6.4:1 on
+      // white as text, and white type on it as a fill.
+      accent: "#0B5CB8", blue: "#0B5CB8", accentHover: "#0A78CC", accentDeep: "#0B4AA8",
+      // Fill for a primary button. One step off the accent on purpose: index.css
+      // matches this exact color to turn primary buttons into rainbow-edged ink
+      // pills, while selected toggles (filled with `blue`) stay Plaid blue.
+      cta: "#0B5CB9" },
+    // Dark keeps Grange blue as the accent: Plaid blue is too dark to read as
+    // text on navy.
+    dark: { brand: "plaid", plaid: true, band: BAND_PLAID, sumNum: "#fff", sumLab: "rgba(255,255,255,0.8)", sumGood: "#B4FBE2" },
+  },
+  blueprint: {
+    light: { brand: "blueprint", plaid: false, band: BAND_BLUEPRINT, banner: "#3B6BF5", ...WASH, sumNum: LIGHT.orange, sumLab: LIGHT.textTertiary, sumGood: LIGHT.green },
+    dark: { brand: "blueprint", plaid: false, band: BAND_BLUEPRINT, banner: "#3B6BF5", ...WASH, sumNum: DARK.orange, sumLab: DARK.textTertiary, sumGood: DARK.green },
+  },
+};
+// On a colored background (Plaid, Ocean…) the glass goes near-solid, pills
+// near-solid, and banners navy in both brands: blue banners vanish on blue
+// (Chris 2026-11-18). `onColor` turns on the treatments in lib/onColor.js.
+const ON_COLOR = {
+  light: { onColor: true, pillBg: "rgba(255,255,255,0.9)", cardGlass: "rgba(255,255,255,0.92)", glass: "rgba(255,255,255,0.92)", banner: "#0B2545" },
+  dark: { onColor: true, pillBg: "rgba(14,22,40,0.86)", cardGlass: "rgba(14,22,40,0.86)", glass: "rgba(14,22,40,0.86)", banner: "#0B2545" },
+};
+export const BRAND_KEY = "bp_brand";
+export const DEFAULT_BRAND = "plaid";
+export function readBrand() {
+  try { const v = localStorage.getItem(BRAND_KEY); if (v === "plaid" || v === "blueprint") return v; } catch { /* private mode */ }
+  return DEFAULT_BRAND;
+}
+// One constant object per (mode, brand, onColor), so T's reference is stable.
+const THEME_CACHE = new Map();
+export function themeFor(dark, brand, onColor) {
+  const b = BRANDS[brand] ? brand : DEFAULT_BRAND;
+  const key = `${dark ? "d" : "l"}|${b}|${onColor ? 1 : 0}`;
+  if (!THEME_CACHE.has(key)) {
+    const mode = dark ? "dark" : "light";
+    THEME_CACHE.set(key, { ...(dark ? DARK : LIGHT), ...BRANDS[b][mode], ...(onColor ? ON_COLOR[mode] : null) });
+  }
+  return THEME_CACHE.get(key);
+}

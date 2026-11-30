@@ -145,7 +145,7 @@ function EmptySlot({ T, role, candidates, onPick, onManual }) {
           {inp("email", "Email", "email")}
           {inp("phone", "Phone", "tel")}
           <button disabled={!draft.name.trim() && !draft.email.trim()} onClick={() => { onManual(draft); setOpen(false); setManual(false); setDraft({ name: "", company: "", email: "", phone: "" }); }}
-            style={{ width: "100%", padding: "11px 0", borderRadius: 9999, border: "none", background: T.blue, color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: FONT, cursor: "pointer", opacity: (!draft.name.trim() && !draft.email.trim()) ? 0.5 : 1 }}>
+            style={{ width: "100%", padding: "11px 0", borderRadius: 9999, border: "none", background: T.cta || T.blue, color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: FONT, cursor: "pointer", opacity: (!draft.name.trim() && !draft.email.trim()) ? 0.5 : 1 }}>
             Add to team
           </button>
         </>
@@ -536,7 +536,7 @@ function EditCard({ T, role, entry, onSave, onCancel }) {
       {inp("email", "Email", "email")}
       {inp("phone", "Phone", "tel")}
       <div style={{ display: "flex", gap: 8 }}>
-        <button onClick={() => onSave(draft)} style={{ flex: 1, padding: "10px 0", borderRadius: 9999, border: "none", background: T.blue, color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: FONT, cursor: "pointer" }}>Save</button>
+        <button onClick={() => onSave(draft)} style={{ flex: 1, padding: "10px 0", borderRadius: 9999, border: "none", background: T.cta || T.blue, color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: FONT, cursor: "pointer" }}>Save</button>
         <button onClick={onCancel} style={{ flex: 1, padding: "10px 0", borderRadius: 9999, border: `1px solid ${T.separator}`, background: "transparent", color: T.textSecondary, fontSize: 14, fontWeight: 600, fontFamily: FONT, cursor: "pointer" }}>Cancel</button>
       </div>
     </div>

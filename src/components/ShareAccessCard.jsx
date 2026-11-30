@@ -136,7 +136,7 @@ export default function ShareAccessCard({ T, Card, isBorrower, borrowerId, share
           }} />
         <button type="submit" disabled={busy || !draft.trim()} style={{
           display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 16px", borderRadius: 9999,
-          border: "none", background: T.blue, color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: FONT,
+          border: "none", background: T.cta || T.blue, color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: FONT,
           cursor: busy ? "wait" : "pointer", opacity: (busy || !draft.trim()) ? 0.55 : 1, flexShrink: 0,
         }}>
           <Icon name="plus" size={14} />Add

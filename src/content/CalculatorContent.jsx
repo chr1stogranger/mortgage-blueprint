@@ -1965,8 +1965,7 @@ export default function CalculatorContent(props) {
         matching strip below its band (footerReserve) so the two bands stay on
         the same line at rest. With rent in play it carries NET payment. */}
     <div style={{
-      background: T.subFoot,
-      borderTop: `1.5px solid ${T.subHeadBorder}`,
+      ...(T.plaid ? { ...T.band, boxShadow: "none" } : { background: T.subFoot, borderTop: `1.5px solid ${T.subHeadBorder}` }),
       padding: "16px 18px",
       display: "flex",
       justifyContent: "space-between",
@@ -1975,7 +1974,7 @@ export default function CalculatorContent(props) {
      <div style={{
        fontSize: 12,
        fontWeight: 700,
-       color: T.subHeadText,
+       color: T.plaid ? "rgba(255,255,255,0.85)" : T.blue,
        letterSpacing: "0.08em",
        textTransform: "uppercase",
        fontFamily: FONT,
@@ -1986,7 +1985,7 @@ export default function CalculatorContent(props) {
        fontFamily: FONT,
        fontSize: 22,
        fontWeight: 800,
-       color: T.blue,
+       color: T.plaid ? "#fff" : T.blue,
        letterSpacing: "-0.02em",
      }}>{!isRefi && !(salesPrice > 0) ? "--" : `${fmt(netMode ? (calc.displayPayment || 0) - (subjectRentalIncome || 0) : calc.displayPayment)}/mo`}</div>
     </div>

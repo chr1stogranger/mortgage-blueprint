@@ -144,9 +144,9 @@ export default function AmortContent(props) {
  <div style={isDesktop ? { marginBottom: 16 } : { marginTop: 20, marginBottom: 16 }}>
   {/* The Plaid headline band, same as the other tabs' summary totals. */}
   <Card plaid pad={18} style={{ marginBottom: 0 }}>
-   <div style={{ fontSize: 28, fontWeight: 700, fontFamily: FONT, color: "#fff", letterSpacing: "-0.02em", lineHeight: 1.15 }}>{fmt(calc.totalIntWithExtra)}</div>
-   <div style={{ fontSize: 13, fontWeight: 500, color: "rgba(255,255,255,0.88)", marginTop: 4, fontFamily: FONT }}>
-    Total Interest{calc.intSaved > 100 && <span style={{ color: "rgba(255,255,255,0.8)" }}> · Save {fmt(calc.intSaved)}</span>}
+   <div style={{ fontSize: 28, fontWeight: 700, fontFamily: FONT, color: T.plaid ? "#fff" : T.blue, letterSpacing: "-0.02em", lineHeight: 1.15 }}>{fmt(calc.totalIntWithExtra)}</div>
+   <div style={{ fontSize: 13, fontWeight: 500, color: T.plaid ? "rgba(255,255,255,0.88)" : T.textSecondary, marginTop: 4, fontFamily: FONT }}>
+    Total Interest{calc.intSaved > 100 && <span style={{ color: T.sumLab }}> · Save {fmt(calc.intSaved)}</span>}
    </div>
   </Card>
  </div>

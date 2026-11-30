@@ -131,7 +131,7 @@ function InfoTipBubble({ explainer }) {
             <div style={{ fontSize: 13, lineHeight: 1.6, color: T.textSecondary }}>
               {explainer}
             </div>
-            <button onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(false); }} style={{ marginTop: 12, width: "100%", padding: "10px 0", background: T.blue, border: "none", borderRadius: 10, fontSize: 13, fontWeight: 600, color: "#fff", cursor: "pointer", fontFamily: FONT }}>Got it</button>
+            <button onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(false); }} style={{ marginTop: 12, width: "100%", padding: "10px 0", background: T.cta || T.blue, border: "none", borderRadius: 10, fontSize: 13, fontWeight: 600, color: "#fff", cursor: "pointer", fontFamily: FONT }}>Got it</button>
           </div>
         </div>
       )}
@@ -871,7 +871,7 @@ function EscrowCalendar({
             {/* Header band */}
             <div style={{
               display: "grid", gridTemplateColumns: "1.2fr 1fr 1.1fr 1fr",
-              padding: "8px 12px", background: ACCENT, color: "#fff",
+              padding: "8px 12px", background: T.cta || ACCENT, color: "#fff",
               fontSize: 10, fontWeight: 700, fontFamily: FONT,
               letterSpacing: 1, textTransform: "uppercase",
             }}>

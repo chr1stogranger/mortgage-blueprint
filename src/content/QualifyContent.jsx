@@ -1,6 +1,5 @@
 import { FONT } from "../lib/fonts.js";
 import { blueFill } from "../lib/onColor.js";
-import { PLAID_BAND } from "../lib/backgrounds.js";
 import React from "react";
 import Icon from "../Icon";
 import { devCheckProps } from "../lib/devPropCheck.js";
@@ -201,7 +200,7 @@ function DebtToIncomeSummary({
     }}>
       {/* Top header band */}
       {/* Title on the Plaid band, white type (Chris 2026-11-29). */}
-      <div style={{ ...headerStyle, ...PLAID_BAND, borderBottom: "none" }}>Debt to Income Summary</div>
+      <div style={T.plaid ? { ...headerStyle, ...T.band, boxShadow: "none", borderBottom: "none" } : headerStyle}>Debt to Income Summary</div>
 
       {/* 2-column body — Income | Debts rendered as ONE grid so each row's two
           cells share a height (grid row = tallest cell). AMI removed per Christo. */}
@@ -398,7 +397,7 @@ export default function QualifyContent(props) {
    <div style={{ fontSize: 14, color: T.textSecondary, marginTop: 6 }}>{isRefi ? "All 3 pillars cleared!" : "All 5 pillars cleared!"}</div>
    <div style={{ fontSize: 12, color: T.textTertiary, fontStyle: "italic", marginTop: 2 }}>Based on the information you provided.</div>
    <button onClick={() => isRefi ? setTab("refi") : (getApplyUrl() && window.open(getApplyUrl(), "_blank"))}
-    style={{ marginTop: 16, padding: "12px 28px", background: "linear-gradient(135deg, #4a90d9, #3a7dc4)", border: "none", borderRadius: 14, cursor: "pointer", boxShadow: "0 4px 16px rgba(74,144,217,0.35)" }}>
+    style={{ marginTop: 16, padding: "12px 28px", background: "linear-gradient(135deg, #4a90d9, #3a7dc4)", border: "none", borderRadius: 14, cursor: "pointer", boxShadow: "0 4px 16px rgba(74,144,217,0.35)", ...(T.plaid ? T.band : null) }}>
     <div style={{ fontSize: 14, fontWeight: 700, color: "#fff", fontFamily: FONT }}>{isRefi ? "View Refi Summary →" : "Get Pre-Approved →"}</div>
     <div style={{ fontSize: 11, color: "rgba(255,255,255,0.7)", marginTop: 2 }}>{isRefi ? "See your savings breakdown" : "Complete my application to lock in your approval"}</div>
    </button>
@@ -453,7 +452,7 @@ export default function QualifyContent(props) {
     </div>
    </div>
    {getApplyUrl() && (
-   <button onClick={() => window.open(getApplyUrl(), "_blank")} style={{ marginTop: 14, width: "100%", padding: "14px 20px", background: "linear-gradient(135deg, #4a90d9, #3a7dc4)", border: "none", borderRadius: 14, cursor: "pointer", boxShadow: "0 4px 16px rgba(74,144,217,0.35)" }}>
+   <button onClick={() => window.open(getApplyUrl(), "_blank")} style={{ marginTop: 14, width: "100%", padding: "14px 20px", background: "linear-gradient(135deg, #4a90d9, #3a7dc4)", border: "none", borderRadius: 14, cursor: "pointer", boxShadow: "0 4px 16px rgba(74,144,217,0.35)", ...(T.plaid ? T.band : null) }}>
     <div style={{ fontSize: 15, fontWeight: 700, color: "#fff", fontFamily: FONT }}>Get Pre-Approved →</div>
     <div style={{ fontSize: 11, color: "rgba(255,255,255,0.7)", marginTop: 2 }}>Complete my application to lock in your approval</div>
    </button>
@@ -586,7 +585,7 @@ export default function QualifyContent(props) {
     <div style={{ textAlign: "center", padding: 8 }}>
      {!confirmAffordApply ? (
       <button onClick={() => setConfirmAffordApply(true)}
-       style={{ background: T.blue, color: "#FFF", border: "none", borderRadius: 12, padding: "12px 24px", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>
+       style={{ background: T.cta || T.blue, color: "#FFF", border: "none", borderRadius: 12, padding: "12px 24px", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>
        Apply to Calculator →
       </button>
      ) : (

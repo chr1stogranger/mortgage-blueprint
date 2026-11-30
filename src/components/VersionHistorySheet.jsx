@@ -69,7 +69,7 @@ export default function VersionHistorySheet({
 
   const pill = (primary) => ({
     display: "inline-flex", alignItems: "center", gap: 6, minHeight: 34, padding: "0 14px", borderRadius: 9999,
-    border: primary ? "none" : `1px solid ${T.cardBorder}`, background: primary ? T.blue : T.card,
+    border: primary ? "none" : `1px solid ${T.cardBorder}`, background: primary ? (T.cta || T.blue) : T.card,
     color: primary ? "#fff" : T.text, fontSize: 12.5, fontWeight: 600, fontFamily: FONT, cursor: "pointer",
   });
   const microline = { fontSize: 10, fontFamily: MONO, letterSpacing: "0.12em", textTransform: "uppercase", color: T.textTertiary, padding: "14px 20px 6px" };

@@ -38,7 +38,7 @@ import { TRANSFER_TAX_CITIES, TT_CITY_NAMES, getTTCitiesForState, getTTForCity, 
 import { VARIABLE_PAY_TYPES, buildCalcSummary as buildCalcSummaryFromState } from "./lib/calcSummary.js";
 import { quickIncomeMonthly, miModeFor, borrowCostSeries, refiNetSavingsSeries } from "./lib/compareMetrics.js";
 import { gmailSendAvailable, warmGmailToken } from "./lib/gmailAuth.js";
-import { DARK, LIGHT, tintOver, isTranslucentColor } from "./lib/theme.js";
+import { DARK, LIGHT, tintOver, isTranslucentColor, themeFor, readBrand, BRAND_KEY, PLAID_EDGE } from "./lib/theme.js";
 import { canvasCta, canvasGhost, washOn } from "./lib/onColor.js";
 import { normalizeArivePrefill } from "./lib/arivePrefill.js";
 import { useBlueprintAuth } from "./BlueprintAuth";
@@ -280,7 +280,7 @@ function pct(v, d = 1) { if (PRIVACY) return "••.•%"; return ((v || 0) * 1
 let PRIVACY = false;
 function priv(str) { if (!PRIVACY) return str; if (typeof str !== "string") str = String(str); return str.replace(/\$[\d,]+\.?\d*/g, "$•••••").replace(/(?<!\w)\d{4,}(?!\w)/g, m => "•".repeat(m.length)); }
 // DARK/LIGHT theme tokens moved to lib/theme.js (audit L-4)
-let T = DARK;
+let T = themeFor(true, "plaid", false);
 // On a colored background (Settings → Appearance → Background) the 6%-alpha
 // pillBg is effectively clear, yet the tone rule counts it as a surface and
 // keeps its theme text colors: segmented toggles went blue-on-blue (Learn tab,
@@ -289,8 +289,7 @@ let T = DARK;
 // onColor turns on the colored-background treatments in lib/onColor.js; the
 // glass goes near-solid because half-clear white over Plaid blue read as pale
 // blue under white text (Chris 2026-11-18).
-const DARK_ON_COLOR = { ...DARK, onColor: true, pillBg: "rgba(14,22,40,0.86)", banner: LIGHT.banner, cardGlass: "rgba(14,22,40,0.86)", glass: "rgba(14,22,40,0.86)" };
-const LIGHT_ON_COLOR = { ...LIGHT, onColor: true, pillBg: "rgba(255,255,255,0.9)", cardGlass: "rgba(255,255,255,0.92)", glass: "rgba(255,255,255,0.92)" };
+// (The on-color token sets live in lib/theme.js `themeFor` since 2026-11-29.)
 function InfoTip({ text }) {
  const [open, setOpen] = useState(false);
  useEscape(open, () => setOpen(false));
@@ -310,7 +309,7 @@ function InfoTip({ text }) {
     <div onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(false); }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.35)" }} />
     <div style={{ position: "relative", zIndex: 1, background: T.card, border: `1px solid ${T.separator}`, borderRadius: 14, padding: "18px 20px", fontSize: 13, lineHeight: 1.6, color: T.textSecondary, width: "min(280px, 85vw)", boxShadow: "0 8px 30px rgba(0,0,0,0.25)" }}>
      <div style={{ fontSize: 13, lineHeight: 1.6, whiteSpace: "pre-line" }}>{text}</div>
-     <button onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(false); }} style={{ marginTop: 12, width: "100%", padding: "10px 0", background: T.blue, border: "none", borderRadius: 10, fontSize: 13, fontWeight: 600, color: "#fff", cursor: "pointer", fontFamily: FONT }}>Got it</button>
+     <button onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(false); }} style={{ marginTop: 12, width: "100%", padding: "10px 0", background: T.cta || T.blue, border: "none", borderRadius: 10, fontSize: 13, fontWeight: 600, color: "#fff", cursor: "pointer", fontFamily: FONT }}>Got it</button>
     </div>
    </div>
   )}
@@ -520,8 +519,6 @@ function SetSwitch({ on, onClick, label }) {
   </button>
  );
 }
-const PLAID_CSS = backgroundById("plaid")?.css || "#0B4AA8";
-const PLAID_EDGE = "linear-gradient(90deg, #0B4AA8, #0A78CC 45%, #13C4C2)";
 function Card({ children, style: s, onClick, pad, pastel, plaid }) {
  // Callers tint a card with `background: `${T.blue}08``, which REPLACED the
  // solid fill and let the blueprint canvas read through (Christo 2026-07-19).
@@ -534,7 +531,9 @@ function Card({ children, style: s, onClick, pad, pastel, plaid }) {
  // graph paper). `plaid`: the headline total on the full Plaid band, white
  // type (callers set their own text colors). `pastel`: the detail cards under
  // it, a normal card with a thin Plaid edge along the top.
- const tile = plaid ? { background: PLAID_CSS, backgroundSize: "auto, auto, cover", color: "#fff", boxShadow: "0 6px 20px rgba(11,74,168,0.22)" }
+ // Plaid brand only: under the Blueprint brand both are plain cards, as they
+ // were before 2026-11-20.
+ const tile = !T.plaid ? null : plaid ? T.band
   : pastel ? { background: `${PLAID_EDGE} top / 100% 4px no-repeat, ${T.card}`, border: `1px solid ${T.cardBorder}` } : null;
  return (<div onClick={onClick} style={{ background: T.card, borderRadius: 16, padding: pad || 18, boxShadow: T.cardShadow, marginBottom: 12, cursor: onClick ? "pointer" : "default", ...tile, ...s, ...(bg ? { background: bg } : {}) }}>{children}</div>);
 }
@@ -1451,6 +1450,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // default, so the panel matches the app around it. Share-link borrowers
  // start on the graph paper too (Chris 2026-11-21, was Plaid) and can pick
  // any background themselves; "ops" means nothing to them.
+ // Brand (Settings → Appearance, Chris 2026-11-29; lib/theme.js BRANDS):
+ // "plaid" or "blueprint", saved per device.
+ const [brand, setBrand] = useState(readBrand);
+ const saveBrand = (v) => { setBrand(v); try { localStorage.setItem(BRAND_KEY, v); } catch { /* private mode */ } };
  const [bgChoice, setBgChoice] = useState(readBgChoice);
  const saveBgChoice = (v) => { setBgChoice(v); try { localStorage.setItem(BG_CHOICE_KEY, v); } catch { /* private mode */ } };
  // The LO's Ops look for "Match Ops": bg from Ops (panel message or the
@@ -1521,7 +1524,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   setThemeMode(next);
   try { localStorage.setItem('bp_theme_mode', next); } catch {}
  };
- T = bgResolved?.tone ? (darkMode ? DARK_ON_COLOR : LIGHT_ON_COLOR) : (darkMode ? DARK : LIGHT); // constant objects — reference is stable per mode
+ T = themeFor(darkMode, brand, !!bgResolved?.tone); // constant objects — reference is stable per mode, brand and background kind
  // Match Ops inside the Ops panel also follows Ops' light/dark (not saved:
  // Blueprint's own Theme setting comes back when the panel lets go).
  useEffect(() => {
@@ -3627,6 +3630,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   document.addEventListener("visibilitychange", onVis);
   return () => { window.removeEventListener("pagehide", flush); document.removeEventListener("visibilitychange", onVis); };
  }, []);
+ // index.css keys the Plaid brand's rainbow-edged buttons off data-brand.
+ useEffect(() => { document.documentElement.dataset.brand = brand; }, [brand]);
  // Set status bar / theme-color meta tag and index.css's data-theme to match theme
  useEffect(() => {
   if (darkMode) document.documentElement.dataset.theme = 'dark';
@@ -9160,7 +9165,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    <TextInp label="Borrower Name" value={borrowerName} onChange={setBorrowerName} placeholder="Client's full name" />
    <TextInp label="Borrower Email" value={borrowerEmail} onChange={setBorrowerEmail} placeholder="borrower@email.com" />
    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
-    <button onClick={handleEmailWorksheet} style={{ padding: "14px 0", background: T.blue, color: "#fff", border: "none", borderRadius: 12, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Email</button>
+    <button onClick={handleEmailWorksheet} style={{ padding: "14px 0", background: T.cta || T.blue, color: "#fff", border: "none", borderRadius: 12, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Email</button>
     <button onClick={() => downloadRefiSummaryPdf(false)} style={{ padding: "14px 0", background: T.inputBg, color: T.text, border: `1px solid ${T.separator}`, borderRadius: 12, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>PDF</button>
     <button onClick={() => openRefiSummaryPdf(false)} style={{ padding: "14px 0", background: T.inputBg, color: T.text, border: `1px solid ${T.separator}`, borderRadius: 12, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Preview</button>
    </div>
@@ -9705,7 +9710,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
            PDF or photo, up to 10MB each. Add every statement on the deal (first lien, HELOC, second). They stay with this blueprint, and Autofill reads them into the current-loan fields.
           </div>
           <div style={{ marginTop: 14 }}>
-           <span style={{ background: T.blue, border: "none", borderRadius: 9999, color: "#fff", fontSize: 11, fontWeight: 600, padding: "6px 16px", fontFamily: FONT }}>Choose file</span>
+           <span style={{ background: T.cta || T.blue, border: "none", borderRadius: 9999, color: "#fff", fontSize: 11, fontWeight: 600, padding: "6px 16px", fontFamily: FONT }}>Choose file</span>
           </div>
          </div>
         </div>
@@ -10537,7 +10542,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      Built by Chris Granger, a licensed loan officer · NMLS #952015 · Xpert Home Lending, Inc. NMLS #2179191
      <div>By continuing you confirm you're 18 or older and agree to the <a href={`${WEB_ORIGIN}/terms.html`} target="_blank" rel="noopener noreferrer" style={{ color: T.blue }}>Terms</a> and <a href={`${WEB_ORIGIN}/privacy.html`} target="_blank" rel="noopener noreferrer" style={{ color: T.blue }}>Privacy Policy</a>.</div>
     </div>
-    <button onClick={handleConsent} style={{ width: "100%", padding: 15, background: T.blue, border: "none", borderRadius: 9999, color: "#fff", fontWeight: 700, fontSize: 16, cursor: "pointer", fontFamily: FONT }}>
+    <button onClick={handleConsent} style={{ width: "100%", padding: 15, background: T.cta || T.blue, border: "none", borderRadius: 9999, color: "#fff", fontWeight: 700, fontSize: 16, cursor: "pointer", fontFamily: FONT }}>
      Get started
     </button>
     {/* Replaces the experience picker: Standard by default, Guided one tap away. */}
@@ -10562,7 +10567,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     style={{ width: 200, textAlign: "center", fontSize: 28, letterSpacing: 12, background: T.inputBg, border: `2px solid ${pinError ? T.red : T.separator}`, borderRadius: 16, padding: "14px", color: T.text, outline: "none", fontFamily: FONT }}
     autoFocus placeholder="••••" />
    {pinError && <div style={{ color: T.red, fontSize: 13, fontWeight: 600, marginTop: 8 }}>{pinError}</div>}
-   <button onClick={handleUnlock} style={{ marginTop: 16, padding: "12px 40px", background: T.blue, border: "none", borderRadius: 12, color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: FONT }}>Unlock</button>
+   <button onClick={handleUnlock} style={{ marginTop: 16, padding: "12px 40px", background: T.cta || T.blue, border: "none", borderRadius: 12, color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: FONT }}>Unlock</button>
   </div>}
   {/* ═══ CLEAR DATA CONFIRMATION ═══ */}
   {showClearConfirm && <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", zIndex: 9997, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
@@ -10672,7 +10677,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     {!loEmail && <Note color={T.orange}>Add your email in Settings → Team to auto-BCC yourself.</Note>}
     {/* ── Static summary row: Email Summary + Save PDF ── */}
     <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
-     <button onClick={() => { setShowEmailModal(false); handleEmailWorksheet(); }} style={{ flex: 1, padding: 16, background: T.blue, border: "none", borderRadius: 14, color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: FONT, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+     <button onClick={() => { setShowEmailModal(false); handleEmailWorksheet(); }} style={{ flex: 1, padding: 16, background: T.cta || T.blue, border: "none", borderRadius: 14, color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: FONT, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
       Email Worksheet (PDF)
      </button>
      {/* Purchase → fees worksheet download; refi → legacy refi estimate. */}
@@ -11187,7 +11192,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
      <div style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: "0.12em", textTransform: "uppercase", color: T.blue, fontWeight: 600, whiteSpace: "nowrap" }}>Step {current} of {total} · {step.label}</div>
      <div style={{ flex: 1, height: 3, background: T.separator, borderRadius: 2, overflow: "hidden" }}>
-      <div style={{ height: "100%", width: `${Math.round(((current - 1) / total) * 100)}%`, background: T.blue, borderRadius: 2, transition: "width 0.4s ease" }} />
+      <div style={{ height: "100%", width: `${Math.round(((current - 1) / total) * 100)}%`, background: T.cta || T.blue, borderRadius: 2, transition: "width 0.4s ease" }} />
      </div>
      {idx > 0 && <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onReset} title="Start the guide over at step 1. Your numbers stay."
       style={{ ...btn, minHeight: 0, padding: "2px 4px", fontSize: 12, fontWeight: 500, textDecoration: "underline", textUnderlineOffset: 3 }}>Reset</button>}
@@ -11199,7 +11204,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      {step.skip && <button type="button" {...press} onClick={onSkip} style={btn}>Skip for now</button>}
      <button type="button" {...press} onClick={onContinue} disabled={!step.ready}
       title={step.ready ? undefined : "Fill this in first"}
-      style={{ ...btn, background: step.ready ? T.blue : T.pillBg, color: step.ready ? "#fff" : T.textTertiary, cursor: step.ready ? "pointer" : "not-allowed", padding: "8px 18px" }}>
+      style={{ ...btn, background: step.ready ? (T.cta || T.blue) : T.pillBg, color: step.ready ? "#fff" : T.textTertiary, cursor: step.ready ? "pointer" : "not-allowed", padding: "8px 18px" }}>
       {current === total && !isRefi ? "Finish" : "Continue"}
      </button>
     </div>
@@ -11226,7 +11231,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     {row("Cash to close", fmt(calc.cashToClose))}
     {row("Qualification", isRefi ? `${refiPillarCount} of 3 checks` : allGood ? "Pre-qualified" : `${purchPillarCount} of 5 checks`)}
     <div style={{ fontSize: 12, color: T.textTertiary, margin: "10px 0 16px", lineHeight: 1.5 }}>Estimates from what you entered. Everything stays editable on the page.</div>
-    <button type="button" onClick={() => close()} style={{ width: "100%", padding: 14, background: T.blue, border: "none", borderRadius: 9999, color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: FONT }}>See my Blueprint</button>
+    <button type="button" onClick={() => close()} style={{ width: "100%", padding: 14, background: T.cta || T.blue, border: "none", borderRadius: 9999, color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: FONT }}>See my Blueprint</button>
     <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
      <button type="button" onClick={() => close(() => setTab("summary"))} style={{ flex: 1, padding: 11, background: "transparent", border: `1px solid ${T.separator}`, borderRadius: 9999, color: T.text, fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: FONT }}>Share it</button>
      {applyUrl && <a href={applyHref(applyUrl, applySlug)} target="_blank" rel="noopener noreferrer" onClick={() => { notifyPreapprovalIntent(); markTouched("guide-finish-seen"); }}
@@ -11794,7 +11799,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
          <div style={{ fontSize: 16, fontWeight: 700, color: T.red, fontFamily: FONT }}>Not Quite: Try Again</div>
          <div style={{ fontSize: 13, color: T.textSecondary, marginTop: 4, marginBottom: 12 }}>Review the lesson and fix the red answers.</div>
          <button onClick={() => { setCourseQuizAnswers({}); setCourseQuizSubmitted(false); }}
-          style={{ padding: "12px 28px", borderRadius: 12, border: "none", fontSize: 15, fontWeight: 600, fontFamily: FONT, cursor: "pointer", background: T.blue, color: "#FFF" }}>
+          style={{ padding: "12px 28px", borderRadius: 12, border: "none", fontSize: 15, fontWeight: 600, fontFamily: FONT, cursor: "pointer", background: T.cta || T.blue, color: "#FFF" }}>
           Retry Quiz
          </button>
         </>)}
@@ -11810,7 +11815,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     {/* Nav between chapters */}
     <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
      {ch.id > 1 && <button onClick={() => { setCourseChapter(ch.id - 1); setCourseQuizAnswers({}); setCourseQuizSubmitted(false); }} style={{ flex: 1, padding: "12px 0", borderRadius: 12, border: `1px solid ${T.cardBorder}`, background: T.card, fontSize: 13, fontWeight: 600, color: T.textSecondary, cursor: "pointer", fontFamily: FONT }}>← Ch. {ch.id-1}</button>}
-     {ch.id < 10 && courseProgress[ch.id] && <button onClick={() => { setCourseChapter(ch.id + 1); setCourseQuizAnswers({}); setCourseQuizSubmitted(false); }} style={{ flex: 1, padding: "12px 0", borderRadius: 12, border: "none", background: T.blue, fontSize: 13, fontWeight: 600, color: "#FFF", cursor: "pointer", fontFamily: FONT }}>Ch. {ch.id+1} →</button>}
+     {ch.id < 10 && courseProgress[ch.id] && <button onClick={() => { setCourseChapter(ch.id + 1); setCourseQuizAnswers({}); setCourseQuizSubmitted(false); }} style={{ flex: 1, padding: "12px 0", borderRadius: 12, border: "none", background: T.cta || T.blue, fontSize: 13, fontWeight: 600, color: "#FFF", cursor: "pointer", fontFamily: FONT }}>Ch. {ch.id+1} →</button>}
     </div>
    </>);
   })()}
@@ -12017,8 +12022,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     } />
    {!isDesktop && <SetRow title="On this page button" sub={sectionPillHidden ? 'Hidden: the section jump pill stays off for screenshots' : 'On: the pill under the header jumps between Overview sections'}
     right={<SetSwitch on={!sectionPillHidden} label="On this page button" onClick={() => { setSectionPillHiddenPersist(!sectionPillHidden); Haptics.light(); }} />} />}
-   <SetRow title="Background" sub={bgEffective === "ops" ? `Match Ops: ${(bgResolved?.label || "loading your Ops background")}${EMBED === "ops" ? ", light/dark follows Ops too" : ""}` : bgEffective === "default" ? "Blueprint default: graph paper here, target in PricePoint, stock line in Markets" : (bgResolved?.label || "")}>
-    <BackgroundPicker T={T} value={bgEffective} showOps={isCloud && !isBorrower} onChange={(v) => { saveBgChoice(v); Haptics.light(); }} />
+   <SetRow title="Background" sub={bgEffective === "ops" ? `Match Ops: ${(bgResolved?.label || "loading your Ops background")}${EMBED === "ops" ? ", light/dark follows Ops too" : ""}` : bgEffective === "default" ? `${brand === "plaid" ? "Plaid" : "Blueprint"} look on graph paper; target in PricePoint, stock line in Markets` : (bgResolved?.label || "")}>
+    <BackgroundPicker T={T} value={bgEffective} brand={brand} showOps={isCloud && !isBorrower} onChange={(v) => { saveBgChoice(v); Haptics.light(); }} onBrand={(b) => { saveBrand(b); saveBgChoice("default"); Haptics.light(); }} />
    </SetRow>
    {bgEffective === "default" && <SetRow title="House sketch" sub={bgSketch ? "On: the blueprint house draws over the graph paper" : "Off: plain graph paper"}
     right={<SetSwitch on={bgSketch} label="House sketch" onClick={() => { const next = !bgSketch; setBgSketch(next); try { localStorage.setItem('bp_bg_sketch', next ? '1' : '0'); } catch {} Haptics.light(); }} />} />}
@@ -12093,7 +12098,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      <div>
       <div style={{ fontSize: 12, color: T.textTertiary, marginBottom: 8 }}>Set a PIN to auto-lock the app after inactivity</div>
       {!pinSetup ? (
-       <button onClick={() => setPinSetup("")} style={{ padding: "10px 20px", background: T.blue, border: "none", borderRadius: 10, color: "#fff", fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: FONT }}>Set PIN</button>
+       <button onClick={() => setPinSetup("")} style={{ padding: "10px 20px", background: T.cta || T.blue, border: "none", borderRadius: 10, color: "#fff", fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: FONT }}>Set PIN</button>
       ) : (
        <div>
         <input type="password" inputMode="numeric" pattern="[0-9]*" maxLength={6} placeholder={pinConfirm === "" && typeof pinSetup === "string" && pinSetup.length >= 4 ? "Confirm PIN" : "Enter 4-6 digit PIN"} value={typeof pinSetup === "string" && pinSetup.length < 4 ? pinSetup : pinConfirm}
@@ -12107,7 +12112,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
         {pinError && <div style={{ fontSize: 12, color: T.red, marginBottom: 6 }}>{pinError}</div>}
         <div style={{ display: "flex", gap: 8 }}>
          <button onClick={() => { setPinSetup(false); setPinConfirm(""); setPinError(""); }} style={{ flex: 1, padding: 10, background: T.pillBg, border: `1px solid ${T.separator}`, borderRadius: 10, color: T.textSecondary, fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: FONT }}>Cancel</button>
-         <button onClick={handleSetPin} disabled={!(typeof pinSetup === "string" && pinSetup.length >= 4 && pinConfirm.length >= 4)} style={{ flex: 1, padding: 10, background: T.blue, border: "none", borderRadius: 10, color: "#fff", fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: FONT, opacity: typeof pinSetup === "string" && pinSetup.length >= 4 && pinConfirm.length >= 4 ? 1 : 0.5 }}>Confirm</button>
+         <button onClick={handleSetPin} disabled={!(typeof pinSetup === "string" && pinSetup.length >= 4 && pinConfirm.length >= 4)} style={{ flex: 1, padding: 10, background: T.cta || T.blue, border: "none", borderRadius: 10, color: "#fff", fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: FONT, opacity: typeof pinSetup === "string" && pinSetup.length >= 4 && pinConfirm.length >= 4 ? 1 : 0.5 }}>Confirm</button>
         </div>
        </div>
       )}

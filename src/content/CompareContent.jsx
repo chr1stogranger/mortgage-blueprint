@@ -828,7 +828,7 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
           {(mine.price || mine.net || mine.cash || hold.length > 0) && <button type="button" onClick={() => { setMine({ price: null, net: null, cash: null }); setHold([]); }} style={{ font: `600 12px ${FONT}`, color: T.blue, background: "none", border: "none", cursor: "pointer", padding: "0 0 9px" }}>Clear</button>}
         </div>
         <div style={{ fontSize: 12.5, color: T.textSecondary, display: "flex", gap: 8, alignItems: "flex-start", lineHeight: 1.45 }}>
-          <span style={{ width: 6, height: 6, borderRadius: 9, background: T.blue, marginTop: 6, flexShrink: 0 }} />{lensNote}
+          <span style={{ width: 6, height: 6, borderRadius: 9, background: T.cta || T.blue, marginTop: 6, flexShrink: 0 }} />{lensNote}
         </div>
       </div>
     )}
