@@ -3148,7 +3148,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const loOnScenario = isBorrower
   ? (sync.onlineUsers.find(u => u.user_type === 'lo' && u.scenario_id) || null)
   : null;
- const loScenarioId = loOnScenario?.scenario_id || null;
+ // The LO can switch following off per client (Settings → Live with this
+ // client, Christo 2026-11-30) for when both happen to be in the file at once
+ // and aren't walking through it together. Presence then says lead: false
+ // and nothing below moves the borrower's screen.
+ const loLead = loOnScenario && loOnScenario.lead !== false ? loOnScenario : null;
+ const loScenarioId = loLead?.scenario_id || null;
  const lastLoScenarioRef = useRef(null);
  useEffect(() => {
   if (!isBorrower || !loaded || !loScenarioId) return;
@@ -3208,6 +3213,21 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   };
  }, [followEmail]);
 
+ // Per-client "borrower follows my screen" switch, on unless turned off.
+ // Saved on this device as a list of borrower ids that are OFF.
+ const [followOffIds, setFollowOffIds] = useState(() => { try { return JSON.parse(localStorage.getItem('bp_follow_off') || '[]'); } catch { return []; } });
+ const leadBorrowerId = !isBorrower ? activeBorrower?.id || null : null;
+ const leadOn = !leadBorrowerId || !followOffIds.includes(leadBorrowerId);
+ const setLeadOn = (on) => {
+  if (!leadBorrowerId) return;
+  setFollowOffIds(prev => {
+   const next = on ? prev.filter(id => id !== leadBorrowerId) : [...new Set([...prev, leadBorrowerId])];
+   try { localStorage.setItem('bp_follow_off', JSON.stringify(next)); } catch { /* private mode */ }
+   return next;
+  });
+ };
+ useEffect(() => { if (!isBorrower) sync.setPresenceInfo({ lead: leadOn }); }, [isBorrower, leadOn]); // eslint-disable-line react-hooks/exhaustive-deps
+
  // ── Live co-editing: the borrower's page follows the LO's tab + scroll ──
  // Everyone reports where they're scrolled to as a control anchor (key +
  // viewport offset) with a page fraction as fallback, since phone and
@@ -3232,7 +3252,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   window.addEventListener("scroll", onScroll, { passive: true });
   return () => { window.removeEventListener("scroll", onScroll); if (t) clearTimeout(t); };
  }, []); // eslint-disable-line react-hooks/exhaustive-deps
- const loFollowOk = isBorrower && !!loOnScenario && loOnScenario.scenario_id === activeScenarioId;
+ const loFollowOk = isBorrower && !!loLead && loLead.scenario_id === activeScenarioId;
  const loTab = loFollowOk ? loOnScenario.tab || null : null;
  const lastLoTabRef = useRef(null);
  const loTabJustMovedRef = useRef(0);
@@ -5618,7 +5638,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // they watch the tax figures move with the price. Only on the LO's change
  // (like scenario follow), so a borrower can close it and stay closed.
  useEffect(() => { sync.setPresenceInfo({ tax_panel: !!taxPanelShown }); }, [taxPanelShown]); // eslint-disable-line react-hooks/exhaustive-deps
- const loTaxPanel = loOnScenario ? !!loOnScenario.tax_panel : null;
+ const loTaxPanel = loLead ? !!loLead.tax_panel : null;
  const lastLoTaxPanelRef = useRef(null);
  useEffect(() => {
   if (!isBorrower || loTaxPanel === null) return;
@@ -9712,7 +9732,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   {taxPanelShown && (
    <TaxSitePanel T={T} darkMode={darkMode} onClose={() => setTaxPanelOpen(false)} city={propertyState === "California" ? city : ""} price={salesPrice} homeowner={calc.exemption > 0} docked={isDesktop} squeezes={taxDocked} width={taxDocked ? taxDockW : Math.min(taxPanelW, Math.round(taxWinW * 0.5))} setWidth={setTaxPanelW}
      onLocal={(p) => sync.setPresenceInfo({ ...(p.view ? { tax_view: p.view } : {}), ...(typeof p.scroll === "number" ? { tax_scroll: p.scroll } : {}), ...(p.field ? { tax_field: p.field, tax_field_active: !!p.field_active } : {}) })}
-     follow={isBorrower && loOnScenario?.tax_panel ? { view: loOnScenario.tax_view, scroll: loOnScenario.tax_scroll } : null}
+     follow={isBorrower && loLead?.tax_panel ? { view: loLead.tax_view, scroll: loLead.tax_scroll } : null}
      others={sync.onlineUsers.filter(u => u.tax_panel && u.tax_field && u.scenario_id === activeScenarioId).map(u => ({ email: u.email, name: u.name, field: u.tax_field, active: u.tax_field_active, view: u.tax_view }))} />
   )}
   {isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC" && (
@@ -12193,6 +12213,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     style={{ width: "100%", boxSizing: "border-box", padding: 12, marginTop: 8, background: "transparent", border: `1px solid ${T.separator}`, borderRadius: 9999, color: T.red, fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: FONT }}>
     Sign out
    </button>
+ </SetShell>}
+ {!isBorrower && isCloud && activeBorrower?.id && <SetShell title="Live with this client" meta={activeBorrower.name || undefined}>
+   <SetRow last title="Borrower follows my screen"
+    sub={leadOn
+     ? `On: when you're both in this file, ${activeBorrower.name ? activeBorrower.name.split(" ")[0] : "your client"} sees your tab, scrolling and tax panel as you move. Saved for this client on this device.`
+     : `Off: ${activeBorrower.name ? activeBorrower.name.split(" ")[0] : "your client"} moves around the file on their own. Edits still show live. Saved for this client on this device.`}
+    right={<SetSwitch on={leadOn} label="Borrower follows my screen" onClick={() => { setLeadOn(!leadOn); Haptics.light(); }} />} />
  </SetShell>}
  {/* Loan-officer setup only for a signed-in LO (Christo 2026-10-27): a
      homebuyer saw Chris's contact fields as editable inputs, plus email
