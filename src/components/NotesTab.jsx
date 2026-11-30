@@ -221,7 +221,8 @@ function CalcBlock({ T, block, vars, readOnly, onChange, onFocus, autoFocus }) {
 
 // Screenshot size is a share of the card's width (`scale`, 15–100%), so it
 // looks the same on a laptop and in the Ops side panel. Unset = natural size
-// capped at the card width. Drag the corner, or pick a preset.
+// capped at the card width. Drag any corner, or pick a preset. Clicking the
+// image does nothing (Christo 2026-11-29: no opening it in a new tab).
 const SIZE_PRESETS = [["S", 33], ["M", 50], ["L", 75], ["Full", 100]];
 const clampScale = (v) => Math.max(15, Math.min(100, Math.round(v)));
 
@@ -232,14 +233,21 @@ function ImageBlock({ T, block, url, readOnly, onCaption, onScale, onFocus }) {
  const scale = drag ?? block.scale ?? null;
  const width = scale ? `${scale}%` : (block.w ? Math.min(block.w, 1600) : "100%");
 
- const startDrag = (e) => {
+ // Any corner resizes. The image stays anchored left, so a right corner grows
+ // as you drag right and a left corner grows as you drag left.
+ const startDrag = (e, fromLeft) => {
   const box = boxRef.current;
   if (!box) return;
   e.preventDefault(); e.stopPropagation();
   const full = box.parentElement.getBoundingClientRect().width || 1;
-  const left = box.getBoundingClientRect().left;
+  const startW = box.getBoundingClientRect().width;
+  const startX = e.clientX;
   let last = null;
-  const move = (ev) => { last = clampScale(((ev.clientX - left) / full) * 100); setDrag(last); };
+  const move = (ev) => {
+   const dx = (ev.clientX - startX) * (fromLeft ? -1 : 1);
+   last = clampScale(((startW + dx) / full) * 100);
+   setDrag(last);
+  };
   const up = () => {
    window.removeEventListener("pointermove", move);
    window.removeEventListener("pointerup", up);
@@ -252,11 +260,17 @@ function ImageBlock({ T, block, url, readOnly, onCaption, onScale, onFocus }) {
   window.addEventListener("pointercancel", up);
  };
 
- const handle = {
-  position: "absolute", right: -7, bottom: -7, width: 18, height: 18, borderRadius: 9999,
-  background: T.card, border: `2px solid ${T.blue}`, cursor: "nwse-resize", touchAction: "none",
+ const CORNERS = [
+  ["top-left", { left: -7, top: -7 }, "nwse-resize", true],
+  ["top-right", { right: -7, top: -7 }, "nesw-resize", false],
+  ["bottom-left", { left: -7, bottom: -7 }, "nesw-resize", true],
+  ["bottom-right", { right: -7, bottom: -7 }, "nwse-resize", false],
+ ];
+ const handle = (pos, cursor) => ({
+  position: "absolute", ...pos, width: 18, height: 18, borderRadius: 9999,
+  background: T.card, border: `2px solid ${T.blue}`, cursor, touchAction: "none",
   boxShadow: "0 1px 4px rgba(0,0,0,0.25)",
- };
+ });
  const preset = (active) => ({
   border: `1px solid ${active ? T.blue : T.cardBorder}`, background: active ? T.blue : "transparent",
   color: active ? "#fff" : T.textSecondary, borderRadius: 9999, padding: "2px 9px",
@@ -267,17 +281,16 @@ function ImageBlock({ T, block, url, readOnly, onCaption, onScale, onFocus }) {
   <div>
    {url
     ? <div ref={boxRef} style={{ position: "relative", width, maxWidth: "100%", minWidth: "min(100%, 160px)" }}>
-       <a href={url} target="_blank" rel="noreferrer" title="Open full size" style={{ display: "block" }}
-        onClick={(e) => { if (drag != null) e.preventDefault(); }}>
-        <img src={url} alt={block.caption || "Pasted screenshot"} loading="lazy" draggable={false}
-         style={{ display: "block", width: "100%", height: "auto", borderRadius: 10, border: `1px solid ${T.cardBorder}` }} />
-       </a>
-       {!readOnly && <span role="slider" aria-label="Resize screenshot" aria-valuemin={15} aria-valuemax={100} aria-valuenow={scale || 100} tabIndex={0}
-        title="Drag to resize" style={handle} onPointerDown={startDrag}
-        onKeyDown={(e) => {
-         if (e.key === "ArrowLeft" || e.key === "ArrowDown") { e.preventDefault(); onScale(clampScale((scale || 100) - 5)); }
-         if (e.key === "ArrowRight" || e.key === "ArrowUp") { e.preventDefault(); onScale(clampScale((scale || 100) + 5)); }
-        }} />}
+       <img src={url} alt={block.caption || "Pasted screenshot"} loading="lazy" draggable={false}
+        style={{ display: "block", width: "100%", height: "auto", borderRadius: 10, border: `1px solid ${T.cardBorder}` }} />
+       {!readOnly && CORNERS.map(([name, pos, cursor, fromLeft]) => (
+        <span key={name} role="slider" aria-label={`Resize screenshot (${name} corner)`} aria-valuemin={15} aria-valuemax={100} aria-valuenow={scale || 100} tabIndex={0}
+         title="Drag to resize" style={handle(pos, cursor)} onPointerDown={(e) => startDrag(e, fromLeft)}
+         onKeyDown={(e) => {
+          if (e.key === "ArrowLeft" || e.key === "ArrowDown") { e.preventDefault(); onScale(clampScale((scale || 100) - 5)); }
+          if (e.key === "ArrowRight" || e.key === "ArrowUp") { e.preventDefault(); onScale(clampScale((scale || 100) + 5)); }
+         }} />
+       ))}
        {drag != null && <div style={{ position: "absolute", top: 8, right: 8, padding: "2px 8px", borderRadius: 9999, background: "rgba(0,0,0,0.65)", color: "#fff", fontSize: 12, fontFamily: FONT }}>{drag}%</div>}
       </div>
     : <div style={{ aspectRatio: ratio, maxHeight: 420, width: "100%", borderRadius: 10, background: T.inputBg, display: "flex", alignItems: "center", justifyContent: "center", color: T.textTertiary, fontSize: 13 }}>
