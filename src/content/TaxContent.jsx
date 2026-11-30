@@ -394,7 +394,7 @@ export default function TaxContent(props) {
     {setTaxIncomeOverride && (
      <div data-field="tax-income-override" style={{ marginTop: 16, paddingTop: 14, borderTop: `1px solid ${T.separator}` }}>
       <div style={{ fontSize: 10, fontFamily: MONO, fontWeight: 600, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary, marginBottom: 8 }}>Income for the tax estimate</div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
        {[
         { key: "qual", label: `Qualifying income${calc.qualYearlyInc > 0 ? ` · ${fmt(calc.qualYearlyInc)}` : ""}`, on: !overridden, pick: () => setTaxIncomeOverride(null) },
         { key: "actual", label: "Actual income (different)", on: overridden, pick: () => { if (!overridden) setTaxIncomeOverride(Math.max(1, Math.round(calc.qualYearlyInc || 0)) || 1); } },
@@ -404,12 +404,14 @@ export default function TaxContent(props) {
          {o.label}
         </button>
        ))}
+       {/* Inline beside the Actual pill: no label row, no extra height
+           (Christo 2026-11-29). Negative margin cancels Inp's sm bottom gap. */}
+       {overridden && (
+        <div style={{ width: 170, marginBottom: -6 }}>
+         <Inp sm ariaLabel="Actual gross income (annual)" value={Number(taxIncomeOverride) || 0} onChange={v => setTaxIncomeOverride(Number(v) > 0 ? Number(v) : 1)} suffix="/yr" />
+        </div>
+       )}
       </div>
-      {overridden && (
-       <div style={{ marginTop: 12, maxWidth: 320 }}>
-        <Inp label="Actual gross income (annual)" value={Number(taxIncomeOverride) || 0} onChange={v => setTaxIncomeOverride(Number(v) > 0 ? Number(v) : 1)} />
-       </div>
-      )}
       <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 10, lineHeight: 1.6 }}>
        {overridden
         ? `The tax savings below use this figure. Qualifying income${calc.qualYearlyInc > 0 ? ` (${fmt(calc.qualYearlyInc)})` : ""} still drives DTI and approval.`
