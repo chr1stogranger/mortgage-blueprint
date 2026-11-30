@@ -200,11 +200,12 @@ export const AQ_PROGRAMS = [
     id: "freddie", lender: "Freddie Mac", program: "Assets as repayment",
     // Christo 2026-11-29: Freddie now divides non-retirement accounts
     // (checking, savings, stocks…) by 180 months unless the borrower is of
-    // retirement age; retirement accounts stay at 240. No longer 62+ only.
-    test: "dti", divisor: 240, nonRetDivisor: 180, retirementAge: 62, maxDti: 0.50, otherIncome: true, agency: true, maxUnits: 2,
+    // retirement age (59½, Christo 2026-11-29); retirement accounts stay at 240.
+    // No longer 62+ only.
+    test: "dti", divisor: 240, nonRetDivisor: 180, retirementAge: 59.5, maxDti: 0.50, otherIncome: true, agency: true, maxUnits: 2,
     pct: { deposit: 1, securities: 1, retUnder: 1, retOver: 1 },
     maxLtv: 0.80, minFico: 620, statements: "Standard (2 months)",
-    notes: ["Non-retirement accounts ÷ 180 months (÷ 240 at 62+); retirement ÷ 240.", "Reserves per LPA, not modeled."],
+    notes: ["Non-retirement accounts ÷ 180 months (÷ 240 at 59½+); retirement ÷ 240.", "Reserves per LPA, not modeled."],
   },
 ];
 

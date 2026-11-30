@@ -1264,7 +1264,7 @@ function AssetIncomePanel({ item, setItem, ctx, T, ACCENT, isDesktop }) {
       )}
       {age === null && live?.retirementAge && res.rows.some(r => r.on && r.type !== "Retirement") && (
         <div style={{ marginTop: 6, fontSize: 12, color: T.textTertiary, fontFamily: FONT }}>
-          Age not entered: bank and stock accounts divided by {live.nonRetDivisor}. At {live.retirementAge}+ they divide by {months}.
+          Age not entered: bank and stock accounts divided by {live.nonRetDivisor}. At {String(live.retirementAge).replace(".5", "½")}+ they divide by {months}.
         </div>
       )}
       {age === null && res.rows.some(r => r.on && r.type === "Retirement") && preset && preset.pct.retUnder !== preset.pct.retOver && (

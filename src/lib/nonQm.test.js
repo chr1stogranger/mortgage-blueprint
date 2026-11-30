@@ -102,16 +102,17 @@ describe("evaluateAssetPrograms", () => {
     expect(r.bluepoint.dti).toBeCloseTo(12000 / (2500000 / 84), 6);
     expect(r.bluepoint.pass).toBe(true);
   });
-  it("Fannie counts no bank balances; Freddie divides bank money by 180 under 62", () => {
+  it("Fannie counts no bank balances; Freddie divides bank money by 180 under 59½", () => {
     expect(r.fannie.pass).toBe(null);
-    expect(r.freddie.blockers.some(b => /62\+/.test(b))).toBe(false);
-    expect(r.freddie.monthlyIncome).toBeCloseTo(2500000 / 180, 6);
+    const young = byId(evaluateAssetPrograms({ ...base, borrowerAge: 55 }));
+    expect(young.freddie.blockers.some(b => /62\+/.test(b))).toBe(false);
+    expect(young.freddie.monthlyIncome).toBeCloseTo(2500000 / 180, 6);
     expect(r.freddie.pass).toBe(false); // loan over the agency limit, DTI too high
   });
-  it("Freddie: 240 for everything at 62+, retirement always 240", () => {
-    const old = byId(evaluateAssetPrograms({ ...base, borrowerAge: 65 }));
-    expect(old.freddie.monthlyIncome).toBeCloseTo(2500000 / 240, 6);
-    const mix = byId(evaluateAssetPrograms({ ...base, cashToClose: 0,
+  it("Freddie: 240 for everything at 59½+, retirement always 240", () => {
+    expect(r.freddie.monthlyIncome).toBeCloseTo(2500000 / 240, 6); // base age 60
+    expect(byId(evaluateAssetPrograms({ ...base, borrowerAge: 59 })).freddie.monthlyIncome).toBeCloseTo(2500000 / 180, 6);
+    const mix = byId(evaluateAssetPrograms({ ...base, borrowerAge: null, cashToClose: 0,
       assets: [{ type: "Checking", value: 360000 }, { type: "Retirement", value: 480000 }] }));
     expect(mix.freddie.monthlyIncome).toBeCloseTo(360000 / 180 + 480000 / 240, 6);
   });
