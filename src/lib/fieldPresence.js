@@ -156,3 +156,23 @@ export function roleLabel(user) {
   if (user?.user_type !== 'lo') return 'Borrower';
   return ROLE_LABELS[user.role] || 'Loan Officer';
 }
+
+/**
+ * Where someone is scrolled to, said in a way another layout can follow:
+ * the first control whose top is at or below `minTop` (just under the
+ * sticky header), as its key plus where it sits in the viewport (0–1).
+ * Null near the very top of the page or when no control is on screen.
+ */
+export function scrollAnchor(root, minTop = 0) {
+  if (!root) return null;
+  const win = root.ownerDocument.defaultView;
+  const h = win.innerHeight || 1;
+  for (const c of root.querySelectorAll(CONTROL_SEL)) {
+    if (!isVisible(c)) continue;
+    const r = c.getBoundingClientRect();
+    if (r.top < minTop || r.top > h) continue;
+    const key = keyFor(c, root);
+    return key ? { key, off: Math.round((r.top / h) * 1000) / 1000 } : null;
+  }
+  return null;
+}

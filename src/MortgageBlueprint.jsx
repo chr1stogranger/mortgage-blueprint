@@ -106,7 +106,7 @@ import { whenLabel } from "./lib/whenLabel.js";
 import useBlueprintSync, { changedKeys } from "./hooks/useBlueprintSync";
 import PresenceBar from "./components/PresenceBar";
 import LivePresenceLayer from "./components/LivePresenceLayer";
-import { presenceRoot, findByKey, outlineBoxFor } from "./lib/fieldPresence";
+import { presenceRoot, findByKey, outlineBoxFor, scrollAnchor } from "./lib/fieldPresence";
 import LockControls from "./components/LockControls";
 import SharedBlueprints from './components/SharedBlueprints';
 import ShareAccessCard from "./components/ShareAccessCard";
@@ -3207,6 +3207,69 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    window.removeEventListener("pointerdown", onDown, true);
   };
  }, [followEmail]);
+
+ // ── Live co-editing: the borrower's page follows the LO's tab + scroll ──
+ // Everyone reports where they're scrolled to as a control anchor (key +
+ // viewport offset) with a page fraction as fallback, since phone and
+ // desktop layouts differ. The borrower follows the LO only when the LO
+ // MOVES (tab change or a new scroll position), so they can still scroll
+ // around on their own in between. (Christo 2026-11-30)
+ useEffect(() => {
+  let t = null, last = 0;
+  const report = () => {
+   t = null; last = Date.now();
+   const hdr = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--bp-header-h"), 10) || 80;
+   const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+   const y = window.scrollY || 0;
+   const frac = max > 0 ? Math.round((y / max) * 1000) / 1000 : 0;
+   const anchor = y < 8 || frac > 0.995 ? null : scrollAnchor(presenceRoot(), hdr);
+   sync.setPresenceInfo({ page_scroll: { frac, key: anchor?.key || null, off: anchor?.off ?? null } });
+  };
+  const onScroll = () => {
+   if (t) return;
+   t = setTimeout(report, Math.max(0, 250 - (Date.now() - last)));
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  return () => { window.removeEventListener("scroll", onScroll); if (t) clearTimeout(t); };
+ }, []); // eslint-disable-line react-hooks/exhaustive-deps
+ const loFollowOk = isBorrower && !!loOnScenario && loOnScenario.scenario_id === activeScenarioId;
+ const loTab = loFollowOk ? loOnScenario.tab || null : null;
+ const lastLoTabRef = useRef(null);
+ const loTabJustMovedRef = useRef(0);
+ useEffect(() => {
+  if (!loTab) return;
+  const prev = lastLoTabRef.current;
+  lastLoTabRef.current = loTab;
+  if (prev === null || prev === loTab) return;
+  let t = loTab;
+  if (t === "workspace" && !isDesktop) t = "overview";
+  if (t === "settings" || t === "pipeline" || t === tab) return;
+  loTabJustMovedRef.current = Date.now();
+  setTab(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [loTab]);
+ const loScroll = loFollowOk && loOnScenario.tab === tab ? loOnScenario.page_scroll || null : null;
+ const loScrollSig = loScroll ? `${loScroll.frac}|${loScroll.key}|${loScroll.off}` : null;
+ const lastLoScrollRef = useRef(null);
+ useEffect(() => {
+  if (!loScrollSig) return;
+  const prev = lastLoScrollRef.current;
+  lastLoScrollRef.current = loScrollSig;
+  if (prev === null || prev === loScrollSig) return;
+  const s = loScroll;
+  let tries = 0;
+  const go = () => {
+   let top = null;
+   const el = s.key ? findByKey(presenceRoot(), s.key) : null;
+   if (el) top = window.scrollY + el.getBoundingClientRect().top - (s.off || 0) * window.innerHeight;
+   else if (s.key && ++tries < 6) { setTimeout(go, 120); return; }   // tab may still be rendering
+   if (top === null) top = (s.frac || 0) * Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+   window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  };
+  // Right after a tab switch, let the new tab render (and its scroll-to-top run) first.
+  setTimeout(go, Date.now() - loTabJustMovedRef.current < 600 ? 200 : 0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [loScrollSig]);
  useEffect(() => {
   (async () => {
    // ── Borrower mode: load initialState directly, skip localStorage ──
