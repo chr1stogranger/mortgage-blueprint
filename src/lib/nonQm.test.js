@@ -7,7 +7,7 @@
 import { describe, it, expect } from "vitest";
 import {
   evaluateAssetPrograms, summarizeAssetPrograms, bucketAssets, bucketsAfterClosing,
-  newrezResidualFloor, tlsResidualFloor,
+  newrezResidualFloor, tlsResidualFloor, computeAssetIncome, AQ_PROGRAMS,
   computeDscr, computeHelocPayments, computePiggyback, computeStandaloneLine,
 } from "./nonQm.js";
 
@@ -179,5 +179,33 @@ describe("HELOC", () => {
     expect(s.maxLine).toBe(300000);
     expect(s.overMax).toBe(true);
     expect(computeStandaloneLine({ homeValue: 1000000, firstBalance: 600000 }).line).toBe(300000);
+  });
+});
+
+describe("computeAssetIncome (Other income → Assets as Income)", () => {
+  const assets = [
+    { id: 1, type: "Checking", value: 100000, forClosing: 0 },
+    { id: 2, type: "Stocks", value: 200000, forClosing: 0 },
+    { id: 3, type: "Retirement", value: 500000, forClosing: 0 },
+    { id: 4, type: "Gift", value: 20000 },
+  ];
+  const pct = { deposit: 1, securities: 0.8, retirement: 0.7 };
+  it("pays closing from unpicked accounts first, then haircuts and divides", () => {
+    const r = computeAssetIncome({ assets, assetIds: [2, 3], cashToClose: 120000, pct, divisor: 240 });
+    // gift covers 20k, checking (unpicked) covers the other 100k
+    expect(r.unfunded).toBe(0);
+    expect(r.pool).toBe(200000 * 0.8 + 500000 * 0.7);
+    expect(r.monthly).toBeCloseTo(510000 / 240, 6);
+  });
+  it("takes the rest of closing out of picked accounts once the others run dry", () => {
+    const r = computeAssetIncome({ assets, assetIds: null, cashToClose: 170000, pct, divisor: 60 });
+    // 20k gift, then 150k: checking 100k, stocks 50k
+    expect(r.rows.find(x => x.id === 2).left).toBe(150000);
+    expect(r.pool).toBe(150000 * 0.8 + 500000 * 0.7);
+  });
+  it("honors each account's own closing earmark first and divides by the term", () => {
+    const r = computeAssetIncome({ assets: [{ id: 3, type: "Retirement", value: 400000, forClosing: 40000 }],
+      assetIds: null, cashToClose: 40000, pct: AQ_PROGRAMS.find(p => p.id === "fannie").pct, divisor: "term", termMonths: 360, borrowerAge: 65 });
+    expect(r.monthly).toBe(1000);
   });
 });

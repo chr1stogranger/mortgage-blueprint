@@ -413,6 +413,24 @@ export function isDecliningIncome(py1, py2) {
 /** Annual bonus: paid once a year, so its YTD counts as the year's amount. */
 export const isLumpSumIncome = (inc) => inc?.payType === "Bonus" && (inc?.frequency || "Annual") === "Annual";
 
+/**
+ * Which way variable income is trending, for the declining-income rule.
+ * Christo (2026-11-29): whenever variable income is declining, qualify off the
+ * most recent year only. Checks this year's YTD (annualized, or as-is for an
+ * annual bonus) against last year first, then last year against the year before.
+ * @returns {null | {kind:"ytd"|"prior", fromAnnual:number, toAnnual:number}}
+ */
+export function incomeDecline({ ytd, py1, py2, monthsElapsed, lumpSum = false }) {
+ const y  = Number(ytd) || 0;
+ const p1 = Number(py1) || 0;
+ const p2 = Number(py2) || 0;
+ const m  = Math.max(1, Number(monthsElapsed) || 1);
+ const ytdAnn = y > 0 ? (lumpSum ? y : (y * 12) / m) : 0;
+ if (ytdAnn > 0 && p1 > 0 && ytdAnn < p1) return { kind: "ytd", fromAnnual: p1, toAnnual: ytdAnn };
+ if (isDecliningIncome(p1, p2)) return { kind: "prior", fromAnnual: p2, toAnnual: p1 };
+ return null;
+}
+
 export function computeIncomeMethods({ ytd, py1, py2, monthsElapsed, lumpSum = false }) {
  const y  = Number(ytd) || 0;
  const p1 = Number(py1) || 0;
@@ -421,6 +439,11 @@ export function computeIncomeMethods({ ytd, py1, py2, monthsElapsed, lumpSum = f
  // A once-a-year payment (annual bonus) isn't earned evenly: YTD already IS
  // this year's amount once it's paid, so it isn't scaled up by 12 ÷ months.
  const ytdAnn = y > 0 ? (lumpSum ? y : (y * 12) / m) : 0;
+ // This year running below last year: every method qualifies off this year
+ // alone (Christo 2026-11-29: bonus 102.5k in 2025 → 75k in 2026 = 6,250/mo).
+ if (ytdAnn > 0 && p1 > 0 && ytdAnn < p1) {
+  return { "1Y+": ytdAnn, "2Y+": ytdAnn, "1Y_YTD": ytdAnn, "2Y_YTD": ytdAnn };
+ }
  const declining = isDecliningIncome(p1, p2);
  return {
   "1Y+":    p1,

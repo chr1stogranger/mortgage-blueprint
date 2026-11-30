@@ -1,10 +1,11 @@
 import { FONT, MONO } from "../lib/fonts.js";
 import { washOn } from "../lib/onColor.js";
 import { todayLocal } from "../lib/today.js";
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, Fragment } from "react";
+import { ASSET_INCOME_PRESETS, computeAssetIncome, assetIncomePct } from "../lib/nonQm.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import Icon from "../Icon";
-import { toMonthly, computeIncomeMethods, isDecliningIncome, isLumpSumIncome } from "../lib/finance.js"; // shared engine — was a drift-prone local copy
+import { toMonthly, computeIncomeMethods, incomeDecline, isLumpSumIncome } from "../lib/finance.js"; // shared engine — was a drift-prone local copy
 
 
 const FREQ_OPTIONS = [
@@ -189,6 +190,11 @@ function MoneyInput({ value, onChange, onClear, style, placeholder = "0", autoFo
   );
 }
 
+/** Declining-income check for one income row (finance.js incomeDecline). */
+const declineOf = (inc, monthsElapsed) => incomeDecline({
+  ytd: inc.ytd, py1: inc.py1, py2: inc.py2, monthsElapsed, lumpSum: isLumpSumIncome(inc),
+});
+
 function computeMoIncome(inc, isVariable, monthsElapsed) {
   const ov = moOverrideOf(inc);
   if (ov !== null) return ov;
@@ -243,6 +249,7 @@ function VariableCalcPanel({ inc, updateIncome, monthsElapsed, T, fmt, ACCENT })
   const sel = inc.selection || "2Y+";
   const annual = methods[sel] || 0;
   const monthly = annual / 12;
+  const decline = declineOf(inc, monthsElapsed);
 
   // Year selectors — broker can override py1Year / py2Year to skip a
   // distorted year or pick a different historical window. Default to
@@ -384,15 +391,19 @@ function VariableCalcPanel({ inc, updateIncome, monthsElapsed, T, fmt, ACCENT })
       {/* Declining-income banner — surfaces the protection rule when
           py2 > py1. Without this banner the broker might not realize
           the 2-yr method silently collapsed to 1-yr. */}
-      {isDecliningIncome(inc.py1, inc.py2) && (
-        <div style={{
+      {decline && (
+        <div role="alert" style={{
           marginBottom: 6, padding: "6px 10px",
           background: `${T.red}10`, color: T.red,
           border: `1px solid ${T.red}40`,
-          borderRadius: 6, fontSize: 10, lineHeight: 1.4,
+          borderRadius: 6, fontSize: 11, lineHeight: 1.45,
           fontFamily: FONT,
         }}>
-          <strong>Declining income</strong> · {py2Year} ({fmt(inc.py2)}) → {py1Year} ({fmt(inc.py1)}). Per Fannie/Freddie, qualifying income falls back to the most recent year only. 2-yr methods collapse to 1-yr.
+          {decline.kind === "ytd" ? (
+            <><strong>Declining income</strong> · {py1Year} {fmt(inc.py1)} → {currentYear} {isLumpSumIncome(inc) ? "" : "pace "}{fmt(decline.toAnnual)}. Qualifying off {currentYear} only: {fmt(decline.toAnnual)}/yr = <strong>{fmt(decline.toAnnual / 12)}/mo</strong> on every method. The underwriter will want a written explanation for the drop and may ask whether it is likely to continue.</>
+          ) : (
+            <><strong>Declining income</strong> · {py2Year} ({fmt(inc.py2)}) → {py1Year} ({fmt(inc.py1)}). Per Fannie/Freddie, qualifying income falls back to the most recent year only. 2-yr methods collapse to 1-yr.</>
+          )}
         </div>
       )}
 
@@ -453,7 +464,8 @@ function ComponentRow({
   const mo = computeMoIncome(inc, isVar, monthsElapsed);
   const sel = inc.selection || (isVar ? "2Y+" : "Amount");
   const methodLabel = (SELECTION_METHODS.find(m => m.value === sel) || {}).label;
-  const declining = isVar && isDecliningIncome(inc.py1, inc.py2);
+  const decline = isVar ? declineOf(inc, monthsElapsed) : null;
+  const declining = !!decline;
 
   // Auto-correct the averaging selection when pay type or frequency
   // changes invalidate the current pick. Self-employment never has
@@ -477,12 +489,14 @@ function ComponentRow({
   const py2Y = inc.py2Year || (cy - 2);
   const yy = (y) => String(y).slice(-2);
   let yearSpan = "";
+  const prevDecline = decline?.kind === "prior";
   // When declining, the 2-year methods compute as 1-year only.
   // Reflect that in the year-span chip so the broker doesn't think
   // they're getting a 2-year average when the math protects against it.
-  if (isVar && (sel === "1Y+")) yearSpan = ` · '${yy(py1Y)}`;
+  if (decline?.kind === "ytd") yearSpan = ` · '${yy(cy)} only (declining)`;
+  else if (isVar && (sel === "1Y+")) yearSpan = ` · '${yy(py1Y)}`;
   else if (isVar && (sel === "2Y+")) {
-    if (declining) {
+    if (prevDecline) {
       yearSpan = ` · '${yy(py1Y)} (declining)`;
     } else {
       const lo = Math.min(py1Y, py2Y), hi = Math.max(py1Y, py2Y);
@@ -491,7 +505,7 @@ function ComponentRow({
   }
   else if (isVar && (sel === "1Y_YTD")) yearSpan = ` · '${yy(py1Y)} + YTD`;
   else if (isVar && (sel === "2Y_YTD")) {
-    if (declining) {
+    if (prevDecline) {
       yearSpan = ` · '${yy(py1Y)} + YTD (declining)`;
     } else {
       const lo = Math.min(py1Y, py2Y), hi = Math.max(py1Y, py2Y);
@@ -829,7 +843,7 @@ function EmployerGroup({
   // Declining-income flag for the summary row (orange dot + label —
   // full explanatory banner lives in the expanded VariableCalcPanel).
   const hasDeclining = components.some(c =>
-    payTypeLabel(c.payType).variable && isDecliningIncome(c.py1, c.py2));
+    payTypeLabel(c.payType).variable && !!declineOf(c, monthsElapsed));
 
   const chevron = (
     <span style={{
@@ -1014,11 +1028,15 @@ function EmployerGroup({
                   <span style={lbl}>Start date</span>
                   <input type="date" aria-label="Employer start date" value={start} max={end || undefined} onChange={(e) => setAll("start", e.target.value)} style={dateInp} />
                 </label>
-                <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={lbl}>End date</span>
-                  <input type="date" aria-label="Employer end date" value={end} min={start || undefined} onChange={(e) => setAll("end", e.target.value)} style={dateInp} />
-                  {!end && <span style={{ fontSize: 11, color: T.green, fontFamily: FONT }}>Current</span>}
-                </label>
+                {/* Current employer has no end date (Christo 2026-11-29): the
+                    field only shows once the header pill says Previous. */}
+                {end && (
+                  <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={lbl}>End date</span>
+                    <input type="date" aria-label="Employer end date" value={end} min={start || undefined}
+                      onChange={(e) => { if (e.target.value) setAll("end", e.target.value); }} style={dateInp} />
+                  </label>
+                )}
                 {yrs !== null && (
                   <span style={{ fontSize: 12, color: T.textSecondary, fontFamily: FONT, fontVariantNumeric: "tabular-nums" }}>
                     {yrs.toFixed(2)} yr{end ? "" : " to date"}
@@ -1109,7 +1127,7 @@ const INCOME_ROW_COLS = "24px minmax(0, 1.25fr) minmax(0, 1.25fr) minmax(0, 1fr)
 // Other-income sources — the URLA (Form 1003) section 1e list, so the
 // type an LO picks maps 1:1 onto the application.
 const OTHER_INCOME_TYPES = [
-  "Alimony", "Automobile Allowance", "Boarder Income", "Capital Gains",
+  "Alimony", "Assets as Income", "Automobile Allowance", "Boarder Income", "Capital Gains",
   "Child Support", "Disability", "Foster Care", "Housing or Parsonage",
   "Interest and Dividends", "Mortgage Credit Certificate",
   "Mortgage Differential Payments", "Notes Receivable", "Public Assistance",
@@ -1117,6 +1135,121 @@ const OTHER_INCOME_TYPES = [
   "Social Security", "Trust", "Unemployment Benefits", "VA Compensation",
   "Other",
 ];
+
+const ASSET_INCOME_TYPE = "Assets as Income";
+const DEFAULT_ASSET_PRESET = "freddie";
+const presetPct = (preset, age) => ({
+  deposit: preset.pct.deposit, securities: preset.pct.securities,
+  retirement: assetIncomePct("Retirement", preset.pct, age),
+});
+const assetIncomeDefaults = (age) => {
+  const pr = ASSET_INCOME_PRESETS.find(x => x.id === DEFAULT_ASSET_PRESET) || ASSET_INCOME_PRESETS[0];
+  return { program: pr.id, pct: presetPct(pr, age), divisor: pr.divisor, assetIds: null };
+};
+
+// Assets as income (Christo 2026-11-29): pick the accounts, closing comes off
+// first, then the program's haircut per account type, then ÷ its months. The
+// result is written into the row's $/mo so it totals like any other income.
+function AssetIncomePanel({ item, setItem, ctx, T, ACCENT, isDesktop }) {
+  const { assets = [], cashToClose = 0, extraDeposit = 0, termMonths = 360, borrowerAge = null, fmt } = ctx || {};
+  const pct = item.pct || assetIncomeDefaults(borrowerAge).pct;
+  const divisor = item.divisor ?? 240;
+  const res = computeAssetIncome({ assets, assetIds: item.assetIds ?? null, extraDeposit, cashToClose, pct, divisor, termMonths, borrowerAge });
+  const monthly = Math.round(res.monthly * 100) / 100;
+  useEffect(() => {
+    if (Math.abs((Number(item.amount) || 0) - monthly) > 0.004) setItem(item.id, { amount: monthly });
+  }, [monthly]); // eslint-disable-line react-hooks/exhaustive-deps
+  const preset = ASSET_INCOME_PRESETS.find(x => x.id === item.program) || null;
+  const eligibleRows = res.rows.filter(r => r.eligible);
+  const pickedIds = item.assetIds ?? null;
+  const allOn = pickedIds === null;
+  const toggle = (id) => {
+    const cur = pickedIds === null ? eligibleRows.map(r => r.id) : pickedIds;
+    const next = cur.some(x => String(x) === String(id)) ? cur.filter(x => String(x) !== String(id)) : [...cur, id];
+    setItem(item.id, { assetIds: next.length === eligibleRows.length ? null : next });
+  };
+  const pickPreset = (id) => {
+    if (id === "custom") { setItem(item.id, { program: "custom" }); return; }
+    const pr = ASSET_INCOME_PRESETS.find(x => x.id === id);
+    if (pr) setItem(item.id, { program: pr.id, pct: presetPct(pr, borrowerAge), divisor: pr.divisor });
+  };
+  const setPct = (k, v) => setItem(item.id, { program: "custom", pct: { ...pct, [k]: Math.max(0, Math.min(100, v)) / 100 } });
+  const months = res.months;
+  const lbl = { fontFamily: MONO, fontSize: 10, letterSpacing: "0.06em", textTransform: "uppercase", color: T.textTertiary };
+  const box = {
+    height: 32, boxSizing: "border-box", borderRadius: 9999, border: `1px solid ${T.inputBorder}`,
+    background: T.inputBg, color: T.text, fontFamily: FONT, fontSize: 13, outline: "none", padding: "0 10px",
+  };
+  const num = (v, on) => (
+    <input type="number" inputMode="decimal" value={v} onChange={(e) => on(Number(e.target.value) || 0)}
+      style={{ ...box, width: 64, textAlign: "right" }} />
+  );
+  const pctLabel = (x) => `${Math.round(x * 1000) / 10}%`;
+  const age = Number(borrowerAge) > 0 ? Number(borrowerAge) : null;
+  return (
+    <div style={{ margin: "2px 0 10px", padding: "10px 12px", borderRadius: 12, border: `1px solid ${T.separator}`, background: T.card }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginBottom: 10 }}>
+        <span style={lbl}>Program</span>
+        <select value={preset ? preset.id : "custom"} onChange={(e) => pickPreset(e.target.value)}
+          aria-label="Assets as income program" style={{ ...box, flex: isDesktop ? "0 1 360px" : "1 1 100%", cursor: "pointer" }}>
+          {ASSET_INCOME_PRESETS.map(pr => (
+            <option key={pr.id} value={pr.id}>{pr.label} (÷ {pr.divisor === "term" ? `${termMonths} mo, loan term` : `${pr.divisor} mo`})</option>
+          ))}
+          <option value="custom">Custom haircut and months</option>
+        </select>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: isDesktop ? 16 : 10, marginBottom: 10 }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={lbl}>Cash</span>{num(Math.round(pct.deposit * 1000) / 10, v => setPct("deposit", v))}<span style={{ fontSize: 12, color: T.textTertiary }}>%</span></label>
+        <label style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={lbl}>Stocks</span>{num(Math.round(pct.securities * 1000) / 10, v => setPct("securities", v))}<span style={{ fontSize: 12, color: T.textTertiary }}>%</span></label>
+        <label style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={lbl}>Retirement</span>{num(Math.round(pct.retirement * 1000) / 10, v => setPct("retirement", v))}<span style={{ fontSize: 12, color: T.textTertiary }}>%</span></label>
+        <label style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={lbl}>Divide by</span>
+          {num(months, v => setItem(item.id, { program: "custom", divisor: Math.max(1, Math.round(v)) }))}
+          <span style={{ fontSize: 12, color: T.textTertiary }}>months</span></label>
+      </div>
+      {eligibleRows.length === 0 ? (
+        <div style={{ fontSize: 12, color: T.textSecondary, fontFamily: FONT, padding: "6px 0" }}>
+          No accounts yet. Add checking, savings, stocks or retirement on the Assets tab and they show up here to pick from. Gifts never count.
+        </div>
+      ) : (
+        <div style={{ borderTop: `1px solid ${T.separator}` }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", cursor: "pointer", fontSize: 12, fontWeight: 600, color: T.text, fontFamily: FONT }}>
+            <input type="checkbox" checked={allOn} onChange={() => setItem(item.id, { assetIds: allOn ? [] : null })} />
+            Use all accounts
+          </label>
+          {eligibleRows.map(r => (
+            <label key={r.id} style={{ display: "grid", gridTemplateColumns: isDesktop ? "20px minmax(0,1.4fr) repeat(3, minmax(0,1fr)) minmax(0,1fr)" : "20px minmax(0,1fr) auto", alignItems: "center", gap: 8, padding: "6px 0", borderTop: `1px solid ${T.separator}`, cursor: "pointer", fontSize: 12, fontFamily: FONT, fontVariantNumeric: "tabular-nums" }}>
+              <input type="checkbox" checked={r.on} onChange={() => toggle(r.id)} />
+              <span style={{ color: T.text, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.label}<span style={{ color: T.textTertiary }}> · {r.type}</span></span>
+              {isDesktop && <span style={{ color: T.textSecondary, textAlign: "right" }}>{fmt(r.value)}</span>}
+              {isDesktop && <span style={{ color: r.toClosing > 0 ? T.orange : T.textTertiary, textAlign: "right" }}>{r.toClosing > 0 ? `−${fmt(r.toClosing)} closing` : "none to closing"}</span>}
+              {isDesktop && <span style={{ color: T.textSecondary, textAlign: "right" }}>× {pctLabel(r.pct)}</span>}
+              <span style={{ color: r.on ? T.text : T.textTertiary, fontWeight: 600, textAlign: "right" }}>{r.on ? fmt(r.counted) : "not used"}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      <div style={{ marginTop: 8, padding: "8px 10px", borderRadius: 8, background: `${ACCENT}10`, color: ACCENT, fontSize: 12, fontFamily: FONT, lineHeight: 1.45 }}>
+        {fmt(res.pool)} counted after closing ÷ {months} months = <strong>{fmt(monthly)}/mo</strong>
+        {cashToClose > 0 && <span style={{ color: T.textSecondary }}> · {fmt(cashToClose)} to close comes out first: earmarked accounts, then the ones not picked here.</span>}
+      </div>
+      {res.unfunded > 0 && (
+        <div role="alert" style={{ marginTop: 6, fontSize: 12, color: T.red, fontFamily: FONT }}>
+          The accounts don't cover cash to close; {fmt(res.unfunded)} is still short.
+        </div>
+      )}
+      {preset?.minAge && (age === null || age < preset.minAge) && (
+        <div style={{ marginTop: 6, fontSize: 12, color: T.orange, fontFamily: FONT }}>
+          {preset.label.split(",")[0]} requires a borrower {preset.minAge}+ per your program matrix{age === null ? " (age not entered)" : ""}.
+        </div>
+      )}
+      {age === null && res.rows.some(r => r.on && r.type === "Retirement") && preset && preset.pct.retUnder !== preset.pct.retOver && (
+        <div style={{ marginTop: 6, fontSize: 12, color: T.textTertiary, fontFamily: FONT }}>
+          Age not entered: retirement counted at the under-59½ rate.
+        </div>
+      )}
+    </div>
+  );
+}
 
 // Reconcile the typed breakdown with the per-borrower total (the calc's
 // source of truth). Older scenarios, the Income sheet, and a collaborator on
@@ -1132,8 +1265,10 @@ function resolveOtherItems(stored, total) {
 
 // Other Monthly Income — one slim row per source (type dropdown + $/mo).
 // Deliberately quiet: no rows means a single text link, not an open input.
-function OtherIncomeRows({ items, onChange, T, ACCENT, isDesktop, borrowerNum }) {
+function OtherIncomeRows({ items, onChange, T, ACCENT, isDesktop, borrowerNum, assetCtx }) {
   const setItem = (id, patch) => onChange(items.map(it => it.id === id ? { ...it, ...patch } : it));
+  const setType = (id, type) => setItem(id, type === ASSET_INCOME_TYPE
+    ? { type, ...assetIncomeDefaults(assetCtx?.borrowerAge) } : { type });
   const addItem = () => onChange([...items, { id: Date.now(), type: "", amount: 0 }]);
   const removeItem = (id) => onChange(items.filter(it => it.id !== id));
   const control = {
@@ -1162,11 +1297,11 @@ function OtherIncomeRows({ items, onChange, T, ACCENT, isDesktop, borrowerNum })
       <div style={{ fontSize: 10, fontFamily: MONO, letterSpacing: "0.1em", textTransform: "uppercase", color: T.textTertiary, marginBottom: 6 }}>
         Other income
       </div>
-      {items.map(it => (
-        <div key={it.id} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+      {items.map(it => (<Fragment key={it.id}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
           <select
             value={it.type || ""}
-            onChange={(e) => setItem(it.id, { type: e.target.value })}
+            onChange={(e) => setType(it.id, e.target.value)}
             aria-label={`Other income type, borrower ${borrowerNum}`}
             style={{
               ...control, flex: 1, minWidth: 0, maxWidth: isDesktop ? 280 : "none",
@@ -1178,9 +1313,15 @@ function OtherIncomeRows({ items, onChange, T, ACCENT, isDesktop, borrowerNum })
           </select>
           <div style={{ ...control, width: isDesktop ? 150 : 124, flexShrink: 0, padding: "0 12px", display: "flex", alignItems: "center", gap: 3 }}>
             <span style={{ color: T.textTertiary }}>$</span>
+            {it.type === ASSET_INCOME_TYPE ? (
+              <span title="Worked out from the accounts below" style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, color: T.text, fontFamily: FONT, fontVariantNumeric: "tabular-nums" }}>
+                {(Number(it.amount) || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}
+              </span>
+            ) : (
             <MoneyInput value={it.amount} onChange={(v) => setItem(it.id, { amount: v })}
               ariaLabel={`${it.type || "Other income"} monthly amount`}
               style={{ background: "transparent", border: "none", outline: "none", flex: 1, minWidth: 0, padding: 0, fontSize: 13, fontWeight: 600, color: T.text, fontFamily: FONT }} />
+            )}
             <span style={{ fontSize: 11, color: T.textTertiary }}>/mo</span>
           </div>
           <button type="button" onClick={() => removeItem(it.id)} aria-label="Remove other income" style={{
@@ -1193,7 +1334,10 @@ function OtherIncomeRows({ items, onChange, T, ACCENT, isDesktop, borrowerNum })
             </svg>
           </button>
         </div>
-      ))}
+        {it.type === ASSET_INCOME_TYPE && (
+          <AssetIncomePanel item={it} setItem={setItem} ctx={assetCtx} T={T} ACCENT={ACCENT} isDesktop={isDesktop} />
+        )}
+      </Fragment>))}
       {addLink("+ Add another")}
     </div>
   );
@@ -1214,9 +1358,15 @@ export default function IncomeContent(props) {
   VARIABLE_PAY_TYPES, PAY_TYPES, loanType,
   isPulse, GuidedNextButton, ClusterContinue,
   isBorrower = false,
+  assets = [], term = 30, nonQm = null, isRefi = false,
 } = props;
 
   const ACCENT = T.blue;
+  const assetCtx = {
+    assets, fmt, termMonths: (Number(term) || 30) * 12, borrowerAge: nonQm?.borrowerAge ?? null,
+    cashToClose: isRefi ? 0 : Math.max(0, Number(calc?.cashToClose) || 0),
+    extraDeposit: Number(calc?.saleProceedsAsset) || 0,
+  };
   const monthsElapsed = Math.max(1, new Date().getMonth() + 1);
 
   // Expand state. B4 summary-first redesign (2026-07-17): default rules —
@@ -1597,7 +1747,7 @@ export default function IncomeContent(props) {
                 if (setOtherIncomeItems) setOtherIncomeItems(prev => ({ ...prev, [n]: next }));
                 setOther(n, next.reduce((acc, it) => acc + (Number(it.amount) || 0), 0));
               }}
-              T={T} ACCENT={ACCENT} isDesktop={isDesktop} borrowerNum={n}
+              T={T} ACCENT={ACCENT} isDesktop={isDesktop} borrowerNum={n} assetCtx={assetCtx}
             />
           </div>
         );

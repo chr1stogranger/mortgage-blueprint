@@ -454,3 +454,88 @@ function fmtK(v) {
   const s = Math.abs(n) >= 1e6 ? `$${(Math.abs(n) / 1e6).toFixed(2)}M` : Math.abs(n) >= 1e4 ? `$${Math.round(Math.abs(n) / 1e3)}K` : `$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
   return n < 0 ? `−${s}` : s;
 }
+
+// ── Assets as income (Other income → "Assets as Income", Christo 2026-11-29) ─
+// Same matrix as the Asset Qualifier programs above, used as an add-on income
+// source on any loan: pick the accounts, take off what goes to closing, apply
+// the program's haircut per account type, divide by its months.
+// Presets come straight from AQ_PROGRAMS (NexBank has no divisor, it tests
+// sufficiency instead, so it isn't offered). "term" = the loan term in months.
+export const ASSET_INCOME_PRESETS = AQ_PROGRAMS
+  .filter((pg) => pg.divisor)
+  .map((pg) => ({
+    id: pg.id, label: `${pg.lender}, ${pg.program}`, divisor: pg.divisor, pct: pg.pct,
+    minAge: pg.minAge || null, agency: !!pg.agency,
+  }));
+
+/** Share counted for one asset row under a preset or custom pct map. */
+export function assetIncomePct(type, pct, borrowerAge) {
+  const k = AQ_BUCKET[type];
+  if (!k || !pct) return 0;
+  if (k === "retirement") {
+    if (pct.retirement !== undefined) return Number(pct.retirement) || 0;
+    const age = Number(borrowerAge) > 0 ? Number(borrowerAge) : null;
+    return (age !== null && age >= 59.5 ? pct.retOver : pct.retUnder) || 0;
+  }
+  return Number(pct[k]) || 0;
+}
+
+/**
+ * Monthly income from the chosen assets, after closing funds.
+ * Closing is paid in this order: gifts, net sale proceeds, each account's own
+ * "for closing" earmark, then accounts NOT picked for income (cash, stocks,
+ * retirement), and only then the picked ones. So the income pool is what the
+ * picked accounts still hold once closing is covered.
+ * @param {object} p
+ * @param {Array}  p.assets        asset rows ({id,type,value,forClosing,bank,last4})
+ * @param {Array|null} p.assetIds  ids picked for income; null = every eligible account
+ * @param {number} p.extraDeposit  net sale proceeds
+ * @param {number} p.cashToClose   total cash due at closing (0 on a refi)
+ * @param {object} p.pct           {deposit, securities, retirement} or a preset's {…, retUnder, retOver}
+ * @param {number|"term"} p.divisor months to divide by
+ * @param {number} p.termMonths    used when divisor is "term"
+ * @param {number|null} p.borrowerAge
+ */
+export function computeAssetIncome(p) {
+  const assets = Array.isArray(p.assets) ? p.assets : [];
+  const months = p.divisor === "term" ? Math.max(1, Number(p.termMonths) || 360) : Math.max(1, Number(p.divisor) || 1);
+  const picked = (a) => AQ_BUCKET[a.type] && (p.assetIds == null || p.assetIds.some((id) => String(id) === String(a.id)));
+  let need = Math.max(0, Number(p.cashToClose) || 0);
+  for (const a of assets) {
+    const v = Number(a && a.value) || 0;
+    if (v > 0 && GIFT_TYPES.includes(a.type)) need = Math.max(0, need - v);
+  }
+  need = Math.max(0, need - Math.max(0, Number(p.extraDeposit) || 0));
+  const rem = new Map();
+  for (const a of assets) {
+    const v = Number(a && a.value) || 0;
+    if (v <= 0 || GIFT_TYPES.includes(a.type)) continue;
+    const used = Math.min(v, Math.max(0, Number(a.forClosing) || 0), need);
+    need -= used;
+    rem.set(a.id, v - used);
+  }
+  const order = ["deposit", "securities", "retirement", null];
+  for (const pass of [false, true]) {
+    for (const k of order) {
+      for (const a of assets) {
+        if (need <= 0) break;
+        if (!rem.has(a.id) || (AQ_BUCKET[a.type] || null) !== k || !!picked(a) !== pass) continue;
+        const take = Math.min(rem.get(a.id), need);
+        rem.set(a.id, rem.get(a.id) - take); need -= take;
+      }
+    }
+  }
+  const rows = assets
+    .filter((a) => (Number(a && a.value) || 0) > 0 && !GIFT_TYPES.includes(a.type))
+    .map((a) => {
+      const value = Number(a.value) || 0;
+      const left = rem.has(a.id) ? rem.get(a.id) : value;
+      const share = assetIncomePct(a.type, p.pct, p.borrowerAge);
+      const eligible = !!AQ_BUCKET[a.type];
+      const on = eligible && picked(a);
+      return { id: a.id, type: a.type, label: [a.bank, a.last4 ? `…${a.last4}` : ""].filter(Boolean).join(" ") || a.type,
+        value, toClosing: value - left, left, pct: share, eligible, on, counted: on ? left * share : 0 };
+    });
+  const pool = rows.reduce((s, r) => s + r.counted, 0);
+  return { rows, pool, months, monthly: pool / months, unfunded: need };
+}

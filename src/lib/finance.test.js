@@ -11,7 +11,7 @@ import {
   calcPI, calcBalance, balanceAfter, computeLTV, computeDTI,
   getPMIRate, getFHAMipRate, vaFundingFeeRate, toMonthly, computeRentalTaxEffect,
   computeTaxSavings, buildAmortization, computeProp19, calcTempBuydown,
-  computeIncomeMethods, isDecliningIncome, computePassiveLossAllowance, stateGainTax, stateGainBreakNote, shortTermGainFedTax,
+  computeIncomeMethods, isDecliningIncome, incomeDecline, computePassiveLossAllowance, stateGainTax, stateGainBreakNote, shortTermGainFedTax,
   longTermGainFedTax, gainNIIT,
 } from "./finance.js";
 
@@ -365,9 +365,9 @@ describe("computeIncomeMethods", () => {
   });
 
   it("rising (py1 ≥ py2): true 2-year averages", () => {
-    const m = computeIncomeMethods({ ytd: 24000, py1: 50000, py2: 40000, monthsElapsed: 6 });
+    const m = computeIncomeMethods({ ytd: 26000, py1: 50000, py2: 40000, monthsElapsed: 6 });
     expect(m["2Y+"]).toBe(45000);
-    expect(m["2Y_YTD"]).toBe((50000 + 40000 + 48000) / 3);
+    expect(m["2Y_YTD"]).toBe((50000 + 40000 + 52000) / 3);
   });
 
   it("string inputs and missing fields coerce safely", () => {
@@ -379,6 +379,24 @@ describe("computeIncomeMethods", () => {
   it("monthsElapsed floors at 1 (no divide-by-zero on January YTD)", () => {
     const m = computeIncomeMethods({ ytd: 5000, py1: 60000, py2: 0, monthsElapsed: 0 });
     expect(m["1Y_YTD"]).toBe((60000 + 60000) / 2); // ytdAnn = 5000×12/1
+  });
+});
+
+describe("YTD running below last year (2026-11-29)", () => {
+  it("Dallas Dean: annual bonus 72.5k → 102.5k → 75k YTD qualifies at 6,250/mo on every method", () => {
+    const m = computeIncomeMethods({ ytd: 75000, py1: 102500, py2: 72500, monthsElapsed: 11, lumpSum: true });
+    for (const k of ["1Y+", "2Y+", "1Y_YTD", "2Y_YTD"]) expect(m[k] / 12).toBe(6250);
+    expect(incomeDecline({ ytd: 75000, py1: 102500, py2: 72500, monthsElapsed: 11, lumpSum: true }))
+      .toEqual({ kind: "ytd", fromAnnual: 102500, toAnnual: 75000 });
+  });
+  it("uses the annualized YTD for income earned through the year", () => {
+    const m = computeIncomeMethods({ ytd: 20000, py1: 60000, py2: 50000, monthsElapsed: 6 });
+    expect(m["2Y+"]).toBe(40000);
+  });
+  it("no decline when YTD is on pace or not entered", () => {
+    expect(incomeDecline({ ytd: 30000, py1: 60000, py2: 50000, monthsElapsed: 6 })).toBe(null);
+    expect(incomeDecline({ ytd: 0, py1: 60000, py2: 50000, monthsElapsed: 6 })).toBe(null);
+    expect(incomeDecline({ ytd: 0, py1: 40000, py2: 50000, monthsElapsed: 6 }).kind).toBe("prior");
   });
 });
 
