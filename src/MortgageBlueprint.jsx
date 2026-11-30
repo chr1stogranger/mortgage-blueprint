@@ -10413,6 +10413,21 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       )}
       {applyUrl && <div style={{ fontSize: 11, color: T.textTertiary, textAlign: "center", marginTop: 6, lineHeight: 1.35, fontFamily: FONT }}>{applyNote}</div>}
       <div style={{ height: 1, background: T.separator, margin: "12px 0" }} />
+      {/* The other RealStack apps (Christo 2026-11-29): the phone Overview's
+          Blueprint / PricePoint / Markets row is gone, and Markets had no other
+          shortcut on a phone besides the header's "3 apps" menu. */}
+      <div style={{ fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary, padding: "0 0 6px" }}>More apps</div>
+      <div role="list" style={{ display: "flex", flexDirection: "column", gap: 2, marginBottom: 10 }}>
+       {[["pricepoint", "PricePoint", "target", "Guess home prices near you"], ["markets", "Markets", "trending-up", "Play-money trading practice"]].map(([k, l, ico, sub]) => (
+        <button key={k} type="button" role="listitem" onClick={() => { setMoreSheetOpen(false); openApp(k); }}
+         style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 48, padding: "0 12px", borderRadius: 12, border: "none", textAlign: "left", width: "100%", background: "transparent", color: T.text, cursor: "pointer", fontFamily: FONT, WebkitTapHighlightColor: "transparent" }}>
+         <Icon name={ico} size={18} color={T.textSecondary} />
+         <span style={{ fontSize: 14, fontWeight: 600 }}>{l}</span>
+         <span style={{ fontSize: 12, color: T.textTertiary, flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</span>
+         {k === "pricepoint" && !ppSeen && <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#ef4444" }} />}
+        </button>
+       ))}
+      </div>
       <div style={{ fontSize: 12, color: T.textTertiary, lineHeight: 1.5, fontFamily: FONT }}>Investor, Rent vs Buy and Seller Net appear here when this loan turns them on.</div>
      </BottomSheet>
      <BottomSheet isOpen={sectionSheetOpen} onClose={() => setSectionSheetOpen(false)} T={T} title="On this page" height="60vh"

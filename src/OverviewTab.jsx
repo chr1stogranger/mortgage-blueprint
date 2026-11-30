@@ -140,7 +140,18 @@ export default function OverviewTab(props) {
   // caused by the user typing never collapses the section under the cursor,
   // and a manual open/close sticks until the next scenario.
   const setupFilled = !!isTabFieldsComplete?.("setup");
-  const setupDefaultOpen = isDesktop || isGuided || !setupFilled;
+  // The first time someone opens Blueprint on this device, Quick Start starts
+  // open so they see where the inputs live (Christo 2026-11-29); after that,
+  // phones fold it as above. Read once per page load, so the whole first
+  // session keeps it open (a cloud load landing late can't fold it).
+  const firstVisit = useRef(null);
+  if (firstVisit.current === null) {
+    try { firstVisit.current = !localStorage.getItem("bp_qs_seen"); } catch { firstVisit.current = false; }
+  }
+  useEffect(() => {
+    if (firstVisit.current) { try { localStorage.setItem("bp_qs_seen", "1"); } catch { /* private mode */ } }
+  }, []);
+  const setupDefaultOpen = isDesktop || isGuided || !setupFilled || firstVisit.current;
   const [setupOpen, setSetupOpen] = useState(() => setupDefaultOpen);
   const setupManual = useRef(false);
   const lastEditAt = useRef(0);
@@ -156,7 +167,7 @@ export default function OverviewTab(props) {
   useEffect(() => {
     const flippedOn = setupFilled && !prevSetupFilled.current;
     prevSetupFilled.current = setupFilled;
-    if (flippedOn && !isDesktop && !isGuided && !setupManual.current && Date.now() - lastEditAt.current > 3000) setSetupOpen(false);
+    if (flippedOn && !isDesktop && !isGuided && !firstVisit.current && !setupManual.current && Date.now() - lastEditAt.current > 3000) setSetupOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setupFilled]);
   const compactUsd = (v) => v >= 1e6 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`;
@@ -202,25 +213,9 @@ export default function OverviewTab(props) {
         </div>
       )}
 
-      {/* App switcher row (phones, Christo 2026-10-01): above Quick Start,
-          below the stats strip, and in the page flow so it scrolls away. It
-          tells people Blueprint is one of three apps; the sidebar used to be
-          the only way to find PricePoint. */}
-      {!isDesktop && props.onOpenApp && (
-        <div style={{ display: "flex", gap: 2, padding: 3, margin: "4px 0 2px", background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 9999, boxShadow: T.cardShadow }}>
-          {[["blueprint", "Blueprint", "home"], ["pricepoint", "PricePoint", "target"], ["markets", "Markets", "trending-up"]].map(([k, l, icon]) => {
-            const on = k === "blueprint";
-            return (
-              <button key={k} type="button" onClick={() => { if (!on) props.onOpenApp(k); }} aria-current={on ? "page" : undefined}
-                style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 5, padding: "6px 0", borderRadius: 9999, border: "none", cursor: on ? "default" : "pointer", fontFamily: FONT, fontSize: 12, fontWeight: 700,
-                  background: on ? T.blue : "transparent", color: on ? "#fff" : T.textSecondary, position: "relative" }}>
-                <Icon name={icon} size={13} />{l}
-                {k === "pricepoint" && !props.ppSeen && <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#ef4444", marginLeft: 1 }} />}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {/* The phone app switcher row (2026-10-01) was removed 2026-11-29
+          (Christo: clutter). The header's "Blueprint ▾ 3 apps" menu, the
+          bottom bar's PricePoint button and More → More apps cover it. */}
 
       {stepMode && (
         <RefiSteps T={T} isDesktop={isDesktop} step={refiStep} onStep={goStep} calc={props.calc} fmt={props.fmt} onShowAll={() => setShowAll(true)} />
