@@ -483,7 +483,7 @@ function SetShell({ title, meta, tone, children }) {
  const c = tone === "danger" ? T.red : T.blue;
  return (
   <div style={{ border: `1px solid ${tone === "danger" ? c + "40" : T.cardBorder}`, borderRadius: 14, background: T.card, marginTop: 18, marginBottom: 0, overflow: "hidden", breakInside: "avoid", display: "inline-block", width: "100%", boxSizing: "border-box" }}>
-   <div style={{ background: `linear-gradient(135deg, ${c}18, ${c}0c)`, color: c, borderBottom: `1px solid ${c}38`, padding: "10px 16px", fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", fontFamily: FONT, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+   <div style={{ background: tone === "danger" ? `linear-gradient(135deg, ${c}18, ${c}0c)` : T.subHead, color: tone === "danger" ? c : T.subHeadText, borderBottom: `1px solid ${tone === "danger" ? c + "38" : T.subHeadBorder}`, padding: "10px 16px", fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", fontFamily: FONT, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
     <span>{title}</span>
     {meta && <span style={{ fontSize: 11, opacity: 0.85, letterSpacing: 0.5, textTransform: "none", fontWeight: 600 }}>{meta}</span>}
    </div>
@@ -494,7 +494,7 @@ function SetShell({ title, meta, tone, children }) {
 // Sub-banner inside a SetShell body (full-bleed against its 16px padding).
 function SetSub({ title }) {
  return (
-  <div style={{ margin: "14px -16px 12px", background: `linear-gradient(135deg, ${T.blue}12, ${T.blue}08)`, borderTop: `1px solid ${T.blue}30`, borderBottom: `1px solid ${T.blue}30`, color: T.blue, padding: "8px 16px", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", fontFamily: FONT }}>{title}</div>
+  <div style={{ margin: "14px -16px 12px", background: T.subFoot, borderTop: `1px solid ${T.subHeadBorder}`, borderBottom: `1px solid ${T.subHeadBorder}`, color: T.subHeadText, padding: "8px 16px", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", fontFamily: FONT }}>{title}</div>
  );
 }
 // One settings row: title + helper text on the left, control on the right,

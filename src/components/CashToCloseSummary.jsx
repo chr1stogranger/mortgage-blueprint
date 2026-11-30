@@ -69,14 +69,14 @@ export default function CashToCloseSummary({
     }}>
       {/* Header band */}
       <div style={{
-        background: `linear-gradient(135deg, ${ACCENT}18, ${ACCENT}0c)`,
-        borderBottom: `1px solid ${ACCENT}38`,
+        background: T.subHead,
+        borderBottom: `1px solid ${T.subHeadBorder}`,
         padding: "12px 18px",
       }}>
         <div style={{
           fontSize: 11,
           fontWeight: 700,
-          color: ACCENT,
+          color: T.subHeadText,
           letterSpacing: "0.12em",
           textTransform: "uppercase",
           fontFamily: FONT,
@@ -125,8 +125,8 @@ export default function CashToCloseSummary({
 
       {/* Total band */}
       <div style={{
-        background: `${ACCENT}0E`,
-        borderTop: `1.5px solid ${ACCENT}40`,
+        background: T.subFoot,
+        borderTop: `1.5px solid ${T.subHeadBorder}`,
         padding: "16px 18px",
         display: "flex",
         justifyContent: "space-between",
@@ -135,7 +135,7 @@ export default function CashToCloseSummary({
         <div style={{
           fontSize: 12,
           fontWeight: 700,
-          color: totalColor,
+          color: totalColor === ACCENT ? T.subHeadText : totalColor,
           letterSpacing: "0.08em",
           textTransform: "uppercase",
           fontFamily: FONT,

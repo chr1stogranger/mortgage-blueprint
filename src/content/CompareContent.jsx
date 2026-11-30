@@ -245,9 +245,9 @@ function SpecSheetCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
     {/* 2. Spec sheet */}
     {isDesktop ? (
       <div style={{ ...S.card, overflow: "hidden" }}>
-        <div style={{ display: "grid", gridTemplateColumns: gridCols, background: `linear-gradient(135deg, ${T.blue}18, ${T.blue}0c)`, borderBottom: `1px solid ${T.blue}38` }}>
+        <div style={{ display: "grid", gridTemplateColumns: gridCols, background: T.subHead, borderBottom: `1px solid ${T.subHeadBorder}` }}>
           <div style={{ padding: "14px 16px", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-            <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: T.blue, fontFamily: FONT }}>{cols} options</span>
+            <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: T.subHeadText, fontFamily: FONT }}>{cols} options</span>
             <span style={{ fontSize: 11, color: T.textTertiary }}>Best in each row is green</span>
           </div>
           {entries.map(e => (
@@ -300,7 +300,7 @@ function SpecSheetCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
       /* Phone: names + payment pinned on top, each row a compact n-up grid —
          no sideways scrolling. Key rows first; "Show all" for the rest. */
       <div style={{ ...S.card, overflow: "hidden" }}>
-        <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 6, padding: 12, background: `linear-gradient(135deg, ${T.blue}18, ${T.blue}0c)`, borderBottom: `1px solid ${T.blue}38` }}>
+        <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 6, padding: 12, background: T.subHead, borderBottom: `1px solid ${T.subHeadBorder}` }}>
           {entries.map(e => (
             <button key={e.name} onClick={() => !e.isCurrent && switchScenario(e.name)} style={{ textAlign: "left", background: "none", border: "none", padding: 0, cursor: e.isCurrent ? "default" : "pointer", minWidth: 0, fontFamily: FONT }}>
               <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, fontWeight: 700, color: T.text, minWidth: 0 }}>
@@ -755,8 +755,8 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
     {budgetTag(key, c)}
   </>);
   const slimHead = (
-    <div style={{ display: "grid", gridTemplateColumns: grid, background: `linear-gradient(135deg, ${T.blue}18, ${T.blue}0c)`, borderBottom: `1px solid ${T.blue}38` }}>
-      {isDesktop && <div style={{ padding: "9px 16px", alignSelf: "center", fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: T.blue, fontWeight: 600 }}>Option</div>}
+    <div style={{ display: "grid", gridTemplateColumns: grid, background: T.subHead, borderBottom: `1px solid ${T.subHeadBorder}` }}>
+      {isDesktop && <div style={{ padding: "9px 16px", alignSelf: "center", fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: T.subHeadText, fontWeight: 600 }}>Option</div>}
       {cols.map((c, i) => (
         <div key={i} style={{ background: tint(c), padding: `${isDesktop ? 9 : 8}px ${padX}px`, display: "flex", alignItems: "center", justifyContent: isDesktop ? "center" : "flex-start", gap: 7, minWidth: 0 }}>
           {badge(c.e.name)}<b style={{ fontSize: 13, fontFamily: FONT, color: T.text, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: tight ? "nowrap" : "normal" }}>{c.e.name}</b>
@@ -885,8 +885,8 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
 
     {/* Column heads: the mini Blueprints */}
     <div style={card}>
-      <div style={{ display: "grid", gridTemplateColumns: grid, background: `linear-gradient(135deg, ${T.blue}18, ${T.blue}0c)`, borderBottom: `1px solid ${T.blue}38` }}>
-        {isDesktop && <div style={{ padding: "12px 16px", alignSelf: "center", fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: T.blue, fontWeight: 600 }}>{n} options</div>}
+      <div style={{ display: "grid", gridTemplateColumns: grid, background: T.subHead, borderBottom: `1px solid ${T.subHeadBorder}` }}>
+        {isDesktop && <div style={{ padding: "12px 16px", alignSelf: "center", fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: T.subHeadText, fontWeight: 600 }}>{n} options</div>}
         {cols.map((c, i) => (
           // Same stack in every column (badge, name, spec, button) so names
           // line up whether or not the spec line carries an Est. tag.

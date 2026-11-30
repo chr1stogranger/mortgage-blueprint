@@ -20,6 +20,9 @@ export const DARK = {
  accent: "#3B6BF5", accentHover: "#6E90FF", accentDeep: "#2B4FCE", blue: "#3B6BF5",
  // Section banners. Blue stays here because navy would vanish on the navy ground.
  banner: "#3B6BF5",
+ // Card heading bands (Payment Breakdown, Closing Costs, Assets…). Dark keeps
+ // the blue wash: it already stands out on the navy ground.
+ subHead: "linear-gradient(135deg, #3B6BF518, #3B6BF50c)", subHeadText: "#3B6BF5", subHeadBorder: "#3B6BF538", subFoot: "#3B6BF50E",
  green: "#12a150", red: "#e5484d",
  purple: "#8b7bf0", orange: "#d98a0b", cyan: "#38c6c6", pink: "#EC4899", teal: "#38c6c6",
  text: "#EDEDED", textSecondary: "#A1A1A1", textTertiary: "#8A8A8A", // #666 was 3.2:1 on navy; #8A8A8A is 5.4:1 (AA), same value realstack-web uses
@@ -53,6 +56,10 @@ export const LIGHT = {
  // Section banners: navy, because blue banners disappeared on blue backgrounds
  // (Chris 2026-11-18).
  banner: "#0B2545",
+ // Card heading bands: a solid navy tint with navy lettering (Chris
+ // 2026-11-29). The old pale blue wash with blue lettering blended into the
+ // graph paper. subFoot is the lighter total band at the bottom of a card.
+ subHead: "#DDE5F1", subHeadText: "#0B2545", subHeadBorder: "rgba(11,37,69,0.18)", subFoot: "#EEF2F8",
  // Summary-card fill, same as Ops' Plaid theme `pastel` (loan-pipeline
  // src/theme.js). Light only; used through <Card pastel>.
  pastel: "linear-gradient(160deg, #D9F7FA 0%, #EAF3FD 55%, #EFE8FC 100%)", pastelBorder: "rgba(8,129,129,0.16)",

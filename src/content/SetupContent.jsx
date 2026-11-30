@@ -206,10 +206,10 @@ export default function SetupContent(props) {
    <div style={{
     margin: first ? "-18px -18px 14px" : "18px -18px 14px",
     borderRadius: first ? "16px 16px 0 0" : 0,
-    background: `linear-gradient(135deg, ${T.blue}18, ${T.blue}0c)`,
-    borderTop: first ? "none" : `1px solid ${T.blue}38`,
-    borderBottom: `1px solid ${T.blue}38`,
-    color: T.blue, padding: "10px 18px",
+    background: T.subHead,
+    borderTop: first ? "none" : `1px solid ${T.subHeadBorder}`,
+    borderBottom: `1px solid ${T.subHeadBorder}`,
+    color: T.subHeadText, padding: "10px 18px",
     fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", fontFamily: FONT,
     display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
    }}>

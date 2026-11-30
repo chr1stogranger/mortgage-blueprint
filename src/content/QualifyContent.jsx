@@ -122,9 +122,9 @@ function DebtToIncomeSummary({
   // light-indigo tint + indigo text treatment as the Payment Breakdown header
   // in CalculatorContent so all sub-section banners read consistently.
   const headerStyle = {
-    background: `linear-gradient(135deg, ${T.blue}18, ${T.blue}0c)`,
-    color: T.blue,
-    borderBottom: `1px solid ${T.blue}38`,
+    background: T.subHead,
+    color: T.subHeadText,
+    borderBottom: `1px solid ${T.subHeadBorder}`,
     padding: "10px 16px",
     fontSize: 11,
     fontWeight: 700,
@@ -247,9 +247,9 @@ function DebtToIncomeSummary({
 
       {/* Qualifying Ratios footer — same soft tint as the top header */}
       <div style={{
-        background: `linear-gradient(135deg, ${T.blue}18, ${T.blue}0c)`,
-        color: T.blue,
-        borderTop: `1px solid ${T.blue}38`,
+        background: T.subHead,
+        color: T.subHeadText,
+        borderTop: `1px solid ${T.subHeadBorder}`,
         padding: "8px 16px",
         fontSize: 11,
         fontWeight: 700,

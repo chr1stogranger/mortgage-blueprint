@@ -1117,8 +1117,8 @@ export default function CostsContent(props) {
   };
 
   const ACCENT = T.blue;
-  const HEAD_BG = `${ACCENT}14`;
-  const HEAD_BORDER = `${ACCENT}38`;
+  const HEAD_BG = T.subHead;
+  const HEAD_BORDER = T.subHeadBorder;
   const BODY_BORDER = T.cardBorder;
 
   // Stable context value — memoized by values that actually change.

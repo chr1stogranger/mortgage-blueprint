@@ -389,9 +389,9 @@ export default function DebtsContent(props) {
     {/* ─── MONTHLY DEBTS — same container + banner as the Assets table ─── */}
     <div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 14, overflow: "hidden", background: T.card, marginBottom: 16 }}>
       <div style={{
-        background: `linear-gradient(135deg, ${T.blue}18, ${T.blue}0c)`,
-        color: T.blue,
-        borderBottom: `1px solid ${T.blue}38`,
+        background: T.subHead,
+        color: T.subHeadText,
+        borderBottom: `1px solid ${T.subHeadBorder}`,
         padding: "10px 16px",
         fontSize: 12, fontWeight: 700, letterSpacing: "0.08em",
         textTransform: "uppercase", fontFamily: FONT,

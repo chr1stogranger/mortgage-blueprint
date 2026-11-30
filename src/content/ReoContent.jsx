@@ -64,7 +64,7 @@ export default function ReoContent(props) {
   // Sub-section banners use a soft light-indigo gradient (matches the Payment
   // Breakdown header style) with INDIGO text. Reads as a child of the main
   // 'Real Estate Owned' bright-indigo banner above without competing.
-  const SUB_BG = `linear-gradient(135deg, ${ACCENT}18, ${ACCENT}0c)`;
+  const SUB_BG = T.subHead;
   const [expandedRowId, setExpandedRowId] = useState(null);
 
   const propTypeOpts = (REO_PROPERTY_TYPES || ["Single Family", "Duplex", "Triplex", "4-plex", "Condo", "Townhouse", "PUD", "Land", "Commercial"]).map(t => ({ value: t, label: t }));
@@ -132,8 +132,8 @@ export default function ReoContent(props) {
 
   const banner = (
     <div style={{
-      background: SUB_BG, color: ACCENT,
-      borderBottom: `1px solid ${ACCENT}38`,
+      background: SUB_BG, color: T.subHeadText,
+      borderBottom: `1px solid ${T.subHeadBorder}`,
       borderRadius: "13px 13px 0 0",
       padding: "10px 16px",
       fontSize: 12, fontWeight: 700, letterSpacing: "0.08em",

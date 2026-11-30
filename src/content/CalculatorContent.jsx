@@ -1341,14 +1341,14 @@ export default function CalculatorContent(props) {
    }}>
     {/* Header band — same style as CashToCloseSummary */}
     <div style={{
-      background: `linear-gradient(135deg, ${T.blue}18, ${T.blue}0c)`,
-      borderBottom: `1px solid ${T.blue}38`,
+      background: T.subHead,
+      borderBottom: `1px solid ${T.subHeadBorder}`,
       padding: "12px 18px",
     }}>
      <div style={{
        fontSize: 11,
        fontWeight: 700,
-       color: T.blue,
+       color: T.subHeadText,
        letterSpacing: "0.12em",
        textTransform: "uppercase",
        fontFamily: FONT,
@@ -1965,8 +1965,8 @@ export default function CalculatorContent(props) {
         matching strip below its band (footerReserve) so the two bands stay on
         the same line at rest. With rent in play it carries NET payment. */}
     <div style={{
-      background: `${T.blue}0E`,
-      borderTop: `1.5px solid ${T.blue}40`,
+      background: T.subFoot,
+      borderTop: `1.5px solid ${T.subHeadBorder}`,
       padding: "16px 18px",
       display: "flex",
       justifyContent: "space-between",
@@ -1975,7 +1975,7 @@ export default function CalculatorContent(props) {
      <div style={{
        fontSize: 12,
        fontWeight: 700,
-       color: T.blue,
+       color: T.subHeadText,
        letterSpacing: "0.08em",
        textTransform: "uppercase",
        fontFamily: FONT,

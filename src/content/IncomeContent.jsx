@@ -1456,9 +1456,9 @@ export default function IncomeContent(props) {
                 initials disc + editable name inline; single-borrower
                 scenarios just read "Income". */}
             <div style={{
-              background: `linear-gradient(135deg, ${ACCENT}18, ${ACCENT}0c)`,
-              color: ACCENT,
-              borderBottom: `1px solid ${ACCENT}38`,
+              background: T.subHead,
+              color: T.subHeadText,
+              borderBottom: `1px solid ${T.subHeadBorder}`,
               padding: showBorrowerHeaders ? "6px 10px 6px 16px" : "10px 16px",
               fontFamily: FONT,
               display: "flex", alignItems: "center", gap: 10, minHeight: 40, boxSizing: "border-box",
