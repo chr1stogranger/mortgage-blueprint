@@ -68,6 +68,7 @@ export default function UnifiedHeader({
   showAccountButton, selfAccount, onOpenAccountSheet, selfSyncStatus,
   sharedBlueprints, // { items, currentToken }: Blueprints shared with this person, or null
   borrowerList, activeBorrower, borrowerLoading,
+  clientAriveUrl = '', /* the client's file in Arive: the name links to it */
   borrowerScenarios, borrowerScenariosLoading,
   BorrowerPicker, borrowerPickerCallbacks,
   /* Skill level */
@@ -513,6 +514,19 @@ export default function UnifiedHeader({
                 fontWeight: 500, marginLeft: 2, marginRight: 2,
                 userSelect: "none",
               }}>·</span>
+              {clientAriveUrl ? (
+                <a href={clientAriveUrl} target="_blank" rel="noopener noreferrer"
+                  className="bp-client-arive"
+                  title={`Open ${clientLabel}'s file in Arive`}
+                  style={{
+                    display: "inline-flex", alignItems: "center", gap: 4, minWidth: 0,
+                    fontSize: 14, fontWeight: 600, color: T.blue, fontFamily: FONT,
+                    letterSpacing: "-0.01em", textDecoration: "none", cursor: "pointer",
+                  }}>
+                  <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 260 }}>{clientLabel}</span>
+                  <Icon name="external-link" size={12} style={{ flexShrink: 0, opacity: 0.7 }} />
+                </a>
+              ) : (
               <span style={{
                 fontSize: isDesktop ? 14 : 12, fontWeight: 600,
                 color: T.blue, fontFamily: FONT,
@@ -520,6 +534,7 @@ export default function UnifiedHeader({
                 minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
                 maxWidth: isDesktop ? 260 : 130,
               }} title={`Blueprint for ${clientLabel}`}>{clientLabel}</span>
+              )}
             </>
           )}
           {/* Tab-name breadcrumb removed (Christo 2026-07-07) — the sidebar

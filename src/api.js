@@ -264,7 +264,34 @@ export async function computeActivityDigest(date = null) {
 
 export async function fetchMyPipeline(loEmail = null) {
   const qs = loEmail ? `&lo=${encodeURIComponent(loEmail)}` : '';
-  return authFetch(`/api/pipeline-data?_route=my-pipeline${qs}`);
+  const res = await authFetch(`/api/pipeline-data?_route=my-pipeline${qs}`);
+  if (!loEmail) _myPipelineCache = { at: Date.now(), promise: Promise.resolve(res) };
+  return res;
+}
+
+// The client's file in Arive, for the header name link (Chris 2026-11-29).
+// Ops' my-pipeline rows carry ariveUrl and bpClientId (matched by borrower
+// email); a client with no email match falls back to a unique name match.
+// The pipeline is one Arive full-list scan, so it's shared for 10 minutes
+// across client switches (and seeded by the Pipeline tab's own fetch).
+// Only the LO's live, recently funded and lead files are in it, so an older
+// closed loan has no link. Resolves to '' when there is none.
+let _myPipelineCache = null;
+const MY_PIPELINE_TTL = 10 * 60 * 1000;
+export async function fetchAriveUrlFor(borrower) {
+  if (!borrower?.id) return '';
+  if (!_myPipelineCache || Date.now() - _myPipelineCache.at > MY_PIPELINE_TTL) {
+    const promise = authFetch('/api/pipeline-data?_route=my-pipeline');
+    _myPipelineCache = { at: Date.now(), promise };
+    promise.catch(() => { if (_myPipelineCache?.promise === promise) _myPipelineCache = null; });
+  }
+  const res = await _myPipelineCache.promise;
+  const rows = [...(res?.loans || []), ...(Array.isArray(res?.leads) ? res.leads : [])].filter(r => r?.ariveUrl);
+  const byId = rows.find(r => String(r.bpClientId || '') === String(borrower.id));
+  if (byId) return byId.ariveUrl;
+  const name = String(borrower.name || '').trim().toLowerCase();
+  const byName = name ? rows.filter(r => !r.bpClientId && String(r.borrower || '').trim().toLowerCase() === name) : [];
+  return byName.length === 1 ? byName[0].ariveUrl : '';
 }
 
 // Borrower sign-in is Supabase Auth (Google or a one-time email code), handled

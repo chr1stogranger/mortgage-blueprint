@@ -94,7 +94,7 @@ import {
   fetchScenarios as apiFetchScenarios, createScenario as apiCreateScenario,
   updateScenario as apiUpdateScenario, deleteScenarioAPI,
   fetchBorrowerPrefill,
-  searchAriveLoans, fetchAriveImport, fetchOpsContacts, fetchArivePendingImports, claimArivePendingImport, finishArivePendingImport, fetchRefiHandoff, markRefiOfferSent, fetchDealTeam, saveDealTeam,
+  searchAriveLoans, fetchAriveImport, fetchAriveUrlFor, fetchOpsContacts, fetchArivePendingImports, claimArivePendingImport, finishArivePendingImport, fetchRefiHandoff, markRefiOfferSent, fetchDealTeam, saveDealTeam,
   listStatements, signStatementUpload, putStatementToSignedUrl,
   fetchStatementDoc, deleteStatementDoc, extractStatements,
   fetchSharedData, fetchSharedTeamPhotos, fetchLoPhoto, fetchListing, fetchLoCard, fetchPlan,
@@ -1635,6 +1635,18 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // leads, pre-approvals and local scenarios). Drives the Loan timeline tab
  // and the Overview chip. See components/LoanTimelineTab.jsx.
  const liveLoan = readLiveLoan(activeBorrower);
+ // The open client's file in Arive (LO only): the header's client name links
+ // to it. '' until Ops answers, or when the client has no file in the LO's
+ // pipeline; the name then stays plain text.
+ const [clientAriveUrl, setClientAriveUrl] = useState('');
+ useEffect(() => {
+  setClientAriveUrl('');
+  if (!isCloud || isBorrower || !activeBorrower?.id) return undefined;
+  let live = true;
+  fetchAriveUrlFor(activeBorrower).then(u => { if (live) setClientAriveUrl(u || ''); }).catch(() => { /* no link */ });
+  return () => { live = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [isCloud, isBorrower, activeBorrower?.id]);
  // Switched to a client without a live loan while on the tab: go home.
  useEffect(() => { if (tab === "timeline" && !liveLoan) setTab("overview"); }, [tab, liveLoan]);
  // Tab switches get a history entry (state only, URL unchanged) so browser
@@ -10350,7 +10362,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     sharedBlueprints={(selfMode || isBorrower) ? { items: account.sharedBlueprints, currentToken: isBorrower ? borrowerMode?.shareToken : null } : null}
     onOpenAccountSheet={() => setShowAccountSheet(true)}
     selfSyncStatus={selfMode && account.syncEnabled ? selfSync.status : ''}
-    borrowerList={borrowerList} activeBorrower={activeBorrower}
+    borrowerList={borrowerList} activeBorrower={activeBorrower} clientAriveUrl={clientAriveUrl}
     borrowerLoading={borrowerLoading}
     borrowerScenarios={borrowerScenarios}
     borrowerScenariosLoading={borrowerScenariosLoading}

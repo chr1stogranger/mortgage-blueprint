@@ -25,6 +25,8 @@ a {
 a:hover {
   color: #3B6BF5;
 }
+/* Header client name → their Arive file (UnifiedHeader). */
+.bp-client-arive:hover > span { text-decoration: underline; text-underline-offset: 3px; }
 
 body {
   margin: 0;
