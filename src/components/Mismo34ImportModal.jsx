@@ -12,7 +12,10 @@ import { FONT, MONO } from "../lib/fonts.js";
  * Rows are appended; anything already in the scenario is skipped, so
  * re-importing the same file changes nothing.
  *
- * Props: open, onClose, onApply(merged), existing { assets, debts, reos }, T, fmt
+ * Props: open, onClose, onApply(merged), existing { assets, debts, reos }, T, fmt,
+ *   afterArive — borrower name when this opens as step 2 of Import from Arive
+ *   (null from Assets/Debts): retitles it, makes Cancel "Skip for now", and
+ *   warns when the file's borrowers don't include that name.
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -22,7 +25,16 @@ import { parseMismo34, mergeMismoImport, MismoImportError } from "../lib/mismo34
 
 const MAX_BYTES = 15 * 1024 * 1024;
 
-export default function Mismo34ImportModal({ open, onClose, onApply, existing, T, fmt }) {
+// Loose same-person check: any word of 3+ letters shared between the Arive
+// borrower name and a borrower named in the file (last names, mostly).
+const nameWords = (n) => String(n || "").toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 3);
+export const fileMatchesBorrower = (expected, fileBorrowers) => {
+  const want = new Set(nameWords(expected));
+  if (!want.size || !fileBorrowers?.length) return true;
+  return fileBorrowers.some((b) => nameWords(b).some((w) => want.has(w)));
+};
+
+export default function Mismo34ImportModal({ open, onClose, onApply, existing, T, fmt, afterArive = null }) {
   const [parsed, setParsed] = useState(null);
   const [fileName, setFileName] = useState("");
   const [err, setErr] = useState(null);
@@ -87,12 +99,17 @@ export default function Mismo34ImportModal({ open, onClose, onApply, existing, T
       <div role="dialog" aria-modal="true" aria-label="Import a Fannie Mae 3.4 file" style={{ background: T.card, borderRadius: 20, maxWidth: 500, width: "100%", padding: "20px 18px 22px", maxHeight: "86vh", overflowY: "auto", boxSizing: "border-box" }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
           <div style={{ fontSize: 17, fontWeight: 700, fontFamily: FONT, color: T.text, display: "flex", alignItems: "center", gap: 8 }}>
-            <Icon name="file" size={17} /> Import a 3.4 file
+            <Icon name="file" size={17} /> {afterArive != null ? "Add debts & assets" : "Import a 3.4 file"}
           </div>
           <button aria-label="Close" onClick={onClose} style={{ background: T.pillBg, border: "none", borderRadius: 9999, width: 32, height: 32, cursor: "pointer", color: T.textSecondary, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
             <Icon name="x" size={14} />
           </button>
         </div>
+        {afterArive != null && (
+          <div style={{ fontSize: 12.5, color: T.textSecondary, fontFamily: FONT, marginBottom: 6, lineHeight: 1.5, fontWeight: 600 }}>
+            {afterArive ? `${afterArive} is in from Arive.` : "The Arive file is in."} Arive doesn't send debts or assets, so add them from the 3.4 export.
+          </div>
+        )}
         <div style={{ fontSize: 12.5, color: T.textTertiary, fontFamily: FONT, marginBottom: 14, lineHeight: 1.5 }}>
           Fills Assets, Debts, and REO from the 1003. In Arive, export the loan as <span style={{ color: T.textSecondary, fontWeight: 600 }}>Fannie Mae 3.4</span>.{" "}
           <span style={{ color: T.textSecondary, fontWeight: 600 }}>The file stays on this device. SSNs and account numbers are never read.</span>
@@ -129,7 +146,10 @@ export default function Mismo34ImportModal({ open, onClose, onApply, existing, T
 
         {merged && (<>
           <div style={{ background: T.inputBg, borderRadius: 12, border: `1px solid ${T.inputBorder}`, padding: "4px 14px 6px", marginBottom: 12 }}>
-            {parsed.borrowers.length > 0 && row("File", parsed.borrowers.join(" & "))}
+            {parsed.borrowers.length > 0 && row("File", parsed.borrowers.join(" & "),
+              afterArive && !fileMatchesBorrower(afterArive, parsed.borrowers)
+                ? <span style={{ color: T.red, fontWeight: 600 }}>This file doesn't look like {afterArive}'s. Check you exported the right loan.</span>
+                : null)}
             {row("Assets",
               added.assets ? `${plural(added.assets, "account", "accounts")} · ${fmt(assetTotal)}` : "None to add",
               skipNote(skipped.assets))}
@@ -152,7 +172,12 @@ export default function Mismo34ImportModal({ open, onClose, onApply, existing, T
             {nothingNew ? "Everything here is already in this scenario" : "Add to this scenario"}
           </button>
         </>)}
-        <button onClick={onClose} style={{ ...pillBtn(false), marginTop: 10 }}>Cancel</button>
+        <button onClick={onClose} style={{ ...pillBtn(false), marginTop: 10 }}>{afterArive != null ? "Skip for now" : "Cancel"}</button>
+        {afterArive != null && (
+          <div style={{ fontSize: 11.5, color: T.textTertiary, fontFamily: FONT, textAlign: "center", marginTop: 8 }}>
+            You can do this later from the Debts or Assets screen.
+          </div>
+        )}
       </div>
     </div>
   , document.body);

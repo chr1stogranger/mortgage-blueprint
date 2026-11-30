@@ -2217,6 +2217,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Fannie 3.4 (MISMO XML) import into the open scenario — Arive's API has
  // no assets/liabilities, so the 1003 export is the only source. LO-only.
  const [mismoImportOpen, setMismoImportOpen] = useState(false);
+ // Set when the 3.4 step opens straight after an Arive import: the borrower
+ // name just imported, so the modal reads as step 2 and can flag a file that
+ // belongs to someone else. null when opened from Assets/Debts.
+ const [mismoAfterArive, setMismoAfterArive] = useState(null);
  const [importArivePrefill, setImportArivePrefill] = useState("");
  // ── Share modal: live-link send state (ephemeral, modal-local) ──
  // liveLinkSending disables both new buttons during the create-borrower →
@@ -2287,10 +2291,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (merged.added.debts > 0) setDebtFree(false);
   if (merged.reos.length > 0) setOwnsProperties(true);
   setMismoImportOpen(false);
+  setMismoAfterArive(null);
  };
  // Signed-in LOs only — same audience as Import from Arive. Anonymous
  // visitors and borrowers on a share link never see the link.
- const openMismoImport = isCloud && !isBorrower ? () => setMismoImportOpen(true) : null;
+ const openMismoImport = isCloud && !isBorrower ? () => { setMismoAfterArive(null); setMismoImportOpen(true); } : null;
  const updateReo = (id, k, v) => setReos(prev => prev.map(r => {
   if (r.id !== id) return r;
   const next = { ...r, [k]: v };
@@ -4096,6 +4101,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   }
   setImportAriveOpen(false);
   setTab('overview');
+  // Arive's API has no debts or assets, so go straight to the 3.4 file step
+  // (skippable) instead of leaving the LO to find it on the Debts screen.
+  if (s?.id) { setMismoAfterArive(b?.name || searchRow?.name || ""); setMismoImportOpen(true); }
  };
 
  // Applications that came in on Arive (Ops' Blueprint Sync job marks them):
@@ -10580,9 +10588,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   {/* ═══ IMPORT CLIENT FROM ARIVE ═══ */}
   {mismoImportOpen && <Mismo34ImportModal
    open={mismoImportOpen}
-   onClose={() => setMismoImportOpen(false)}
+   onClose={() => { setMismoImportOpen(false); setMismoAfterArive(null); }}
    onApply={applyMismoImport}
    existing={{ assets, debts, reos }}
+   afterArive={mismoAfterArive}
    T={T} fmt={fmt}
   />}
   {importAriveOpen && <ImportAriveModal

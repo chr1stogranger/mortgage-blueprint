@@ -65,7 +65,7 @@ export default function ImportAriveModal({ open, onClose, onImport, searchArive,
           <button aria-label="Close" onClick={() => !busy && onClose()} style={{ background: T.pillBg, border: "none", borderRadius: 20, width: 32, height: 32, fontSize: 15, cursor: "pointer", color: T.textSecondary }}>✕</button>
         </div>
         <div style={{ fontSize: 12.5, color: T.textTertiary, fontFamily: FONT, marginBottom: 14, lineHeight: 1.5 }}>
-          Pull an existing Arive file into Blueprint. Client, numbers, property, and deal team come prepopulated.
+          Pull an existing Arive file into Blueprint. Client, numbers, property, and deal team come prepopulated. Next, drop the file's Fannie Mae 3.4 export to add debts and assets.
         </div>
         <input autoFocus autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search Arive by borrower, email, or property…" style={{ ...inputStyle, marginBottom: 12 }} />
 
