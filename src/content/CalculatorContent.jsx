@@ -531,35 +531,42 @@ export default function CalculatorContent(props) {
   const donutStackSize = donutHeightCap && donutLegendH && !roomyDonut ? Math.min(340, donutSlotW, donutHeightCap - donutLegendH - 16) : 0;
   const donutStacked = donutStackSize > donutSideSize * 1.15;
   const donutSize = donutStacked ? donutStackSize : donutSideSize;
-  // All-in ring: HOA joins the ring and total whenever any escrow is shown.
-  const hoaInRing = hoa > 0 && !helocAlone && (escTax || escIns);
-  const ringSegs = hoaInRing ? [...paySegs, { v: hoa, c: T.purple || T.blue, l: "HOA" }] : paySegs;
-  const ringProps = hoaInRing
-   ? { segments: ringSegs, total: calc.displayPayment + hoa, label: "TOTAL MONTHLY", sub: `Mortgage ${fmt(calc.displayPayment)}` }
+  // All-in ring (Christo 2026-11-30): the headline is everything the
+  // borrower pays each month in every escrow mode. Tax / insurance that
+  // aren't escrowed and HOA join the ring as their own segments, and the
+  // mortgage payment sits small under the total whenever the two differ.
+  const outTax = !helocAlone && !escTax && dispTax > 0 ? dispTax : 0;
+  const outIns = !helocAlone && !escIns && dispIns > 0 ? dispIns : 0;
+  const outHoa = !helocAlone && hoa > 0 ? hoa : 0;
+  const outsideTotal = outTax + outIns + outHoa;
+  const ringSegs = [
+   ...paySegs,
+   ...(outTax ? [{ v: outTax, c: T.orange, l: "Tax" }] : []),
+   ...(outIns ? [{ v: outIns, c: T.green, l: "Insurance" }] : []),
+   ...(outHoa ? [{ v: outHoa, c: T.purple || T.blue, l: "HOA" }] : []),
+  ];
+  const ringProps = outsideTotal > 0
+   ? { segments: ringSegs, total: calc.displayPayment + outsideTotal, label: "TOTAL MONTHLY", sub: `Mortgage ${fmt(calc.displayPayment)}` }
    : { segments: paySegs, total: calc.displayPayment };
-  // Total Payment band: same number as the ring, with whatever is paid
-  // outside the mortgage named underneath.
-  const bandTotal = (calc.displayPayment || 0) + (hoaInRing ? hoa : 0);
-  const bandOutside = [!escTax ? `${fmt(dispTax)} tax` : null, !escIns ? `${fmt(dispIns)} insurance` : null, hoa > 0 && !hoaInRing ? `${fmt(hoa)} HOA` : null].filter(Boolean);
-  const bandNote = helocAlone ? "" : [
-   hoaInRing ? `Mortgage ${fmt(calc.displayPayment)} + ${fmt(hoa)} HOA` : null,
-   bandOutside.length ? `+ ${bandOutside.join(" + ")} paid yourself` : null,
-  ].filter(Boolean).join(" · ");
+  // Total Payment band: same number as the ring, with the mortgage payment
+  // and what's paid outside it named underneath.
+  const bandTotal = (calc.displayPayment || 0) + outsideTotal;
+  const bandOutside = [outTax ? `${fmt(outTax)} tax` : null, outIns ? `${fmt(outIns)} insurance` : null, outHoa ? `${fmt(outHoa)} HOA` : null].filter(Boolean);
+  const bandNote = helocAlone || !bandOutside.length ? "" : `Mortgage ${fmt(calc.displayPayment)} + ${bandOutside.join(" + ")} paid yourself`;
   const legendRows = [
     { label: "Principal", value: dispPrin, color: T.cyan || T.blue },
     { label: "Interest",  value: dispPI - dispPrin, color: T.blue },
-    ...(escTax ? [{ label: "Tax",       value: dispTax, color: T.orange }] : []),
-    ...(escIns ? [{ label: "Insurance", value: dispIns, color: T.green }] : []),
+    ...(escTax || outTax ? [{ label: "Tax",       value: dispTax, color: T.orange, separate: !escTax }] : []),
+    ...(escIns || outIns ? [{ label: "Insurance", value: dispIns, color: T.green, separate: !escIns }] : []),
     ...(helocEscrow > 0 ? [{ label: "Escrow", value: helocEscrow, color: T.orange }] : []),
     ...(dispMI > 0 ? [
       { label: loanType === "FHA" ? "MIP" : "PMI", value: dispMI, color: T.red },
     ] : []),
     ...(helocPmt > 0 ? [{ label: "HELOC", value: helocPmt, color: T.pink }] : []),
-    // HOA is paid to the association, not the lender, so its row keeps the
-    // "separate" tag. Under Tax + Ins / Tax only it now joins the ring and the
-    // ring's headline is the all-in total, with the mortgage payment under it
-    // (Christo 2026-11-29). P&I only leaves it out of the ring.
-    ...(hoa > 0 ? [{ label: "HOA", value: hoa, color: T.purple || T.blue, separate: !hoaInRing }] : []),
+    // HOA (and tax / insurance when not escrowed) is paid outside the
+    // mortgage, so its row carries the "separate" tag, but it is still in
+    // the ring and the all-in total (Christo 2026-11-30).
+    ...(hoa > 0 ? [{ label: "HOA", value: hoa, color: T.purple || T.blue, separate: true }] : []),
   ];
   // Desktop legend type scales with how many rows it holds (Christo
   // 2026-10-12): two rows (escrow off, no PMI/HOA) read big, six step down.
@@ -1146,19 +1153,12 @@ export default function CalculatorContent(props) {
       </div>
       <div style={{ flex: isDesktop && donutStacked ? "0 0 auto" : 1, ...(isDesktop && donutStacked ? { alignSelf: "stretch" } : {}), minWidth: 0, display: "flex", flexDirection: "column", gap: legendGap }}>
        {legendRows.map((row, i) => (
-        <div key={i} title={row.separate ? "Paid to the HOA, not in the mortgage payment" : undefined} style={{ display: "flex", alignItems: "center", gap: roomyDonut ? 9 : 7, fontSize: legendFont, color: row.separate ? T.textTertiary : T.textSecondary, fontFamily: FONT }}>
-         <span style={{ width: roomyDonut ? 10 : 9, height: roomyDonut ? 10 : 9, borderRadius: 5, background: row.color, flexShrink: 0, opacity: row.separate ? 0.4 : 1 }} />
+        <div key={i} title={row.separate ? "Paid yourself, not in the mortgage payment" : undefined} style={{ display: "flex", alignItems: "center", gap: roomyDonut ? 9 : 7, fontSize: legendFont, color: row.separate ? T.textTertiary : T.textSecondary, fontFamily: FONT }}>
+         <span style={{ width: roomyDonut ? 10 : 9, height: roomyDonut ? 10 : 9, borderRadius: 5, background: row.color, flexShrink: 0 }} />
          <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.label}{row.separate ? <span style={{ fontSize: "0.7em", marginLeft: 6 }}>separate</span> : null}</span>
          <span style={{ marginLeft: "auto", fontWeight: 700, color: row.separate ? T.textTertiary : T.text }}>{fmt(row.value)}</span>
         </div>
        ))}
-       {/* Escrow off on desktop: once its alert is swiped away, say where tax
-           + insurance went so a two-row legend doesn't read as missing pieces. */}
-       {isDesktop && !helocAlone && (!escTax || !escIns) && hiddenAlerts["escrow-off"] && (
-        <div style={{ marginTop: 2, paddingTop: 10, borderTop: `1px solid ${T.separator}`, fontSize: 12.5, color: T.textTertiary, fontFamily: FONT, lineHeight: 1.4 }}>
-         {[!escTax ? `Tax ${fmt(dispTax)}` : null, !escIns ? `insurance ${fmt(dispIns)}` : null].filter(Boolean).join(" + ").replace(/^./, (c) => c.toUpperCase())}/mo paid separately
-        </div>
-       )}
        {/* Rate + product + APR under the legend, so one screenshot carries
            the payment, its breakdown and the rate. Phones since 2026-10-01;
            back on desktop too (Christo 2026-10-12). */}
@@ -1187,8 +1187,8 @@ export default function CalculatorContent(props) {
       : { display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 10, order: 2 }
      }>
       {legendRows.map((row, i) => (
-       <div key={i} title={row.separate ? "Paid to the HOA, not in the mortgage payment" : undefined} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: row.separate ? T.textTertiary : T.textSecondary, fontFamily: FONT }}>
-        <span style={{ width: 8, height: 8, borderRadius: 4, background: row.color, flexShrink: 0, opacity: row.separate ? 0.4 : 1 }} />
+       <div key={i} title={row.separate ? "Paid yourself, not in the mortgage payment" : undefined} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: row.separate ? T.textTertiary : T.textSecondary, fontFamily: FONT }}>
+        <span style={{ width: 8, height: 8, borderRadius: 4, background: row.color, flexShrink: 0 }} />
         <span>{row.label}{row.separate ? " (separate)" : ""}</span>
         <span style={{ fontFamily: FONT, fontWeight: 600, color: row.separate ? T.textTertiary : T.text }}>{fmt(row.value)}</span>
        </div>
