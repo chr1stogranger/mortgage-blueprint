@@ -50,6 +50,7 @@
   - **Plaid:** navy section banners, navy-tint card headings (`T.subHead*`), headline totals on the Plaid band (`T.band`, deep blue → aqua with engraved lines), white detail cards with a Plaid edge (`<Card pastel>`), Plaid blue accent `#0B5CB8` in light mode, primary buttons as rainbow-edged ink pills.
   - **Blueprint:** the look before the Plaid work began on 2026-11-18. Grange blue `#3B6BF5` section banners and buttons, blue-wash card headings with blue lettering, plain white summary cards with amber totals, blue-wash total bands.
   - Read the brand through tokens (`T.plaid`, `T.band`, `T.banner`, `T.subHead*`, `T.sumNum`/`T.sumLab`/`T.sumGood`), never by comparing colors. A primary button fills with `T.cta || T.blue`: under Plaid `T.cta` is one step off the accent so `index.css` (`html[data-brand="plaid"]`) can turn it into the ink pill while selected toggles, filled with `T.blue`, keep the accent. New look-specific styling goes in both brands.
+- **Top bar is deep navy `#0B2545` in light mode (2026-11-29), both brands** (`src/UnifiedHeader.jsx`): inside the header `T` is the bar's palette (white type; mint / sky / coral for green / blue / red) and `P` is the page theme, used by every dropdown and popover that hangs off the bar. Dark mode and the Ops side panel keep their old bar.
 - **Light is the default (2026-11-04)**, whatever the OS is set to. Dark only
   from a saved choice (`bp_theme_mode`), `?theme=dark`, or Match Ops inside the
   Ops panel. Pre-React CSS keys off `html[data-theme="dark"]`, never

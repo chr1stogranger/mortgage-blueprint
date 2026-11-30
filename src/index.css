@@ -224,3 +224,11 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
 .bp-sb-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: var(--bp-sb-line); opacity: 0; transition: opacity 0.15s; }
 .bp-sb-resize:hover::after, .bp-sb-resize:focus-visible::after, .bp-sb-resizing .bp-sb-resize::after { opacity: 1; }
 .bp-sb-resizing, .bp-sb-resizing * { transition: none !important; user-select: none !important; cursor: col-resize !important; }
+
+/* The signed-in account pill (BlueprintAuth) on the navy top bar: its own
+   blue-on-blue-tint style is too dim there. The menu it opens is untouched. */
+.bp-on-navy button[title="Account"] {
+  background: rgba(255,255,255,0.12) !important;
+  border-color: rgba(255,255,255,0.3) !important;
+  color: #fff !important;
+}

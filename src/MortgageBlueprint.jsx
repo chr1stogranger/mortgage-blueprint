@@ -3637,14 +3637,17 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (darkMode) document.documentElement.dataset.theme = 'dark';
   else delete document.documentElement.dataset.theme;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', darkMode ? '#0a1120' : '#f4f9fc');
+  // Light Blueprint has a navy top bar (UnifiedHeader); the other apps' phone
+  // header is still light.
+  const barColor = darkMode ? '#0a1120' : appMode === 'blueprint' && EMBED !== 'ops' ? '#0B2545' : '#f4f9fc';
+  if (meta) meta.setAttribute('content', barColor);
   else {
    const newMeta = document.createElement('meta');
    newMeta.name = 'theme-color';
-   newMeta.content = darkMode ? '#0a1120' : '#f4f9fc';
+   newMeta.content = barColor;
    document.head.appendChild(newMeta);
   }
- }, [darkMode]);
+ }, [darkMode, appMode]);
  // Pinch-zoom stays ON (Christo 2026-10-27: much of the phone type is ≤11px).
  // iOS gets maximum-scale=1 only: Safari still lets people pinch, but it stops
  // the auto-zoom when a <16px input is focused. Android/desktop get no limits.

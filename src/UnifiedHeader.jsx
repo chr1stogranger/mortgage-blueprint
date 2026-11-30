@@ -21,6 +21,19 @@ import { SIDEBAR_W } from "./lib/layout.js";
  *
  * Mobile: unchanged (compact single row + stats strip below)
  */
+const HEADER_NAVY = "#0B2545";
+// One bar palette per page theme object (those are constants, lib/theme.js).
+const NAVY_THEMES = new WeakMap();
+function navyTheme(P) {
+  if (!NAVY_THEMES.has(P)) NAVY_THEMES.set(P, { ...P,
+    text: "#FFFFFF", textSecondary: "rgba(255,255,255,0.8)", textTertiary: "rgba(255,255,255,0.68)",
+    blue: "#9DBBFF", accent: "#9DBBFF", green: "#7CF0B4", red: "#FF9DA1", orange: "#FFC978",
+    separator: "rgba(255,255,255,0.14)", ringTrack: "rgba(255,255,255,0.22)",
+    pillBg: "rgba(255,255,255,0.12)", glass: "rgba(255,255,255,0.12)", glassBorder: "rgba(255,255,255,0.22)",
+    tabActiveBg: "rgba(255,255,255,0.14)", tabActiveText: "#FFFFFF" });
+  return NAVY_THEMES.get(P);
+}
+
 export default function UnifiedHeader({
   /* Presence: the "who's here" list, shown as a dropdown off "N online"
      (desktop). Was an in-flow row that pushed the page down ~90px. */
@@ -82,6 +95,15 @@ export default function UnifiedHeader({
   /* Split view: keep the header off the right-hand pane (CSS length). */
   rightInset = 0,
 }) {
+  // Deep navy top bar in light mode (Chris 2026-11-29, picked from a side-by-side
+  // mock over white, a blue rule, Grange blue and a pale tint). `P` is the page
+  // theme, for the dropdowns and popovers that hang off the bar; `T` from here
+  // down is the bar's own palette: white type, with mint / sky / coral standing
+  // in for green / blue / red so the stats keep their meaning on navy. Dark
+  // mode and the Ops side panel (which has to match Ops' chrome) are unchanged.
+  const P = T;
+  const navyBar = !darkMode && embed !== "ops";
+  if (navyBar) T = navyTheme(P);
   // A newer deploy than this tab is running → blue Update pill (as in Ops).
   const updateReady = useDeployVersion();
   // ── Format helpers ──
@@ -274,7 +296,7 @@ export default function UnifiedHeader({
       title="View qualification"
       style={{
         display: "flex", alignItems: "center", gap: 5,
-        background: `${badgeColor}18`, borderRadius: 9999,
+        background: navyBar ? "rgba(255,255,255,0.12)" : `${badgeColor}18`, borderRadius: 9999,
         padding: isDesktop ? "5px 12px" : "4px 9px",
         cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap",
       }}
@@ -364,9 +386,9 @@ export default function UnifiedHeader({
               aria-current={tab === "summary" ? "page" : undefined}
               style={{
                 fontSize: 10, fontWeight: 600,
-                color: tab === "summary" ? '#fff' : '#3B6BF5',
-                background: tab === "summary" ? '#3B6BF5' : 'rgba(59,107,245,0.08)',
-                border: '1px solid rgba(59,107,245,0.2)',
+                color: tab === "summary" ? '#fff' : T.blue,
+                background: tab === "summary" ? '#3B6BF5' : navyBar ? 'rgba(255,255,255,0.12)' : 'rgba(59,107,245,0.08)',
+                border: `1px solid ${navyBar ? 'rgba(255,255,255,0.2)' : 'rgba(59,107,245,0.2)'}`,
                 borderRadius: 9999, padding: isDesktop ? '3px 10px' : '7px 11px', minHeight: isDesktop ? undefined : 32,
                 cursor: 'pointer', fontFamily: FONT, marginLeft: 6,
                 whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0,
@@ -405,7 +427,7 @@ export default function UnifiedHeader({
       left: sidebarW,
       right: rightInset,
       zIndex: 900,
-      background: darkMode ? "rgba(5,5,5,0.92)" : "#FFFFFF",
+      background: darkMode ? "rgba(5,5,5,0.92)" : navyBar ? HEADER_NAVY : "#FFFFFF",
       backdropFilter: "blur(20px) saturate(180%)",
       WebkitBackdropFilter: "blur(20px) saturate(180%)",
       borderBottom: `1px solid ${T.separator}`,
@@ -464,22 +486,22 @@ export default function UnifiedHeader({
             </button>
             {onOpenApp && appPickerOpen && (<>
               <div onClick={() => setAppPickerOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 950, background: "rgba(15,23,41,0.25)" }} />
-              <div role="dialog" aria-label="RealStack apps" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 951, width: 280, background: T.card, borderRadius: 16, boxShadow: T.cardShadow || "0 18px 40px rgba(15,23,41,.22)", border: `1px solid ${T.cardBorder}`, padding: 6, fontFamily: FONT }}>
-                {[["blueprint", "Blueprint", "Payment, costs and qualifying", "home", T.blue],
-                  ["pricepoint", "PricePoint", "Guess real home prices · daily challenge", "target", T.blue],
-                  ["markets", "Markets", "Rates and the market today", "trending-up", T.green]].map(([k, name, sub, icon, c]) => (
+              <div role="dialog" aria-label="RealStack apps" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 951, width: 280, background: P.card, borderRadius: 16, boxShadow: P.cardShadow || "0 18px 40px rgba(15,23,41,.22)", border: `1px solid ${P.cardBorder}`, padding: 6, fontFamily: FONT }}>
+                {[["blueprint", "Blueprint", "Payment, costs and qualifying", "home", P.blue],
+                  ["pricepoint", "PricePoint", "Guess real home prices · daily challenge", "target", P.blue],
+                  ["markets", "Markets", "Rates and the market today", "trending-up", P.green]].map(([k, name, sub, icon, c]) => (
                   <button key={k} type="button" onClick={() => { setAppPickerOpen(false); if (k !== "blueprint") onOpenApp(k); }}
-                    style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 8px", borderRadius: 12, border: "none", background: k === "blueprint" ? `${T.blue}10` : "transparent", cursor: "pointer", textAlign: "left", fontFamily: FONT }}>
+                    style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 8px", borderRadius: 12, border: "none", background: k === "blueprint" ? `${P.blue}10` : "transparent", cursor: "pointer", textAlign: "left", fontFamily: FONT }}>
                     <span style={{ width: 32, height: 32, borderRadius: 10, background: c, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon name={icon} size={16} /></span>
                     <span style={{ minWidth: 0 }}>
-                      <span style={{ display: "block", fontSize: 13.5, fontWeight: 700, color: T.text }}>{name}{k === "pricepoint" && !ppSeen && <span style={{ marginLeft: 6, fontSize: 9.5, fontWeight: 800, color: "#fff", background: "#ef4444", borderRadius: 9999, padding: "1px 6px" }}>NEW</span>}</span>
-                      <span style={{ display: "block", fontSize: 11, color: T.textTertiary }}>{sub}</span>
+                      <span style={{ display: "block", fontSize: 13.5, fontWeight: 700, color: P.text }}>{name}{k === "pricepoint" && !ppSeen && <span style={{ marginLeft: 6, fontSize: 9.5, fontWeight: 800, color: "#fff", background: "#ef4444", borderRadius: 9999, padding: "1px 6px" }}>NEW</span>}</span>
+                      <span style={{ display: "block", fontSize: 11, color: P.textTertiary }}>{sub}</span>
                     </span>
                   </button>
                 ))}
-                <div style={{ height: 1, background: T.separator, margin: "4px 8px" }} />
+                <div style={{ height: 1, background: P.separator, margin: "4px 8px" }} />
                 <button type="button" onClick={() => { setAppPickerOpen(false); onOpenMobileMenu?.(); }}
-                  style={{ display: "block", width: "100%", padding: "8px 10px", border: "none", background: "transparent", textAlign: "left", fontSize: 12.5, fontWeight: 600, color: T.textSecondary, cursor: "pointer", fontFamily: FONT }}>Open menu · clients, settings, theme</button>
+                  style={{ display: "block", width: "100%", padding: "8px 10px", border: "none", background: "transparent", textAlign: "left", fontSize: 12.5, fontWeight: 600, color: P.textSecondary, cursor: "pointer", fontFamily: FONT }}>Open menu · clients, settings, theme</button>
               </div>
             </>)}
             </>
@@ -513,10 +535,10 @@ export default function UnifiedHeader({
               {cloudSyncStatus === 'saving' && <span style={{ fontSize: 9, color: T.blue, fontStyle: "italic" }}></span>}
               {cloudSyncStatus === 'saved' && <div style={{ width: 5, height: 5, borderRadius: "50%", background: T.green, flexShrink: 0 }} />}
               {cloudSyncStatus === 'error' && <span style={{ fontSize: 9, color: T.red }}>✗</span>}
-              {sync?.status === 'saving' && <span style={{ fontSize: 9, color: '#3B6BF5', fontStyle: "italic" }}>syncing...</span>}
-              {sync?.status === 'saved' && <span style={{ fontSize: 9, color: '#12a150' }}>live</span>}
-              {selfSyncStatus === 'saving' && <span style={{ fontSize: 9, color: '#3B6BF5', fontStyle: "italic" }}>syncing...</span>}
-              {selfSyncStatus === 'saved' && <span style={{ fontSize: 9, color: '#12a150' }}>synced</span>}
+              {sync?.status === 'saving' && <span style={{ fontSize: 9, color: T.blue, fontStyle: "italic" }}>syncing...</span>}
+              {sync?.status === 'saved' && <span style={{ fontSize: 9, color: T.green }}>live</span>}
+              {selfSyncStatus === 'saving' && <span style={{ fontSize: 9, color: T.blue, fontStyle: "italic" }}>syncing...</span>}
+              {selfSyncStatus === 'saved' && <span style={{ fontSize: 9, color: T.green }}>synced</span>}
               {selfSyncStatus === 'error' && <span style={{ fontSize: 9, color: T.red }}>sync error</span>}
             </div>
           )}
@@ -531,7 +553,7 @@ export default function UnifiedHeader({
         {!isDesktop && (
           <div style={{ display: "flex", justifyContent: "flex-end", minWidth: 0, flexShrink: 1 }}>
             <ScenarioPill compact
-              T={T} scenarioName={scenarioName} scenarioList={scenarioList || []}
+              T={T} P={P} scenarioName={scenarioName} scenarioList={scenarioList || []}
               clientLabel={(!isBorrower && activeBorrower && (activeBorrower.name || "").trim()) ? activeBorrower.name.trim() : ""}
               switchScenario={switchScenario} actions={scenarioActions} canEdit={!!canEditScenarios}
               shared={sharedBlueprints}
@@ -580,7 +602,7 @@ export default function UnifiedHeader({
                 onClick={() => setPresenceOpen(o => !o)} />
               {presenceOpen && presencePanel && (<>
                 <div onClick={() => setPresenceOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 950 }} />
-                <div style={{ position: "absolute", top: "calc(100% + 10px)", right: 0, zIndex: 951, width: "max-content", minWidth: 320, maxWidth: "min(520px, 90vw)", background: T.card, borderRadius: 16, boxShadow: T.cardShadow || "0 12px 32px rgba(15,23,41,.18)" }}>
+                <div style={{ position: "absolute", top: "calc(100% + 10px)", right: 0, zIndex: 951, width: "max-content", minWidth: 320, maxWidth: "min(520px, 90vw)", background: P.card, borderRadius: 16, boxShadow: P.cardShadow || "0 12px 32px rgba(15,23,41,.18)" }}>
                   {presencePanel}
                 </div>
               </>)}
@@ -610,9 +632,9 @@ export default function UnifiedHeader({
                 style={{
                   padding: isDesktop ? "4px 12px" : "4px 10px",
                   borderRadius: 9999,
-                  border: "1px solid rgba(59,107,245,0.35)",
-                  background: "rgba(59,107,245,0.08)",
-                  color: "#3B6BF5", fontSize: 11, fontWeight: 600,
+                  border: `1px solid ${navyBar ? "rgba(255,255,255,0.3)" : "rgba(59,107,245,0.35)"}`,
+                  background: navyBar ? "rgba(255,255,255,0.12)" : "rgba(59,107,245,0.08)",
+                  color: navyBar ? "#fff" : "#3B6BF5", fontSize: 11, fontWeight: 600,
                   cursor: "pointer", fontFamily: FONT,
                   whiteSpace: "nowrap", flexShrink: 0,
                 }}
@@ -638,7 +660,7 @@ export default function UnifiedHeader({
               }}
             >+</button>
           )}
-          {!embed && auth?.userPill}
+          {!embed && auth?.userPill && <span className={navyBar ? "bp-on-navy" : undefined} style={{ display: "contents" }}>{auth.userPill}</span>}
           {panelControls}
         </div>
       </div>
@@ -691,36 +713,36 @@ export default function UnifiedHeader({
         const left = Math.max(10, Math.min(statPop.x - W / 2, vw - W - 10));
         return createPortal(
           <>
-            <div ref={statPopRef} style={{ position: "fixed", left, top: statPop.y + 6, width: W, background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, boxShadow: "0 14px 40px rgba(0,0,0,0.4)", zIndex: 99999, padding: "12px 14px" }}>
-              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", color: T.textTertiary, fontFamily: FONT, marginBottom: 8 }}>{c.title}</div>
+            <div ref={statPopRef} style={{ position: "fixed", left, top: statPop.y + 6, width: W, background: P.card, border: `1px solid ${P.cardBorder}`, borderRadius: 12, boxShadow: "0 14px 40px rgba(0,0,0,0.4)", zIndex: 99999, padding: "12px 14px" }}>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", color: P.textTertiary, fontFamily: FONT, marginBottom: 8 }}>{c.title}</div>
               {c.pillars && c.pillars.map((pl, i) => {
-                const col = pl.ok === true ? T.green : pl.ok === null ? T.textTertiary : T.red;
+                const col = pl.ok === true ? P.green : pl.ok === null ? P.textTertiary : P.red;
                 return (
-                  <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 9, padding: "7px 0", borderTop: i > 0 ? `1px solid ${T.separator}` : "none" }}>
+                  <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 9, padding: "7px 0", borderTop: i > 0 ? `1px solid ${P.separator}` : "none" }}>
                     <div style={{ width: 18, height: 18, borderRadius: "50%", background: col, color: "#fff", fontSize: 11, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}>{pl.ok === true ? "✓" : pl.ok === null ? "?" : "✕"}</div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-                        <span style={{ fontSize: 13, fontWeight: 600, color: T.text, fontFamily: FONT }}>{pl.label}</span>
+                        <span style={{ fontSize: 13, fontWeight: 600, color: P.text, fontFamily: FONT }}>{pl.label}</span>
                         <span style={{ fontSize: 12, fontWeight: 600, color: col, fontFamily: FONT, whiteSpace: "nowrap" }}>{pl.value}</span>
                       </div>
-                      <div style={{ fontSize: 10.5, color: T.textTertiary, fontFamily: FONT, marginTop: 1, lineHeight: 1.3 }}>{pl.note}</div>
+                      <div style={{ fontSize: 10.5, color: P.textTertiary, fontFamily: FONT, marginTop: 1, lineHeight: 1.3 }}>{pl.note}</div>
                     </div>
                   </div>
                 );
               })}
               {!c.pillars && c.rows.map((r, i) => {
-                if (r[0] === "__h") return (<div key={i} style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", color: T.blue, fontFamily: FONT, margin: i > 0 ? "9px 0 3px" : "0 0 3px" }}>{r[1]}</div>);
+                if (r[0] === "__h") return (<div key={i} style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", color: P.blue, fontFamily: FONT, margin: i > 0 ? "9px 0 3px" : "0 0 3px" }}>{r[1]}</div>);
                 const isT = r[0] === "__t";
                 const label = isT ? r[1] : r[0];
                 const val = isT ? r[2] : r[1];
                 return (
-                  <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "5px 0", borderTop: isT ? `1px solid ${T.separator}` : "none", marginTop: isT ? 4 : 0 }}>
-                    <span style={{ fontSize: 12.5, color: isT ? T.text : T.textSecondary, fontWeight: isT ? 700 : 500, fontFamily: FONT }}>{label}</span>
-                    <span style={{ fontSize: 12.5, color: T.text, fontWeight: isT ? 700 : 600, fontFamily: FONT }}>{val}</span>
+                  <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "5px 0", borderTop: isT ? `1px solid ${P.separator}` : "none", marginTop: isT ? 4 : 0 }}>
+                    <span style={{ fontSize: 12.5, color: isT ? P.text : P.textSecondary, fontWeight: isT ? 700 : 500, fontFamily: FONT }}>{label}</span>
+                    <span style={{ fontSize: 12.5, color: P.text, fontWeight: isT ? 700 : 600, fontFamily: FONT }}>{val}</span>
                   </div>
                 );
               })}
-              <div onClick={() => { const sec = c.section; setStatPop(null); if (onJumpToSection && sec) onJumpToSection(sec); else if (setTab) setTab("overview"); }} style={{ marginTop: 8, fontSize: 11, fontWeight: 600, color: T.blue, cursor: "pointer", fontFamily: FONT }}>View details →</div>
+              <div onClick={() => { const sec = c.section; setStatPop(null); if (onJumpToSection && sec) onJumpToSection(sec); else if (setTab) setTab("overview"); }} style={{ marginTop: 8, fontSize: 11, fontWeight: 600, color: P.blue, cursor: "pointer", fontFamily: FONT }}>View details →</div>
             </div>
           </>,
           document.body
@@ -751,7 +773,7 @@ export default function UnifiedHeader({
  * scenario, with a per-row kebab revealing Rename / Duplicate / Delete inline,
  * and a "+ New scenario" footer. Mirrors the desktop sidebar's scnMenu.
  */
-function ScenarioPill({ T, scenarioName, scenarioList, clientLabel, switchScenario, actions, canEdit, compact = false, shared = null }) {
+function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, switchScenario, actions, canEdit, compact = false, shared = null }) {
   const [open, setOpen] = useState(false);
   const [menuFor, setMenuFor] = useState(null);      // scenario name with the action strip open
   const [editing, setEditing] = useState(null);      // scenario name being renamed
@@ -795,10 +817,10 @@ function ScenarioPill({ T, scenarioName, scenarioList, clientLabel, switchScenar
       {open && rect && typeof document !== "undefined" && createPortal(
         <>
           <div onClick={close} onWheel={close} style={{ position: "fixed", inset: 0, zIndex: 99998 }} />
-          <div role="listbox" style={{ position: "fixed", left: 12, right: 12, top: rect.bottom + 6, maxHeight: "calc(100vh - 160px)", overflowY: "auto", background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: 8, boxShadow: "0 10px 30px rgba(0,0,0,0.38)", zIndex: 99999, fontFamily: FONT }}>
+          <div role="listbox" style={{ position: "fixed", left: 12, right: 12, top: rect.bottom + 6, maxHeight: "calc(100vh - 160px)", overflowY: "auto", background: (P || T).card, border: `1px solid ${(P || T).cardBorder}`, borderRadius: 16, padding: 8, boxShadow: "0 10px 30px rgba(0,0,0,0.38)", zIndex: 99999, fontFamily: FONT }}>
             <div style={{ display: "flex", alignItems: "center", padding: "6px 12px 8px" }}>
-              <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: 0.2, color: T.textTertiary }}>Scenarios</span>
-              <span style={{ marginLeft: "auto", fontSize: 11, fontWeight: 500, color: T.textTertiary }}>{scenarioList.length}</span>
+              <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: 0.2, color: (P || T).textTertiary }}>Scenarios</span>
+              <span style={{ marginLeft: "auto", fontSize: 11, fontWeight: 500, color: (P || T).textTertiary }}>{scenarioList.length}</span>
             </div>
             {scenarioList.map((name) => {
               const active = name === scenarioName;
@@ -809,20 +831,20 @@ function ScenarioPill({ T, scenarioName, scenarioList, clientLabel, switchScenar
                   <div role="option" aria-selected={active}
                     onClick={() => { if (isEditing) return; if (!active) switchScenario && switchScenario(name); close(); }}
                     style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 4px 0 12px", minHeight: 46, borderRadius: 10, cursor: isEditing ? "default" : "pointer",
-                      background: active ? T.tabActiveBg : "transparent", borderLeft: `3px solid ${active ? (T.blue || "#3B6BF5") : "transparent"}` }}>
-                    <Icon name="copy" size={15} color={active ? T.blue : T.textSecondary} />
+                      background: active ? (P || T).tabActiveBg : "transparent", borderLeft: `3px solid ${active ? ((P || T).blue || "#3B6BF5") : "transparent"}` }}>
+                    <Icon name="copy" size={15} color={active ? (P || T).blue : (P || T).textSecondary} />
                     {isEditing ? (
                       <input value={editValue} autoFocus onClick={(e) => e.stopPropagation()}
                         onChange={(e) => setEditValue(e.target.value)}
                         onKeyDown={(e) => { if (e.key === "Enter") { const v = editValue.trim(); if (v && v !== name) actions?.rename?.(name, v); setEditing(null); } if (e.key === "Escape") setEditing(null); }}
                         onBlur={() => { const v = editValue.trim(); if (v && v !== name) actions?.rename?.(name, v); setEditing(null); }}
-                        style={{ flex: 1, minWidth: 0, background: T.inputBg, border: `1px solid ${T.blue}`, borderRadius: 6, padding: "4px 6px", fontSize: 13, fontWeight: 600, color: T.text, fontFamily: FONT, outline: "none" }} />
+                        style={{ flex: 1, minWidth: 0, background: (P || T).inputBg, border: `1px solid ${(P || T).blue}`, borderRadius: 6, padding: "4px 6px", fontSize: 13, fontWeight: 600, color: (P || T).text, fontFamily: FONT, outline: "none" }} />
                     ) : (
-                      <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: active ? 700 : 500, color: active ? T.blue : T.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name}</span>
+                      <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: active ? 700 : 500, color: active ? (P || T).blue : (P || T).text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name}</span>
                     )}
                     {canEdit && !isEditing && (
                       <button type="button" aria-label={`Options for ${name}`} onClick={(e) => { e.stopPropagation(); setMenuFor(strip ? null : name); }}
-                        style={{ width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", background: "transparent", border: "none", borderRadius: 8, cursor: "pointer", color: strip ? T.blue : T.textSecondary, padding: 0, flexShrink: 0 }}>
+                        style={{ width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", background: "transparent", border: "none", borderRadius: 8, cursor: "pointer", color: strip ? (P || T).blue : (P || T).textSecondary, padding: 0, flexShrink: 0 }}>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
                       </button>
                     )}
@@ -838,8 +860,8 @@ function ScenarioPill({ T, scenarioName, scenarioList, clientLabel, switchScenar
                         ...(scenarioList.length > 1 && actions?.canManage?.(name) !== false ? [["Delete", "trash", () => { actions?.remove?.(name); close(); }]] : []),
                       ].map(([l, ico, fn]) => (
                         <button key={l} type="button" onClick={(e) => { e.stopPropagation(); fn(); }}
-                          style={{ display: "flex", alignItems: "center", gap: 5, minHeight: 36, padding: "0 12px", borderRadius: 9999, border: `1px solid ${T.cardBorder}`, background: T.pillBg, cursor: "pointer", fontSize: 12, fontWeight: 600, fontFamily: FONT, color: l === "Delete" ? T.red : T.text }}>
-                          <Icon name={ico} size={13} color={l === "Delete" ? T.red : T.textSecondary} />{l}
+                          style={{ display: "flex", alignItems: "center", gap: 5, minHeight: 36, padding: "0 12px", borderRadius: 9999, border: `1px solid ${(P || T).cardBorder}`, background: (P || T).pillBg, cursor: "pointer", fontSize: 12, fontWeight: 600, fontFamily: FONT, color: l === "Delete" ? (P || T).red : (P || T).text }}>
+                          <Icon name={ico} size={13} color={l === "Delete" ? (P || T).red : (P || T).textSecondary} />{l}
                         </button>
                       ))}
                     </div>
@@ -849,14 +871,14 @@ function ScenarioPill({ T, scenarioName, scenarioList, clientLabel, switchScenar
             })}
             {canEdit && actions?.create && (
               <>
-                <div style={{ height: 1, background: T.separator, margin: "6px 8px" }} />
+                <div style={{ height: 1, background: (P || T).separator, margin: "6px 8px" }} />
                 <button type="button" onClick={() => { actions.create(nextName()); close(); }}
-                  style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: 44, padding: "0 12px", background: "transparent", border: "none", borderRadius: 10, cursor: "pointer", color: T.blue, fontSize: 13, fontWeight: 600, fontFamily: FONT, textAlign: "left" }}>
+                  style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: 44, padding: "0 12px", background: "transparent", border: "none", borderRadius: 10, cursor: "pointer", color: (P || T).blue, fontSize: 13, fontWeight: 600, fontFamily: FONT, textAlign: "left" }}>
                   <Icon name="plus" size={15} />New scenario
                 </button>
               </>
             )}
-            {hasShared && <SharedBlueprints T={T} items={shared.items} currentToken={shared.currentToken} onNavigate={close} dividerAbove />}
+            {hasShared && <SharedBlueprints T={P || T} items={shared.items} currentToken={shared.currentToken} onNavigate={close} dividerAbove />}
           </div>
         </>,
         document.body
