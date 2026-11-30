@@ -1635,18 +1635,18 @@ export default function IncomeContent(props) {
       const pctTxt = (v, d = 1) => `${(v * 100).toFixed(d)}%`;
       return (
         <div>
-          <Card pastel pad={16}>
+          <Card plaid pad={16}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
               <div>
-                <div style={labelStyle}>Total Monthly Income</div>
+                <div style={{ ...labelStyle, color: "rgba(255,255,255,0.8)" }}>Total Monthly Income</div>
                 {/* Amber total — uniform across Income / Assets / Debts / REO summary heroes. */}
-                <div style={{ fontSize: 22, fontWeight: 800, fontFamily: FONT, color: T.orange, letterSpacing: "-0.02em", marginTop: 2 }}>
-                  {fmt(qualifyingIncome)}<span style={{ fontSize: 13, color: T.textTertiary, fontWeight: 600 }}>/mo qualifying</span>
+                <div style={{ fontSize: 22, fontWeight: 800, fontFamily: FONT, color: "#fff", letterSpacing: "-0.02em", marginTop: 2 }}>
+                  {fmt(qualifyingIncome)}<span style={{ fontSize: 13, color: "rgba(255,255,255,0.8)", fontWeight: 600 }}>/mo qualifying</span>
                 </div>
-                <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 2 }}>{parts.join(" · ")}</div>
+                <div style={{ fontSize: 11, color: "rgba(255,255,255,0.8)", marginTop: 2 }}>{parts.join(" · ")}</div>
               </div>
               {isFHA && (
-                <div style={{ background: `${T.orange}10`, border: `1px solid ${T.orange}33`, borderRadius: 9999, padding: "4px 10px", fontSize: 10, fontWeight: 700, color: T.orange, fontFamily: FONT, letterSpacing: 0.5, textTransform: "uppercase" }}>
+                <div style={{ background: "rgba(255,255,255,0.16)", border: "1px solid rgba(255,255,255,0.4)", borderRadius: 9999, padding: "4px 10px", fontSize: 10, fontWeight: 700, color: "#fff", fontFamily: FONT, letterSpacing: 0.5, textTransform: "uppercase" }}>
                   FHA caps: front 47% / back 56.99%
                 </div>
               )}

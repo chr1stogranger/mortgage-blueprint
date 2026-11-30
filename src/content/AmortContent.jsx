@@ -142,12 +142,11 @@ export default function AmortContent(props) {
      scroll, Christo 2026-11-23) ── */}
  <div ref={leftRef} style={isDesktop ? { flex: "0 1 42%", minWidth: 0 } : {}}>
  <div style={isDesktop ? { marginBottom: 16 } : { marginTop: 20, marginBottom: 16 }}>
-  {/* Same pastel gradient card as Debts' Back-End DTI (Christo 2026-11-23);
-      was the blue-tinted light Hero. */}
-  <Card pastel pad={18} style={{ marginBottom: 0 }}>
-   <div style={{ fontSize: 28, fontWeight: 700, fontFamily: FONT, color: T.blue, letterSpacing: "-0.02em", lineHeight: 1.15 }}>{fmt(calc.totalIntWithExtra)}</div>
-   <div style={{ fontSize: 13, fontWeight: 500, color: T.textSecondary, marginTop: 4, fontFamily: FONT }}>
-    Total Interest{calc.intSaved > 100 && <span style={{ color: T.textTertiary }}> · Save {fmt(calc.intSaved)}</span>}
+  {/* The Plaid headline band, same as the other tabs' summary totals. */}
+  <Card plaid pad={18} style={{ marginBottom: 0 }}>
+   <div style={{ fontSize: 28, fontWeight: 700, fontFamily: FONT, color: "#fff", letterSpacing: "-0.02em", lineHeight: 1.15 }}>{fmt(calc.totalIntWithExtra)}</div>
+   <div style={{ fontSize: 13, fontWeight: 500, color: "rgba(255,255,255,0.88)", marginTop: 4, fontFamily: FONT }}>
+    Total Interest{calc.intSaved > 100 && <span style={{ color: "rgba(255,255,255,0.8)" }}> · Save {fmt(calc.intSaved)}</span>}
    </div>
   </Card>
  </div>

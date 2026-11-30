@@ -60,9 +60,6 @@ export const LIGHT = {
  // 2026-11-29). The old pale blue wash with blue lettering blended into the
  // graph paper. subFoot is the lighter total band at the bottom of a card.
  subHead: "#DDE5F1", subHeadText: "#0B2545", subHeadBorder: "rgba(11,37,69,0.18)", subFoot: "#EEF2F8",
- // Summary-card fill, same as Ops' Plaid theme `pastel` (loan-pipeline
- // src/theme.js). Light only; used through <Card pastel>.
- pastel: "linear-gradient(160deg, #D9F7FA 0%, #EAF3FD 55%, #EFE8FC 100%)", pastelBorder: "rgba(8,129,129,0.16)",
  green: "#12a150", red: "#e5484d",
  purple: "#8b7bf0", orange: "#d98a0b", cyan: "#38c6c6", pink: "#EC4899", teal: "#38c6c6",
  text: "#171717", textSecondary: "#4B5563", textTertiary: "#6B7280",

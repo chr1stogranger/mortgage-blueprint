@@ -520,17 +520,22 @@ function SetSwitch({ on, onClick, label }) {
   </button>
  );
 }
-function Card({ children, style: s, onClick, pad, pastel }) {
+const PLAID_CSS = backgroundById("plaid")?.css || "#0B4AA8";
+const PLAID_EDGE = "linear-gradient(90deg, #0B4AA8, #0A78CC 45%, #13C4C2)";
+function Card({ children, style: s, onClick, pad, pastel, plaid }) {
  // Callers tint a card with `background: `${T.blue}08``, which REPLACED the
  // solid fill and let the blueprint canvas read through (Christo 2026-07-19).
  // Composite any plain-color caller background over cardGlass instead — same
  // hue, and the surface reads as a glass card (75% opaque / 25% see-through)
  // rather than a window. Gradients/keywords pass through untouched.
  const bg = s && isTranslucentColor(s.background) ? tintOver(s.background, T.cardGlass) : undefined;
- // `pastel`: Ops' Plaid tile fill (aqua → lavender) for a section's summary
- // cards, the one row meant to draw the eye (Chris 2026-11-20). Light only:
- // T.pastel is undefined in dark, where the card stays as it was.
- const tile = pastel && T.pastel ? { background: T.pastel, border: `1px solid ${T.pastelBorder}` } : null;
+ // A section's summary cards, the one row meant to draw the eye (Chris
+ // 2026-11-29, was a pale aqua → lavender wash that sat too close to the
+ // graph paper). `plaid`: the headline total on the full Plaid band, white
+ // type (callers set their own text colors). `pastel`: the detail cards under
+ // it, a normal card with a thin Plaid edge along the top.
+ const tile = plaid ? { background: PLAID_CSS, backgroundSize: "auto, auto, cover", color: "#fff", boxShadow: "0 6px 20px rgba(11,74,168,0.22)" }
+  : pastel ? { background: `${PLAID_EDGE} top / 100% 4px no-repeat, ${T.card}`, border: `1px solid ${T.cardBorder}` } : null;
  return (<div onClick={onClick} style={{ background: T.card, borderRadius: 16, padding: pad || 18, boxShadow: T.cardShadow, marginBottom: 12, cursor: onClick ? "pointer" : "default", ...tile, ...s, ...(bg ? { background: bg } : {}) }}>{children}</div>);
 }
 function Sec({ title, color, children, action, onAction, hero }) {

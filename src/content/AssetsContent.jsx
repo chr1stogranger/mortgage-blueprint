@@ -287,12 +287,12 @@ export default function AssetsContent(props) {
     {assets.length > 0 && (
       <div style={{ marginTop: 20 }}>
         {/* Total Assets — amber summary number, matches Income / Debts / REO pattern */}
-        <Card pastel pad={16}>
-          <div style={{ fontSize: 11, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", color: T.textTertiary, fontWeight: 700 }}>Total Assets</div>
-          <div style={{ fontSize: 22, fontWeight: 800, fontFamily: FONT, color: T.orange, letterSpacing: "-0.02em", marginTop: 2 }}>
+        <Card plaid pad={16}>
+          <div style={{ fontSize: 11, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", color: "rgba(255,255,255,0.8)", fontWeight: 700 }}>Total Assets</div>
+          <div style={{ fontSize: 22, fontWeight: 800, fontFamily: FONT, color: "#fff", letterSpacing: "-0.02em", marginTop: 2 }}>
             {fmt(calc.totalAssetValue)}
           </div>
-          <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 2 }}>
+          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.8)", marginTop: 2 }}>
             {assets.length} {assets.length === 1 ? "account" : "accounts"} verified
           </div>
         </Card>
