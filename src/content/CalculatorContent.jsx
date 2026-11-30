@@ -530,6 +530,12 @@ export default function CalculatorContent(props) {
   const donutStackSize = donutHeightCap && donutLegendH && !roomyDonut ? Math.min(340, donutSlotW, donutHeightCap - donutLegendH - 16) : 0;
   const donutStacked = donutStackSize > donutSideSize * 1.15;
   const donutSize = donutStacked ? donutStackSize : donutSideSize;
+  // All-in ring: HOA joins the ring and total whenever any escrow is shown.
+  const hoaInRing = hoa > 0 && !helocAlone && (escTax || escIns);
+  const ringSegs = hoaInRing ? [...paySegs, { v: hoa, c: T.purple || T.blue, l: "HOA" }] : paySegs;
+  const ringProps = hoaInRing
+   ? { segments: ringSegs, total: calc.displayPayment + hoa, label: "TOTAL MONTHLY", sub: `Mortgage ${fmt(calc.displayPayment)}` }
+   : { segments: paySegs, total: calc.displayPayment };
   const legendRows = [
     { label: "Principal", value: dispPrin, color: T.cyan || T.blue },
     { label: "Interest",  value: dispPI - dispPrin, color: T.blue },
@@ -540,9 +546,11 @@ export default function CalculatorContent(props) {
       { label: loanType === "FHA" ? "MIP" : "PMI", value: dispMI, color: T.red },
     ] : []),
     ...(helocPmt > 0 ? [{ label: "HELOC", value: helocPmt, color: T.pink }] : []),
-    // HOA stays listed but dimmed (Christo 2026-11-25): it's paid to the
-    // association, so it's not in the ring or the monthly total.
-    ...(hoa > 0 ? [{ label: "HOA", value: hoa, color: T.purple || T.blue, separate: true }] : []),
+    // HOA is paid to the association, not the lender, so its row keeps the
+    // "separate" tag. Under Tax + Ins / Tax only it now joins the ring and the
+    // ring's headline is the all-in total, with the mortgage payment under it
+    // (Christo 2026-11-29). P&I only leaves it out of the ring.
+    ...(hoa > 0 ? [{ label: "HOA", value: hoa, color: T.purple || T.blue, separate: !hoaInRing }] : []),
   ];
   // Desktop legend type scales with how many rows it holds (Christo
   // 2026-10-12): two rows (escrow off, no PMI/HOA) read big, six step down.
@@ -1125,7 +1133,7 @@ export default function CalculatorContent(props) {
     {true ? (
      <div ref={donutSlotRef} style={{ display: "flex", alignItems: "center", gap: roomyDonut ? 28 : 14, marginTop: 2, ...(isDesktop ? { flex: 1, padding: roomyDonut ? "4px 8px" : 0 } : {}), ...(isDesktop && donutStacked ? { flexDirection: "column", justifyContent: "center", gap: 16 } : {}) }}>
       <div style={{ flexShrink: 0 }}>
-       <PayRing empty={!isRefi && !(salesPrice > 0)} segments={paySegs} total={calc.displayPayment} size={isDesktop ? donutSize : Math.max(116, Math.min(140, ((donutSlotW || 340) - 14) * 0.44))} hideLegend />
+       <PayRing empty={!isRefi && !(salesPrice > 0)} {...ringProps} size={isDesktop ? donutSize : Math.max(116, Math.min(140, ((donutSlotW || 340) - 14) * 0.44))} hideLegend />
       </div>
       <div style={{ flex: isDesktop && donutStacked ? "0 0 auto" : 1, ...(isDesktop && donutStacked ? { alignSelf: "stretch" } : {}), minWidth: 0, display: "flex", flexDirection: "column", gap: legendGap }}>
        {legendRows.map((row, i) => (
@@ -1186,7 +1194,7 @@ export default function CalculatorContent(props) {
       ? { flex: 1, minWidth: 0, display: "flex", justifyContent: "center", alignItems: "center" }
       : { display: "flex", justifyContent: "center", order: 1, alignSelf: "stretch", minWidth: 0 }
      }>
-      <PayRing empty={!isRefi && !(salesPrice > 0)} segments={paySegs} total={calc.displayPayment}
+      <PayRing empty={!isRefi && !(salesPrice > 0)} {...ringProps}
        size={sideBySide
         ? Math.max(170, Math.min(280, (donutSlotW || 999) - 170))
         : Math.max(100, Math.min(isDesktop ? 280 : 200, (donutSlotW || 999) - 16))} hideLegend />

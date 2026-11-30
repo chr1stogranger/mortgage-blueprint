@@ -677,7 +677,7 @@ function defaultAnnualIns(price, propType) {
  if (propType === "Condo") return 900;
  return Math.max(100, Math.round((price || 0) * 0.0025 / 12)) * 12;
 }
-function PayRing({ segments: segs, total, size, hideLegend, empty }) {
+function PayRing({ segments: segs, total, size, hideLegend, empty, label, sub }) {
  const segments = empty ? [] : segs;
  const sz = size || 200, sw = size ? Math.max(18, Math.round(size / 10)) : 22, r = (sz - sw) / 2, c = 2 * Math.PI * r;
  let cum = 0;
@@ -687,8 +687,11 @@ function PayRing({ segments: segs, total, size, hideLegend, empty }) {
    {segments.filter(s => s.v > 0).map((s, i) => { const p = total > 0 ? s.v / total : 0; const dash = p * c, gap = c - dash, off = -cum * c + c * 0.25; cum += p; return <circle key={i} cx={sz/2} cy={sz/2} r={r} fill="none" stroke={s.c} strokeWidth={sw} strokeLinecap="round" strokeDasharray={`${dash} ${gap}`} strokeDashoffset={off} style={{ transition: "all 0.6s ease" }} />; })}
    {/* text-transform is CSS, not an SVG attribute — as a prop React rejected it
        and warned on every render (the label was already literal uppercase). */}
-   <text x={sz/2} y={sz/2 - sz*0.06} textAnchor="middle" fill={T.textTertiary} fontSize={Math.round(sz*0.06)} fontWeight="600" fontFamily={FONT} letterSpacing="1.2" style={{ textTransform: "uppercase" }}>MONTHLY</text>
-   <text x={sz/2} y={sz/2 + sz*0.07} textAnchor="middle" fill={T.text} fontSize={Math.round(sz*0.14)} fontWeight="700" fontFamily={FONT} letterSpacing="-0.03em">{empty ? "--" : fmt(total)}</text>
+   {/* `sub` (e.g. the mortgage payment under an all-in total with HOA,
+       Christo 2026-11-29) nudges the stack up so all three lines center. */}
+   <text x={sz/2} y={sz/2 - sz*(sub && !empty ? 0.1 : 0.06)} textAnchor="middle" fill={T.textTertiary} fontSize={Math.round(sz*0.06)} fontWeight="600" fontFamily={FONT} letterSpacing="1.2" style={{ textTransform: "uppercase" }}>{label && sz < 170 ? label.split(" ")[0] : (label || "MONTHLY")}</text>
+   <text x={sz/2} y={sz/2 + sz*(sub && !empty ? 0.03 : 0.07)} textAnchor="middle" fill={T.text} fontSize={Math.round(sz*0.14)} fontWeight="700" fontFamily={FONT} letterSpacing="-0.03em">{empty ? "--" : fmt(total)}</text>
+   {sub && !empty && <text x={sz/2} y={sz/2 + sz*0.13} textAnchor="middle" fill={T.textSecondary} fontSize={Math.min(Math.max(10, Math.round(sz*0.055)), ((sz - 2*sw) * 0.78) / (String(sub).length * 0.56))} fontWeight="500" fontFamily={FONT}>{sub}</text>}
   </svg>
   {!hideLegend && <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 14, marginTop: 14 }}>
    {segments.filter(s => s.v > 0).map((s, i) => (<div key={i} style={{ display: "flex", alignItems: "center", gap: 5 }}>
