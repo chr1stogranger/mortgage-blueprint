@@ -27,13 +27,31 @@ export const openTaxSitePanel = () => {
 export const TAX_PANEL_MIN_W = 380;
 export const TAX_PANEL_MAX_W = 1100;
 
-export default function TaxSitePanel({ T, darkMode, onClose, city, docked, squeezes, width, setWidth }) {
+export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeowner, docked, squeezes, width, setWidth }) {
  const cityUrl = caCityTaxUrl(city);
  const [view, setView] = useState("hub");
  const [dragging, setDragging] = useState(false);
  useEffect(() => { if (!cityUrl && view === "city") setView("hub"); }, [cityUrl, view]);
 
- const src = view === "city" && cityUrl ? cityUrl.replace(SEO_ORIGIN, "") : CA_TAX_HUB_PATH;
+ // Prefill with the borrower's city, price and exemption (Christo 2026-11-29).
+ // Debounced so typing a price in the Blueprint reloads the page once, after
+ // the typing stops, instead of on every keystroke.
+ const wantQuery = (() => {
+  const q = new URLSearchParams();
+  if (city) q.set("city", city);
+  if (price > 0) q.set("price", String(Math.round(price)));
+  if (homeowner != null) q.set("ex", homeowner ? "home" : "none");
+  const str = q.toString();
+  return str ? `?${str}` : "";
+ })();
+ const [query, setQuery] = useState(wantQuery);
+ useEffect(() => {
+  if (wantQuery === query) return;
+  const t = setTimeout(() => setQuery(wantQuery), 900);
+  return () => clearTimeout(t);
+ }, [wantQuery, query]);
+ const base = view === "city" && cityUrl ? cityUrl.replace(SEO_ORIGIN, "") : CA_TAX_HUB_PATH;
+ const src = base + query;
 
  const startResize = (e) => {
   e.preventDefault();

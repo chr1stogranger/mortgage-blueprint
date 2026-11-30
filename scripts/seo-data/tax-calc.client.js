@@ -283,11 +283,29 @@ function init(form) {
   for (const el of [price, fixed]) el.addEventListener("blur", () => { el.value = commas(num(el.value)) || (el === fixed ? "0" : ""); render(); });
   form.classList.add("live");
 
+  // Prefill from the link (Christo 2026-11-29): Blueprint's tax panel opens
+  // this page with the borrower's ?city=&price=&ex=home|none. An unknown city
+  // is ignored; the URL keeps the query so a reload shows the same numbers.
+  const qs = (() => { try { return new URLSearchParams(location.search); } catch { return new URLSearchParams(); } })();
+  const qCity = qs.get("city");
+  const qPrice = num(qs.get("price") || "");
+  const qEx = qs.get("ex");
+  if (qPrice > 0) price.value = commas(qPrice);
+  if (qEx === "home" || qEx === "none") {
+    const radio = form.querySelector(`input[name="exemption"][value="${qEx}"]`);
+    if (radio) radio.checked = true;
+  }
+  if (qPrice > 0 || qEx) render();
+
   fetch(form.dataset.src)
     .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
     .then((d) => {
       data = d;
       if (hint) hint.textContent = `Search ${d.cities.length} cities by name or county`;
+      if (qCity && d.cities.some((c) => c.city === qCity)) {
+        current = qCity;
+        pickCity(qCity, undefined, { user: false }); // the map re-selects it once loaded
+      }
       const mapEl = form.querySelector("[data-taxmap]");
       if (!mapEl) return;
       mapEl.hidden = false; // holds its space while the geometry loads, so the page doesn't jump
