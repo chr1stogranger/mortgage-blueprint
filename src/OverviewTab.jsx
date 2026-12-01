@@ -17,6 +17,16 @@ function CollapsibleSection({ title, T, defaultOpen = true, children, id, heroSt
   const [openState, setOpenState] = useState(defaultOpen);
   const open = openProp ?? openState;
   const setOpen = onToggle ?? setOpenState;
+  // A jump to this section (phone section sheet, sidebar, or a borrower's
+  // screen following the LO into it) opens it if it was folded away.
+  const openRef = useRef(open); openRef.current = open;
+  const setOpenRef = useRef(setOpen); setOpenRef.current = setOpen;
+  useEffect(() => {
+    if (!id) return undefined;
+    const onShow = (e) => { if (e.detail?.id === id && !openRef.current) setOpenRef.current(true); };
+    window.addEventListener("bp:show-section", onShow);
+    return () => window.removeEventListener("bp:show-section", onShow);
+  }, [id]);
   // ONE line — title, then the summary (collapsed) or explainer subtitle inline
   // to its right (Christo 2026-09-24/25: two-line banners read as too big).
   const inlineText = !open && collapsedSubtitle ? collapsedSubtitle : subtitle;
@@ -44,7 +54,7 @@ function CollapsibleSection({ title, T, defaultOpen = true, children, id, heroSt
           </div>
           {headerRight && <div onClick={e => e.stopPropagation()} style={{ flexShrink: 0, display: "flex", alignItems: "center" }}>{headerRight}</div>}
         </div>
-        {open && children}
+        {open && <div className="bp-sec-body">{children}</div>}
       </div>
     );
   }
@@ -59,7 +69,7 @@ function CollapsibleSection({ title, T, defaultOpen = true, children, id, heroSt
         <span style={{ fontSize: 14, color: "rgba(255,255,255,0.85)", transition: "transform 0.2s", transform: open ? "rotate(0deg)" : "rotate(-90deg)" }}>▾</span>
         <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, fontFamily: FONT, color: "#fff", letterSpacing: "-0.02em" }}>{title}</h2>
       </div>
-      {open && children}
+      {open && <div className="bp-sec-body">{children}</div>}
     </div>
   );
 }
@@ -293,7 +303,7 @@ export default function OverviewTab(props) {
       {!isRefi && (
         <>
           <SectionDivider T={T} />
-          <CollapsibleSection title="Add to this Blueprint" T={T} id="overview-modules" heroStyle={true} subtitle="Turn on the sections that fit this buyer">
+          <CollapsibleSection compact={!isDesktop} title="Add to this Blueprint" T={T} id="overview-modules" heroStyle={true} subtitle="Turn on the sections that fit this buyer">
             <SetupContent {...props} modulesOnly={true} />
           </CollapsibleSection>
         </>
@@ -309,14 +319,14 @@ export default function OverviewTab(props) {
           the summary. In steps the summary folds what the live PDF already
           shows (comparison, payment, cost, cash) behind "Full breakdown". */}
       {isRefi && stepMode && vis("review") && showRefi3 && renderRefi3Section && (
-        <CollapsibleSection title="3-Point Refi Test" T={T} id="overview-refi3" heroStyle={true}>
+        <CollapsibleSection compact={!isDesktop} title="3-Point Refi Test" T={T} id="overview-refi3" heroStyle={true}>
           {renderRefi3Section()}
         </CollapsibleSection>
       )}
       {isRefi && vis("review") && renderRefiSummarySection && (
         <>
           {(!stepMode || showRefi3) && <SectionDivider T={T} />}
-          <CollapsibleSection title="Refi Summary" T={T} id="overview-refi" heroStyle={true}>
+          <CollapsibleSection compact={!isDesktop} title="Refi Summary" T={T} id="overview-refi" heroStyle={true}>
             {renderRefiSummarySection({ compact: stepMode })}
           </CollapsibleSection>
         </>
@@ -324,7 +334,7 @@ export default function OverviewTab(props) {
       {isRefi && !stepMode && vis("review") && showRefi3 && renderRefi3Section && (
         <>
           <SectionDivider T={T} />
-          <CollapsibleSection title="3-Point Refi Test" T={T} id="overview-refi3" heroStyle={true}>
+          <CollapsibleSection compact={!isDesktop} title="3-Point Refi Test" T={T} id="overview-refi3" heroStyle={true}>
             {renderRefi3Section()}
           </CollapsibleSection>
         </>
@@ -335,7 +345,7 @@ export default function OverviewTab(props) {
           ═══════════════════════════════════════ */}
       {vis("costs") && <>
         {!stepMode && <SectionDivider T={T} />}
-        <CollapsibleSection title={isRefi ? "Estimated Refi Costs" : "Costs"} T={T} id="overview-costs" heroStyle={true}>
+        <CollapsibleSection compact={!isDesktop} title={isRefi ? "Estimated Refi Costs" : "Costs"} T={T} id="overview-costs" heroStyle={true}>
           <CostsContent {...props} />
         </CollapsibleSection>
       </>}
@@ -346,7 +356,7 @@ export default function OverviewTab(props) {
       {showRateLadder && vis("costs") && (
         <>
           <SectionDivider T={T} />
-          <CollapsibleSection title="Rate & Points Breakeven" T={T} id="overview-rateladder" heroStyle={true} subtitle="Buy the rate down, take a credit, or stay at par">
+          <CollapsibleSection compact={!isDesktop} title="Rate & Points Breakeven" T={T} id="overview-rateladder" heroStyle={true} subtitle="Buy the rate down, take a credit, or stay at par">
             <RateLadderContent {...props} />
           </CollapsibleSection>
         </>
@@ -369,7 +379,7 @@ export default function OverviewTab(props) {
           SECTION 4: ASSETS (heads the Qualifying step in refi steps)
           ═══════════════════════════════════════ */}
       {!stepMode && <SectionDivider T={T} />}
-      <CollapsibleSection title="Assets" T={T} id="overview-assets" heroStyle={true}>
+      <CollapsibleSection compact={!isDesktop} title="Assets" T={T} id="overview-assets" heroStyle={true}>
         <LockedSection locked={!!borrowerLocks?.assets} T={T} label="Assets"><AssetsContent {...props} /></LockedSection>
       </CollapsibleSection>
 
@@ -377,12 +387,12 @@ export default function OverviewTab(props) {
           SECTION 5: CREDIT, then DEBTS (split 2026-11-30)
           ═══════════════════════════════════════ */}
       <SectionDivider T={T} />
-      <CollapsibleSection title="Credit" T={T} id="overview-credit" heroStyle={true}>
+      <CollapsibleSection compact={!isDesktop} title="Credit" T={T} id="overview-credit" heroStyle={true}>
         <LockedSection locked={!!borrowerLocks?.debts} T={T} label="Credit"><DebtsContent {...props} part="credit" /></LockedSection>
       </CollapsibleSection>
 
       <SectionDivider T={T} />
-      <CollapsibleSection title="Debts" T={T} id="overview-debts" heroStyle={true}>
+      <CollapsibleSection compact={!isDesktop} title="Debts" T={T} id="overview-debts" heroStyle={true}>
         <LockedSection locked={!!borrowerLocks?.debts} T={T} label="Debts"><DebtsContent {...props} part="debts" /></LockedSection>
       </CollapsibleSection>
 
@@ -391,7 +401,7 @@ export default function OverviewTab(props) {
           ═══════════════════════════════════════ */}
       {ownsProperties && (<>
         <SectionDivider T={T} />
-        <CollapsibleSection title="Real Estate Owned (REO)" T={T} id="overview-reo" heroStyle={true}>
+        <CollapsibleSection compact={!isDesktop} title="Real Estate Owned (REO)" T={T} id="overview-reo" heroStyle={true}>
           <ReoContent {...props} hideHero={true} />
         </CollapsibleSection>
       </>)}
@@ -401,7 +411,7 @@ export default function OverviewTab(props) {
           flows straight down (assets → debts → REO → income)
           ═══════════════════════════════════════ */}
       <SectionDivider T={T} />
-      <CollapsibleSection title="Income" T={T} id="overview-income" heroStyle={true}>
+      <CollapsibleSection compact={!isDesktop} title="Income" T={T} id="overview-income" heroStyle={true}>
         <LockedSection locked={!!borrowerLocks?.incomes} T={T} label="Income"><IncomeContent {...props} /></LockedSection>
       </CollapsibleSection>
 
@@ -414,14 +424,14 @@ export default function OverviewTab(props) {
       {vaResidualOn && (
         <>
           <SectionDivider T={T} />
-          <CollapsibleSection title="VA Residual Income" T={T} id="overview-varesidual" heroStyle={true} subtitle="Balance available for family support, against the VA table">
+          <CollapsibleSection compact={!isDesktop} title="VA Residual Income" T={T} id="overview-varesidual" heroStyle={true} subtitle="Balance available for family support, against the VA table">
             <VaResidualContent {...props} />
           </CollapsibleSection>
         </>
       )}
 
       <SectionDivider T={T} />
-      <CollapsibleSection title="Pre-Qualified?" T={T} id="overview-qualification" heroStyle={true}>
+      <CollapsibleSection compact={!isDesktop} title="Pre-Qualified?" T={T} id="overview-qualification" heroStyle={true}>
         <QualifyContent {...props} />
       </CollapsibleSection>
 
@@ -432,7 +442,7 @@ export default function OverviewTab(props) {
       {!isRefi && (
         <>
           <SectionDivider T={T} />
-          <CollapsibleSection title="Tax Savings" T={T} id="overview-tax" heroStyle={true}>
+          <CollapsibleSection compact={!isDesktop} title="Tax Savings" T={T} id="overview-tax" heroStyle={true}>
             <TaxContent {...props} />
           </CollapsibleSection>
         </>
@@ -442,7 +452,7 @@ export default function OverviewTab(props) {
           SECTION 10: EQUITY (Amortization)
           ═══════════════════════════════════════ */}
       <SectionDivider T={T} />
-      <CollapsibleSection title="Equity" T={T} id="overview-equity" heroStyle={true}>
+      <CollapsibleSection compact={!isDesktop} title="Equity" T={T} id="overview-equity" heroStyle={true}>
         <AmortContent {...props} />
       </CollapsibleSection>
 
@@ -452,7 +462,7 @@ export default function OverviewTab(props) {
       {showRentVsBuy && !isRefi && (
         <>
           <SectionDivider T={T} />
-          <CollapsibleSection title="Rent vs Buy" T={T} id="overview-rentvbuy" heroStyle={true}>
+          <CollapsibleSection compact={!isDesktop} title="Rent vs Buy" T={T} id="overview-rentvbuy" heroStyle={true}>
             <RentVsBuyContent {...props} />
           </CollapsibleSection>
         </>
@@ -464,7 +474,7 @@ export default function OverviewTab(props) {
       {showInvestor && (
         <>
           <SectionDivider T={T} />
-          <CollapsibleSection title="Investor" T={T} id="overview-investor" heroStyle={true}>
+          <CollapsibleSection compact={!isDesktop} title="Investor" T={T} id="overview-investor" heroStyle={true}>
             <InvestContent {...props} />
           </CollapsibleSection>
         </>
@@ -476,7 +486,7 @@ export default function OverviewTab(props) {
       {hasSellProperty && sellPrice > 0 && (
         <>
           <SectionDivider T={T} />
-          <CollapsibleSection title="Seller Net" T={T} id="overview-seller" heroStyle={true}>
+          <CollapsibleSection compact={!isDesktop} title="Seller Net" T={T} id="overview-seller" heroStyle={true}>
             <SellContent {...props} />
           </CollapsibleSection>
         </>
@@ -488,7 +498,7 @@ export default function OverviewTab(props) {
       {showProp19 && propertyState === "California" && !isRefi && prop19 && (
         <>
           <SectionDivider T={T} />
-          <CollapsibleSection title="Prop 19 Tax Xfer" T={T} id="overview-prop19" heroStyle={true}>
+          <CollapsibleSection compact={!isDesktop} title="Prop 19 Tax Xfer" T={T} id="overview-prop19" heroStyle={true}>
             <Prop19Content {...props} />
           </CollapsibleSection>
         </>

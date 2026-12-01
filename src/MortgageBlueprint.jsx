@@ -3355,7 +3355,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const y = window.scrollY || 0;
    const frac = max > 0 ? Math.round((y / max) * 1000) / 1000 : 0;
    const anchor = y < 8 || frac > 0.995 ? null : scrollAnchor(presenceRoot(), hdr);
-   sync.setPresenceInfo({ page_scroll: { frac, key: anchor?.key || null, off: anchor?.off ?? null } });
+   sync.setPresenceInfo({ page_scroll: { frac, key: anchor?.key || null, off: anchor?.off ?? null, sec: anchor?.sec || null } });
   };
   const onScroll = () => {
    if (t) return;
@@ -3385,6 +3385,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const scrollToPageAnchor = (s) => {
   if (!s) return;
   let tries = 0;
+  // Phones fold Overview sections: open the one the LO is in first.
+  if (s.sec) { try { window.dispatchEvent(new CustomEvent("bp:show-section", { detail: { id: s.sec } })); } catch { /* old browser */ } }
   const go = () => {
    let top = null;
    const el = s.key ? findByKey(presenceRoot(), s.key) : null;

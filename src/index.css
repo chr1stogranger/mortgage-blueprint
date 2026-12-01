@@ -234,3 +234,18 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
   border-color: rgba(255,255,255,0.3) !important;
   color: #fff !important;
 }
+
+/* Overview section bodies (Christo 2026-12-01: "spacing between the headers
+   and each card is inconsistent"). The content blocks were built as
+   standalone tabs and open with their own top margin (20px, 28px) on top of
+   the banner's gap, so some cards sat 8px under their banner and others 20 to
+   77px. The banner owns that gap; whatever comes first under it starts flush. */
+.bp-sec-body > :first-child,
+.bp-sec-body > style:first-child + *,
+.bp-sec-body > :first-child > :first-child,
+.bp-sec-body > style:first-child + * > :first-child,
+.bp-sec-body > :first-child > :first-child > :first-child,
+.bp-sec-body > :first-child > :first-child > :first-child > :first-child {
+  margin-top: 0 !important;
+}
+.bp-sec-body > :first-child:empty + * { margin-top: 0 !important; }

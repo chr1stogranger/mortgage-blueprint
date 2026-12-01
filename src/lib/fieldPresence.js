@@ -172,7 +172,10 @@ export function scrollAnchor(root, minTop = 0) {
     const r = c.getBoundingClientRect();
     if (r.top < minTop || r.top > h) continue;
     const key = keyFor(c, root);
-    return key ? { key, off: Math.round((r.top / h) * 1000) / 1000 } : null;
+    // sec: the Overview section holding it, so a phone that folded that
+    // section away can open it before scrolling there.
+    const sec = c.closest?.('[id^="overview-"]')?.id || null;
+    return key ? { key, off: Math.round((r.top / h) * 1000) / 1000, sec } : null;
   }
   return null;
 }
