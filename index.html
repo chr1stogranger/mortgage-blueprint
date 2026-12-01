@@ -32,12 +32,19 @@
          underneath, so shared challenge links stay instant to play. -->
     <meta name="apple-itunes-app" content="app-id=6773117288" />
     <title>Mortgage Blueprint — powered by RealStack</title>
-    <!-- Light is the default whatever the OS is set to (2026-11-04); dark only
-         for someone who chose it. Runs before first paint so that choice
-         doesn't flash light. MortgageBlueprint keeps data-theme in sync. -->
+    <!-- Light is the default whatever the OS is set to (2026-11-04) and
+         whatever the link says (2026-12-01: ?theme= is ignored); dark only for
+         someone who chose it on this device. Every device is put back to light
+         once, because old ?theme=dark links saved dark as if it were a choice.
+         Same rule as src/lib/themeMode.js. Runs before first paint so a chosen
+         dark doesn't flash light. MortgageBlueprint keeps data-theme in sync. -->
     <script>
       try {
-        var bpTheme = new URLSearchParams(location.search).get('theme') || localStorage.getItem('bp_theme_mode');
+        if (localStorage.getItem('bp_theme_light_default_v1') !== '1') {
+          localStorage.setItem('bp_theme_light_default_v1', '1');
+          localStorage.setItem('bp_theme_mode', 'light');
+        }
+        var bpTheme = localStorage.getItem('bp_theme_mode');
         if (bpTheme === 'dark') {
           document.documentElement.dataset.theme = 'dark';
           document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0a1120');

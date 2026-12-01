@@ -1,4 +1,5 @@
 import { FONT, MONO } from "./lib/fonts.js";
+import { initialThemeMode } from './lib/themeMode.js';
 import { todayLocal } from "./lib/today.js";
 import { fmtPhone } from "./lib/phone.js";
 import AppBackground from "./components/AppBackground.jsx";
@@ -1413,11 +1414,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // ── Theme: light or dark only. The 'auto' (time-of-day) mode was
  //    removed (2026-05-03) per Christo — confused users and pretty much
  //    nobody used it. Any legacy 'auto' value falls back to 'light'.
- const [themeMode, setThemeMode] = useState(() => {
-  try { const p = new URLSearchParams(window.location.search); const t = p.get('theme'); if (t === 'dark' || t === 'light') return t; } catch {}
-  try { const saved = localStorage.getItem('bp_theme_mode'); if (saved === 'dark' || saved === 'light') return saved; } catch {}
-  return 'light';
- });
+ //    Light is the default everywhere, and only the toggle on this device
+ //    turns dark on: a ?theme= link no longer does (Chris 2026-12-01, see
+ //    lib/themeMode.js).
+ const [themeMode, setThemeMode] = useState(() => initialThemeMode(window.localStorage));
  const [darkMode, setDarkMode] = useState(themeMode === 'dark');
  // Phone "On this page" pill: hideable so it never covers numbers in a
  // screenshot (Christo 2026-10-01). Hide from the sheet header; Settings →
@@ -1512,10 +1512,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // refresh always restores the last-used mode. Default stays 'light'.
   try { localStorage.setItem('bp_theme_mode', themeMode); } catch {}
  }, [themeMode]);
- // A ?theme= link is a one-shot hint, not a standing override (Christo
- // 2026-08-04 — switching to light didn't survive a refresh because the URL
- // kept re-forcing dark AND overwrote the saved preference). The initializer
- // above has already consumed it; strip it so refresh uses the saved mode.
+ // A ?theme= on the link is ignored (2026-12-01: old marketing links carried
+ // ?theme=dark and left visitors in dark mode). Strip it so it doesn't linger
+ // in the address bar or in a link someone copies.
  useEffect(() => {
   try {
    const url = new URL(window.location.href);
@@ -3063,7 +3062,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (s.refiNewLoanAmtOverride !== undefined) setRefiNewLoanAmtOverride(s.refiNewLoanAmtOverride);
   // Theme (dark/light) is a device-level preference, NOT per-scenario. Do not apply
   // a saved scenario's theme on load — that would flip the UI when switching clients.
-  // Theme persists via localStorage 'bp_theme_mode' and the ?theme= URL param instead.
+  // Theme persists via localStorage 'bp_theme_mode' (lib/themeMode.js) instead.
   if (s.showInvestor !== undefined) setShowInvestor(s.showInvestor);
   if (s.showRefi3 !== undefined) setShowRefi3(s.showRefi3);
   if (s.showRentVsBuy !== undefined) setShowRentVsBuy(s.showRentVsBuy);
