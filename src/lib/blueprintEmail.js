@@ -17,12 +17,17 @@
 //  · One signature: the LO's Ops (Signature Studio) signature when there is
 //    one, otherwise name / company / NMLS lines. Never both.
 //
+// The card is 600px wide with 20px beside the signature: Signature Studio
+// signatures run to about 510px, and a table that is too narrow for one
+// stretches. (EMAIL_CARD_WIDTH is what the in-app preview scales from.)
+//
 // Mail-client notes: tables + inline styles only; the button is a table cell
 // with a background colour so it survives clients that drop CSS on links
 // (Outlook on Windows squares the corners, nothing else changes). Body copy is
 // in <div>s, not <p>s: Ops restyles every bare <p> on send (styleBodyText).
 
 export const BLUEPRINT_EMAIL_BUTTON = "Open your Blueprint";
+export const EMAIL_CARD_WIDTH = 600;
 
 const SANS = "'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const LABEL = "ui-monospace,'SF Mono',Menlo,Consolas,monospace";
@@ -105,7 +110,7 @@ export function buildBlueprintEmailHtml({ message = "", buttonLabel, shareUrl, s
     }</div>`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0;padding:0;font-family:${SANS};">
 <tr><td align="left" style="padding:4px 0 12px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#ffffff;border:1px solid #DDE2EA;border-radius:14px;overflow:hidden;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;border:1px solid #DDE2EA;border-radius:14px;overflow:hidden;">
 <tr><td bgcolor="${NAVY}" style="background:${NAVY};padding:18px 28px 16px;">
 <div style="font-family:${SANS};font-size:19px;font-weight:700;letter-spacing:-0.02em;color:#ffffff;line-height:1.2;">Mortgage Blueprint</div>
 <div style="font-family:${LABEL};font-size:10px;font-weight:600;letter-spacing:0.15em;text-transform:uppercase;color:#9FB3D1;line-height:1.4;padding-top:3px;">Powered by RealStack</div>
@@ -122,8 +127,8 @@ export function buildBlueprintEmailHtml({ message = "", buttonLabel, shareUrl, s
 <tr><td align="center" style="padding:4px 28px 22px;">
 <div style="font-family:${SANS};font-size:12.5px;line-height:1.55;color:#6B7280;">${esc(signInLine(signInEmails))}</div>
 </td></tr>
-<tr><td style="padding:0 28px;"><div style="height:1px;line-height:1px;font-size:1px;background:#E5E8EE;">&nbsp;</div></td></tr>
-<tr><td style="padding:18px 28px 22px;">${sigHtml}</td></tr>
+<tr><td style="padding:0 20px;"><div style="height:1px;line-height:1px;font-size:1px;background:#E5E8EE;">&nbsp;</div></td></tr>
+<tr><td style="padding:18px 20px 22px;">${sigHtml}</td></tr>
 <tr><td align="center" bgcolor="#F6F8FB" style="background:#F6F8FB;padding:12px 28px;">
 <div style="font-family:${SANS};font-size:11.5px;line-height:1.5;color:#6B7280;">Button not working? Go to <a href="${href}" target="_blank" style="color:#2B4FCE;text-decoration:underline;">${shown}</a> and sign in.</div>
 </td></tr>
