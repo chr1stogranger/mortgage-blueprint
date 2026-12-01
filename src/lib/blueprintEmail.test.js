@@ -1,0 +1,86 @@
+import { describe, it, expect } from "vitest";
+import {
+  BLUEPRINT_EMAIL_BUTTON, buildBlueprintEmailHtml, buildBlueprintEmailText, buildBlueprintMailto,
+  defaultBlueprintMessage, defaultBlueprintSubject, fillEmailTemplate, firstNameOf, signInLine,
+} from "./blueprintEmail.js";
+
+const URL = "https://blueprint.realstack.app?open=1";
+const lo = { loanOfficer: "Chris Granger", loNmls: "111", companyName: "Xpert Home Lending", companyNmls: "222", loPhone: "(415) 555-0100", loEmail: "lo@example.com" };
+
+describe("default wording", () => {
+  it("greets by first name and never claims the numbers are final", () => {
+    const msg = defaultBlueprintMessage({ firstName: "William" });
+    expect(msg.startsWith("Hi William,")).toBe(true);
+    expect(msg).toMatch(/I update it as your application and documents come in/);
+    expect(msg).not.toMatch(/everything is filled in|final|looks off/i);
+  });
+  it("falls back without a name", () => {
+    expect(defaultBlueprintMessage().startsWith("Hi there,")).toBe(true);
+    expect(defaultBlueprintSubject({ isRefi: true })).toBe("Your Refinance Blueprint is ready");
+    expect(defaultBlueprintSubject({ firstName: "William" })).toBe("William, your Purchase Blueprint is ready");
+  });
+  it("takes the first name from a full name", () => {
+    expect(firstNameOf("William J Foster")).toBe("William");
+    expect(firstNameOf("")).toBe("");
+  });
+});
+
+describe("buildBlueprintEmailHtml", () => {
+  const html = buildBlueprintEmailHtml({ message: "Hi <b>Will</b> & co,\n\nSecond line", shareUrl: URL, signInEmails: ["will@example.com"], loInfo: lo });
+
+  it("escapes the LO's words", () => {
+    expect(html).toContain("Hi &lt;b&gt;Will&lt;/b&gt; &amp; co,");
+    expect(html).not.toContain("<b>Will</b>");
+  });
+  it("links the button and the fallback straight to the sign-in page", () => {
+    const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+    expect(hrefs).toEqual([URL, URL]);
+    expect(html).not.toContain("google.com/url");
+    expect(html).toContain(`>${BLUEPRINT_EMAIL_BUTTON}</a>`);
+    expect(html).toContain(">blueprint.realstack.app</a>");
+  });
+  it("names the sign-in email for one recipient, not for several", () => {
+    expect(html).toContain("Sign in with will@example.com.");
+    expect(signInLine(["a@x.com", "b@x.com"])).toMatch(/the email address this was sent to/);
+  });
+  it("signs off with name, company and both NMLS numbers when there is no Ops signature", () => {
+    expect(html).toContain("Chris Granger, NMLS #111");
+    expect(html).toContain("Xpert Home Lending, NMLS #222");
+  });
+  it("uses the Ops signature alone when there is one", () => {
+    const withSig = buildBlueprintEmailHtml({ message: "Hi", shareUrl: URL, signature: '<table><tr><td>SIG</td></tr></table>', loInfo: lo });
+    expect(withSig).toContain("<td>SIG</td>");
+    expect(withSig).not.toContain("NMLS #111");
+  });
+  it("keeps body copy out of <p> tags (Ops restyles bare <p>s on send)", () => {
+    expect(html).not.toMatch(/<p[\s>]/i);
+  });
+  it("takes a custom button label, escaped, and forces https", () => {
+    const h = buildBlueprintEmailHtml({ message: "Hi", buttonLabel: "Click <here>", shareUrl: "blueprint.realstack.app?open=1", loInfo: lo });
+    expect(h).toContain(">Click &lt;here&gt;</a>");
+    expect(h).toContain('href="https://blueprint.realstack.app?open=1"');
+  });
+  it("carries no loan numbers of its own", () => {
+    expect(html).not.toMatch(/\$\s?\d|\d\.\d+%|APR/);
+  });
+});
+
+describe("mail-app fallback", () => {
+  it("spells the button out as a link with the full https URL", () => {
+    const text = buildBlueprintEmailText({ message: "Hi Will,", shareUrl: URL, signInEmails: ["will@example.com"], loInfo: lo });
+    expect(text).toContain(`${BLUEPRINT_EMAIL_BUTTON}: ${URL}`);
+    expect(text).toContain("Chris Granger, NMLS #111");
+  });
+  it("builds a mailto with recipients, subject and bcc", () => {
+    const m = buildBlueprintMailto({ to: ["will@example.com"], subject: "Hello there", bcc: "lo@example.com", message: "Hi", shareUrl: URL, loInfo: lo });
+    expect(m.startsWith("mailto:will%40example.com?subject=Hello%20there&body=")).toBe(true);
+    expect(m.endsWith("&bcc=lo%40example.com")).toBe(true);
+  });
+});
+
+describe("saved wording", () => {
+  it("fills {first} for the next client", () => {
+    expect(fillEmailTemplate({ message: "Hi {first},", buttonLabel: "" }, { firstName: "Dana" })).toEqual({ message: "Hi Dana,", buttonLabel: BLUEPRINT_EMAIL_BUTTON });
+    expect(fillEmailTemplate({ message: "Hi {first}," }, {}).message).toBe("Hi there,");
+  });
+});

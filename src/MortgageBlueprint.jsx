@@ -26,6 +26,8 @@ import {
  VA_FUNDING_FEES, FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax, longTermGainFedTax, gainNIIT,
 } from "./lib/finance.js";
 import SendWorksheetModal, { downloadWorksheetPdf, BorrowerSendModal } from "./components/SendWorksheetModal.jsx";
+import SendBlueprintModal from "./components/SendBlueprintModal.jsx";
+import { firstNameOf } from "./lib/blueprintEmail.js";
 import PlacesAddressInput, { STATE_MAP } from "./components/AddressAutocomplete.jsx";
 import ListingBanner, { ListingNotice } from "./components/ListingBanner.jsx";
 import { readListingToken, listingScenarioPlans } from "./lib/listingPrefill.js";
@@ -2269,6 +2271,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [shareMoreOpen, setShareMoreOpen] = useState(false);
  const [showWorksheetModal, setShowWorksheetModal] = useState(false); // Fees Worksheet preview → Gmail send (LO)
  const [showBorrowerSend, setShowBorrowerSend] = useState(false); // "Email me this worksheet" (borrower/local via Resend)
+ // Email the live Blueprint from inside the app (2026-12-01): null, or
+ // { borrowerId, to: [emails], name } for the SendBlueprintModal.
+ const [sendBlueprint, setSendBlueprint] = useState(null);
  const [createClientOpen, setCreateClientOpen] = useState(false);
  const [createClientPrefill, setCreateClientPrefill] = useState("");
  const [importAriveOpen, setImportAriveOpen] = useState(false);
@@ -5940,40 +5945,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    alert("Could not generate the PDF. Please try again.");
   });
  };
- // ── Live-link mailto builder ──
- // Short body — this is a link email, not a summary. The borrower clicks the
- // URL, gets a magic-link sign-in, then lands inside Blueprint with every
- // input already filled in. Subject mirrors the existing handleEmailSummary
- // shape so brokers' inboxes thread cleanly.
- const buildLiveLinkMailto = ({ to, name, url, lo, isRefiFlag }) => {
-  // No scenario name in the subject: it is the loan officer's own label
-  // ("Arive Import") and means nothing to the client (Chris 2026-11-23).
-  const subject = encodeURIComponent(`Your ${isRefiFlag ? "Refinance" : "Purchase"} Blueprint`);
-  const first = String(name || "").split(",")[0].trim().split(/\s+/)[0] || "";
-  const greeting = first ? `Hi ${first},` : "Hi there,";
-  const signerLine = `${loanOfficer || "Your loan officer"}${companyName ? ` · ${companyName}` : ""}`;
-  const nmlsLine = companyNmls ? `NMLS #${companyNmls}` : "";
-  // Paragraphs keep the blank line between them; only an empty signature
-  // line is dropped (filtering the whole list ran it all into one block).
-  const body = encodeURIComponent(
-   [
-    greeting,
-    "",
-    "I built out a live mortgage scenario for you. Open it with the link below. Everything is filled in and ready to explore. You can adjust the numbers and I'll see your changes on my end.",
-    "",
-    url,
-    "",
-    to ? `Sign in with this email address (${to}). It only opens for the people it is shared with.` : "Sign in with the email address this was sent to. It only opens for the people it is shared with.",
-    "",
-    "If anything looks off, reply to this email and we'll dig in together.",
-    "",
-    [signerLine, nmlsLine, lo || "", loPhone || ""].filter(Boolean).join("\n"),
-   ].join("\n")
-  );
-  const toParam = encodeURIComponent(to || "");
-  const bccParam = lo ? `&bcc=${encodeURIComponent(lo)}` : "";
-  return `mailto:${toParam}?subject=${subject}&body=${body}${bccParam}`;
- };
  // ── Send Live Link handler ──
  // Single async chain that resolves a borrower row, saves the current
  // calculator state as a scenario tied to that borrower, then either copies
@@ -6085,17 +6056,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      setLiveLinkToast("Link ready (copied via prompt)");
     }
    } else if (action === "email") {
-    const mailto = buildLiveLinkMailto({
-     to: borrowerEmail.trim(),
-     name: borrowerName?.trim() || "",
-     url: shareUrl,
-     lo: loEmail,
-     isRefiFlag: isRefi,
-     scenario: scenarioName || (isRefi ? "Refi Estimate" : "Purchase Estimate"),
-    });
-    window.open(mailto, "_self");
-    setLiveLinkToast("Email opened in your mail app");
-    markHunterOfferSent();
+    // Opens the in-app send window (preview, edit, send from the LO's own
+    // mailbox). Offer Sent is marked there, once it actually goes out.
+    setSendBlueprint({ borrowerId: borrower.id, to: [borrowerEmail.trim()], name: borrowerName?.trim() || borrower.name || "" });
    } else if (action === "text") {
     const digits = phoneClean.replace(/[^\d+]/g, "");
     const firstName = (borrowerName || borrower.name || "").trim().split(/\s+/)[0] || "";
@@ -10911,6 +10874,22 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    onFallbackMailto={handleEmailSummary}
    onSent={isRefi ? markHunterOfferSent : undefined}
   />}
+  {/* ═══ EMAIL THE LIVE BLUEPRINT (preview → send from the LO's mailbox) ═══ */}
+  {sendBlueprint && <SendBlueprintModal
+   open
+   onClose={() => setSendBlueprint(null)}
+   T={T}
+   borrowerId={sendBlueprint.borrowerId}
+   defaultTo={sendBlueprint.to}
+   firstName={firstNameOf(sendBlueprint.name)}
+   borrowerName={sendBlueprint.name}
+   isRefi={isRefi}
+   shareUrl={OPEN_URL}
+   loInfo={{ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls }}
+   signature={loSignature}
+   realtorPartner={realtorPartner}
+   onSent={markHunterOfferSent}
+  />}
   {/* ═══ CREATE NEW CLIENT ═══ */}
   {createClientOpen && <CreateClientModal
    open={createClientOpen}
@@ -11254,7 +11233,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     // lack it — row.id then degrades to a friendly in-modal error.
     fetchPayload: (row) => fetchAriveImport(row.guid || row.id),
     create: createClientFromArivePayload,
-    loInfo: { loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls },
+    loInfo: { loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls, loSignature },
    }} />
  </Suspense>
 )}
@@ -11287,8 +11266,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // their file (the old modal re-saved the scenario as a new row first).
  const emailShareUrl = () => {
   if (!shareUrl || !toEmail) return;
-  window.open(buildLiveLinkMailto({ to: toEmail, name: activeBorrower?.name || "", url: shareUrl, lo: loEmail, isRefiFlag: isRefi, scenario: scenarioName || (isRefi ? "Refi Estimate" : "Purchase Estimate") }), "_self");
-  markHunterOfferSent();
+  setSendBlueprint({ borrowerId: activeBorrower.id, to: [toEmail], name: activeBorrower?.name || "" });
  };
  const textShareUrl = () => {
   if (!shareUrl || toPhone.replace(/\D/g, "").length < 10) return;

@@ -1,0 +1,185 @@
+// src/lib/blueprintEmail.js
+//
+// The one email that hands a client their live Blueprint (2026-12-01). Used by
+// Share → Email, the Share popup's Email Link and the Arive import, so the
+// client gets the same message whichever door the loan officer used.
+//
+// Design rules (Chris 2026-12-01):
+//  · Light, not dark: navy bar, white body, one Grange-blue pill button.
+//    Dark cards get inverted or mangled by mail apps' own dark modes.
+//  · Light on design. It goes from the LO's own mailbox to one person; a heavy
+//    marketing layout pushes it to Promotions. Reads fine with images blocked
+//    (there are none of ours — the wordmark is type).
+//  · No loan numbers. The Blueprint is live, so a payment or rate in the email
+//    is stale the moment either side edits.
+//  · The default wording has to be true whether or not the file has been
+//    updated with the client's real numbers yet — never claim it is final.
+//  · One signature: the LO's Ops (Signature Studio) signature when there is
+//    one, otherwise name / company / NMLS lines. Never both.
+//
+// Mail-client notes: tables + inline styles only; the button is a table cell
+// with a background colour so it survives clients that drop CSS on links
+// (Outlook on Windows squares the corners, nothing else changes). Body copy is
+// in <div>s, not <p>s: Ops restyles every bare <p> on send (styleBodyText).
+
+export const BLUEPRINT_EMAIL_BUTTON = "Open your Blueprint";
+
+const SANS = "'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const LABEL = "ui-monospace,'SF Mono',Menlo,Consolas,monospace";
+const NAVY = "#0B2545";
+const BLUE = "#3B6BF5";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (ch) => (
+  { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
+));
+
+const isHtml = (s) => /<[a-z][\s\S]*>/i.test(String(s || ""));
+
+/** First name for the greeting. The app stores "First Last". */
+export function firstNameOf(name) {
+  return String(name || "").split(",")[0].trim().split(/\s+/)[0] || "";
+}
+
+export function defaultBlueprintSubject({ firstName = "", isRefi = false } = {}) {
+  const what = `${isRefi ? "Refinance" : "Purchase"} Blueprint`;
+  return firstName ? `${firstName}, your ${what} is ready` : `Your ${what} is ready`;
+}
+
+/** True before and after the file is updated with the client's real numbers. */
+export function defaultBlueprintMessage({ firstName = "" } = {}) {
+  return [
+    firstName ? `Hi ${firstName},` : "Hi there,",
+    "",
+    "Here's your Mortgage Blueprint. It's a live file we both work in, so open it any time and try different prices, down payments and rates.",
+    "",
+    "I update it as your application and documents come in, so it always shows where things stand.",
+    "",
+    "Questions as you go through it? Reply here or call me.",
+  ].join("\n");
+}
+
+/** The sign-in line. One address is named; with several, each uses their own. */
+export function signInLine(signInEmails = []) {
+  const list = (signInEmails || []).filter(Boolean);
+  return list.length === 1
+    ? `Sign in with ${list[0]}. It only opens for the people it's shared with.`
+    : "Sign in with the email address this was sent to. It only opens for the people it's shared with.";
+}
+
+/** Name / company / NMLS sign-off for LOs with no Ops signature (and mailto). */
+export function signerLines(loInfo = {}) {
+  return [
+    [loInfo.loanOfficer || "Your loan officer", loInfo.loNmls ? `NMLS #${loInfo.loNmls}` : ""].filter(Boolean).join(", "),
+    [loInfo.companyName, loInfo.companyNmls ? `NMLS #${loInfo.companyNmls}` : ""].filter(Boolean).join(", "),
+    [loInfo.loPhone, loInfo.loEmail].filter(Boolean).join(" · "),
+  ].filter(Boolean);
+}
+
+const httpsUrl = (url) => {
+  const u = String(url || "").trim();
+  if (/^https:\/\//i.test(u)) return u;
+  return `https://${u.replace(/^[a-z]+:\/\//i, "")}`;
+};
+
+/**
+ * @param {object} o
+ * @param {string} o.message        the LO's words (plain text; escaped here)
+ * @param {string} o.buttonLabel    the pill's label
+ * @param {string} o.shareUrl       the sign-in page
+ * @param {string[]} o.signInEmails who it is going to (names the sign-in email)
+ * @param {string} o.signature      Ops signature (HTML) or a plain-text one; "" = signer lines
+ * @param {object} o.loInfo         { loanOfficer, loNmls, companyName, companyNmls, loPhone, loEmail }
+ */
+export function buildBlueprintEmailHtml({ message = "", buttonLabel, shareUrl, signInEmails = [], signature = "", loInfo = {} } = {}) {
+  const href = esc(httpsUrl(shareUrl));
+  const shown = esc(httpsUrl(shareUrl).replace(/^https:\/\//i, "").replace(/[/?].*$/, ""));
+  const label = esc(String(buttonLabel || "").trim() || BLUEPRINT_EMAIL_BUTTON);
+  const msgHtml = esc(String(message).replace(/\s+$/, "")).split("\n")
+    .map((ln) => (ln.trim() === "" ? '<div style="height:12px;line-height:12px;font-size:12px;">&nbsp;</div>' : `<div>${ln}</div>`))
+    .join("");
+  const sigHtml = isHtml(signature)
+    ? signature
+    : `<div style="font-family:${SANS};font-size:13px;line-height:1.6;color:#4B5563;">${
+      (String(signature || "").trim() ? String(signature).trim().split("\n") : signerLines(loInfo))
+        .map((ln, i) => (i === 0 ? `<div style="font-weight:600;color:#111827;">${esc(ln)}</div>` : `<div>${esc(ln)}</div>`)).join("")
+    }</div>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0;padding:0;font-family:${SANS};">
+<tr><td align="left" style="padding:4px 0 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#ffffff;border:1px solid #DDE2EA;border-radius:14px;overflow:hidden;">
+<tr><td bgcolor="${NAVY}" style="background:${NAVY};padding:18px 28px 16px;">
+<div style="font-family:${SANS};font-size:19px;font-weight:700;letter-spacing:-0.02em;color:#ffffff;line-height:1.2;">Mortgage Blueprint</div>
+<div style="font-family:${LABEL};font-size:10px;font-weight:600;letter-spacing:0.15em;text-transform:uppercase;color:#9FB3D1;line-height:1.4;padding-top:3px;">Powered by RealStack</div>
+</td></tr>
+<tr><td style="padding:26px 28px 4px;">
+<div style="font-family:${SANS};font-size:15px;line-height:1.6;color:#1F2937;">${msgHtml}</div>
+</td></tr>
+<tr><td align="center" style="padding:20px 28px 10px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
+<td align="center" bgcolor="${BLUE}" style="background:${BLUE};border-radius:9999px;">
+<a href="${href}" target="_blank" style="display:inline-block;padding:14px 36px;font-family:${SANS};font-size:16px;font-weight:600;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:9999px;">${label}</a>
+</td></tr></table>
+</td></tr>
+<tr><td align="center" style="padding:4px 28px 22px;">
+<div style="font-family:${SANS};font-size:12.5px;line-height:1.55;color:#6B7280;">${esc(signInLine(signInEmails))}</div>
+</td></tr>
+<tr><td style="padding:0 28px;"><div style="height:1px;line-height:1px;font-size:1px;background:#E5E8EE;">&nbsp;</div></td></tr>
+<tr><td style="padding:18px 28px 22px;">${sigHtml}</td></tr>
+<tr><td align="center" bgcolor="#F6F8FB" style="background:#F6F8FB;padding:12px 28px;">
+<div style="font-family:${SANS};font-size:11.5px;line-height:1.5;color:#6B7280;">Button not working? Go to <a href="${href}" target="_blank" style="color:#2B4FCE;text-decoration:underline;">${shown}</a> and sign in.</div>
+</td></tr>
+</table>
+</td></tr>
+</table>`;
+}
+
+/** Plain-text twin for the mail-app fallback (a mailto: can't carry HTML). */
+export function buildBlueprintEmailText({ message = "", buttonLabel, shareUrl, signInEmails = [], loInfo = {} } = {}) {
+  const label = String(buttonLabel || "").trim() || BLUEPRINT_EMAIL_BUTTON;
+  return [
+    String(message).replace(/\s+$/, ""),
+    "",
+    `${label}: ${httpsUrl(shareUrl)}`,
+    "",
+    signInLine(signInEmails),
+    "",
+    signerLines(loInfo).join("\n"),
+  ].join("\n");
+}
+
+export function buildBlueprintMailto({ to = [], subject, bcc, ...rest } = {}) {
+  const list = (Array.isArray(to) ? to : [to]).filter(Boolean);
+  const body = buildBlueprintEmailText({ signInEmails: list, ...rest });
+  const bccParam = bcc ? `&bcc=${encodeURIComponent(bcc)}` : "";
+  return `mailto:${list.map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(subject || "")}&body=${encodeURIComponent(body)}${bccParam}`;
+}
+
+// ── The LO's own default wording (this device) ──────────────────────────────
+// Saved with the client's first name swapped for {first}, so one template
+// serves every client.
+const TPL_KEY = "bp_share_email_tpl";
+
+export function loadEmailTemplate() {
+  try {
+    const t = JSON.parse(localStorage.getItem(TPL_KEY) || "null");
+    return t && typeof t.message === "string" && t.message.trim() ? t : null;
+  } catch { return null; }
+}
+
+export function saveEmailTemplate({ message, buttonLabel, firstName = "" }) {
+  const name = String(firstName || "").trim();
+  const re = name ? new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g") : null;
+  const tpl = { message: re ? String(message).replace(re, "{first}") : String(message), buttonLabel: String(buttonLabel || "").trim() };
+  try { localStorage.setItem(TPL_KEY, JSON.stringify(tpl)); } catch { /* private mode */ }
+  return tpl;
+}
+
+export function clearEmailTemplate() {
+  try { localStorage.removeItem(TPL_KEY); } catch { /* private mode */ }
+}
+
+export function fillEmailTemplate(tpl, { firstName = "" } = {}) {
+  return {
+    message: String(tpl?.message || "").replace(/\{first\}/g, firstName || "there"),
+    buttonLabel: String(tpl?.buttonLabel || "").trim() || BLUEPRINT_EMAIL_BUTTON,
+  };
+}
