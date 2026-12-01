@@ -131,36 +131,55 @@ export default function SidebarSwitcher({
 
   const hasShelf = pinned.length > 0 || recents.length > 0;
 
-  const flyerRow = (f) => (
-    <div
-      key={f.id}
-      onClick={() => onOpenFlyer && onOpenFlyer(f)}
-      className="bp-sidebar-item"
-      title={`${f.label}\nOpens what someone who scans this flyer sees.${f.leads ? `\n${f.leads} ${f.leads === 1 ? 'person has' : 'people have'} signed in from it.` : ''}`}
-      style={{
-        display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px',
-        margin: '1px 6px', borderRadius: 8, cursor: 'pointer',
-        borderLeft: '3px solid transparent',
-      }}
-    >
-      <Icon name="home" size={13} color={textTer} />
-      <div style={{
-        flex: 1, minWidth: 0, fontSize: 13, fontWeight: 500, color: text, fontFamily: FONT,
-        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-      }}>
-        {f.label}
-      </div>
-      {f.leads > 0 && (
-        <span style={{
-          flexShrink: 0, fontFamily: MONO, fontSize: 9, fontWeight: 600,
-          textTransform: 'uppercase', letterSpacing: 0.6,
-          color: accent, background: `${accent}16`, borderRadius: 9999, padding: '2px 7px',
+  // Two flyers can share a property (a Financing and a Buydown flyer for the
+  // same listing), so each row carries its kind.
+  const FLYER_KINDS = { openhouse: 'Financing', buydown: 'Buydown' };
+  const flyerRow = (f) => {
+    const kind = FLYER_KINDS[f.template] || '';
+    const street = String(f.label || '').split(',')[0] || f.label;
+    const tip = [
+      `${f.label}${kind ? ` · ${kind} flyer` : ''}`,
+      'Opens what someone who scans this flyer sees.',
+      f.leads ? `${f.leads} ${f.leads === 1 ? 'person has' : 'people have'} signed in from it.` : '',
+    ].filter(Boolean).join('\n');
+    return (
+      <div
+        key={f.id}
+        onClick={() => onOpenFlyer && onOpenFlyer(f)}
+        className="bp-sidebar-item"
+        title={tip}
+        style={{
+          display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px',
+          margin: '1px 6px', borderRadius: 8, cursor: 'pointer',
+          borderLeft: '3px solid transparent',
+        }}
+      >
+        <Icon name="home" size={13} color={textTer} />
+        <div style={{
+          flex: 1, minWidth: 0, fontSize: 13, fontWeight: 500, color: text, fontFamily: FONT,
+          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
         }}>
-          {f.leads} {f.leads === 1 ? 'lead' : 'leads'}
-        </span>
-      )}
-    </div>
-  );
+          {street}
+        </div>
+        {kind && (
+          <span style={{
+            flexShrink: 0, fontFamily: MONO, fontSize: 9, fontWeight: 600,
+            textTransform: 'uppercase', letterSpacing: 0.6, color: textTer,
+          }}>
+            {kind}
+          </span>
+        )}
+        {f.leads > 0 && (
+          <span style={{
+            flexShrink: 0, minWidth: 18, textAlign: 'center', fontFamily: FONT, fontSize: 10.5, fontWeight: 700,
+            color: accent, background: `${accent}16`, borderRadius: 9999, padding: '2px 6px',
+          }}>
+            {f.leads}
+          </span>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div style={{ paddingTop: 2 }}>
