@@ -1508,7 +1508,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  });
  useEffect(() => {
   setDarkMode(themeMode === 'dark');
-  syncNativeStatusBar(themeMode === 'dark');
   // Persist on EVERY themeMode change (not just the header toggle) so a hard
   // refresh always restores the last-used mode. Default stays 'light'.
   try { localStorage.setItem('bp_theme_mode', themeMode); } catch {}
@@ -1721,6 +1720,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   } catch {}
   return 'blueprint';
  });
+ // Native clock/battery contrast with the top bar: Blueprint's bar is deep
+ // navy in light mode too (2026-11-29), so only PricePoint / Markets in light
+ // mode (white bar) take dark status-bar text. Found in the 1.10 smoke test.
+ useEffect(() => { syncNativeStatusBar(themeMode === 'dark' || appMode === 'blueprint'); }, [themeMode, appMode]);
  // Keep the address bar in sync with the section, so a link is shareable and a
  // refresh stays put. Skipped for co-brand (/r/:slug) paths and for the section
  // subdomains (there the bare host already implies the section — no path needed).

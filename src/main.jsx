@@ -98,9 +98,8 @@ window.__GOOGLE_PLACES_KEY__ = "";
 if (Capacitor.isNativePlatform()) {
   // Match the saved theme before React mounts so the clock never flashes
   // the wrong color; MortgageBlueprint keeps it in sync on every toggle.
-  let savedDark = false;
-  try { savedDark = localStorage.getItem('bp_theme_mode') === 'dark'; } catch { /* ignore */ }
-  syncNativeStatusBar(savedDark);
+  // Launch lands on Blueprint, whose top bar is navy in both modes: light text.
+  syncNativeStatusBar(true);
   import('@capacitor/status-bar').then(({ StatusBar }) => {
     // Let content render behind the status bar (for safe-area handling)
     StatusBar.setOverlaysWebView({ overlay: true });
