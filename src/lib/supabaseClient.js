@@ -17,6 +17,7 @@ import { createClient } from '@supabase/supabase-js';
 import { markSignInPending, confirmPendingSignIn } from './lastSignIn.js';
 import { Capacitor } from '@capacitor/core';
 import { EMBED } from './embed.js';
+import { readPendingFlyer } from './flyerLead.js';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -121,6 +122,15 @@ export function getSupabaseClient() {
 // BORROWER AUTH (native Supabase Auth)
 // ─────────────────────────────────────────────────────────────────────────────
 
+// A visitor signing in to save a flyer they scanned (src/lib/flyerLead.js):
+// the flyer rides the redirect, so an emailed link opened in another browser
+// still knows which one. A redirect that drops it falls back to this device's
+// own note of it.
+function withPendingFlyer(url) {
+  const pending = readPendingFlyer();
+  if (pending) url.searchParams.set('flyer', pending.token);
+}
+
 /**
  * Send a magic sign-in link. `next` params (like a share token) survive the
  * round-trip via emailRedirectTo.
@@ -131,6 +141,7 @@ export async function signInWithMagicLink(email, { shareToken = null, name = '' 
 
   const redirectTo = new URL(redirectOrigin());
   if (shareToken) redirectTo.searchParams.set('share', shareToken);
+  else withPendingFlyer(redirectTo);
 
   markSignInPending('email');
   const { error } = await supabase.auth.signInWithOtp({
@@ -192,6 +203,7 @@ export async function signInWithGoogle({ shareToken = null } = {}) {
 
   const redirectTo = new URL(redirectOrigin());
   if (shareToken) redirectTo.searchParams.set('share', shareToken);
+  else withPendingFlyer(redirectTo);
 
   // Google refuses to load inside a frame ("This content is blocked"), so a
   // framed Blueprint (the Ops side panel, the split-view pane, an LO website)

@@ -7,6 +7,7 @@ import BorrowerAuthGate, { LEAVE } from './components/BorrowerAuthGate'
 import BlueprintChooser from './components/BlueprintChooser'
 import Icon from './Icon'
 import { getSession, onAuthStateChange } from './lib/supabaseClient'
+import { readPendingFlyer } from './lib/flyerLead.js'
 import { isToken, recallMine, rememberMine, rememberIfMine, fetchShared, pickShared, needsChoice, sharedChoices, canOpenMine, wantsOpen, cleanAddress, NONE } from './lib/myBlueprint.js'
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://ops.realstack.app';
@@ -154,7 +155,7 @@ function App() {
   const [openGate, setOpenGate] = useState(() => !tokenFromUrl() && wantsOpen() && canOpenMine());
   // Hold the first paint while we look, so a borrower never sees the public
   // calculator flash before their Blueprint.
-  const [checking, setChecking] = useState(() => !tokenFromUrl() && canOpenMine() && !wantsOpen() && hasStoredSession());
+  const [checking, setChecking] = useState(() => !tokenFromUrl() && canOpenMine() && !wantsOpen() && !readPendingFlyer() && hasStoredSession());
   const [borrowerContext, setBorrowerContext] = useState(null);
   const [shareExpired, setShareExpired] = useState(false);
   // Someone on two or more Blueprints, where guessing could open the wrong
@@ -174,7 +175,9 @@ function App() {
   };
 
   useEffect(() => {
-    if (tokenFromUrl() || !canOpenMine() || wantsOpen()) return undefined;
+    // A flyer being saved (src/lib/flyerLead.js) is finished on the calculator
+    // first; it then opens the Blueprint that holds it.
+    if (tokenFromUrl() || !canOpenMine() || wantsOpen() || readPendingFlyer()) return undefined;
     let live = true;
     const open = (token) => {
       if (!live || busyRef.current || !token) return false;

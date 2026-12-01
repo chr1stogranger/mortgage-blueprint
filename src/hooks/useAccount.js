@@ -182,6 +182,29 @@ export default function useAccount() {
     } catch { return null; }
   }, [session]);
 
+  // Flyer scan → saved Blueprint: Ops files this person with the flyer's loan
+  // officer and gives them their own Blueprint holding the flyer's scenarios
+  // (src/lib/flyerLead.js). Answers { share_token, scenario_id, created } or
+  // { team: true } for the loan team. Throws so the caller can offer a retry.
+  const saveFlyer = useCallback(async ({ token, scenarios } = {}) => {
+    if (!session) throw new Error('Sign in first');
+    const res = await fetch(`${API_BASE}/api/collab?resource=account&action=flyer-lead`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({ token, scenarios }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(body.error || 'Could not save this');
+      err.status = res.status;
+      throw err;
+    }
+    return body;
+  }, [session]);
+
   // Homebot home report: Ops looks the signed-in email up in Chris's Homebot
   // account and returns that client's own digest link (the Homebot API key
   // lives only in Ops). Throws with a friendly message when there's no report.
@@ -231,6 +254,7 @@ export default function useAccount() {
     recordConsent,
     claimShare,
     requestPreapproval,
+    saveFlyer,
     homeReportUrl,
     deleteAccount,
   };

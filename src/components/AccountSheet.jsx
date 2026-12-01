@@ -15,6 +15,7 @@ import { signInWithMagicLink, signInWithGoogle, verifyEmailCode } from '../lib/s
 import { exportMyData } from '../lib/cloudScenarios';
 import { lastSignInMethod } from '../lib/lastSignIn.js';
 import LastUsedBadge from './LastUsedBadge.jsx';
+import { setPendingFlyer, clearPendingFlyer, loFirstName } from '../lib/flyerLead.js';
 
 
 const GoogleIcon = () => (
@@ -26,7 +27,10 @@ const GoogleIcon = () => (
   </svg>
 );
 
-export default function AccountSheet({ open, onClose, accountHook, onResetSync, T, darkMode }) {
+// `flyer` ({ token, loName }) is set while a scanned flyer is on screen: signing
+// in then saves its scenarios and shares the visitor's name and email with the
+// flyer's loan officer, and the sheet says so before they sign in.
+export default function AccountSheet({ open, onClose, accountHook, onResetSync, T, darkMode, flyer = null }) {
   const {
     session, account, isSignedIn, syncEnabled,
     setSyncEnabled, signOut, deleteAccount,
@@ -78,11 +82,16 @@ export default function AccountSheet({ open, onClose, accountHook, onResetSync, 
     ...extra,
   });
 
+  // Remember the flyer across the sign-in round trip; a sign-in started with
+  // no flyer on screen forgets any earlier one, so nothing is saved unannounced.
+  const noteFlyer = () => { if (flyer) setPendingFlyer(flyer); else clearPendingFlyer(); };
+
   async function handleGoogle() {
     if (!consented) { setError('Please confirm you\'re 18+ and agree to the Terms & Privacy Policy first'); return; }
     try {
       setError('');
       try { localStorage.setItem('bp_pending_consent', '1'); } catch { /* noop */ }
+      noteFlyer();
       await signInWithGoogle();
     } catch (e) {
       setError(e.message || 'Google sign-in failed');
@@ -97,6 +106,7 @@ export default function AccountSheet({ open, onClose, accountHook, onResetSync, 
     setError('');
     try {
       try { localStorage.setItem('bp_pending_consent', '1'); } catch { /* noop */ }
+      noteFlyer();
       await signInWithMagicLink(email.trim());
       setPhase('magic-sent');
     } catch (e2) {
@@ -164,7 +174,7 @@ export default function AccountSheet({ open, onClose, accountHook, onResetSync, 
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
           <div style={{ fontSize: 18, fontWeight: 700, color: textColor, letterSpacing: '-0.03em' }}>
-            {isSignedIn ? 'My Account' : 'Save your Blueprint'}
+            {isSignedIn ? 'My Account' : flyer ? 'Save these scenarios' : 'Save your Blueprint'}
           </div>
           <button aria-label="Close" onClick={onClose} style={{ background: 'none', border: 'none', color: tertiary, fontSize: 18, cursor: 'pointer', padding: 4 }}>✕</button>
         </div>
@@ -172,9 +182,18 @@ export default function AccountSheet({ open, onClose, accountHook, onResetSync, 
         {/* ── SIGNED OUT ── */}
         {!isSignedIn && phase === 'main' && (
           <>
-            <div style={{ fontSize: 14, color: secondary, lineHeight: 1.6, marginBottom: 20 }}>
-              Create a free account to keep your blueprints backed up and in sync on every device. No account needed to keep using the calculator. Everything stays on this device.
-            </div>
+            {flyer ? (
+              <div style={{ fontSize: 14, color: secondary, lineHeight: 1.6, marginBottom: 20 }}>
+                Sign in to keep these scenarios in your own Blueprint and come back to them on any device.
+                <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 12, background: 'rgba(59,107,245,0.08)', color: textColor, fontSize: 13, lineHeight: 1.5 }}>
+                  Signing in shares your name and email with {flyer.loName || 'the loan officer on this flyer'}, so {flyer.loName ? loFirstName(flyer.loName) : 'they'} can help you with this home.
+                </div>
+              </div>
+            ) : (
+              <div style={{ fontSize: 14, color: secondary, lineHeight: 1.6, marginBottom: 20 }}>
+                Create a free account to keep your blueprints backed up and in sync on every device. No account needed to keep using the calculator. Everything stays on this device.
+              </div>
+            )}
 
             <button onClick={handleGoogle} style={pill('#fff', '#3c4043', { border: '1px solid #dadce0', position: 'relative' })}>
               <GoogleIcon /> Continue with Google

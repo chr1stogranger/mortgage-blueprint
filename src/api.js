@@ -497,6 +497,29 @@ export async function fetchListing(token) {
   return res.json();
 }
 
+// Headshots of the two people on the flyer (loan officer, realtor), as their
+// own request: base64 images, so the banner draws first. Never throws.
+export async function fetchListingPhotos(token) {
+  try {
+    const res = await fetch(`${API_BASE}/api/listing?t=${encodeURIComponent(token)}&part=photos`);
+    if (!res.ok) return null;
+    const d = await res.json();
+    const img = (v) => (typeof v === 'string' && /^data:image\/(png|jpe?g|webp);base64,/.test(v) ? v : null);
+    return { lo: img(d?.lo), realtor: img(d?.realtor) };
+  } catch { return null; }
+}
+
+// ─── Flyers (LO only) ───────────────────────────────────────────────────────
+// The book's saved flyers that have a property link, for the sidebar's Flyers
+// section: [{ id, token, label, template, leads, updated_at }]. Each opens
+// what a scanner sees (?listing=<token>). [] when it can't be read.
+export async function fetchMyFlyers() {
+  try {
+    const d = await authFetch('/api/pipeline-data?_route=my-flyers');
+    return Array.isArray(d?.flyers) ? d.flyers : [];
+  } catch { return []; }
+}
+
 // ─── Personal LO link (?lo=<code>) ──────────────────────────────────────────
 // No auth, like fetchListing: the LO's public card from Ops (CORS *).
 export async function fetchLoCard(code) {

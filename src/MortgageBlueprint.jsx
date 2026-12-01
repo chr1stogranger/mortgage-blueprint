@@ -32,6 +32,8 @@ import { firstNameOf } from "./lib/blueprintEmail.js";
 import PlacesAddressInput, { STATE_MAP } from "./components/AddressAutocomplete.jsx";
 import ListingBanner, { ListingNotice } from "./components/ListingBanner.jsx";
 import { readListingToken, listingScenarioPlans } from "./lib/listingPrefill.js";
+import { readPendingFlyer, setPendingFlyer, clearPendingFlyer, readFlyerParam, flyerOfListing, flyerScenarioPayload } from "./lib/flyerLead.js";
+import { rememberMine } from "./lib/myBlueprint.js";
 import { readPlanToken, planToPrefill, planScenarioName, planLanding, planClientLabel, planLicensed } from "./lib/planPrefill.js";
 import { readPlaceParams, placeToPrefill, placeScenarioName, placeNoteText, PLACE_PARAMS } from "./lib/placePrefill.js";
 import { liveRateFor } from "./lib/liveRates.js";
@@ -101,7 +103,7 @@ import {
   searchAriveLoans, fetchAriveImport, fetchAriveUrlFor, fetchOpsContacts, fetchArivePendingImports, claimArivePendingImport, finishArivePendingImport, fetchRefiHandoff, markRefiOfferSent, fetchDealTeam, saveDealTeam,
   listStatements, signStatementUpload, putStatementToSignedUrl,
   fetchStatementDoc, deleteStatementDoc, extractStatements,
-  fetchSharedData, fetchSharedTeamPhotos, fetchLoPhoto, fetchListing, fetchLoCard, fetchPlan,
+  fetchSharedData, fetchSharedTeamPhotos, fetchLoPhoto, fetchListing, fetchListingPhotos, fetchMyFlyers, fetchLoCard, fetchPlan,
   saveSharedScenario, renameSharedScenario, deleteSharedScenario, reorderSharedScenarios,
 } from "./api";
 import { fetchScenarioRow, subscribeToBorrowerScenarios, saveScenarioVersion } from "./lib/supabaseClient";
@@ -189,6 +191,25 @@ const ZIP_DATA = {"94501":"Alameda:Alameda","94502":"Alameda:Alameda","94536":"F
 "89419":"Lovelock:Pershing:Nevada","89820":"Battle Mountain:Lander:Nevada","89316":"Eureka:Eureka:Nevada",
 "89043":"Pioche:Lincoln:Nevada","89440":"Virginia City:Storey:Nevada","89415":"Hawthorne:Mineral:Nevada","89013":"Goldfield:Esmeralda:Nevada"};
 const lookupZip = (zip) => { const e = ZIP_DATA[zip]; if (!e) return null; const parts = e.split(":"); const STATE_ALIAS = {"DC":"District of Columbia","New York":"New York","Illinois":"Illinois","Texas":"Texas","Arizona":"Arizona","Washington":"Washington","Florida":"Florida","Colorado":"Colorado"}; if (parts.length === 3) { const st = STATE_ALIAS[parts[2]] || parts[2]; return { city: parts[0], county: parts[1], state: st }; } return { city: parts[0], county: parts[1], state: "California" }; };
+// Lookups the listing / plan / place prefill mappers need, and the step that
+// turns a mapper's partial state into a full scenario. Shared by the ?listing=
+// effect and the flyer save, so a saved flyer scenario is built exactly like
+// the one on screen.
+const LISTING_PREFILL_DEPS = { lookupZip, cityNames: CITY_NAMES, stateMap: STATE_MAP, getAutoTaxRate };
+function freshPlans(rawPlans, blank) {
+ return rawPlans.map(({ name: n, prefill: pf }) => {
+  const st = { ...blank, ...pf };
+  // No note rate on the flyer → leave the rate unlocked so live rates fill it
+  // (loadState marks any present `rate` as manual).
+  if (pf.rate === undefined) delete st.rate;
+  // Transfer-tax city, seeded explicitly: its auto-sync effect only re-fires
+  // on a city/state CHANGE, and the blank state says "Not listed".
+  if (st.propertyState && st.city) {
+   st.transferTaxCity = getTTCitiesForState(st.propertyState).includes(st.city) ? st.city : "Not listed";
+  }
+  return { name: n, prefill: pf, fresh: st };
+ });
+}
 // HUD 2024 Area Median Income by county/MSA for California DPA eligibility
 const COUNTY_AMI = {"Alameda":168500,"Contra Costa":168500,"Marin":168500,"San Francisco":168500,"San Mateo":168500,"Santa Clara":181300,"Napa":117400,"Solano":115300,"Sonoma":117200,"Los Angeles":98200,"Orange":98200,"Sacramento":106300,"El Dorado":106300,"Placer":106300,"Yolo":106300,"Riverside":84500,"San Bernardino":84500,"San Diego":106900,"Fresno":71800,"Kern":64400,"San Joaquin":84100,"Stanislaus":76100,"Santa Cruz":137400,"Monterey":97100,"Ventura":105300,"Santa Barbara":103000,"San Luis Obispo":103400,"Tulare":60500,"New York":114400,"Kings":114400,"Queens":114400,"Bronx":114400,"Richmond":114400,"Nassau":148600,"Suffolk":148600,"Westchester":114400,"Cook":98000,"DuPage":98000,"Lake":98000,"Will":98000,"Kane":98000,"Harris":89600,"Dallas":90000,"Tarrant":90000,"Collin":90000,"Denton":90000,"Travis":110300,"Maricopa":82800,"Pima":72000,"King":134600,"Snohomish":134600,"Pierce":96600,"Miami-Dade":68300,"Broward":68300,"Palm Beach":68300,"Hillsborough":75500,"Pinellas":75500,"Orange FL":72200,"Duval":81100,"Denver":108800,"Arapahoe":108800,"Jefferson":108800,"Adams":108800,"Douglas":108800,"Boulder":116300,"Suffolk MA":140200,"Middlesex":140200,"Norfolk MA":140200,"Essex MA":140200,"Philadelphia":89600,"Montgomery PA":89600,"Delaware PA":89600,"Bucks":89600,"Fulton":90700,"DeKalb":90700,"Gwinnett":90700,"Cobb":90700,"Wayne":73400,"Oakland MI":73400,"Macomb":73400,"Cuyahoga":70800,"Franklin OH":79200,"Hamilton OH":78800,"Fairfax":148600,"Arlington":148600,"Loudoun":148600,"Prince William":148600,"Montgomery MD":148600,"Prince Georges":148600,"Baltimore County":104300,"Howard":104300,"Mecklenburg":84700,"Wake":84700,"Durham":84700,"Hennepin":107800,"Ramsey":107800,"Dakota":107800,"Multnomah":95500,"Washington OR":95500,"Clackamas":95500,"Clark":75800,"Davidson":82900,"Shelby":67100,"Marion":73700,"Hamilton IN":73700,"St. Louis County":78200,"Jackson MO":78200,"Milwaukee":80400,"Dane":95700,"District of Columbia":148600};
 // Transfer-tax tiers + lookups live in data/transferTax.js.
@@ -1217,6 +1238,21 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [placeLink] = useState(() => {
   if (isBorrower) return null;
   try { return readPlaceParams(window.location.search); } catch { return null; }
+ });
+ // ── ?flyer=<token>: back from a sign-in that started on a scanned flyer
+ // (lib/flyerLead.js). Noted once, then taken out of the address; the save
+ // itself runs below once the session is known.
+ useState(() => {
+  if (isBorrower) return null;
+  try {
+   const t = readFlyerParam(window.location.search);
+   if (!t) return null;
+   if (!readPendingFlyer()) setPendingFlyer({ token: t });
+   const url = new URL(window.location.href);
+   url.searchParams.delete("flyer");
+   window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  } catch { /* ignore */ }
+  return null;
  });
  const [listingScenarios, setListingScenarios] = useState([]); // local scenario names the listing opened as (one per flyer column)
  // Flyer fixed assessments, re-applied whenever a listing scenario loads —
@@ -4729,7 +4765,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    // 5xx, rate limit) is a temporary miss and should not be announced as expired.
    if (!data || typeof data !== 'object' || data.error) { setListingFailed(failStatus === 404 || failStatus === 410 || !!data?.error ? 'expired' : 'unavailable'); setListingFailKind(isPlan ? 'plan' : 'listing'); return; }
    if (isPlan) data = { ...data, kind: "plan" };
-   const prefillDeps = { lookupZip, cityNames: CITY_NAMES, stateMap: STATE_MAP, getAutoTaxRate };
+   const prefillDeps = LISTING_PREFILL_DEPS;
    // One plan per flyer column (Financing flyer) or a single plan (Buydown,
    // or a chat handoff).
    const rawPlans = isPlace
@@ -4737,18 +4773,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     : isPlan
     ? [{ name: planScenarioName(data), prefill: planToPrefill(data, prefillDeps) }]
     : listingScenarioPlans(data, prefillDeps);
-   const plans = rawPlans.map(({ name: n, prefill: pf }) => {
-    const st = { ...blankStateRef.current, ...pf };
-    // No note rate on the flyer → leave the rate unlocked so live rates fill it
-    // (loadState marks any present `rate` as manual).
-    if (pf.rate === undefined) delete st.rate;
-    // Transfer-tax city, seeded explicitly: its auto-sync effect only re-fires
-    // on a city/state CHANGE, and the blank state says "Not listed".
-    if (st.propertyState && st.city) {
-     st.transferTaxCity = getTTCitiesForState(st.propertyState).includes(st.city) ? st.city : "Not listed";
-    }
-    return { name: n, prefill: pf, fresh: st };
-   });
+   const plans = freshPlans(rawPlans, blankStateRef.current);
    const { name, prefill, fresh } = plans[0];
    const names = plans.map((x) => x.name);
    const live = listingLiveRef.current;
@@ -4835,6 +4860,88 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [loaded, listingToken, planToken, placeLink, isBorrower]);
+ // ── Flyer scan → saved Blueprint (lib/flyerLead.js) ──
+ // A signed-in visitor saves the flyer they scanned: Ops files them with the
+ // flyer's loan officer and gives them their own Blueprint holding these
+ // scenarios, and the page then opens it. Runs by itself after a sign-in that
+ // started on the flyer (the sign-in sheet says what it shares), or from the
+ // banner's Save button for someone who was already signed in.
+ const [flyerSave, setFlyerSave] = useState("idle"); // idle | saving | error
+ const flyerBusyRef = useRef(false);
+ const flyerLiveRef = useRef(null);
+ useEffect(() => { flyerLiveRef.current = { listing, scenarioName, account }; });
+ const saveFlyerNow = useCallback(async (token) => {
+  if (!token || flyerBusyRef.current) return;
+  flyerBusyRef.current = true;
+  setFlyerSave("saving");
+  try {
+   const live = flyerLiveRef.current;
+   const data = live.listing && !live.listing.kind && live.listing.token === token ? live.listing : await fetchListing(token);
+   const plans = freshPlans(listingScenarioPlans(data, LISTING_PREFILL_DEPS), blankStateRef.current);
+   // Numbers the visitor already changed on this device go with them.
+   const mine = {};
+   for (const p of plans) {
+    if (p.name === live.scenarioName) { mine[p.name] = getStateRef.current(); continue; }
+    try { mine[p.name] = JSON.parse((await LS.get("scenario:" + p.name)).value); } catch { /* untouched column */ }
+   }
+   const out = await live.account.saveFlyer({ token, scenarios: flyerScenarioPayload(plans, (n) => mine[n] || null) });
+   clearPendingFlyer();
+   if (out?.share_token) {
+    rememberMine(live.account.session?.user?.id, out.share_token);
+    const url = new URL("/", window.location.origin);
+    url.searchParams.set("share", out.share_token);
+    if (out.scenario_id) url.searchParams.set("scenario", out.scenario_id);
+    window.location.assign(url.toString());
+    return; // keeps "Saving…" up until the page turns
+   }
+   setFlyerSave("idle"); // the loan team, or a Blueprint whose link expired: nothing to open
+  } catch (e) {
+   console.warn("[Blueprint] flyer save failed:", e?.message);
+   // Refused (flyer gone, email not confirmed): stop trying on later visits.
+   // A network miss or a server error keeps the note, so a reload retries.
+   if (e?.status >= 400 && e?.status < 500) clearPendingFlyer();
+   setFlyerSave("error");
+  } finally { flyerBusyRef.current = false; }
+ }, []);
+ useEffect(() => {
+  if (!loaded || !selfMode) return;
+  const pending = readPendingFlyer();
+  if (!pending) return;
+  // A different flyer was scanned since: the newer scan wins, and its banner asks.
+  if (listingToken && pending.token !== listingToken) { clearPendingFlyer(); return; }
+  // Same flyer, still loading: wait so the visitor's own numbers are on screen.
+  if (listingToken && !listing && !listingFailed) return;
+  saveFlyerNow(pending.token);
+ }, [loaded, selfMode, listing, listingFailed, listingToken, saveFlyerNow]);
+ // Headshots of the flyer's loan officer and realtor (their own request).
+ const [listingPhotos, setListingPhotos] = useState(null);
+ const flyerToken = listing && !listing.kind ? listing.token : null;
+ useEffect(() => {
+  if (!flyerToken) { setListingPhotos(null); return undefined; }
+  let live = true;
+  fetchListingPhotos(flyerToken).then((p) => { if (live) setListingPhotos(p); });
+  return () => { live = false; };
+ }, [flyerToken]);
+ // ── Sidebar "Flyers" (loan officers): the book's flyers with a property link,
+ // from Ops. Opening one loads what a scanner sees through the same ?listing=
+ // path, as a fresh page so the open client is saved and set aside first (the
+ // pagehide flush), exactly like scanning the QR on this device.
+ const [myFlyers, setMyFlyers] = useState([]);
+ useEffect(() => {
+  if (!isCloud || isBorrower) { setMyFlyers([]); return undefined; }
+  let live = true;
+  fetchMyFlyers().then((f) => { if (live) setMyFlyers(f); });
+  return () => { live = false; };
+ }, [isCloud, isBorrower]);
+ const openFlyer = useCallback((f) => {
+  if (!f?.token) return;
+  try {
+   const url = new URL(window.location.href);
+   ["client", "scenario", "share", "open", "plan", "flyer"].forEach((k) => url.searchParams.delete(k));
+   url.searchParams.set("listing", f.token);
+   window.location.assign(url.pathname + url.search);
+  } catch { /* ignore */ }
+ }, []);
  // Banner shows only while the listing's own scenario is on screen and no
  // cloud client is open — switching away retires it.
  const showListingBanner = !!listing && !listingDismissed && !activeBorrower && listingScenarios.includes(scenarioName);
@@ -4854,7 +4961,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       : <>These are the numbers from your chat. Adjust any of them, add your income and debts, and save the plan.</>}
     </Note>
   : showListingBanner
-  ? <ListingBanner T={T} isDesktop={isDesktop} listing={listing} fmt={fmt} onDismiss={() => setListingDismissed(true)} />
+  ? <ListingBanner T={T} isDesktop={isDesktop} listing={listing} fmt={fmt} onDismiss={() => setListingDismissed(true)} photos={listingPhotos}
+     // Save: visitors only (never a signed-in loan officer), flyers only.
+     save={!isCloud && flyerOfListing(listing) ? {
+      signedIn: selfMode, status: flyerSave, loName: listing.lo?.name || "",
+      onClick: () => (selfMode ? saveFlyerNow(listing.token) : setShowAccountSheet(true)),
+     } : null} />
   : listingFailed
    ? <ListingNotice T={T} reason={listingFailed} noun={listingFailKind === 'plan' ? 'Blueprint link' : undefined} onDismiss={() => setListingFailed(false)} />
    : null;
@@ -10249,6 +10361,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
         onOpen={openClient}
         onTogglePin={toggleBlueprintPin}
         isPinned={isBlueprintPinned}
+        flyers={myFlyers}
+        onOpenFlyer={openFlyer}
         T={T}
         borrowerProps={{
          borrowers: borrowerList,
@@ -10746,6 +10860,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     accountHook={account}
     onResetSync={selfSync.resetSync}
     T={T} darkMode={darkMode}
+    flyer={showListingBanner ? flyerOfListing(listing) : null}
    />
   )}
   {selfMode && account.syncEnabled && Array.isArray(selfSync.mergeCandidates) && selfSync.mergeCandidates.length > 0 && (

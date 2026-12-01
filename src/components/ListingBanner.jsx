@@ -1,6 +1,7 @@
 import React from "react";
 import Icon from "../Icon.jsx";
 import { FONT, MONO } from "../lib/fonts.js";
+import { loFirstName } from "../lib/flyerLead.js";
 
 // ── Listing banner (buydown-flyer QR → ?listing=<token>) ──
 // Compact glass card at the top of the calculator: which home the numbers
@@ -30,14 +31,17 @@ function Pill({ href, icon, label, color }) {
  );
 }
 
-function Contact({ T, name, micro, phone, email, discColor }) {
+function Contact({ T, name, micro, phone, email, discColor, photo }) {
  if (!name && !phone && !email) return null;
  const initials = String(name || "").split(/\s+/).filter(Boolean).map((n) => n[0]).join("").slice(0, 2).toUpperCase();
  return (
   <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-   <div aria-hidden="true" style={{ width: 32, height: 32, borderRadius: 16, background: `${discColor}1f`, color: discColor, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700, fontFamily: FONT, flexShrink: 0 }}>
-    {initials || <Icon name="user" size={14} />}
-   </div>
+   {/* The headshot arrives after the banner (its own request); initials hold the spot. */}
+   {photo
+    ? <img src={photo} alt="" style={{ width: 36, height: 36, borderRadius: 18, objectFit: "cover", flexShrink: 0, border: `1px solid ${T.separator}` }} />
+    : <div aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 18, background: `${discColor}1f`, color: discColor, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700, fontFamily: FONT, flexShrink: 0 }}>
+       {initials || <Icon name="user" size={14} />}
+      </div>}
    <div style={{ flex: 1, minWidth: 0 }}>
     <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text, fontFamily: FONT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name || "Contact"}</div>
     {/* Wraps instead of truncating: the license number is the part that
@@ -52,7 +56,12 @@ function Contact({ T, name, micro, phone, email, discColor }) {
  );
 }
 
-export default function ListingBanner({ T, isDesktop, listing, fmt, onDismiss }) {
+// `photos` = { lo, realtor } headshots (data URLs) once they load.
+// `save` = { signedIn, status: idle|saving|error, loName, onClick } when the
+// visitor can keep these scenarios (a flyer, and not a loan officer's device);
+// saving shares their name and email with the flyer's loan officer, and the
+// line under the button says so.
+export default function ListingBanner({ T, isDesktop, listing, fmt, onDismiss, photos = null, save = null }) {
  if (!listing) return null;
  const street = listing.street || (listing.address || "").split(",")[0].trim();
  const where = [street, listing.city].filter(Boolean).join(", ") || "this home";
@@ -94,8 +103,26 @@ export default function ListingBanner({ T, isDesktop, listing, fmt, onDismiss })
    </div>
    {(hasRe || hasLo) && (
     <div style={{ display: "grid", gridTemplateColumns: twoCol ? "1fr 1fr" : "1fr", gap: twoCol ? 18 : 10, marginTop: 12, paddingTop: 12, borderTop: `1px solid ${T.separator}` }}>
-     {hasRe && <Contact T={T} name={re.name} micro={reMicro} phone={re.phone} email={re.email} discColor={T.purple} />}
-     {hasLo && <Contact T={T} name={lo.name} micro={loMicro} phone={lo.phone} email={lo.email} discColor={T.accent} />}
+     {hasRe && <Contact T={T} name={re.name} micro={reMicro} phone={re.phone} email={re.email} discColor={T.purple} photo={photos?.realtor} />}
+     {hasLo && <Contact T={T} name={lo.name} micro={loMicro} phone={lo.phone} email={lo.email} discColor={T.accent} photo={photos?.lo} />}
+    </div>
+   )}
+   {save && (
+    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px 12px", marginTop: 12, paddingTop: 12, borderTop: `1px solid ${T.separator}` }}>
+     <button type="button" onClick={save.onClick} disabled={save.status === "saving"} style={{
+      display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6,
+      background: T.accent, color: "#fff", border: "none", borderRadius: 9999,
+      fontFamily: FONT, fontSize: 13, fontWeight: 600, padding: "9px 16px", minHeight: 36,
+      cursor: save.status === "saving" ? "default" : "pointer", opacity: save.status === "saving" ? 0.7 : 1, flexShrink: 0,
+     }}>
+      <Icon name="save" size={14} />
+      {save.status === "saving" ? "Saving…" : save.status === "error" ? "Try again" : save.signedIn ? "Save to my Blueprint" : "Save these scenarios"}
+     </button>
+     <span role={save.status === "error" ? "alert" : undefined} style={{ flex: "1 1 200px", minWidth: 0, fontSize: 11.5, color: save.status === "error" ? T.orange : T.textTertiary, lineHeight: 1.45 }}>
+      {save.status === "error"
+       ? "Couldn't save these just now. Your numbers are still here."
+       : `${save.signedIn ? "Saving" : "Free. Signing in"} shares your name and email with ${save.loName ? loFirstName(save.loName) : "the loan officer"}.`}
+     </span>
     </div>
    )}
    <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 10, lineHeight: 1.45 }}>

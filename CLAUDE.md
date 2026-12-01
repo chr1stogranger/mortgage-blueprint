@@ -110,6 +110,30 @@
   `campaign_settings.postal_address` (Ops → CRM → Sender & compliance);
   `MAILING_ADDRESS` env overrides.
 
+## Flyer scans become saved Blueprints (2026-12-01)
+- A flyer QR opens `/?listing=<token>`: the flyer's scenarios load as LOCAL
+  scenarios under `ListingBanner` (property, realtor and loan officer, with
+  headshots from Ops `/api/listing?t=&part=photos`).
+- **Saving them** (`src/lib/flyerLead.js`): the banner's Save button opens the
+  sign-in sheet (or saves at once for someone already signed in). After sign-in
+  `saveFlyerNow` in `MortgageBlueprint.jsx` POSTs Ops
+  `collab?resource=account&action=flyer-lead` with one scenario per flyer
+  column (the visitor's own edits kept), and the page opens the Blueprint Ops
+  answers with (`/?share=<token>`). Ops files the person with the flyer's loan
+  officer; from then on it is their one shared Blueprint, like any other.
+- The flyer survives the sign-in round trip two ways: `bp_flyer_pending` in
+  localStorage (2 hours) and `?flyer=<token>` on the sign-in redirect. `App.jsx`
+  holds its "open my shared Blueprint" switch while one is pending.
+- **Say what is shared before it is shared.** The banner and the sign-in sheet
+  both say that saving shares the visitor's name and email with the flyer's
+  loan officer. Nothing is sent for someone who only looks, and a sign-in
+  started with no flyer on screen clears any pending one. Never save a flyer
+  for a signed-in loan officer.
+- The sidebar's **Flyers** section (loan officers) lists the book's flyers
+  from Ops `_route=my-flyers` with a lead count each; a row opens
+  `/?listing=<token>`, the same thing a scanner sees. Kept out of Recent on
+  purpose. Scenarios are built in the flyer (Ops Marketing tab), never here.
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;
