@@ -179,6 +179,13 @@ function Sheet({ cells, vars, readOnly, onSet, onClear }) {
  const used = Object.keys(cells).length > 0;
  const commit = (ref, text) => { const t = text.trim(); if ((cells[ref] || "") !== t) onSet(ref, t); };
  const focusCell = (ref) => requestAnimationFrame(() => gridRef.current?.querySelector(`[data-cell="${ref}"]`)?.focus());
+ // Entering a cell selects what it holds, so typing replaces it. In a layout
+ // effect, not a frame later: a frame later it would swallow the first keys
+ // of someone typing straight after Enter.
+ const editRef = edit?.ref;
+ useLayoutEffect(() => {
+  if (editRef) gridRef.current?.querySelector(`[data-cell="${editRef}"]`)?.select();
+ }, [editRef]);
  const line = `1px solid ${T.separator}`;
  const head = { ...labelOf(T), fontSize: 9, textAlign: "center", padding: "3px 0", background: T.subFoot };
  return (
@@ -199,7 +206,7 @@ function Sheet({ cells, vars, readOnly, onSet, onClear }) {
         <input key={ref} data-cell={ref} type="text" aria-label={`Cell ${ref}`} readOnly={readOnly} autoComplete="off" spellCheck={false}
          title={!mine && r?.type === "error" ? `Can't work this out: ${r.error}` : !mine && r?.type === "formula" ? cells[ref] : undefined}
          value={shownText}
-         onFocus={(e) => { if (readOnly) return; setEdit({ ref, text: cells[ref] || "" }); const el = e.currentTarget; requestAnimationFrame(() => el.select()); }}
+         onFocus={() => { if (!readOnly) setEdit({ ref, text: cells[ref] || "" }); }}
          onChange={(e) => setEdit({ ref, text: e.target.value.slice(0, 200) })}
          onBlur={() => { if (mine) { commit(ref, edit.text); setEdit(null); } }}
          onKeyDown={(e) => {
