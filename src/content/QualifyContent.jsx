@@ -1,4 +1,4 @@
-import { FONT } from "../lib/fonts.js";
+import { FONT, MONO } from "../lib/fonts.js";
 import { blueFill } from "../lib/onColor.js";
 import React from "react";
 import Icon from "../Icon";
@@ -7,6 +7,7 @@ import { getApplyUrl } from "../lib/applyUrl.js";
 import { solveMaxPrice, solveScenarioPrice, maxDtiOverrideFor, MAX_DTI_EDITABLE_TYPES, MAX_DTI_INPUT_RANGE } from "../lib/affordability.js";
 import { repayPillar, HELOC_RULES } from "../lib/nonQm.js";
 import { DscrPanel, AssetProgramTable } from "../components/NonQmPanels.jsx";
+import PillarHouse from "../components/PillarHouse.jsx";
 // AMI lookup is no longer rendered in the Debt to Income Summary card. The
 // old src/data/caAmi.js table was removed (recover from git history if needed).
 
@@ -189,18 +190,19 @@ function DebtToIncomeSummary({
     </div>
   );
 
-  return (
-    <div style={{
-      background: T.card,
-      border: `1px solid ${T.cardBorder}`,
-      borderRadius: 14,
-      overflow: "hidden",
-      marginBottom: 16,
-      boxShadow: `0 0 0 1px ${T.blue}10`,
-    }}>
+  const cardStyle = {
+    background: T.card,
+    border: `1px solid ${T.cardBorder}`,
+    borderRadius: 14,
+    overflow: "hidden",
+    marginBottom: 16,
+    boxShadow: `0 0 0 1px ${T.blue}10`,
+  };
+  const topHeader = T.plaid ? { ...headerStyle, ...T.band, boxShadow: "none", borderBottom: "none" } : headerStyle;
+  const table = (<>
       {/* Top header band */}
       {/* Title on the Plaid band, white type (Chris 2026-11-29). */}
-      <div style={T.plaid ? { ...headerStyle, ...T.band, boxShadow: "none", borderBottom: "none" } : headerStyle}>Debt to Income Summary</div>
+      <div style={topHeader}>Debt to Income Summary</div>
 
       {/* 2-column body — Income | Debts rendered as ONE grid so each row's two
           cells share a height (grid row = tallest cell). AMI removed per Christo. */}
@@ -246,19 +248,8 @@ function DebtToIncomeSummary({
           valueStyle={{ color: debtsDelta > 0 ? T.red : T.green, fontWeight: 700 }} />
       </div>
 
-      {/* Qualifying Ratios footer — same soft tint as the top header */}
-      <div style={{
-        background: T.subHead,
-        color: T.subHeadText,
-        borderTop: `1px solid ${T.subHeadBorder}`,
-        padding: "8px 16px",
-        fontSize: 11,
-        fontWeight: 700,
-        fontFamily: FONT,
-        letterSpacing: 1.5,
-        textTransform: "uppercase",
-        textAlign: "center",
-      }}>Qualifying Ratios</div>
+  </>);
+  const ratioRows = (<>
       <div style={{ padding: "10px 16px", display: "grid", gridTemplateColumns: "1.4fr 0.8fr 0.8fr", gap: 6 }}>
         {/* Header row */}
         <div></div>
@@ -281,6 +272,42 @@ function DebtToIncomeSummary({
           <button type="button" onClick={clearMaxDti} style={{ background: "none", border: "none", padding: 0, color: T.blue, fontSize: 11, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Reset</button>
         </div>
       )}
+  </>);
+
+  // Phones: one card, the ratios as its footer.
+  if (!isDesktop) return (
+    <div style={cardStyle}>
+      {table}
+      {/* Qualifying Ratios footer, same soft tint as the top header */}
+      <div style={{ ...headerStyle, borderBottom: "none", borderTop: `1px solid ${T.subHeadBorder}`, padding: "8px 16px" }}>Qualifying Ratios</div>
+      {ratioRows}
+    </div>
+  );
+  // Desktop: the section is the full page width (Chris 2026-12-02), so the
+  // table and the ratios sit side by side instead of one stretched card.
+  const over = personalDTI > maxDTI;
+  const maxPctLabel = (maxDTI * 100).toFixed((maxDTI * 100) % 1 ? 2 : 0);
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.5fr) minmax(0, 1fr)", gap: 20, alignItems: "start", marginBottom: 16 }}>
+      <div style={{ ...cardStyle, marginBottom: 0 }}>{table}</div>
+      <div style={{ ...cardStyle, marginBottom: 0 }}>
+        <div style={topHeader}>Qualifying Ratios</div>
+        <div style={{ padding: "18px 16px 8px" }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 36, fontWeight: 800, fontFamily: FONT, letterSpacing: "-0.03em", lineHeight: 1, color: over ? T.red : T.green }}>{(personalDTI * 100).toFixed(1)}%</span>
+            <span style={{ fontSize: 13, color: T.textSecondary }}>DTI, against a {maxPctLabel}% max</span>
+          </div>
+          <div style={{ height: 8, background: T.ringTrack, borderRadius: 99, overflow: "hidden", margin: "12px 0 8px" }}>
+            <div style={{ height: "100%", width: `${Math.min(100, maxDTI > 0 ? (personalDTI / maxDTI) * 100 : 0)}%`, background: over ? T.red : T.green, borderRadius: 99, transition: "width 0.5s ease" }} />
+          </div>
+          <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>
+            {over
+              ? <>Over by <strong style={{ color: T.text }}>{fmt(debtsDelta)}/mo</strong> of debt, or <strong style={{ color: T.text }}>{fmt(Math.abs(incomeDelta))}/mo</strong> of income short.</>
+              : <>Room for <strong style={{ color: T.text }}>{fmt(Math.abs(debtsDelta))}/mo</strong> more debt at this income.</>}
+          </div>
+        </div>
+        <div style={{ borderTop: `1px solid ${T.separator}` }}>{ratioRows}</div>
+      </div>
     </div>
   );
 }
@@ -310,6 +337,7 @@ export default function QualifyContent(props) {
   StopLight, Card, Sec, Inp, Note, Progress, Hero, MRow,
   GuidedNextButton,
   maxDtiOverrides, setMaxDtiOverrides, canEditMaxDti = false,
+  part = null,
 } = props;
 
   // Affordability inputs: prefer the synced state (when user lands on Qualify/Overview the parent's
@@ -321,19 +349,15 @@ export default function QualifyContent(props) {
   const affordRate = _propAffordRate > 0 ? _propAffordRate : rate;
   const affordTerm = _propAffordTerm > 0 ? _propAffordTerm : term;
   const affordLoanType = _propAffordLoanType || loanType;
-  return (<>
+  // The Overview renders this three times, one section each (Chris
+  // 2026-12-02): "pillars" (Pre-Qualified?, right after Costs), "dti"
+  // (Debt-to-Income) and "afford" (What Can I Qualify For?). No `part` is the
+  // standalone Qualify tab, which stacks all three.
+  const show = (p) => !part || part === p;
 
- {/* Header: Qualification + Full Details link */}
- <div data-field="qualify-section" className={isPulse && isPulse("qualify-section")} onClick={() => markTouched && markTouched("qualify-section")} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8, marginBottom: 12 }}>
-  <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: T.text, letterSpacing: "-0.02em", fontFamily: FONT }}>Qualification</h2>
-  <a onClick={(e) => { e.preventDefault(); document.getElementById("qualify-details")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
-   style={{ fontSize: 13, fontWeight: 600, color: T.blue, cursor: "pointer", fontFamily: FONT, textDecoration: "none" }}>Full Details →</a>
- </div>
-
- {/* 5 Pillars (StopLight) — moved ABOVE FICO Score per Christo's spec.
-     hideBanner because we render our own PRE-QUALIFIED celebration card below. */}
- <div>
-  <StopLight hideBanner onPillarClick={handlePillarClick} checks={isRefi ? [
+  // A phone's pillar tile is about 60px wide: "$250K", not "$250,000".
+  const tileUsd = (v) => isDesktop ? fmt(v) : v >= 1e6 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : v >= 10000 ? `$${Math.round(v / 1000)}K` : fmt(v);
+  const checks = isRefi ? [
    { label: "FICO", ok: calc.ficoCheck === "Good!" ? true : calc.ficoCheck === "—" ? null : false, sub: creditScore > 0 ? `${creditScore} / ${calc.ficoMin}+` : "Enter score", icon: "bar-chart", fullLabel: "Credit Score (FICO)", detail: `Min ${calc.ficoMin} for ${loanType}. ${creditScore >= 740 ? "Excellent: best pricing tier." : creditScore >= calc.ficoMin ? `Meets minimum. 740+ unlocks better pricing.` : creditScore > 0 ? `Need ${calc.ficoMin - creditScore} more points.` : "Enter your middle FICO score."}`, action: "Edit credit score" },
    { ...repayPillar(calc, { fmt, pct, loanType }), icon: "scale" },
    calc.heloc && calc.heloc.standalone ? { label: "CLTV", ok: refiLtvCheck === "Good!" ? true : refiLtvCheck === "—" ? null : false, sub: calc.heloc.line.cltv > 0 ? `${pct(calc.heloc.line.cltv, 0)} / ${Math.round(HELOC_RULES.maxCltv * 100)}%` : "Enter home value", icon: "home", fullLabel: "Combined Loan-to-Value", detail: calc.heloc.line.cltv > 0 ? `First mortgage ${fmt(calc.heloc.firstBalance)} + HELOC line ${fmt(calc.heloc.line.line)} = ${pct(calc.heloc.line.cltv, 1)} of the home's value. Max ${Math.round(HELOC_RULES.maxCltv * 100)}%.` : "Enter the home value and current balance in Setup.", action: "Edit loan details" } :
@@ -342,151 +366,103 @@ export default function QualifyContent(props) {
    { label: "FICO", ok: calc.ficoCheck === "Good!" ? true : calc.ficoCheck === "—" ? null : false, sub: creditScore > 0 ? `${creditScore} / ${calc.ficoMin}+` : "Enter score", icon: "bar-chart", fullLabel: "Credit Score (FICO)", detail: `Min ${calc.ficoMin} for ${loanType}. ${creditScore >= 740 ? "Excellent: best pricing tier." : creditScore >= calc.ficoMin ? `Meets minimum. 740+ unlocks better pricing.` : creditScore > 0 ? `Need ${calc.ficoMin - creditScore} more points.` : "Enter your middle FICO score."}`, action: "Edit credit score" },
    { label: "Down", ok: !isRefi && !(salesPrice > 0) ? null : calc.dpWarning === null, sub: `${downPct}% / ${calc.minDPpct}%+`, icon: "home", fullLabel: "Down Payment", detail: `Min ${calc.minDPpct}%${loanType === "Conventional" && calc.threePctPath === "fthb" ? " (FTHB)" : loanType === "Conventional" && calc.threePctPath === "homeready" ? " (HomeReady)" : ""} for ${loanType}. Yours: ${downPct}% = ${fmt(calc.dp)}. ${downPct >= 20 ? "No mortgage insurance required!" : `PMI required until 80% LTV.`}`, action: "Adjust down payment" },
    { ...repayPillar(calc, { fmt, pct, loanType }), icon: "scale" },
-   { label: "Cash", ok: calc.cashCheck === "Good!" ? true : calc.cashCheck === "—" ? null : false, sub: calc.totalForClosing > 0 ? `${fmt(calc.totalForClosing)}` : "Add assets", icon: "dollar", fullLabel: "Cash to Close", detail: `Need ${fmt(calc.cashToClose)} (down payment + closing costs – credits). ${calc.totalForClosing > 0 ? `Have ${fmt(calc.totalForClosing)} verified. ${calc.totalForClosing >= calc.cashToClose ? "Fully funded!" : `Short ${fmt(calc.cashToClose - calc.totalForClosing)}.`}` : "Add assets to verify funds."}`, action: "Edit assets" },
-   { label: "Reserves", ok: calc.resCheck === "Good!" ? true : calc.resCheck === "—" ? null : false, sub: calc.totalReserves > 0 ? `${fmt(calc.totalReserves)}` : "Add assets", icon: "landmark", fullLabel: "Reserves", detail: `${calc.qualMethod === "assets" ? "Built into each asset program's test, so none extra here" : `${calc.reserveMonths} months required (${loanType === "Jumbo" || loanType === "DSCR" ? loanType : "standard"}) = ${fmt(calc.reservesReq)}`}. ${calc.totalReserves > 0 ? `Have ${fmt(calc.totalReserves)}. ${calc.totalReserves >= calc.reservesReq ? "Fully funded!" : `Short ${fmt(calc.reservesReq - calc.totalReserves)}.`}` : "Add assets to verify reserves."}`, action: "Edit assets" },
-  ]} />
- </div>
-
- {/* FICO Score — slider + numeric input. Moved BELOW pillars per Christo's spec. */}
- <div style={{ marginTop: 16 }}>
-  <Card>
-   <div style={{ fontSize: 11, fontWeight: 600, color: T.textTertiary, fontFamily: FONT, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 10 }}>FICO Score</div>
-   <div data-field="qualify-fico" className={isPulse("qualify-fico")} style={{ display: "flex", alignItems: "center", gap: isDesktop ? 14 : 8 }}>
-    <input type="text" inputMode="numeric" aria-label="Credit score" value={creditScore === 0 ? "" : creditScore} placeholder="720"
-     onChange={e => { const v = e.target.value.replace(/\D/g, ""); if (v === "") { setCreditScore(0); return; } const n = Math.min(parseInt(v, 10), 850); setCreditScore(n); }}
-     onBlur={() => { if (creditScore > 0 && creditScore < 300) setCreditScore(300); }}
-     /* Explicit width + minWidth 0: a text input's intrinsic min width beat
-        the 62px flex-basis on mobile, ballooning the box and crushing the
-        slider down to a lone thumb under the badge (Christo 2026-09-23). */
-     style={{ flex: isDesktop ? "0 0 90px" : "0 0 62px", width: isDesktop ? 90 : 62, minWidth: 0, boxSizing: "border-box", background: T.inputBg, borderRadius: 12, border: `1px solid ${T.inputBorder}`, padding: isDesktop ? "10px 14px" : "10px 6px", color: T.text, fontSize: isDesktop ? 17 : 16, fontWeight: 600, fontFamily: FONT, outline: "none", textAlign: "center", letterSpacing: "normal", fontVariantNumeric: "tabular-nums" }} />
-    <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-     <input type="range" aria-label="Credit score" min={300} max={850} step={1} value={creditScore || 650}
-      onChange={e => setCreditScore(parseInt(e.target.value, 10))}
-      style={{ width: "100%", height: 6, appearance: "none", WebkitAppearance: "none", background: `linear-gradient(to right, ${T.red} 0%, ${T.orange} 30%, ${T.green} 70%, ${T.green} 100%)`, borderRadius: 3, outline: "none", cursor: "pointer", accentColor: T.blue }} />
-     {/* 300/850 scale shown on desktop only — on the narrow mobile slider the
-         two labels collide ("300850"), so we hide them. (Christo 2026-06-02.) */}
-     {isDesktop && (
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: T.textTertiary, fontFamily: FONT, letterSpacing: 0.5 }}>
-       <span>300</span>
-       <span>850</span>
-      </div>
-     )}
+   { label: "Cash", ok: calc.cashCheck === "Good!" ? true : calc.cashCheck === "—" ? null : false, sub: calc.totalForClosing > 0 ? tileUsd(calc.totalForClosing) : "Add assets", icon: "dollar", fullLabel: "Cash to Close", detail: `Need ${fmt(calc.cashToClose)} (down payment + closing costs – credits). ${calc.totalForClosing > 0 ? `Have ${fmt(calc.totalForClosing)} verified. ${calc.totalForClosing >= calc.cashToClose ? "Fully funded!" : `Short ${fmt(calc.cashToClose - calc.totalForClosing)}.`}` : "Add assets to verify funds."}`, action: "Edit assets" },
+   { label: "Reserves", ok: calc.resCheck === "Good!" ? true : calc.resCheck === "—" ? null : false, sub: calc.totalReserves > 0 ? tileUsd(calc.totalReserves) : "Add assets", icon: "landmark", fullLabel: "Reserves", detail: `${calc.qualMethod === "assets" ? "Built into each asset program's test, so none extra here" : `${calc.reserveMonths} months required (${loanType === "Jumbo" || loanType === "DSCR" ? loanType : "standard"}) = ${fmt(calc.reservesReq)}`}. ${calc.totalReserves > 0 ? `Have ${fmt(calc.totalReserves)}. ${calc.totalReserves >= calc.reservesReq ? "Fully funded!" : `Short ${fmt(calc.reservesReq - calc.totalReserves)}.`}` : "Add assets to verify reserves."}`, action: "Edit assets" },
+  ];
+  const good = checks.filter(c => c.ok === true).length;
+  const pillarsDone = good === checks.length;
+  // Every pillar builds a stage of the house; only a full set makes it a home.
+  const built = pillarsDone ? 5 : Math.min(4, Math.round((good / checks.length) * 5));
+  const stillOpen = checks.filter(c => c.ok !== true).map(c => c.label);
+  const applyUrl = getApplyUrl();
+  const status = (
+   <div style={{ textAlign: isDesktop ? "left" : "center" }}>
+    <div style={{ fontFamily: MONO, fontSize: 10.5, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: T.textTertiary }}>{good} of {checks.length} pillars cleared</div>
+    <div style={{ fontSize: isDesktop ? 24 : 20, fontWeight: 800, fontFamily: FONT, letterSpacing: "-0.02em", color: pillarsDone ? T.green : T.text, marginTop: 2 }}>
+     {pillarsDone ? (isRefi ? "Refi Qualified" : "Pre-Qualified") : good > 0 ? "Building the house" : "The plans are drawn"}
     </div>
-    {creditScore > 0 && (
-     <div style={{ flexShrink: 0, background: creditScore >= calc.ficoMin ? `${T.green}18` : `${T.red}18`, color: creditScore >= calc.ficoMin ? T.green : T.red, borderRadius: 9999, padding: isDesktop ? "5px 12px" : "4px 9px", fontSize: isDesktop ? 12 : 11, fontWeight: 700, fontFamily: FONT, whiteSpace: "nowrap" }}>
-      {creditScore} / {calc.ficoMin}+ {creditScore >= calc.ficoMin ? "✓" : "✗"}
-     </div>
+    <div style={{ fontSize: 13, color: T.textSecondary, marginTop: 4, lineHeight: 1.45 }}>
+     {pillarsDone
+      ? <>Every pillar is in place, so the house is a home. <span style={{ color: T.textTertiary }}>Based on the information you provided.</span></>
+      : <>Each pillar you clear builds more of it. Still open: <strong style={{ color: T.text }}>{stillOpen.join(", ")}</strong>.</>}
+    </div>
+    {pillarsDone && (isRefi || applyUrl) && (
+     <button type="button" onClick={() => isRefi ? setTab("refi") : window.open(applyUrl, "_blank")}
+      style={{ marginTop: 12, padding: "9px 20px", borderRadius: 9999, border: "none", background: T.cta || T.blue, color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: FONT, cursor: "pointer" }}>
+      {isRefi ? "View Refi Summary →" : "Get Pre-Approved →"}
+     </button>
     )}
    </div>
-   {creditScore > 0 && creditScore < calc.ficoMin && <Note color={T.red}>Min score for {loanType}: <strong>{calc.ficoMin}</strong>. Need {calc.ficoMin - creditScore} more points.</Note>}
-   {creditScore >= 740 && <Note color={T.green}>Excellent credit. Qualifies for best pricing.</Note>}
-   {creditScore >= calc.ficoMin && creditScore < 740 && <Note color={T.orange}>Meets minimum. 740+ unlocks better pricing tiers.</Note>}
-  </Card>
- </div>
+  );
 
- {/* PRE-QUALIFIED celebration hero — only when allGood. Sits between FICO and the
-     2-col body so the 'all green' state visually celebrates the pillars + FICO. */}
- {/* White card, not a green wash (Christo 2026-07-19) — the trophy and the
-     green headline carry the celebration. */}
- {allGood && (
-  <Card style={{ marginTop: 16, background: T.card, border: `1px solid ${T.green}33`, textAlign: "center", padding: "22px 20px" }}>
-   <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, marginBottom: 4 }}>
-    <Icon name="trophy" size={28} style={{ color: T.green }} />
-    <div style={{ fontSize: 22, fontWeight: 800, color: T.green, fontFamily: FONT, letterSpacing: "0.02em" }}>{isRefi ? "REFI QUALIFIED" : "PRE-QUALIFIED"}</div>
+  return (<>
+
+ {/* ── PRE-QUALIFIED?: the five pillars and the house they build ── */}
+ {show("pillars") && (
+  <div style={isDesktop ? { display: "grid", gridTemplateColumns: "minmax(260px, 340px) minmax(0, 1fr)", gap: 20, alignItems: "center", marginTop: 4 } : { marginTop: 4 }}>
+   <div style={{ background: T.card, border: `1px solid ${pillarsDone ? `${T.green}40` : T.cardBorder}`, borderRadius: 16, boxShadow: T.cardShadow, overflow: "hidden", transition: "border-color 0.6s" }}>
+    <div style={{ background: `linear-gradient(180deg, ${T.blue}30, ${T.blue}0A)`, padding: isDesktop ? "4px 10px 0" : "2px 20px 0" }}>
+     <PillarHouse built={built} style={{ maxWidth: 330, margin: "0 auto" }} />
+    </div>
+    {!isDesktop && <div style={{ padding: "12px 16px 14px" }}>{status}</div>}
    </div>
-   <div style={{ fontSize: 14, color: T.textSecondary, marginTop: 6 }}>{isRefi ? "All 3 pillars cleared!" : "All 5 pillars cleared!"}</div>
-   <div style={{ fontSize: 12, color: T.textTertiary, fontStyle: "italic", marginTop: 2 }}>Based on the information you provided.</div>
-   <button onClick={() => isRefi ? setTab("refi") : (getApplyUrl() && window.open(getApplyUrl(), "_blank"))}
-    style={{ marginTop: 16, padding: "12px 28px", background: "linear-gradient(135deg, #4a90d9, #3a7dc4)", border: "none", borderRadius: 14, cursor: "pointer", boxShadow: "0 4px 16px rgba(74,144,217,0.35)", ...(T.plaid ? T.band : null) }}>
-    <div style={{ fontSize: 14, fontWeight: 700, color: "#fff", fontFamily: FONT }}>{isRefi ? "View Refi Summary →" : "Get Pre-Approved →"}</div>
-    <div style={{ fontSize: 11, color: "rgba(255,255,255,0.7)", marginTop: 2 }}>{isRefi ? "See your savings breakdown" : "Complete my application to lock in your approval"}</div>
-   </button>
-  </Card>
+   <div style={{ minWidth: 0 }}>
+    {isDesktop && <div style={{ marginBottom: 6 }}>{status}</div>}
+    <StopLight hideBanner onPillarClick={handlePillarClick} checks={checks} />
+   </div>
+  </div>
  )}
 
- {/* Asset Qualifier: the whole lender matrix, full width — it replaces DTI. */}
- {calc.qualMethod === "assets" && <div style={{ marginTop: 16 }}><AssetProgramTable T={T} calc={calc} fmt={fmt} isDesktop={isDesktop} /></div>}
-
- <div style={isDesktop ? { display: "flex", gap: 24, alignItems: "flex-start", marginTop: 16 } : {}}>
- {/* ── LEFT column: DTI bar + Pre-Qualified vs Pre-Approved education ── */}
- <div style={isDesktop ? { flex: "1 1 0", minWidth: 0 } : {}}>
- {/* Debt to Income Summary — full breakdown matching Christo's spreadsheet.
-     Replaces the old compact DTI bar + 'Min income needed' caption. */}
- {calc.qualMethod === "dscr" && <DscrPanel T={T} calc={calc} fmt={fmt} />}
- {calc.qualMethod === "dti" && calc.qualifyingIncome > 0 && (
-  <DebtToIncomeSummary
-    T={T} fmt={fmt} pct={pct} isDesktop={isDesktop}
-    calc={calc} loanType={loanType}
-    canEditMaxDti={canEditMaxDti} maxDtiOverrides={maxDtiOverrides} setMaxDtiOverrides={setMaxDtiOverrides}
-    incomes={incomes}
-    subjectRentalIncome={subjectRentalIncome}
-    otherIncome={otherIncome}
-    otherIncome2={otherIncome2}
-    reos={reos}
-    debts={debts}
-    debtFree={debtFree}
-    propertyCounty={propertyCounty}
-    propertyState={propertyState}
-  />
- )}
- {/* Pre-Qualified vs Pre-Approved education box — always visible on purchase loans
-     (was previously gated on allGood). Title/subtitle adapt to qualification state. */}
- {!isRefi && (
-  <Card style={{ marginTop: 12, padding: 20, textAlign: "center" }}>
-   <div style={{ fontSize: 16, fontWeight: 800, color: T.text, fontFamily: FONT, letterSpacing: "0.02em" }}>{allGood ? "PRE-QUALIFIED" : "PRE-QUALIFIED vs PRE-APPROVED"}</div>
-   <div style={{ fontSize: 13, color: T.textSecondary, marginTop: 4 }}>{allGood ? "All 5 pillars cleared. Based on the information you provided." : "Understanding the difference between the two."}</div>
-   <div style={{ marginTop: 14, padding: "14px 16px", background: T.pillBg, borderRadius: 12, textAlign: "left" }}>
-    <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
-     <span style={{ fontSize: 22, flexShrink: 0 }}></span>
-     <div>
-      <div style={{ fontSize: 13, fontWeight: 700, color: T.orange, marginBottom: 2 }}>Pre-Qualified</div>
-      <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>Based on what you <strong style={{ color: T.text }}>tell</strong> the lender: income, assets, and debts as self-reported. A good starting point, but not verified.</div>
-     </div>
-    </div>
-    <div style={{ display: "flex", gap: 10 }}>
-     <span style={{ fontSize: 22, flexShrink: 0 }}></span>
-     <div>
-      <div style={{ fontSize: 13, fontWeight: 700, color: T.green, marginBottom: 2 }}>Pre-Approved</div>
-      <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>Based on what you <strong style={{ color: T.text }}>show</strong> the lender: verified paystubs, bank statements, tax returns, and credit pull. Sellers take this seriously.</div>
-     </div>
-    </div>
-   </div>
-   {getApplyUrl() && (
-   <button onClick={() => window.open(getApplyUrl(), "_blank")} style={{ marginTop: 14, width: "100%", padding: "14px 20px", background: "linear-gradient(135deg, #4a90d9, #3a7dc4)", border: "none", borderRadius: 14, cursor: "pointer", boxShadow: "0 4px 16px rgba(74,144,217,0.35)", ...(T.plaid ? T.band : null) }}>
-    <div style={{ fontSize: 15, fontWeight: 700, color: "#fff", fontFamily: FONT }}>Get Pre-Approved →</div>
-    <div style={{ fontSize: 11, color: "rgba(255,255,255,0.7)", marginTop: 2 }}>Complete my application to lock in your approval</div>
-   </button>
+ {/* ── DEBT-TO-INCOME (or the test this loan qualifies on instead) ── */}
+ {show("dti") && (
+  <div data-field="qualify-section" className={isPulse && isPulse("qualify-section")} onClick={() => markTouched && markTouched("qualify-section")} style={{ marginTop: part ? 4 : 16, borderRadius: 14 }}>
+   {/* Asset Qualifier: the whole lender matrix, full width. It replaces DTI. */}
+   {calc.qualMethod === "assets" && <AssetProgramTable T={T} calc={calc} fmt={fmt} isDesktop={isDesktop} />}
+   {calc.qualMethod === "dscr" && <DscrPanel T={T} calc={calc} fmt={fmt} />}
+   {calc.qualMethod === "dti" && calc.qualifyingIncome > 0 && (
+    <DebtToIncomeSummary
+      T={T} fmt={fmt} pct={pct} isDesktop={isDesktop}
+      calc={calc} loanType={loanType}
+      canEditMaxDti={canEditMaxDti} maxDtiOverrides={maxDtiOverrides} setMaxDtiOverrides={setMaxDtiOverrides}
+      incomes={incomes}
+      subjectRentalIncome={subjectRentalIncome}
+      otherIncome={otherIncome}
+      otherIncome2={otherIncome2}
+      reos={reos}
+      debts={debts}
+      debtFree={debtFree}
+      propertyCounty={propertyCounty}
+      propertyState={propertyState}
+    />
    )}
-  </Card>
- )}
- {calc.qualMethod === "dti" && calc.qualifyingIncome <= 0 && (
-  <div data-field="qualify-needs-income" className={isPulse("qualify-needs-income")} onClick={() => setTab("income")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer" }}>
-   <Note color={T.orange} title="Add income to see DTI" style={{ marginTop: 0, marginBottom: 12 }}>{isDesktop ? "Click" : "Tap"} to go to the Income tab</Note>
+   {calc.qualMethod === "dti" && calc.qualifyingIncome <= 0 && (
+    <div data-field="qualify-needs-income" className={isPulse("qualify-needs-income")} onClick={() => setTab("income")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer" }}>
+     <Note color={T.orange} title="Add income to see DTI" style={{ marginTop: 0, marginBottom: 12 }}>{isDesktop ? "Click" : "Tap"} to go to the Income tab</Note>
+    </div>
+   )}
   </div>
  )}
- {!isRefi && (calc.qualifyingIncome > 0 || calc.qualMethod !== "dti") && calc.totalForClosing <= 0 && (
-  <div data-field="qualify-needs-assets" className={isPulse("qualify-needs-assets")} onClick={() => setTab("assets")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer" }}>
-   <Note color={T.orange} title="Add assets to verify cash to close" style={{ marginTop: 0, marginBottom: 12 }}>{isDesktop ? "Click" : "Tap"} to go to the Assets tab</Note>
+
+ {/* ── WHAT CAN I QUALIFY FOR? (purchase only), beside pre-qualified vs pre-approved ── */}
+ {show("afford") && !isRefi && (<>
+ {!part && (<>
+  <div style={{ height: 2, background: `linear-gradient(90deg, transparent, ${T.blue}40, transparent)`, margin: "20px 0 8px" }} />
+  <div style={{ marginTop: 12 }}>
+   <Hero value="What Can I Qualify For?" label="Your max purchase price: cash to close, max DTI, loan limits and minimum down" color={T.blue} />
   </div>
- )}
- </div>{/* end qualify left column */}
- {/* ── RIGHT: Afford section — scrollable 50% ── */}
- <div style={isDesktop ? { flex: "1 1 0", minWidth: 0 } : {}}>
- {/* ── AFFORD SECTION (merged) — purchase only ── */}
+ </>)}
+ <div style={isDesktop ? { display: "flex", gap: 24, alignItems: "flex-start", marginTop: 4 } : {}}>
+ <div style={isDesktop ? { flex: "1.35 1 0", minWidth: 0 } : {}}>
  {/* The solver prices one DTI-qualified loan. DSCR, Asset Qualifier and a
      1st + HELOC qualify differently, so it stays out rather than mislead. */}
- {!isRefi && (calc.qualMethod !== "dti" || loanType === "HELOC") && (
-  <Note color={T.blue} title="What Can I Qualify For? works on DTI loans" style={{ marginTop: 20 }}>
+ {(calc.qualMethod !== "dti" || loanType === "HELOC") && (
+  <Note color={T.blue} title="What Can I Qualify For? works on DTI loans" style={{ marginTop: 0 }}>
    {calc.qualMethod === "dscr" ? "DSCR qualifies on the property's rent. Raise the rent or lower the loan to move the ratio."
     : calc.qualMethod === "assets" ? "Asset Qualifier qualifies on your accounts. The program table shows how much room each lender leaves."
     : "A 1st + HELOC splits the loan in two. Switch to Conventional to solve for a max price."}
   </Note>
  )}
- {!isRefi && calc.qualMethod === "dti" && loanType !== "HELOC" && <>
- <div style={{ height: 2, background: `linear-gradient(90deg, transparent, ${T.blue}40, transparent)`, margin: "20px 0 8px" }} />
- <div style={{ marginTop: 12 }}>
-  <Hero value="What Can I Qualify For?" label="Your max purchase price: cash to close, max DTI, loan limits and minimum down" color={T.blue} />
- </div>
+ {calc.qualMethod === "dti" && loanType !== "HELOC" && <>
  {calc.qualifyingIncome > 0 && (
   <div style={{ fontSize: 12, color: T.textTertiary, padding: "0 2px", marginBottom: 12, fontFamily: FONT }}>
    Auto-filled from your calculator: income, debts, cash for closing, rate, term and loan type. Closing costs scale with price at this scenario's rate.
@@ -590,7 +566,6 @@ export default function QualifyContent(props) {
      ))}
     </Card>
    </Sec>
-   <div id="qualify-details" />
    {/* "Estimated Monthly Payment" block removed per Christo — the new Debt to Income
        Summary at the top of Qualify covers the same data with the spreadsheet layout. */}
    <Sec title="Quick Scenarios">
@@ -654,8 +629,32 @@ export default function QualifyContent(props) {
   </>);
  })()}
  </>}
- </div>{/* end qualify right column */}
- </div>{/* end qualify desktop flex wrapper */}
- <GuidedNextButton />
+ </div>
+ {/* Pre-Qualified vs Pre-Approved: what the number above is, and the next step. */}
+ <div style={isDesktop ? { flex: "1 1 0", minWidth: 0 } : { marginTop: 12 }}>
+  <Card style={{ padding: 20 }}>
+   <div style={{ fontSize: 16, fontWeight: 800, color: T.text, fontFamily: FONT, letterSpacing: "-0.01em" }}>Pre-Qualified vs Pre-Approved</div>
+   <div style={{ fontSize: 13, color: T.textSecondary, marginTop: 4 }}>{pillarsDone ? "You're pre-qualified. Here is what pre-approval adds." : "Understanding the difference between the two."}</div>
+   <div style={{ marginTop: 14, display: "grid", gap: 12 }}>
+    <div style={{ borderLeft: `3px solid ${T.orange}`, paddingLeft: 12 }}>
+     <div style={{ fontSize: 13, fontWeight: 700, color: T.orange, marginBottom: 2 }}>Pre-Qualified</div>
+     <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>Based on what you <strong style={{ color: T.text }}>tell</strong> the lender: income, assets, and debts as self-reported. A good starting point, but not verified.</div>
+    </div>
+    <div style={{ borderLeft: `3px solid ${T.green}`, paddingLeft: 12 }}>
+     <div style={{ fontSize: 13, fontWeight: 700, color: T.green, marginBottom: 2 }}>Pre-Approved</div>
+     <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>Based on what you <strong style={{ color: T.text }}>show</strong> the lender: verified paystubs, bank statements, tax returns, and credit pull. Sellers take this seriously.</div>
+    </div>
+   </div>
+   {applyUrl && (
+   <button onClick={() => window.open(applyUrl, "_blank")} style={{ marginTop: 16, width: "100%", padding: "14px 20px", background: "linear-gradient(135deg, #4a90d9, #3a7dc4)", border: "none", borderRadius: 14, cursor: "pointer", boxShadow: "0 4px 16px rgba(74,144,217,0.35)", ...(T.plaid ? T.band : null) }}>
+    <div style={{ fontSize: 15, fontWeight: 700, color: "#fff", fontFamily: FONT }}>Get Pre-Approved →</div>
+    <div style={{ fontSize: 11, color: "rgba(255,255,255,0.7)", marginTop: 2 }}>Complete my application to lock in your approval</div>
+   </button>
+   )}
+  </Card>
+ </div>
+ </div>
+ </>)}
+ {!part && <GuidedNextButton />}
 </>);
 }

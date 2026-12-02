@@ -263,7 +263,7 @@ export default function UnifiedHeader({
       const housing = calc.housingPayment || calc.displayPayment || 0;
       const otherDebt = calc.monthlyDebts || calc.totalMonthlyDebts || 0;
       const front = income > 0 ? housing / income : 0;
-      return { title: "DTI Ratio", section: "overview-qualification", rows: [
+      return { title: "DTI Ratio", section: "overview-dti", rows: [
         ["Monthly Income", fmt(income)],
         ["Housing Payment", fmt(housing)],
         ["Other Debts", fmt(otherDebt)],

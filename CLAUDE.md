@@ -209,6 +209,21 @@
   phone never reopens it on load. Borrowers read; the loan officer edits.
   Pointers and field outlines do not reach inside the panel yet.
 
+## Qualifying sections on the Overview (2026-12-02)
+- Order follows how Chris walks a client through it: Costs → **Pre-Qualified?**
+  → Assets → Credit → Debts → REO → Income → **Debt-to-Income (DTI)** →
+  **What Can I Qualify For?** → Tax Savings. `QualifyContent` renders all three
+  through its `part` prop (`pillars` / `dti` / `afford`); no `part` is the
+  standalone Qualify tab, which stacks them.
+- Pre-Qualified? holds only the five pillars and the house they build
+  (`src/components/PillarHouse.jsx`, CSS under `.bp-house` in `index.css`):
+  each cleared pillar adds a stage (foundation, framing, walls, roof) and only
+  a full set makes it a home. Nothing else goes in that section. The FICO
+  slider that lived there is gone: the score is set in Quick Start and Credit.
+- DTI is named for the test the loan qualifies on (DSCR, Asset Qualifier).
+  What Can I Qualify For? is purchase only and carries pre-qualified vs
+  pre-approved. The guided walk's "Qualify" step anchors on the DTI section.
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;

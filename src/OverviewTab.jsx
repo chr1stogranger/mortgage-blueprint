@@ -101,6 +101,9 @@ export default function OverviewTab(props) {
   } = props;
 
   const isGuided = skillLevel === "guided";
+  // The DTI section is named for the test the loan qualifies on.
+  const qualMethod = props.calc?.qualMethod;
+  const qualTitle = qualMethod === "dscr" ? "DSCR" : qualMethod === "assets" ? "Asset Qualifier" : "Debt-to-Income (DTI)";
 
   // ── Refi steps (Refi Hunter Phase 3, Christo 2026-10-31) ──
   // A refi opens as four steps (Current loan · New loan · Costs · Review &
@@ -429,9 +432,21 @@ export default function OverviewTab(props) {
 
       {vis("more") && <>
       {/* ═══════════════════════════════════════
-          SECTION 4: ASSETS (heads the Qualifying step in refi steps)
+          SECTION 4: PRE-QUALIFIED? Right after Costs (Chris 2026-12-02: "that's
+          how I go through it"), and only the pillars with the house they
+          build. The sections after it fill the pillars in; DTI and What Can I
+          Qualify For? are their own sections after Income. Heads the
+          Qualifying step in refi steps.
           ═══════════════════════════════════════ */}
       {!stepMode && <SectionDivider T={T} />}
+      <CollapsibleSection compact={!isDesktop} title="Pre-Qualified?" T={T} id="overview-qualification" heroStyle={true}>
+        <QualifyContent {...props} part="pillars" />
+      </CollapsibleSection>
+
+      {/* ═══════════════════════════════════════
+          SECTION 5: ASSETS
+          ═══════════════════════════════════════ */}
+      <SectionDivider T={T} />
       <CollapsibleSection compact={!isDesktop} title="Assets" T={T} id="overview-assets" heroStyle={true}>
         <LockedSection locked={!!borrowerLocks?.assets} T={T} label="Assets"><AssetsContent {...props} /></LockedSection>
       </CollapsibleSection>
@@ -469,9 +484,6 @@ export default function OverviewTab(props) {
       </CollapsibleSection>
 
       {/* ═══════════════════════════════════════
-          SECTION 8: PRE-QUALIFIED? (Qualification)
-          ═══════════════════════════════════════ */}
-      {/* ═══════════════════════════════════════
           VA RESIDUAL INCOME (VA loans, module on — 2026-09-13)
           ═══════════════════════════════════════ */}
       {vaResidualOn && (
@@ -483,10 +495,27 @@ export default function OverviewTab(props) {
         </>
       )}
 
+      {/* ═══════════════════════════════════════
+          DEBT-TO-INCOME, its own section (Chris 2026-12-02). DSCR and Asset
+          Qualifier loans show the test they qualify on instead.
+          ═══════════════════════════════════════ */}
       <SectionDivider T={T} />
-      <CollapsibleSection compact={!isDesktop} title="Pre-Qualified?" T={T} id="overview-qualification" heroStyle={true}>
-        <QualifyContent {...props} />
+      <CollapsibleSection compact={!isDesktop} title={qualTitle} T={T} id="overview-dti" heroStyle={true}>
+        <QualifyContent {...props} part="dti" />
       </CollapsibleSection>
+
+      {/* ═══════════════════════════════════════
+          WHAT CAN I QUALIFY FOR? Purchase only: the max-price solver, beside
+          pre-qualified vs pre-approved.
+          ═══════════════════════════════════════ */}
+      {!isRefi && (
+        <>
+          <SectionDivider T={T} />
+          <CollapsibleSection compact={!isDesktop} title="What Can I Qualify For?" T={T} id="overview-afford" heroStyle={true} subtitle={isDesktop ? "Your max purchase price: cash to close, max DTI, loan limits and minimum down" : null}>
+            <QualifyContent {...props} part="afford" />
+          </CollapsibleSection>
+        </>
+      )}
 
       {/* ═══════════════════════════════════════
           SECTION 9: TAX SAVINGS — purchase only. On a refi they already own

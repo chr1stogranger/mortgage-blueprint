@@ -623,7 +623,9 @@ function StopLight({ checks, onPillarClick, hideBanner }) {
   </div>
   )}
   {/* Traffic light row */}
-  <div style={{ display: "grid", gridTemplateColumns: `repeat(${checks.length}, 1fr)`, gap: checks.length > 4 ? 8 : 12, width: "100%" }}>
+  {/* minmax(0, 1fr): a long figure ("$250,000") used to widen its column and
+      push the fifth tile off a phone's screen. */}
+  <div style={{ display: "grid", gridTemplateColumns: `repeat(${checks.length}, minmax(0, 1fr))`, gap: checks.length > 4 ? 8 : 12, width: "100%" }}>
    {checks.map((c, i) => {
     const color = c.ok === true ? T.green : c.ok === null ? T.textTertiary : T.red;
     const glow = c.ok === true ? `0 0 12px ${T.green}60` : "none";
@@ -633,7 +635,7 @@ function StopLight({ checks, onPillarClick, hideBanner }) {
     // one is distinguishable from its neighbours.
     const bg = isExp ? tintOver(`${T.blue}18`, T.card) : T.card;
     const tileBorder = isExp ? `${T.blue}40` : `${color}2E`;
-    return (<div key={i} onClick={() => { setExpanded(isExp ? null : i); Haptics.light(); }} style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "16px 8px 12px", background: bg, borderRadius: 16, transition: "all 0.4s", cursor: "pointer", border: `1px solid ${tileBorder}`, boxShadow: T.cardShadow }}>
+    return (<div key={i} onClick={() => { setExpanded(isExp ? null : i); Haptics.light(); }} style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "16px 4px 12px", minWidth: 0, background: bg, borderRadius: 16, transition: "all 0.4s", cursor: "pointer", border: `1px solid ${tileBorder}`, boxShadow: T.cardShadow }}>
      {/* The light */}
      <div style={{ position: "relative", width: 44, height: 44, marginBottom: 10 }}>
       <div style={{ width: 44, height: 44, borderRadius: "50%", background: c.ok === true ? T.green : c.ok === null ? T.ringTrack : T.red, boxShadow: glow, transition: "all 0.5s", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -642,7 +644,7 @@ function StopLight({ checks, onPillarClick, hideBanner }) {
       {c.ok === true && <div style={{ position: "absolute", top: -2, right: -2, width: 16, height: 16, borderRadius: "50%", background: T.green, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, color: "#fff", fontWeight: 800, border: `2px solid ${T.bg}` }}>✓</div>}
      </div>
      <div style={{ fontSize: 12, fontWeight: 700, color, fontFamily: FONT, textAlign: "center" }}>{c.label}</div>
-     <div style={{ fontSize: 10, color: T.textTertiary, marginTop: 2, textAlign: "center", lineHeight: 1.3 }}>{c.sub}</div>
+     <div style={{ fontSize: 10, color: T.textTertiary, marginTop: 2, textAlign: "center", lineHeight: 1.3, maxWidth: "100%", overflowWrap: "anywhere" }}>{c.sub}</div>
     </div>);
    })}
   </div>
@@ -6851,7 +6853,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // 13) Credit & Debts       — DebtsContent
   // 14) REO                  — ReoContent (only if they own other property)
   // 15) Income               — IncomeContent
-  // 16) Pre-Qualified        — QualifyContent
+  // 16) Qualify              — QualifyContent's DTI section (the pillars moved
+  //                            up after Costs 2026-12-02; the step stayed here)
   // 17) Tax Savings          — TaxContent
   // 18) Equity               — AmortContent
 
@@ -6933,7 +6936,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   //     optional (QA 2026-10-27: it was a hard gate).
   if (!guideTouched.has("income-section-done")) return "income-section";
 
-  // Pre-Qualified — review the qualification result
+  // Qualify — review debt-to-income and what they qualify for
   if (!guideTouched.has("qualify-section")) return "qualify-section";
 
   // Tax Savings
@@ -7001,7 +7004,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    { id: "income", label: "Income", on: !isRefi, keys: ["income-section-done"], ready: hasIncome, skip: !hasIncome,
      hint: "Add your income to see what you qualify for. You can skip this and still see your payment." },
    { id: "qualify", label: "Qualify", on: !isRefi, keys: ["qualify-section"], ready: true,
-     hint: "How you measure up on the 5 things lenders check." },
+     hint: "Your debt-to-income ratio, then the most you can qualify for. The five pillars near the top show where you stand." },
    { id: "tax", label: "Tax savings", on: !isRefi, keys: ["tax-filing"], ready: true,
      hint: "Pick how you file taxes to estimate what owning saves you." },
    { id: "equity", label: "Equity", on: !isRefi, keys: ["amort-section"], ready: true,
@@ -9832,13 +9835,15 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   ...(isRefi && showRefi3 && loanType !== "HELOC" ? [{ id: "overview-refi3", label: "3-Point Test" }] : []),
   { id: "overview-costs",         label: isRefi ? "Refi Costs" : "Costs" },
   ...(showRateLadder ? [{ id: "overview-rateladder", label: "Rate & Points" }] : []),
-  ...(vaResidualOn ? [{ id: "overview-varesidual", label: "VA Residual" }] : []),
+  { id: "overview-qualification", label: "Pre-Qualified?" },
   { id: "overview-assets",        label: "Assets" },
   { id: "overview-credit",        label: "Credit" },
   { id: "overview-debts",         label: "Debts" },
   ...(ownsProperties ? [{ id: "overview-reo", label: "REO" }] : []),
   { id: "overview-income",        label: "Income" },
-  { id: "overview-qualification", label: "Pre-Qualified?" },
+  ...(vaResidualOn ? [{ id: "overview-varesidual", label: "VA Residual" }] : []),
+  { id: "overview-dti",           label: calc.qualMethod === "dscr" ? "DSCR" : calc.qualMethod === "assets" ? "Asset Qualifier" : "DTI" },
+  ...(!isRefi ? [{ id: "overview-afford", label: "What Can I Qualify For?" }] : []),
   ...(!isRefi ? [{ id: "overview-tax", label: "Tax Savings" }] : []),
   { id: "overview-equity",        label: "Equity" },
   ...((showRentVsBuy && !isRefi) ? [{ id: "overview-rentvbuy", label: "Rent vs Buy" }] : []),
