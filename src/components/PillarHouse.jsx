@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { HOUSE_SEEN } from "../lib/pillarPulse.js";
 
 // The Pre-Qualified house (Chris 2026-12-02). Every pillar cleared builds
 // more of it on a blueprint-paper lot: foundation, framing, walls, roof.
@@ -60,18 +61,20 @@ export default function PillarHouse({ built = 0, style }) {
   // `shown` is the stage on screen (-1 = nothing drawn yet), `from` the stage
   // it was showing before the last change: delays are counted from there.
   const [st, setSt] = useState({ shown: -1, from: -1 });
-  // Building starts when the house scrolls into view (at once where the
-  // browser can't tell us).
+  // The house builds while it is on screen (always, where the browser can't
+  // tell us). A pillar cleared further down the page waits: the stage it adds
+  // plays when the house is next in view, which is where the top bar's pulsing
+  // pillar chip sends a tap (lib/pillarPulse.js).
   const [seen, setSeen] = useState(() => typeof IntersectionObserver === "undefined");
   const still = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
   useEffect(() => {
-    if (seen || !ref.current) return undefined;
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setSeen(true); }, { threshold: 0.35 });
+    if (typeof IntersectionObserver === "undefined" || !ref.current) return undefined;
+    const io = new IntersectionObserver((es) => { setSeen(es[es.length - 1].isIntersecting); }, { threshold: HOUSE_SEEN });
     io.observe(ref.current);
     return () => io.disconnect();
-  }, [seen]);
-  // Follow `built` once seen. Set during render (React's derived-state
+  }, []);
+  // Follow `built` while seen. Set during render (React's derived-state
   // pattern): the stage before it is already on screen, so the change animates.
   if (seen && st.shown !== built) setSt({ shown: built, from: st.shown });
 

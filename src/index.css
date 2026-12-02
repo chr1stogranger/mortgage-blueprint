@@ -250,6 +250,18 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
 }
 .bp-sec-body > :first-child:empty + * { margin-top: 0 !important; }
 
+/* ── Top bar: a pillar that just cleared (UnifiedHeader, lib/pillarPulse.js) ──
+   A ring spreads from the check (or the phone's status pill) in its own
+   color, set as --pp. Reduced motion gets a still ring. */
+@keyframes bpPillarPulse {
+  0% { box-shadow: 0 0 0 0 var(--pp, #22C55E); }
+  75%, 100% { box-shadow: 0 0 0 9px transparent; }
+}
+.bp-pillar-pulse { animation: bpPillarPulse 1.25s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .bp-pillar-pulse { animation: none; box-shadow: 0 0 0 2px var(--pp, #22C55E); }
+}
+
 /* ── Pre-Qualified house (components/PillarHouse.jsx) ──
    Each part switches on with its stage; the component sets transition-delay
    so several stages play in order. */

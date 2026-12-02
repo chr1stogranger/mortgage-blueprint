@@ -9,6 +9,7 @@ import useDeployVersion from "./hooks/useDeployVersion.js";
 import LiveModePill from "./components/LiveModePill.jsx";
 import { PresenceStack } from "./components/PresenceAvatar";
 import { SIDEBAR_W } from "./lib/layout.js";
+import { newlyCleared, visibleShare, pulseLabel, HOUSE_SEEN, PULSE_MS, SETTLE_MS } from "./lib/pillarPulse.js";
 
 
 /**
@@ -347,25 +348,69 @@ export default function UnifiedHeader({
   ];
   const pillars = isRefi ? refiPillars : purchasePillars;
 
+  // ── A pillar just cleared with the house off screen (lib/pillarPulse.js) ──
+  // The chip pulses for a few seconds and a tap on it goes to the house, which
+  // waits to build the new stage until it is on screen. Nothing pulses while a
+  // file, scenario or loan purpose is loading in, or while the house is in view.
+  const fileKey = [scenarioName || "", isRefi ? "r" : "p", (activeBorrower && activeBorrower.id) || "", loaded ? 1 : 0, borrowerLoading ? 1 : 0].join("|");
+  const okNow = pillars.map((pl) => pl.color === T.green);
+  const okKey = okNow.map((v) => (v ? 1 : 0)).join("");
+  const pulseSeen = useRef({ key: null, ok: null, at: 0 });
+  const [pulse, setPulse] = useState(null); // { idx: [pillar indexes] } while the chip pulses
+  const houseOnScreen = () => {
+    const el = typeof document !== "undefined" ? document.querySelector(".bp-house") : null;
+    return !!el && visibleShare(el.getBoundingClientRect(), window.innerHeight) >= HOUSE_SEEN;
+  };
+  useEffect(() => {
+    const was = pulseSeen.current, now = Date.now();
+    if (was.key !== fileKey) { pulseSeen.current = { key: fileKey, ok: okNow, at: now }; setPulse(null); return; }
+    const cleared = newlyCleared(was.ok, okNow);
+    pulseSeen.current = { key: fileKey, ok: okNow, at: was.at };
+    // A pillar lost again stops pulsing.
+    setPulse((p) => { if (!p) return p; const idx = p.idx.filter((i) => okNow[i]); return idx.length === p.idx.length ? p : idx.length ? { idx } : null; });
+    if (!cleared.length || now - was.at < SETTLE_MS || houseOnScreen()) return;
+    setPulse((p) => ({ idx: [...new Set([...(p ? p.idx : []), ...cleared])] }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fileKey, okKey]);
+  useEffect(() => {
+    if (!pulse) return undefined;
+    const t = setTimeout(() => setPulse(null), PULSE_MS);
+    // Scrolled to the house on their own: it is building, the chip can rest.
+    const onScroll = () => { if (houseOnScreen()) setPulse(null); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { clearTimeout(t); window.removeEventListener("scroll", onScroll); };
+  }, [pulse]);
+  // The chip's tap: straight to the house while it pulses, the pillar list otherwise.
+  const openQual = (e) => {
+    if (pulse && onJumpToSection) { setPulse(null); setStatPop(null); onJumpToSection("overview-qualification"); return; }
+    const r = e.currentTarget.getBoundingClientRect();
+    setStatPop((pv) => (pv && pv.key === "qualbadge" ? null : { key: "qualbadge", x: r.left + r.width / 2, y: r.bottom }));
+  };
+  const pulseTitle = pulse ? `${pulse.idx.map((i) => (pillars[i].label === "Res" ? "Reserves" : pillars[i].label)).join(", ")} cleared. ${pulseLabel(allGood)}` : "View qualification";
+
   const sidebarW = isDesktop ? (sidebarCollapsed ? 56 : sidebarWidth) : 0;
 
   // Qualification status pill — moved out of Row 1 into the stats row (far
   // right, after DTI) per Christo 2026-07-07. Single state-driven badge
   // (Pre-Qualified / Almost There / N/5 / Action Needed); taps to Qualify.
+  // Good news reads green: while it pulses the pill takes the cleared color.
+  const chipColor = pulse ? T.green : badgeColor;
   const qualBadge = (
     <div
       data-stat-trigger=""
-      onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setStatPop(pv => pv && pv.key === "qualbadge" ? null : { key: "qualbadge", x: r.left + r.width / 2, y: r.bottom }); }}
-      title="View qualification"
+      onClick={openQual}
+      title={pulseTitle}
+      className={pulse ? "bp-pillar-pulse" : undefined}
       style={{
+        "--pp": chipColor,
         display: "flex", alignItems: "center", gap: 5,
-        background: navyBar ? "rgba(255,255,255,0.12)" : `${badgeColor}18`, borderRadius: 9999,
+        background: navyBar ? "rgba(255,255,255,0.12)" : `${chipColor}18`, borderRadius: 9999,
         padding: isDesktop ? "5px 12px" : "4px 9px",
         cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap",
       }}
     >
-      <div style={{ width: 7, height: 7, borderRadius: "50%", background: badgeColor, flexShrink: 0 }} />
-      <span style={{ fontSize: isDesktop ? 12 : 10, fontWeight: 700, color: badgeColor, fontFamily: FONT }}>{badgeLabel}</span>
+      <div style={{ width: 7, height: 7, borderRadius: "50%", background: chipColor, flexShrink: 0 }} />
+      <span style={{ fontSize: isDesktop ? 12 : 10, fontWeight: 700, color: chipColor, fontFamily: FONT }}>{pulse ? pulseLabel(allGood) : badgeLabel}</span>
     </div>
   );
 
@@ -373,10 +418,11 @@ export default function UnifiedHeader({
   // with a count otherwise. Same popover as the pill. Green = met, the theme's
   // track color = not answered yet, red = not met.
   const pillarState = (c) => (c === T.green ? "ok" : c === T.red ? "no" : "wait");
-  const pillarMark = (pl, size) => {
+  const pillarMark = (pl, size, i) => {
     const st = pillarState(pl.color);
+    const pulsing = !!pulse && pulse.idx.includes(i);
     return (
-      <span aria-hidden="true" style={{ width: size, height: size, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
+      <span aria-hidden="true" className={pulsing ? "bp-pillar-pulse" : undefined} style={{ "--pp": pl.color, width: size, height: size, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
         fontSize: size * 0.6, fontWeight: 800, lineHeight: 1, fontFamily: FONT,
         background: st === "wait" ? T.ringTrack : pl.color, color: st === "wait" ? T.textSecondary : navyBar ? "#0B2545" : "#fff" }}>
         {st === "ok" ? "✓" : st === "no" ? "!" : "?"}
@@ -384,18 +430,18 @@ export default function UnifiedHeader({
     );
   };
   const pillarStrip = (
-    <div data-stat-trigger="" role="button" tabIndex={0} aria-label={`Qualification: ${passedPillars} of ${totalPillars} pillars met`} title="View qualification"
-      onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setStatPop(pv => pv && pv.key === "qualbadge" ? null : { key: "qualbadge", x: r.left + r.width / 2, y: r.bottom }); }}
+    <div data-stat-trigger="" role="button" tabIndex={0} aria-label={`Qualification: ${passedPillars} of ${totalPillars} pillars met`} title={pulseTitle}
+      onClick={openQual}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
       style={{ display: "flex", alignItems: roomy ? "flex-start" : "center", gap: roomy ? 12 : 5, cursor: "pointer", flexShrink: 0, borderRadius: 8, padding: "2px 4px",
         paddingLeft: 16, borderLeft: `1px solid ${T.separator}` }}>
-      {roomy ? pillars.map((pl) => (
+      {roomy ? pillars.map((pl, i) => (
         <span key={pl.label} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
-          {pillarMark(pl, 20)}
+          {pillarMark(pl, 20, i)}
           <span style={{ fontSize: 9.5, fontWeight: 600, color: T.textSecondary, fontFamily: FONT, whiteSpace: "nowrap", lineHeight: 1 }}>{pl.label === "Res" ? "Reserves" : pl.label}</span>
         </span>
       )) : <>
-        {pillars.map((pl) => <span key={pl.label} title={pl.label === "Res" ? "Reserves" : pl.label} style={{ display: "inline-flex" }}>{pillarMark(pl, 16)}</span>)}
+        {pillars.map((pl, i) => <span key={pl.label} title={pl.label === "Res" ? "Reserves" : pl.label} style={{ display: "inline-flex" }}>{pillarMark(pl, 16, i)}</span>)}
         <span style={{ fontSize: 11, fontWeight: 700, color: T.text, fontFamily: FONT, marginLeft: 4, whiteSpace: "nowrap" }}>{passedPillars} of {totalPillars}</span>
       </>}
     </div>

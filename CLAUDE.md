@@ -227,6 +227,14 @@
   in the Overview (`hidePillarRow` on `CalculatorContent`): the section right
   under it and the top bar already show the pillars. The loan strip spans both
   columns there. A refinance and the standalone Calculator tab keep the row.
+- **A pillar cleared off screen pulses in the top bar (2026-12-02).** When a
+  pillar clears while the house is not on screen, its check in the top bar (the
+  status pill on a phone, which reads "See the house") pulses for 8 seconds and
+  a tap goes straight to the house instead of opening the pillar list. The
+  house holds the new stage until it is on screen, so the build plays on
+  arrival (`PillarHouse` follows `built` only while in view). Nothing pulses
+  while a file or scenario is loading in. Rules in `src/lib/pillarPulse.js`,
+  state in `UnifiedHeader.jsx`, ring is `.bp-pillar-pulse` in `index.css`.
 - Pre-Qualified? holds only the five pillars and the house they build
   (`src/components/PillarHouse.jsx`, CSS under `.bp-house` in `index.css`):
   each cleared pillar adds a stage (foundation, framing, walls, roof) and only
