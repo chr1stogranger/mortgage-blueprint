@@ -6188,7 +6188,8 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
               {renderRefreshButton(liveRefresh, refreshLiveListings, "Check for new listings")}
               </>}
               {isDesktop && !bellInBar && renderBellButton()}
-              {(isDesktop || livePrediction) && MAP_ENABLED && liveListings.length > 0 && renderListMapToggle(T.red, true)}
+              {/* Two columns: the switch sits beside the search instead, so the market line keeps the whole rail. */}
+              {(livePrediction || (isDesktop && !twoCol)) && MAP_ENABLED && liveListings.length > 0 && renderListMapToggle(T.red, true)}
               {!isDesktop && !bellInBar && renderBellButton()}
             </div>
           </div>
@@ -6226,7 +6227,7 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
                     </button>
                   )}
                 </div>
-                {!isDesktop && MAP_ENABLED && liveListings.length > 0 && renderListMapToggle(T.red, true)}
+                {(!isDesktop || twoCol) && MAP_ENABLED && liveListings.length > 0 && renderListMapToggle(T.red, true)}
               </div>
               {liveSearchLoading && (
                 <div style={{ fontSize: 12, color: T.textSecondary, fontFamily: FONT, marginTop: 6, paddingLeft: 4, animation: "ppPulse 1.2s ease infinite" }}>Looking up that property…</div>
@@ -6835,7 +6836,7 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
               <span style={{ fontSize: 12, fontWeight: 600, color: soldRefresh.note ? T.textSecondary : T.cyan, fontFamily: FONT, whiteSpace: "nowrap" }}>{soldRefresh.note || `${Math.max(0, fpListings.length - fpIdx - 1)}${fpHasMore && fpZipRef.current ? "+" : ""} left`}</span>
               {renderRefreshButton(soldRefresh, refreshSoldListings, "Check for new sales")}
               </>}
-              {(isDesktop || fpResult) && MAP_ENABLED && fpListings.length > 0 && renderListMapToggle(T.cyan, true)}
+              {(fpResult || (isDesktop && !twoCol)) && MAP_ENABLED && fpListings.length > 0 && renderListMapToggle(T.cyan, true)}
             </div>
           </div>
           {/* ── Address search — same bar as For Sale (Christo 2026-10-07):
@@ -6870,7 +6871,7 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
                     </button>
                   )}
                 </div>
-                {!isDesktop && MAP_ENABLED && fpListings.length > 0 && renderListMapToggle(T.cyan, true)}
+                {(!isDesktop || twoCol) && MAP_ENABLED && fpListings.length > 0 && renderListMapToggle(T.cyan, true)}
               </div>
               {fpSearchLoading && (
                 <div style={{ fontSize: 12, color: T.textSecondary, fontFamily: FONT, marginTop: 6, paddingLeft: 4, animation: "ppPulse 1.2s ease infinite" }}>Looking up that sale…</div>
