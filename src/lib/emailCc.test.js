@@ -29,6 +29,18 @@ describe("loanTeamCc", () => {
     const deal = [{ role: "loa", name: "No Email", email: "" }, { role: "processor", name: "Pat", email: "pat@co.com" }];
     expect(loanTeamCc(deal, [], "head@co.com", ["PAT@co.com"])).toEqual([]);
   });
+  it("copies a teammate with two roles once, at their work address", () => {
+    const two = [
+      { name: "Head Lo", email: "head@co.com", role: "lo", linked_los: [] },
+      { name: "Gee Na", email: "gee@gmail.com", role: "loa", linked_los: ["head@co.com"] },
+      { name: "Gee Na", email: "gee@co.com", role: "processor", linked_los: ["head@co.com"] },
+    ];
+    const cc = loanTeamCc([], two, "head@co.com");
+    expect(cc.map((c) => [c.email, c.name])).toEqual([["gee@co.com", "Gee Na"]]);
+    // A saved Deal Team that lists them in both slots still copies them once.
+    const deal = [{ role: "loa", name: "Gee Na", email: "gee@co.com" }, { role: "processor", name: "Gee Na", email: "Gee@Co.com" }];
+    expect(loanTeamCc(deal, two, "head@co.com").map((c) => c.email)).toEqual(["gee@co.com"]);
+  });
   it("copies the head LO when a team LO is the one sending", () => {
     const cc = loanTeamCc([], roster, "tess@co.com");
     expect(cc.map((c) => c.email)).toEqual(["head@co.com"]);

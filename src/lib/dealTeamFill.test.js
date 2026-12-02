@@ -50,6 +50,25 @@ describe("rosterLoanTeamFills", () => {
   });
 });
 
+describe("a teammate with a work address and a personal sign-in", () => {
+  const TWO = [
+    { name: "Head Lo", email: "head@work.com", role: "admin", linked_los: [] },
+    { name: "Gee Na", email: "gee@gmail.com", role: "loa", phone: "5550001111", linked_los: ["head@work.com", "other@work.com"] },
+    { name: "Gee Na", email: "gee@work.com", role: "processor", linked_los: ["head@work.com"] },
+    { name: "Solo Loa", email: "solo@gmail.com", role: "loa", linked_los: ["other@work.com"] },
+    { name: "Other Lo", email: "other@work.com", role: "lo", linked_los: [] },
+    { name: "Gee Na", email: "gee@otherteam.com", role: "loa", linked_los: ["someone@else.com"] },
+  ];
+  it("fills both of their slots at the work address", () => {
+    const fills = rosterLoanTeamFills([], TWO, "head@work.com");
+    expect(roles(fills)).toEqual({ lo: "head@work.com", loa: "gee@work.com", processor: "gee@work.com" });
+    expect(fills.find(f => f.role === "loa").phone).toBe("5550001111");
+  });
+  it("keeps a personal address when it is the only one on this LO's team", () => {
+    expect(roles(rosterLoanTeamFills([], TWO, "other@work.com"))).toEqual({ lo: "other@work.com", loa: "gee@gmail.com" });
+  });
+});
+
 describe("myRosterEmails", () => {
   it("does not treat a same-named assistant as the LO", () => {
     const roster = [{ name: "Sam", email: "a@x.com", role: "lo" }, { name: "Sam", email: "b@x.com", role: "loa" }];

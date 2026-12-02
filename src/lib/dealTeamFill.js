@@ -11,6 +11,17 @@ const HEAD_ROLES = ["admin", "lo"];
 
 const entry = (role, m) => ({ role, name: m.name || "", email: m.email || "", phone: m.phone || "", company: "", source: "team" });
 
+// One teammate can hold several rows too: a work address and the personal one
+// they sign in with (Gina: gmail to sign in, her team address for mail). A
+// slot filled from the personal row carries the work address instead, so the
+// Deal Team and the email CC row show each person once, at the right address.
+const PERSONAL_MAIL = /@(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail)\.[a-z.]+$/i;
+function atWorkAddress(m, rows) {
+  if (!PERSONAL_MAIL.test(low(m.email)) || !low(m.name)) return m;
+  const work = rows.find(x => low(x.name) === low(m.name) && low(x.email) && !PERSONAL_MAIL.test(low(x.email)));
+  return work ? { ...m, email: work.email, phone: m.phone || work.phone } : m;
+}
+
 /** Every address the signed-in LO is known by on the roster (always includes the sign-in address). */
 export function myRosterEmails(roster, signedInEmail) {
   const mine = low(signedInEmail);
@@ -50,10 +61,11 @@ export function rosterLoanTeamFills(team, roster, signedInEmail) {
   if (!has("lo")) fills.push(entry("lo", me));
   const mine = myRosterEmails(list, signedInEmail);
   const linkedToMe = (m) => Array.isArray(m.linked_los) && m.linked_los.some(x => mine.has(low(x)));
+  const myTeam = list.filter(m => !HEAD_ROLES.includes(m.role) && linkedToMe(m));
   for (const role of ["team_lo", "loa", "processor"]) {
     if (has(role)) continue;
-    const linked = list.find(m => m.role === role && linkedToMe(m));
-    if (linked) fills.push(entry(role, linked));
+    const linked = myTeam.find(m => m.role === role);
+    if (linked) fills.push(entry(role, atWorkAddress(linked, myTeam)));
   }
   return fills;
 }
