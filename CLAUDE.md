@@ -152,6 +152,17 @@
   (`*_ON_COLOR` in MortgageBlueprint.jsx) so toggles stay readable.
 
 ## Gotchas
+- **Supabase presence is the slow lane (2026-12-01).** Supabase closes the
+  channel of any client that updates presence more than a few times in a few
+  seconds ("Client presence rate limit exceeded" in the Realtime logs), and
+  that person drops out of the live room: no avatar, no pointer. Scroll
+  position went out through presence four times a second from 2026-11-30, so
+  Chris and Gina could not see each other in the same file.
+  `src/lib/presenceRoom.js` now writes presence on join and at most once per
+  15s; where a person is (scenario, tab, field, scroll, tax panel) goes out as
+  a `here` broadcast, and the room reopens if the server closes it. Anything
+  new that changes often goes through `sync.setPresenceInfo` (which uses the
+  broadcast) or its own broadcast event, never a direct `channel.track`.
 - **`/assets/` must never fall through to the SPA rewrite** (2026-10-31).
   `/assets/(.*)` carries `immutable, max-age=1y`, so a chunk requested a
   moment before it reached the edge got `index.html` cached under its name

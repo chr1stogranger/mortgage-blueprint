@@ -18,6 +18,7 @@ import { markSignInPending, confirmPendingSignIn } from './lastSignIn.js';
 import { Capacitor } from '@capacitor/core';
 import { EMBED } from './embed.js';
 import { readPendingFlyer } from './flyerLead.js';
+import { createPresenceRoom } from './presenceRoom.js';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -489,63 +490,9 @@ export function subscribeToVersionHistory(scenarioId, onNewVersion) {
  * @returns {{ channel, track, unsubscribe }}
  */
 export function createPresenceChannel(roomId, userInfo, location, onPresenceChange, onCursor) {
-  const supabase = getSupabaseClient();
-  if (!supabase) return { channel: null, track: () => {}, sendCursor: () => {}, unsubscribe: () => {} };
-
-  const tabKey = `${userInfo.email || 'anonymous'}#${Math.random().toString(36).slice(2, 10)}`;
-  const channel = supabase.channel(`presence:borrower:${roomId}`, {
-    config: { presence: { key: tabKey } },
-  });
-
-  let current = { scenario_id: location?.scenarioId || null, scenario_name: location?.scenarioName || '' };
-  let subscribed = false;
-  let pending = null;
-  const payload = () => ({
-    email: userInfo.email,
-    name: userInfo.name,
-    avatar_url: userInfo.avatarUrl,
-    user_type: userInfo.userType,
-    ...current,
-    online_at: new Date().toISOString(),
-  });
-
-  channel
-    .on('presence', { event: 'sync' }, () => {
-      const users = [];
-      for (const presences of Object.values(channel.presenceState())) {
-        if (presences.length > 0) users.push(presences[presences.length - 1]);
-      }
-      onPresenceChange(users);
-    })
-    // Live cursors ride broadcast, not presence: they change many times a
-    // second, and presence changes re-render the whole Blueprint.
-    .on('broadcast', { event: 'cursor' }, ({ payload }) => { if (payload && payload.email !== userInfo.email) onCursor?.(payload); })
-    .subscribe(async (status) => {
-      if (status === 'SUBSCRIBED') {
-        subscribed = true;
-        await channel.track(payload());
-      }
-    });
-
-  return {
-    channel,
-    // Merge into the tracked state (scenario_id, tab, field, field_active …)
-    // and re-broadcast. Rapid calls coalesce into one track per 150ms.
-    track: (partial = {}) => {
-      current = { ...current, ...partial };
-      if (!subscribed || pending) return;
-      pending = setTimeout(() => { pending = null; channel.track(payload()); }, 150);
-    },
-    sendCursor: (c) => {
-      if (!subscribed) return;
-      channel.send({ type: 'broadcast', event: 'cursor', payload: { email: userInfo.email, name: userInfo.name, ...c } });
-    },
-    unsubscribe: () => {
-      if (pending) clearTimeout(pending);
-      channel.untrack();
-      supabase.removeChannel(channel);
-    },
-  };
+  // Who's here goes through presence, where they are through broadcast: see
+  // lib/presenceRoom.js for why the two must stay apart.
+  return createPresenceRoom(getSupabaseClient(), roomId, userInfo, location, onPresenceChange, onCursor);
 }
 
 /**
