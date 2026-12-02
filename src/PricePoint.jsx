@@ -619,6 +619,39 @@ const collectHighlights = (text) => {
   return out;
 };
 
+// MLS remarks clamped to a number of lines (wide desktop layout). "Read more" shows only
+// when the text is actually cut off: the full text is measured against the clamp, never
+// guessed from a character count (Christo 2026-12-02: the button showed on remarks that
+// already fit in the box). Re-measures when the box changes width.
+export function ClampedRemarks({ text, T, accent, lines, lineH, expanded, onToggle }) {
+  const ref = useRef(null);
+  const [overflows, setOverflows] = useState(false);
+  const clampPx = lines * lineH;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    // scrollHeight is the full text's height whether or not the clamp is on
+    const measure = () => setOverflows(el.scrollHeight > clampPx + 2);
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, clampPx]);
+  const clamped = overflows && !expanded;
+  return (
+    <>
+      <div ref={ref} style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.6, fontFamily: FONT, position: "relative", overflow: "hidden", maxHeight: clamped ? clampPx : "none" }}>
+        {renderHighlightedDesc(text, T)}
+        {clamped && <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 36, background: `linear-gradient(transparent, ${T.inputBg})` }} />}
+      </div>
+      {overflows && (
+        <button onClick={onToggle} style={{ background: "none", border: "none", color: accent, fontSize: 11, fontWeight: 600, fontFamily: FONT, letterSpacing: 1, cursor: "pointer", padding: "6px 0 0", textTransform: "uppercase" }}>{expanded ? "Show less" : "Read more"}</button>
+      )}
+    </>
+  );
+}
+
 // desc string -> array of strings + <mark> nodes. Returns the raw string when
 // nothing matched so the common case allocates nothing.
 const renderHighlightedDesc = (text, T) => {
@@ -4622,23 +4655,15 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumb
     if (wide) {
       const mapUrl = getStaticMapUrl(mapPoint.lat, mapPoint.lng, mapPoint.approx, mapNeighbors);
       // Remarks: ~11 lines, then Read more (Christo 2026-10-07 — fully open
-      // ran 30+ lines on luxury listings). Three quarters of the row, so ~95
-      // chars a line; anything past ~950 chars overflows the clamp.
+      // ran 30+ lines on luxury listings). ClampedRemarks measures the text,
+      // so the button shows only when something is actually cut off.
       const DESC_LINE = 21; // 13px × 1.6
       // Short windows get fewer lines so the filled card still fits without
       // scrolling (~400px = the rest of the panel); 3 lines minimum.
       const descLines = wideFillH ? Math.max(3, Math.min(11, Math.floor((wideFillH - WIDE_MEDIA_MIN - 400) / DESC_LINE))) : 11;
-      const descMaxChars = descLines * 86; // ~86 chars a clamped line (950 ≈ 11 lines)
-      const descClamped = desc && desc.length > descMaxChars && !mlsExpanded;
       const wideDescEl = showExtras && desc ? (
         <div style={{ gridColumn: "span 3", minWidth: 0, background: T.inputBg, borderRadius: 10, padding: "12px 16px", border: `1px solid ${T.cardBorder}` }}>
-          <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.6, fontFamily: FONT, position: "relative", overflow: "hidden", maxHeight: descClamped ? DESC_LINE * descLines : "none" }}>
-            {renderHighlightedDesc(desc, T)}
-            {descClamped && <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 36, background: `linear-gradient(transparent, ${T.inputBg})` }} />}
-          </div>
-          {desc.length > descMaxChars && (
-            <button onClick={() => setMlsExpanded(!mlsExpanded)} style={{ background: "none", border: "none", color: accent, fontSize: 11, fontWeight: 600, fontFamily: FONT, letterSpacing: 1, cursor: "pointer", padding: "6px 0 0", textTransform: "uppercase" }}>{mlsExpanded ? "Show less" : "Read more"}</button>
-          )}
+          <ClampedRemarks text={desc} T={T} accent={accent} lines={descLines} lineH={DESC_LINE} expanded={mlsExpanded} onToggle={() => setMlsExpanded(!mlsExpanded)} />
         </div>
       ) : null;
       const pillH = 68;
