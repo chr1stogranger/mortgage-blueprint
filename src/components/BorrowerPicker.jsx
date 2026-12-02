@@ -243,6 +243,28 @@ export default function BorrowerPicker({
           {/* Import from Arive — build the client from an existing Arive file,
               prepopulated (numbers, property, FICO, deal team). Pinned to the top so
               it's reachable without scrolling past the client list. */}
+          {/* Close the open client (was the x on the old selected-client chip).
+              Hidden while searching so results stay at the top. */}
+          {activeBorrower && !searching && (
+            <div
+              onMouseDown={(e) => { e.preventDefault(); handleClear(e); closePicker(); }}
+              onMouseEnter={() => setHighlightIdx(-1)}
+              title="Closes this client. Their Blueprint stays saved."
+              style={{
+                display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px',
+                borderRadius: 8, cursor: 'pointer', transition: 'background 0.1s',
+                background: highlightIdx === -1 ? hoverBg : 'transparent',
+              }}
+            >
+              <Icon name="x" size={14} color={textTer} />
+              <div style={{
+                flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, color: textSec, fontFamily: FONT,
+                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+              }}>
+                Close {activeBorrower.name || 'this client'}
+              </div>
+            </div>
+          )}
           {onImportArive && (
             <div
               data-pick-idx={visible.length}
@@ -474,52 +496,23 @@ export default function BorrowerPicker({
     </div>
   );
 
+  // The trigger is always the plain search bar (Christo 2026-12-01): the open
+  // client's name is already in the page header and the highlighted Recent
+  // row, so a chip for it here was the same thing a third time. Closing the
+  // open client lives in the dropdown ("Close <name>").
   const renderTrigger = () => (
     <div
       onClick={openPicker}
       style={{
         display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', background: bg,
-        border: `1px solid ${activeBorrower ? accent + '40' : border}`,
+        border: `1px solid ${border}`,
         borderRadius: 10, cursor: 'pointer', transition: 'all 0.15s', minHeight: 34,
       }}
     >
-      {activeBorrower ? (
-        <>
-          <div style={{
-            width: 24, height: 24, borderRadius: '50%', background: `${accent}20`,
-            display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-          }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: accent }}>
-              {(activeBorrower.name || '?')[0].toUpperCase()}
-            </span>
-          </div>
-          {/* Name intentionally omitted: it already shows in the header breadcrumb and
-              the highlighted RECENT row, so repeating it here was redundant. Renaming
-              now lives in the Team tab. This slim chip shows the email + clear only. */}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 12, color: textTer, fontFamily: FONT, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {activeBorrower.email || 'Client selected'}
-            </div>
-          </div>
-          <Icon name="chevron-down" size={14} color={textTer} />
-          <div
-            onClick={handleClear}
-            style={{
-              width: 18, height: 18, borderRadius: '50%', background: 'rgba(255,255,255,0.06)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              cursor: 'pointer', flexShrink: 0, fontSize: 12, color: textTer,
-            }}
-          >&times;</div>
-        </>
-      ) : (
-        <>
-          <Icon name="search" size={14} color={textTer} />
-          <span style={{ flex: 1, fontSize: 12, color: textTer, fontFamily: FONT }}>
-            {loading ? 'Loading...' : 'Find or add client...'}
-          </span>
-          <Icon name="chevron-down" size={14} color={textTer} />
-        </>
-      )}
+      <Icon name="search" size={14} color={textTer} />
+      <span style={{ flex: 1, fontSize: 12, color: textTer, fontFamily: FONT }}>
+        {loading ? 'Loading...' : 'Find or add client...'}
+      </span>
     </div>
   );
 

@@ -13,6 +13,16 @@
  * Backward-compatible: against an older Ops deploy (no `class`/`leads`)
  * every loan is treated as live and no leads/links render.
  *
+ * Sort (2026-12-01): "Stage" groups by milestone (the default); "Recent" is
+ * one list, Blueprints opened or edited most recently on top. The pick sticks
+ * (localStorage `bp_pipeline_sort`).
+ *
+ * Flyers (2026-12-01): a fourth pill lists the book's flyers that have a
+ * property link (Ops Marketing tab). They live here and not in the sidebar
+ * (Christo 2026-12-01). A row opens what someone who scans the flyer sees and
+ * shows how many people signed in from it. Flyers are not loans, so they are
+ * kept out of All.
+ *
  * Layout (Grange): glass stat tiles (chrome) up top — Active loans / Leads /
  * Closed YTD / Funded volume YTD — then a SOLID T.card list (dense data
  * stays solid) grouped by milestone. FONT for names + figures (tabular-nums
@@ -22,7 +32,8 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
-import { fetchMyPipeline } from "../api.js";
+import { fetchMyPipeline, fetchMyFlyers } from "../api.js";
+import { readPipelineSort, writePipelineSort, splitByRecent, flyerKind, filterFlyers, flyerLeadsLabel } from "../lib/pipelineView.js";
 import PipelineImportModal from "./PipelineImportModal.jsx";
 
 // Milestone group order — mirrors the server's MY_PIPELINE_MILESTONES labels.
@@ -107,13 +118,15 @@ function agoLabel(ts) {
   return `updated ${hrs}h ago`;
 }
 
-export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, onOpenClient, importCtx, blueprintTouch = {} }) {
+export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, onOpenClient, onOpenFlyer, importCtx, blueprintTouch = {} }) {
   const font = FONT_PROP || FONT;
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null); // { kind: 'auth' | 'network', message }
   const [fetchedAt, setFetchedAt] = useState(null);
-  const [filter, setFilter] = useState("all"); // 'all' | 'live' | 'leads'
+  const [filter, setFilter] = useState("all"); // 'all' | 'live' | 'leads' | 'flyers'
+  const [sort, setSort] = useState(() => readPipelineSort()); // 'stage' | 'recent'
+  const [flyers, setFlyers] = useState([]);
   const [query, setQuery] = useState("");
   // Import-from-Arive (2026-07-18): the row currently in the import modal, and
   // rowId → Blueprint client id for rows imported this session (flips the
@@ -126,6 +139,8 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    // Flyers are their own request and never fail the pipeline (a miss = none).
+    fetchMyFlyers().then((f) => { if (mounted.current) setFlyers(f); });
     try {
       const res = await fetchMyPipeline();
       if (!mounted.current) return;
@@ -159,8 +174,12 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
 
   const q = query.trim().toLowerCase();
   const matches = (l) => !q || String(l.borrower || "").toLowerCase().includes(q);
-  const visibleLoans = filter === "leads" ? [] : loans.filter(matches);
-  const visibleLeads = filter === "live" ? [] : leads.filter(matches);
+  // The Flyers pill only exists while the book has flyers; fall back to All.
+  const view = filter === "flyers" && flyers.length === 0 ? "all" : filter;
+  const onFlyers = view === "flyers";
+  const visibleLoans = view === "leads" || onFlyers ? [] : loans.filter(matches);
+  const visibleLeads = view === "live" || onFlyers ? [] : leads.filter(matches);
+  const visibleFlyers = onFlyers ? filterFlyers(flyers, query) : [];
 
   // Most recently touched first inside each milestone (Christo 2026-09-24):
   // a row whose Blueprint anyone edited or opened (blueprintTouch, from the
@@ -181,7 +200,12 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   const leadGroups = LEAD_MILESTONE_ORDER
     .map((m) => [m, byTouch(visibleLeads.filter((l) => (l.milestone || "Leads") === m))])
     .filter(([, list]) => list.length > 0);
-  const groups = [...loanGroups, ...leadGroups];
+  // Recent: one list across every stage. Blueprints someone opened or edited
+  // come first, newest on top; the rest follow in stage order.
+  const recent = sort === "recent" ? splitByRecent([...visibleLoans, ...visibleLeads], touchedAt) : null;
+  const groups = recent
+    ? [["Recently used", recent.used], ["No recent Blueprint activity", recent.rest]].filter(([, list]) => list.length > 0)
+    : [...loanGroups, ...leadGroups];
   const visibleCount = visibleLoans.length + visibleLeads.length;
 
   const microLabel = {
@@ -257,14 +281,16 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
         ))}
       </div>
 
-      {/* Filter pills (All | Live | Leads) + borrower search */}
+      {/* Filter pills (All | Live | Leads | Flyers) + search + sort */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
         {[
           ["all", "All", loans.length + leads.length],
           ["live", "Live", loans.length],
           ["leads", "Leads", leads.length],
+          // Shown only when the book has a flyer with a property link.
+          ...(flyers.length > 0 ? [["flyers", "Flyers", flyers.length]] : []),
         ].map(([key, label, count]) => {
-          const active = filter === key;
+          const active = view === key;
           return (
             <button
               key={key}
@@ -288,7 +314,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search borrower…"
+            placeholder={onFlyers ? "Search address…" : "Search borrower…"}
             style={{ flex: 1, minWidth: 0, background: "transparent", border: "none", outline: "none", fontFamily: font, fontSize: 12.5, color: T.text }}
           />
           {query ? (
@@ -297,6 +323,35 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
             </button>
           ) : null}
         </div>
+        {/* Sort: a quieter two-way switch, apart from the filters (which pick
+            the rows; this picks their order). Flyers are always newest first. */}
+        {!onFlyers && (
+          <div role="group" aria-label="Sort" style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 2, padding: 2, borderRadius: 9999, background: T.card, border: `1px solid ${T.cardBorder}` }}>
+            <span style={{ ...microLabel, fontSize: 9.5, padding: "0 6px 0 10px" }}>Sort</span>
+            {[
+              ["stage", "Stage", "Grouped by where each file is in the process"],
+              ["recent", "Recent", "Blueprints opened or edited most recently on top"],
+            ].map(([key, label, tip]) => {
+              const active = sort === key;
+              return (
+                <button
+                  key={key}
+                  title={tip}
+                  aria-pressed={active}
+                  onClick={() => { setSort(key); writePipelineSort(key); }}
+                  style={{
+                    padding: "4px 12px", borderRadius: 9999, cursor: "pointer", border: "none",
+                    background: active ? `${T.accent}18` : "transparent",
+                    color: active ? T.accent : T.textSecondary,
+                    fontFamily: font, fontSize: 12, fontWeight: active ? 700 : 600,
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Error (network) */}
@@ -324,14 +379,72 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
       )}
 
       {/* Empty states */}
-      {!loading && !error && data && visibleCount === 0 && (
+      {!loading && !error && data && !onFlyers && visibleCount === 0 && (
         q
-          ? emptyCard("search", "No matches", `Nothing in ${filter === "all" ? "your pipeline" : filter === "live" ? "live loans" : "leads"} matches "${query.trim()}".`)
-          : filter === "leads"
+          ? emptyCard("search", "No matches", `Nothing in ${view === "all" ? "your pipeline" : view === "live" ? "live loans" : "leads"} matches "${query.trim()}".`)
+          : view === "leads"
             ? emptyCard("user", "No leads right now", "Arive leads assigned to you (Application, Qualification, Pre-Approved) will show up here.")
-            : filter === "live"
+            : view === "live"
               ? emptyCard("clipboard", "No active loans right now", "New Arive files assigned to you will show up here automatically.")
               : emptyCard("clipboard", "Nothing in your pipeline yet", "Arive loans and leads assigned to you will show up here automatically.")
+      )}
+
+      {/* Flyers: the book's flyers with a property link. Each opens what a
+          scanner sees; the count is how many people signed in from it. */}
+      {onFlyers && (
+        <div style={{ marginBottom: 14 }}>
+          <div style={{ ...microLabel, padding: "0 4px 6px" }}>Flyers · {visibleFlyers.length}</div>
+          {visibleFlyers.length === 0
+            ? emptyCard("search", "No matches", `No flyer matches "${query.trim()}".`)
+            : (
+              <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 14, overflow: "hidden" }}>
+                {visibleFlyers.map((f, i) => {
+                  const kind = flyerKind(f);
+                  const leadsLabel = flyerLeadsLabel(f.leads);
+                  return (
+                    <div key={f.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 14px", borderBottom: i < visibleFlyers.length - 1 ? `1px solid ${T.separator}` : "none" }}>
+                      <Icon name="home" size={15} style={{ color: T.textTertiary, flexShrink: 0 }} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontFamily: font, fontSize: 13.5, fontWeight: 600, color: T.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {f.label}
+                        </div>
+                        <div style={{ marginTop: 2, fontFamily: font, fontSize: 12, color: T.textSecondary }}>
+                          {kind ? `${kind} flyer` : "Flyer"}
+                          {f.updated_at ? <span style={{ color: T.textTertiary }}> · updated {fmtDate(f.updated_at)}</span> : null}
+                        </div>
+                      </div>
+                      {leadsLabel && (
+                        <span
+                          title={`${leadsLabel} signed in from this flyer`}
+                          style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", background: `${T.purple}18`, color: T.purple, borderRadius: 9999, padding: "3px 10px", fontFamily: font, fontSize: 11, fontWeight: 700 }}
+                        >
+                          {leadsLabel}
+                        </span>
+                      )}
+                      {onOpenFlyer && (
+                        <button
+                          onClick={() => onOpenFlyer(f)}
+                          title="Opens what someone who scans this flyer sees"
+                          style={{
+                            flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 5,
+                            padding: "3px 10px", borderRadius: 9999, cursor: "pointer",
+                            background: `${T.accent}14`, border: `1px solid ${T.accent}40`,
+                            color: T.accent, fontFamily: font, fontSize: 11, fontWeight: 700,
+                          }}
+                        >
+                          <Icon name="external-link" size={11} />
+                          Open
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          <div style={{ marginTop: 8, padding: "0 4px", fontFamily: font, fontSize: 11.5, color: T.textTertiary }}>
+            Flyers from the Ops Marketing tab that have a QR link. Open shows what someone who scans it sees.
+          </div>
+        </div>
       )}
 
       {/* Milestone-grouped list — solid card (dense data stays solid) */}

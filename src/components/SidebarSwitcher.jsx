@@ -5,13 +5,13 @@ import { FONT, MONO } from "../lib/fonts.js";
  *
  * Layout (mirrors the Cowork left panel):
  *   1. "Find or add client" entry  — opens BorrowerPicker (anchored dropdown
- *      on desktop, drawer on mobile)
+ *      on desktop, drawer on mobile). Always the plain search bar: the open
+ *      client shows in the page header and as the highlighted row below.
  *   2. Pinned blueprints           — starred, stable order
  *   3. Recent blueprints           — last 15 opened/edited, newest first
- *   4. Flyers                      — the book's flyers that have a property
- *      link (Ops Marketing tab), kept apart from clients on purpose. A row
- *      opens what someone who scans the flyer sees, and shows how many people
- *      signed in from it.
+ *
+ * Flyers are NOT here (Christo 2026-12-01): they live on My Pipeline's Flyers
+ * pill (LoPipelinePanel), so this rail stays clients only.
  *
  * Each row is one blueprint: status dot + client name + scenario name + a star
  * to pin/unpin. Clicking a row loads that blueprint via onOpen(entry).
@@ -48,12 +48,8 @@ export default function SidebarSwitcher({
   onTogglePin,
   isPinned,
   borrowerProps = {},
-  flyers = [],
-  onOpenFlyer,
   T = {},
 }) {
-  const [flyersOpen, setFlyersOpen] = React.useState(true);
-  const [flyersMore, setFlyersMore] = React.useState(false);
   const [recentsOpen, setRecentsOpen] = React.useState(true);
   // Two steps (Christo 2026-09-24): 5 at rest, "Show more" opens up to 10.
   const [recentsMore, setRecentsMore] = React.useState(false);
@@ -131,56 +127,6 @@ export default function SidebarSwitcher({
 
   const hasShelf = pinned.length > 0 || recents.length > 0;
 
-  // Two flyers can share a property (a Financing and a Buydown flyer for the
-  // same listing), so each row carries its kind.
-  const FLYER_KINDS = { openhouse: 'Financing', buydown: 'Buydown' };
-  const flyerRow = (f) => {
-    const kind = FLYER_KINDS[f.template] || '';
-    const street = String(f.label || '').split(',')[0] || f.label;
-    const tip = [
-      `${f.label}${kind ? ` · ${kind} flyer` : ''}`,
-      'Opens what someone who scans this flyer sees.',
-      f.leads ? `${f.leads} ${f.leads === 1 ? 'person has' : 'people have'} signed in from it.` : '',
-    ].filter(Boolean).join('\n');
-    return (
-      <div
-        key={f.id}
-        onClick={() => onOpenFlyer && onOpenFlyer(f)}
-        className="bp-sidebar-item"
-        title={tip}
-        style={{
-          display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px',
-          margin: '1px 6px', borderRadius: 8, cursor: 'pointer',
-          borderLeft: '3px solid transparent',
-        }}
-      >
-        <Icon name="home" size={13} color={textTer} />
-        <div style={{
-          flex: 1, minWidth: 0, fontSize: 13, fontWeight: 500, color: text, fontFamily: FONT,
-          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-        }}>
-          {street}
-        </div>
-        {kind && (
-          <span style={{
-            flexShrink: 0, fontFamily: MONO, fontSize: 9, fontWeight: 600,
-            textTransform: 'uppercase', letterSpacing: 0.6, color: textTer,
-          }}>
-            {kind}
-          </span>
-        )}
-        {f.leads > 0 && (
-          <span style={{
-            flexShrink: 0, minWidth: 18, textAlign: 'center', fontFamily: FONT, fontSize: 10.5, fontWeight: 700,
-            color: accent, background: `${accent}16`, borderRadius: 9999, padding: '2px 6px',
-          }}>
-            {f.leads}
-          </span>
-        )}
-      </div>
-    );
-  };
-
   return (
     <div style={{ paddingTop: 2 }}>
       {/* Find / add client */}
@@ -231,45 +177,6 @@ export default function SidebarSwitcher({
               }}>
               {recentsMore ? 'Show less' : `Show more (${Math.min(recents.length, 10) - 5})`}
               <span style={{ display: 'flex', transition: 'transform 0.18s ease', transform: recentsMore ? 'rotate(180deg)' : 'none' }}>
-                <Icon name="chevron-down" size={12} color={T.blue} />
-              </span>
-            </button>
-          )}
-        </>
-      )}
-
-      {flyers.length > 0 && (
-        <>
-          <div
-            onClick={() => setFlyersOpen((v) => !v)}
-            title={flyersOpen ? 'Hide flyers' : 'Show flyers'}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px 4px',
-              fontSize: 10, fontWeight: 600, color: textTer, fontFamily: FONT,
-              textTransform: 'uppercase', letterSpacing: '0.08em',
-              cursor: 'pointer', userSelect: 'none',
-            }}
-          >
-            <Icon name="home" size={11} color={textTer} />
-            Flyers
-            <span style={{
-              marginLeft: 'auto', display: 'flex', alignItems: 'center',
-              transition: 'transform 0.18s ease',
-              transform: flyersOpen ? 'rotate(0deg)' : 'rotate(-90deg)',
-            }}>
-              <Icon name="chevron-down" size={13} color={textTer} />
-            </span>
-          </div>
-          {flyersOpen && flyers.slice(0, flyersMore ? 15 : 5).map(flyerRow)}
-          {flyersOpen && flyers.length > 5 && (
-            <button type="button" onClick={() => setFlyersMore((v) => !v)}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 4, width: '100%', padding: '4px 14px 6px 32px',
-                background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left',
-                fontSize: 11, fontWeight: 600, color: T.blue, fontFamily: FONT,
-              }}>
-              {flyersMore ? 'Show less' : `Show more (${Math.min(flyers.length, 15) - 5})`}
-              <span style={{ display: 'flex', transition: 'transform 0.18s ease', transform: flyersMore ? 'rotate(180deg)' : 'none' }}>
                 <Icon name="chevron-down" size={12} color={T.blue} />
               </span>
             </button>

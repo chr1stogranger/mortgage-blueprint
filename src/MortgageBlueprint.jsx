@@ -103,7 +103,7 @@ import {
   searchAriveLoans, fetchAriveImport, fetchAriveUrlFor, fetchOpsContacts, fetchArivePendingImports, claimArivePendingImport, finishArivePendingImport, fetchRefiHandoff, markRefiOfferSent, fetchDealTeam, saveDealTeam,
   listStatements, signStatementUpload, putStatementToSignedUrl,
   fetchStatementDoc, deleteStatementDoc, extractStatements,
-  fetchSharedData, fetchSharedTeamPhotos, fetchLoPhoto, fetchListing, fetchListingPhotos, fetchMyFlyers, fetchLoCard, fetchPlan,
+  fetchSharedData, fetchSharedTeamPhotos, fetchLoPhoto, fetchListing, fetchListingPhotos, fetchLoCard, fetchPlan,
   saveSharedScenario, renameSharedScenario, deleteSharedScenario, reorderSharedScenarios,
 } from "./api";
 import { fetchScenarioRow, subscribeToBorrowerScenarios, saveScenarioVersion } from "./lib/supabaseClient";
@@ -4932,17 +4932,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   fetchListingPhotos(flyerToken).then((p) => { if (live) setListingPhotos(p); });
   return () => { live = false; };
  }, [flyerToken]);
- // ── Sidebar "Flyers" (loan officers): the book's flyers with a property link,
- // from Ops. Opening one loads what a scanner sees through the same ?listing=
- // path, as a fresh page so the open client is saved and set aside first (the
- // pagehide flush), exactly like scanning the QR on this device.
- const [myFlyers, setMyFlyers] = useState([]);
- useEffect(() => {
-  if (!isCloud || isBorrower) { setMyFlyers([]); return undefined; }
-  let live = true;
-  fetchMyFlyers().then((f) => { if (live) setMyFlyers(f); });
-  return () => { live = false; };
- }, [isCloud, isBorrower]);
+ // ── My Pipeline's Flyers pill (loan officers): LoPipelinePanel lists the
+ // book's flyers with a property link. Opening one loads what a scanner sees
+ // through the same ?listing= path, as a fresh page so the open client is
+ // saved and set aside first (the pagehide flush), exactly like scanning the
+ // QR on this device.
  const openFlyer = useCallback((f) => {
   if (!f?.token) return;
   try {
@@ -10371,8 +10365,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
         onOpen={openClient}
         onTogglePin={toggleBlueprintPin}
         isPinned={isBlueprintPinned}
-        flyers={myFlyers}
-        onOpenFlyer={openFlyer}
         T={T}
         borrowerProps={{
          borrowers: borrowerList,
@@ -11357,7 +11349,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ MY PIPELINE (LO only — per-LO Ops/Arive loans, B5) ═══ */}
 {tab === "pipeline" && isCloud && !isBorrower && (
  <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: T.textTertiary, fontFamily: FONT, fontSize: 13 }}>Loading Pipeline...</div>}>
-  <LoPipelinePanel T={T} FONT={FONT} auth={auth} isDesktop={isDesktop} blueprintTouch={blueprintTouch} onOpenClient={(entry) => { setTab("overview"); openClient(entry); }}
+  <LoPipelinePanel T={T} FONT={FONT} auth={auth} isDesktop={isDesktop} blueprintTouch={blueprintTouch} onOpenFlyer={openFlyer} onOpenClient={(entry) => { setTab("overview"); openClient(entry); }}
    importCtx={{
     // row.guid (sysGUID) is the Arive detail key; older deployed Ops rows
     // lack it — row.id then degrades to a friendly in-modal error.

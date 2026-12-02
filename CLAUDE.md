@@ -134,10 +134,23 @@
   loan officer. Nothing is sent for someone who only looks, and a sign-in
   started with no flyer on screen clears any pending one. Never save a flyer
   for a signed-in loan officer.
-- The sidebar's **Flyers** section (loan officers) lists the book's flyers
-  from Ops `_route=my-flyers` with a lead count each; a row opens
-  `/?listing=<token>`, the same thing a scanner sees. Kept out of Recent on
-  purpose. Scenarios are built in the flyer (Ops Marketing tab), never here.
+- **My Pipeline's Flyers pill** (loan officers, `LoPipelinePanel`) lists the
+  book's flyers from Ops `_route=my-flyers` with a lead count each; Open goes
+  to `/?listing=<token>`, the same thing a scanner sees. Flyers are not loans,
+  so they stay out of All, and they are **not in the sidebar** (Christo
+  2026-12-01: the rail is clients only). Scenarios are built in the flyer (Ops
+  Marketing tab), never here.
+
+## My Pipeline sort, and the sidebar search bar (2026-12-01)
+- My Pipeline has a **Sort: Stage | Recent** switch beside the filter pills
+  (the pick sticks, localStorage `bp_pipeline_sort`). Stage groups by
+  milestone. Recent is one list: Blueprints opened or edited most recently on
+  top (`blueprintTouch`, the same feed as the sidebar's Recent), then the rest
+  in stage order. Pure helpers in `src/lib/pipelineView.js`.
+- The sidebar's "Find or add client" bar is **always a plain search bar**. It
+  never turns into a chip for the open client: the name is already in the page
+  header and on the highlighted Recent row. Closing the open client is the
+  "Close <name>" row at the top of the search dropdown.
 
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
