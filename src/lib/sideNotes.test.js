@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SIDE_NOTES_DEFAULTS, normalizeSideNotes, parseYmd, toYmd, addDays, daysBetween, escrowSchedule, supplementalEstimate, keyDates, inDays } from "./sideNotes.js";
+import { SIDE_NOTES_DEFAULTS, normalizeSideNotes, parseYmd, toYmd, addDays, daysBetween, escrowSchedule, supplementalEstimate, keyDates, inDays, pmiByDown, pmiDropOff } from "./sideNotes.js";
 
 const cents = (n) => Math.round(n * 100) / 100;
 
@@ -89,6 +89,55 @@ describe("supplementalEstimate", () => {
   });
   it("never goes negative", () => {
     expect(supplementalEstimate({ yearlyTax: 4000, sellerTaxes: 5000 }).total).toBe(0);
+  });
+});
+
+describe("pmiByDown", () => {
+  const rateFor = (ltv) => (ltv > 0.95 ? 0.0058 : ltv > 0.90 ? 0.0038 : ltv > 0.85 ? 0.0030 : 0.0019);
+  it("prices each down payment off its own loan", () => {
+    const rows = pmiByDown({ price: 1000000, rateFor });
+    expect(rows.map((r) => r.downPct)).toEqual([3, 5, 10, 15, 20]);
+    expect(rows.map((r) => r.ltv)).toEqual([0.97, 0.95, 0.9, 0.85, 0.8]);
+    expect(cents(rows[1].monthly)).toBe(cents((950000 * 0.0038) / 12));   // 5% down → 95% bucket
+    expect(cents(rows[2].monthly)).toBe(cents((900000 * 0.0030) / 12));
+  });
+  it("has no PMI at 20% down, whatever the card says", () => {
+    const rows = pmiByDown({ price: 1000000, rateFor: () => 0.01 });
+    expect(rows[4]).toMatchObject({ downPct: 20, rate: 0, monthly: 0 });
+  });
+});
+
+describe("pmiDropOff", () => {
+  // $950,000 at 7% for 30 years on a $1,000,000 home.
+  const base = { loan: 950000, annualRate: 7, termYears: 30, value: 1000000, firstPayment: parseYmd("2027-03-01") };
+  it("finds the payments that reach 80% and 78%", () => {
+    const d = pmiDropOff(base);
+    // Check against the closed-form balance instead of trusting the loop.
+    const mr = 0.07 / 12, n = 360;
+    const pmt = (950000 * mr) / (1 - Math.pow(1 + mr, -n));
+    const bal = (k) => 950000 * Math.pow(1 + mr, k) - pmt * ((Math.pow(1 + mr, k) - 1) / mr);
+    expect(bal(d.at80.n)).toBeLessThanOrEqual(800000.01);
+    expect(bal(d.at80.n - 1)).toBeGreaterThan(800000);
+    expect(bal(d.at78.n)).toBeLessThanOrEqual(780000.01);
+    expect(bal(d.at78.n - 1)).toBeGreaterThan(780000);
+    expect(d.at78.n).toBeGreaterThan(d.at80.n);
+  });
+  it("dates each one from the first payment", () => {
+    const d = pmiDropOff(base);
+    const first = parseYmd("2027-03-01");
+    expect(toYmd(d.at80.date)).toBe(toYmd(new Date(first.getFullYear(), first.getMonth() + d.at80.n - 1, 1)));
+    expect(pmiDropOff({ ...base, firstPayment: null }).at80.date).toBe(null);
+  });
+  it("is null for a loan already there, and for inputs that make no schedule", () => {
+    const d = pmiDropOff({ ...base, loan: 790000 });
+    expect(d.at80).toBe(null);
+    expect(d.at78.n).toBeGreaterThan(0);
+    expect(pmiDropOff({ ...base, value: 0 })).toBe(null);
+    expect(pmiDropOff({ ...base, termYears: 0 })).toBe(null);
+  });
+  it("handles a 0% rate", () => {
+    const d = pmiDropOff({ loan: 900000, annualRate: 0, termYears: 30, value: 1000000 });
+    expect(d.at80.n).toBe(40);   // $2,500 a month off $900,000 → $800,000 after 40
   });
 });
 

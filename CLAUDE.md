@@ -154,9 +154,17 @@
 
 ## Side Notes panel (2026-12-01)
 - The old spreadsheet's "Side Notes" column: a docked right panel
-  (`src/components/SideNotesPanel.jsx`) with reference cards. First three:
-  Property tax (with the first-year supplemental bill, California purchases),
-  Escrow account (first 12 payments) and Dates (contract, lock, after closing).
+  (`src/components/SideNotesPanel.jsx`) with reference cards: Property tax
+  (with the first-year supplemental bill, California purchases), Escrow account
+  (first 12 payments), Mortgage insurance (PMI by down payment and when it
+  comes off; FHA and USDA get their own rate and how long it stays), Dates
+  (contract, lock, after closing), Assets (accounts, what covers closing and
+  reserves) and Loan notes.
+- **Loan notes is the Notes tab's page, not a second notes store.** The card
+  reads `notesApi` (Ops storage, never `state_data`), its quick-add appends a
+  text block to that page, and a borrower's panel has the card exactly when
+  they have the tab ("Visible to client" on, something written). The loan
+  officer's card says ONLY YOU until that switch is on.
 - **Views, not copies.** Every figure is one the Blueprint already calculates;
   the math helpers are in `src/lib/sideNotes.js`. The only stored inputs are the
   scenario's `sideNotes` (seller's tax bill, ratified date, contingency days,

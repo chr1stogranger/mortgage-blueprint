@@ -3,16 +3,20 @@ import { createPortal } from "react-dom";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon";
 import { toYmd, parseYmd, inDays } from "../lib/sideNotes.js";
+import { evalCalcLines, formatCalc } from "../lib/noteCalc.js";
 
 // ── Side Notes — the docked right panel (Chris 2026-12-01) ──
 // The old spreadsheet's "Side Notes" column: reference cards that sit beside
-// the Blueprint instead of inside it. First three cards: Property tax, Escrow
-// account and Dates.
+// the Blueprint instead of inside it: Property tax, Escrow account, Mortgage
+// insurance, Dates, Assets and Loan notes.
 //
 // Views, not copies. Every figure is one the Blueprint already calculates
-// (MortgageBlueprint hands them in as `tax`, `escrow`, `dates`); the only new
-// inputs are the handful under the scenario's `sideNotes` (lib/sideNotes.js),
-// which save and sync like any other field.
+// (MortgageBlueprint hands them in as `tax`, `escrow`, `mi`, `dates`,
+// `assets`); the only new inputs are the handful under the scenario's
+// `sideNotes` (lib/sideNotes.js), which save and sync like any other field.
+// Loan notes is a window onto the Notes tab's own page (components/NotesTab):
+// same storage, same "Visible to client" switch, so a borrower's panel has the
+// card only when that switch is on.
 //
 // It docks like the property-tax site and the Live PDF: the page squeezes to
 // make room, a window too narrow to spare ~760px floats it over the right
@@ -30,7 +34,10 @@ export const SIDE_PANEL_W_KEY = "bp_side_notes_w";
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const fmtDay = (d) => (d ? d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) }) : "");
 
-const CARDS = [["tax", "Taxes"], ["escrow", "Escrow"], ["dates", "Dates"]];
+const fmtMonth = (d) => (d ? d.toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "");
+const yearsIn = (n) => { const y = Math.floor(n / 12), m = n % 12; return [y ? `${y} yr` : "", m ? `${m} mo` : ""].filter(Boolean).join(" "); };
+
+const CARDS = [["tax", "Taxes"], ["escrow", "Escrow"], ["mi", "PMI"], ["dates", "Dates"], ["assets", "Assets"], ["notes", "Notes"]];
 
 // ── Small pieces ──
 // Module-level on purpose: defined inside the panel they would be new
@@ -84,8 +91,29 @@ function Stat({ k, v, color }) {
   </div>
  );
 }
-function Card({ id, title, sub, jump, jumpLabel, children }) {
+// Loan notes can't sit in the header: adding one mustn't lose its text when
+// the panel re-renders, so it keeps its own draft.
+function QuickNote({ onAdd }) {
+ const { T } = useContext(Look);
+ const [text, setText] = useState("");
+ const add = () => { const t = text.trim(); if (!t) return; onAdd(t); setText(""); };
+ return (
+  <div style={{ display: "flex", alignItems: "flex-end", gap: 8, padding: "8px 12px", borderTop: `1px solid ${T.separator}` }}>
+   <textarea aria-label="Add a note" placeholder="Add a note" rows={1} value={text} onChange={(e) => setText(e.target.value)}
+    onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); add(); } }}
+    style={{ ...fieldOf(T), flex: 1, minWidth: 0, fontWeight: 500, padding: "6px 9px", resize: "vertical", minHeight: 32, maxHeight: 160, lineHeight: 1.4 }} />
+   <button type="button" onClick={add} disabled={!text.trim()}
+    style={{ height: 32, border: "none", borderRadius: 9999, padding: "0 14px", background: T.cta || T.blue, color: "#fff", fontFamily: FONT, fontSize: 12, fontWeight: 700, cursor: text.trim() ? "pointer" : "default", opacity: text.trim() ? 1 : 0.45, flexShrink: 0 }}>
+    Add
+   </button>
+  </div>
+ );
+}
+function Card({ id, title, sub, jump, jumpLabel, tag, children }) {
  const { T, showShared } = useContext(Look);
+ // tag: "private" marks a card only the loan officer has; otherwise the
+ // loan officer's cards say the client sees them.
+ const shared = tag ? tag === "shared" : showShared;
  return (
   <section data-side-card={id} aria-label={title}
    style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, boxShadow: T.cardShadow, overflow: "hidden", flexShrink: 0 }}>
@@ -93,9 +121,14 @@ function Card({ id, title, sub, jump, jumpLabel, children }) {
     <div style={{ flex: 1, minWidth: 0, color: T.subHeadText, fontWeight: 700 }}>
      {title}{sub ? <span style={{ fontWeight: 500, color: T.textSecondary }}> {sub}</span> : null}
     </div>
-    {showShared && (
+    {shared && (
      <span title="The client sees this card on their Blueprint" style={{ display: "inline-flex", alignItems: "center", gap: 4, fontFamily: MONO, fontSize: 9, letterSpacing: "0.12em", color: T.textSecondary }}>
       <Icon name="eye" size={12} />SHARED
+     </span>
+    )}
+    {tag === "private" && (
+     <span title="Only you see this card. Turn on Visible to client in Notes to share it." style={{ display: "inline-flex", alignItems: "center", gap: 4, fontFamily: MONO, fontSize: 9, letterSpacing: "0.12em", color: T.textSecondary }}>
+      <Icon name="lock" size={12} />ONLY YOU
      </span>
     )}
     {jump && (
@@ -117,6 +150,8 @@ export default function SideNotesPanel({
  readOnly = false,       // a borrower reads; the loan officer (or the owner) edits
  showShared = false,     // the loan officer sees which cards the client sees
  fmt2, tax, escrow, dates, notes, setNote, setClosing,
+ mi, assets,
+ loanNotes = null,       // the Notes tab's page, or null when this person has none to see
  onJump, onOpenRates, strip = null, onLocal, follow = null, Note,
 }) {
  const bodyRef = useRef(null);
@@ -282,6 +317,52 @@ export default function SideNotesPanel({
   </Card>
  );
 
+ // ── Mortgage insurance ──
+ const fmt0 = (v) => fmt2(Math.round(Number(v) || 0)).replace(/\.00$/, "");   // whole dollars
+ const pad = { padding: "10px 14px", color: T.textSecondary };
+ const miCols = "minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1fr)";
+ const miCard = (
+  <Card id="mi" title={mi.kind === "mip" ? "FHA mortgage insurance" : mi.kind === "usda" ? "USDA annual fee" : "Mortgage insurance"} sub={mi.kind === "pmi" ? "PMI" : ""}
+   jump={onJump ? () => onJump("mi") : null} jumpLabel="Go to the monthly payment in the Blueprint">
+   {mi.kind === "none" ? <div style={pad}>{mi.why}</div> : (<>
+    <Row l="Loan amount">{fmt0(mi.loan)}</Row>
+    <Row l="Loan to value">{pctOf(mi.ltv, 2)}</Row>
+    {mi.kind === "pmi" && <Row l="Credit score" sub={mi.ficoNote}>{mi.fico}</Row>}
+    <Row l={mi.kind === "pmi" ? "PMI rate" : "Yearly rate"} sub={mi.rateNote} last>{pctOf(mi.rate, 2)}</Row>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, padding: "8px 14px", background: T.subFoot, borderTop: `1px solid ${T.separator}` }}>
+     <Stat k="Monthly" v={fmt2(mi.monthly)} color={T.blue} />
+     <Stat k="Yearly" v={fmt2(mi.monthly * 12)} />
+    </div>
+    {mi.byDown && (<>
+     <div style={{ borderTop: `1px solid ${T.cardBorder}` }}><Group>PMI by down payment</Group></div>
+     <div style={{ display: "grid", gridTemplateColumns: miCols, columnGap: 6, padding: "4px 14px", borderBottom: `1px solid ${T.separator}`, ...label, fontSize: 9 }}>
+      <span>Down</span><span style={{ textAlign: "right" }}>Loan</span><span style={{ textAlign: "right" }}>Rate</span><span style={{ textAlign: "right" }}>Monthly</span>
+     </div>
+     {mi.byDown.map((r, i) => {
+      const cur = r.downPct === mi.curDown;
+      return (
+       <div key={r.downPct} style={{ display: "grid", gridTemplateColumns: miCols, columnGap: 6, alignItems: "center", padding: "5px 14px", fontSize: 12, borderBottom: i === mi.byDown.length - 1 ? "none" : `1px solid ${T.separator}`, background: cur ? `${T.blue}14` : "transparent", fontWeight: cur ? 800 : 500 }}>
+        <span style={{ color: T.text }}>{r.downPct}%</span>
+        <span style={{ textAlign: "right", color: T.textSecondary }}>{fmt0(r.loan)}</span>
+        <span style={{ textAlign: "right", color: T.textSecondary }}>{r.rate > 0 ? pctOf(r.rate, 2) : ""}</span>
+        <span style={{ textAlign: "right", color: T.text, fontWeight: cur ? 800 : 700 }}>{r.rate > 0 ? fmt2(r.monthly) : "None"}</span>
+       </div>
+      );
+     })}
+    </>)}
+    {mi.drop && (mi.drop.at80 || mi.drop.at78) && (<>
+     <div style={{ borderTop: `1px solid ${T.cardBorder}` }}><Group>When it comes off</Group></div>
+     {mi.drop.at80 && <Row l="You can ask to drop it" sub="at 80% of the value">{mi.drop.at80.date ? fmtMonth(mi.drop.at80.date) : yearsIn(mi.drop.at80.n)}</Row>}
+     {mi.drop.at78 && <Row l="Ends on its own" sub="at 78%" last>{mi.drop.at78.date ? fmtMonth(mi.drop.at78.date) : yearsIn(mi.drop.at78.n)}</Row>}
+     <div style={{ padding: "8px 14px", fontSize: 12, color: T.textSecondary, borderTop: `1px solid ${T.separator}` }}>
+      On the regular payment schedule. Extra principal or a new appraisal can get there sooner.
+     </div>
+    </>)}
+    {mi.lifeNote && <div style={{ padding: "8px 14px", fontSize: 12, color: T.textSecondary, borderTop: `1px solid ${T.separator}` }}>{mi.lifeNote}</div>}
+   </>)}
+  </Card>
+ );
+
  // ── Dates ──
  const byId = (list, id) => list.find((r) => r.id === id);
  const shown = (r) => (r?.date ? fmtDay(r.date) : <Empty />);
@@ -341,6 +422,85 @@ export default function SideNotesPanel({
   </Card>
  );
 
+ // ── Assets ──
+ const quiet = (t) => <span style={{ color: T.textTertiary, fontWeight: 500 }}>{t}</span>;
+ const covered = (gap) => (gap >= 0
+  ? <span style={{ color: T.green }}>Covered</span>
+  : <span style={{ color: T.orange }}>{`Short ${fmt0(-gap)}`}</span>);
+ const assetCols = "minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr)";
+ const hasAssets = assets.rows.length > 0 || assets.saleProceeds > 0;
+ const assetsCard = (
+  <Card id="assets" title="Assets" sub={assets.rows.length ? `${assets.rows.length} account${assets.rows.length === 1 ? "" : "s"}` : ""}
+   jump={onJump ? () => onJump("assets") : null} jumpLabel="Go to Assets in the Blueprint">
+   {!hasAssets ? (
+    <div style={pad}>No accounts entered yet. Add them under Assets to see what covers closing and reserves.</div>
+   ) : (<>
+    <div style={{ display: "grid", gridTemplateColumns: assetCols, columnGap: 6, padding: "5px 14px", borderBottom: `1px solid ${T.separator}`, ...label, fontSize: 9 }}>
+     <span>Account</span><span style={{ textAlign: "right" }}>Value</span><span style={{ textAlign: "right" }}>For closing</span>
+    </div>
+    {assets.rows.map((r) => (
+     <div key={r.id} style={{ display: "grid", gridTemplateColumns: assetCols, columnGap: 6, alignItems: "center", padding: "5px 14px", fontSize: 12.5, borderBottom: `1px solid ${T.separator}` }}>
+      <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: T.text, fontWeight: 600 }}>
+       {r.name}{r.type && r.type !== r.name ? <span style={{ color: T.textTertiary, fontWeight: 500, fontSize: 11.5 }}> {r.type}</span> : null}
+      </span>
+      <span style={{ textAlign: "right", color: T.textSecondary }}>{fmt0(r.value)}</span>
+      <span style={{ textAlign: "right", fontWeight: 700, color: T.text }}>{r.forClosing > 0 ? fmt0(r.forClosing) : ""}</span>
+     </div>
+    ))}
+    {assets.saleProceeds > 0 && (
+     <div style={{ display: "grid", gridTemplateColumns: assetCols, columnGap: 6, alignItems: "center", padding: "5px 14px", fontSize: 12.5, borderBottom: `1px solid ${T.separator}` }}>
+      <span style={{ color: T.text, fontWeight: 600 }}>Sale proceeds <span style={{ color: T.textTertiary, fontWeight: 500, fontSize: 11.5 }}>home being sold</span></span>
+      <span style={{ textAlign: "right", color: T.textSecondary }}>{fmt0(assets.saleProceeds)}</span>
+      <span style={{ textAlign: "right", fontWeight: 700, color: T.text }}>{fmt0(assets.saleProceeds)}</span>
+     </div>
+    )}
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8, padding: "8px 14px", background: T.subFoot, borderBottom: `1px solid ${T.separator}` }}>
+     <Stat k="Total" v={fmt0(assets.total)} />
+     <Stat k="For closing" v={fmt0(assets.forClosing)} color={T.blue} />
+     <Stat k="Reserves counted" v={fmt0(assets.reserves)} />
+    </div>
+    <Row l="Cash to close" sub={assets.need > 0 ? `needs ${fmt0(assets.need)}` : null}>
+     {assets.need <= 0 ? quiet("None needed") : assets.forClosing <= 0 ? quiet("Nothing marked for closing") : covered(assets.forClosing - assets.need)}
+    </Row>
+    <Row l="Reserves" sub={assets.reserveMonths > 0 ? `${assets.reserveMonths} months, ${fmt0(assets.reservesReq)}` : null} last>
+     {assets.reserveMonths <= 0 ? quiet("None required") : assets.reserves <= 0 ? quiet("None counted yet") : covered(assets.reserves - assets.reservesReq)}
+    </Row>
+   </>)}
+  </Card>
+ );
+
+ // ── Loan notes: the Notes tab's page, read here, edited there ──
+ const notesCard = loanNotes ? (
+  <Card id="notes" title="Loan notes" tag={loanNotes.mine ? (loanNotes.visible ? "shared" : "private") : undefined}
+   jump={loanNotes.onOpen || null} jumpLabel="Open the Notes page">
+   {loanNotes.status === "loading" ? <div style={pad}>Loading notes…</div>
+    : loanNotes.status === "error" ? <div style={pad}>The notes didn't load. Open the Notes page to try again.</div>
+    : loanNotes.blocks.length === 0 ? <div style={pad}>No notes on this scenario yet.</div>
+    : loanNotes.blocks.map((b, i) => (
+     <div key={b.id || i} style={{ padding: "8px 14px", borderBottom: i === loanNotes.blocks.length - 1 ? "none" : `1px solid ${T.separator}` }}>
+      {b.type === "image" ? (<>
+       {loanNotes.images[b.image]
+        ? <img src={loanNotes.images[b.image]} alt={b.caption || "Screenshot"} style={{ display: "block", maxWidth: "100%", height: "auto", borderRadius: 8, border: `1px solid ${T.separator}` }} />
+        : quiet("Screenshot (open Notes to see it)")}
+       {b.caption ? <div style={{ fontSize: 12, color: T.textSecondary, marginTop: 4 }}>{b.caption}</div> : null}
+      </>) : b.type === "calc" ? (() => {
+       const res = evalCalcLines(b.text, loanNotes.vars);
+       return String(b.text || "").split("\n").map((line, j) => (line.trim() ? (
+        <div key={j} style={{ display: "flex", justifyContent: "space-between", gap: 12, minHeight: 20 }}>
+         <span style={{ color: T.textSecondary, minWidth: 0, overflowWrap: "anywhere" }}>{line}</span>
+         <span style={{ fontWeight: 700, color: res[j]?.error ? T.orange : T.text, whiteSpace: "nowrap" }}>{res[j]?.error ? "?" : formatCalc(res[j]?.value, res[j]?.kind)}</span>
+        </div>
+       ) : null));
+      })() : (
+       <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: T.text }}>{b.text}</div>
+      )}
+     </div>
+    ))}
+   {loanNotes.onAdd && loanNotes.status === "ready" && <QuickNote onAdd={loanNotes.onAdd} />}
+  </Card>
+ ) : null;
+ const chips = CARDS.filter(([id]) => id !== "notes" || loanNotes);
+
  const panel = (
   <aside aria-label="Side Notes" data-side-notes=""
    style={{ position: "fixed", top: docked ? "var(--bp-header-h, 96px)" : 0, right: 0, bottom: 0, width: docked ? width : "100%",
@@ -363,7 +523,7 @@ export default function SideNotesPanel({
      </button>
     </div>
     <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "6px 12px 8px", borderTop: `1px solid ${H.line}`, overflowX: "auto" }}>
-     {CARDS.map(([id, name]) => (
+     {chips.map(([id, name]) => (
       <button key={id} type="button" onClick={() => { setActive(id); scrollToCard(id); }} aria-pressed={active === id}
        style={{ border: "none", borderRadius: 9999, padding: docked ? "5px 12px" : "8px 14px", fontFamily: FONT, fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", cursor: "pointer",
         background: active === id ? H.on : H.chip, color: active === id ? H.onText : H.chipText }}>
@@ -391,7 +551,10 @@ export default function SideNotesPanel({
    <div ref={bodyRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", position: "relative", padding: "12px 14px calc(18px + env(safe-area-inset-bottom, 0px))", display: "flex", flexDirection: "column", gap: 12, pointerEvents: dragging ? "none" : "auto" }}>
     {taxCard}
     {escrowCard}
+    {miCard}
     {datesCard}
+    {assetsCard}
+    {notesCard}
    </div>
   </aside>
  );

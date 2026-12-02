@@ -168,5 +168,61 @@ export function keyDates({ closing, notes, isRefi = false, california = false, t
   return { contract, lock, after, lockShort, next };
 }
 
+/**
+ * Conventional PMI at each common down payment, for the "what would more
+ * down save me" table.
+ *
+ *   price    purchase price
+ *   rateFor  (ltv fraction) → annual PMI rate as a fraction; the caller owns
+ *            the rate card and any chart overrides
+ *   downs    down payments to show, in percent
+ *
+ * Rows: { downPct, loan, ltv, rate, monthly }. At 80% or under there is no
+ * PMI, whatever rateFor says.
+ */
+export function pmiByDown({ price, rateFor, downs = [3, 5, 10, 15, 20] }) {
+  const p = Math.max(0, Number(price) || 0);
+  return downs.map((downPct) => {
+    const ltv = Math.round((100 - downPct) * 100) / 10000;
+    const loan = p * ltv;
+    const rate = ltv > 0.80 ? Math.max(0, Number(rateFor(ltv)) || 0) : 0;
+    return { downPct, loan, ltv, rate, monthly: (loan * rate) / 12 };
+  });
+}
+
+/**
+ * When conventional PMI comes off on the regular payment schedule: the
+ * borrower can ask at 80% of the original value, and it ends on its own at
+ * 78%. Extra principal or a new appraisal can get there sooner; this is the
+ * schedule alone.
+ *
+ *   loan, annualRate (percent, 7.25), termYears, value (original)
+ *   firstPayment   Date of payment 1 (optional; adds a date to each answer)
+ *
+ * Returns { at80, at78 }, each { n, date } (n = the payment that gets
+ * there, date null without firstPayment), or null for one already there or
+ * never reached. null overall when the inputs can't make a schedule.
+ */
+export function pmiDropOff({ loan, annualRate, termYears, value, firstPayment = null }) {
+  const L = Number(loan) || 0;
+  const V = Number(value) || 0;
+  const n = Math.round((Number(termYears) || 0) * 12);
+  if (L <= 0 || V <= 0 || n <= 0) return null;
+  const mr = (Number(annualRate) || 0) / 100 / 12;
+  const pmt = mr > 0 ? (L * mr) / (1 - Math.pow(1 + mr, -n)) : L / n;
+  const when = (target) => {
+    if (L <= target) return null;
+    let bal = L;
+    for (let i = 1; i <= n; i++) {
+      bal = bal * (1 + mr) - pmt;
+      if (bal <= target + 0.005) {
+        return { n: i, date: firstPayment ? new Date(firstPayment.getFullYear(), firstPayment.getMonth() + i - 1, 1) : null };
+      }
+    }
+    return null;
+  };
+  return { at80: when(V * 0.80), at78: when(V * 0.78) };
+}
+
 /** "today", "tomorrow", "in 12 days". */
 export const inDays = (n) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);

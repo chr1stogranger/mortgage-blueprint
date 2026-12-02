@@ -53,7 +53,7 @@ import Icon from "./Icon";
 import { CA_TAX_HUB_URL } from "./lib/seoPaths.js";
 import TaxSitePanel, { TAX_PANEL_MIN_W, TAX_PANEL_MAX_W, canFrameTaxSite, openTaxSitePanel } from "./components/TaxSitePanel.jsx";
 import SideNotesPanel, { SIDE_PANEL_MIN_W, SIDE_PANEL_MAX_W, SIDE_PANEL_W_KEY } from "./components/SideNotesPanel.jsx";
-import { SIDE_NOTES_DEFAULTS, normalizeSideNotes, escrowSchedule, supplementalEstimate, keyDates } from "./lib/sideNotes.js";
+import { SIDE_NOTES_DEFAULTS, normalizeSideNotes, escrowSchedule, supplementalEstimate, keyDates, pmiByDown, pmiDropOff } from "./lib/sideNotes.js";
 import MobileTabBar, { MOBILE_TAB_BAR_HEIGHT, useKeyboardOpen } from "./components/MobileTabBar.jsx";
 import { logTeamTap, setTeamTapContext } from "./lib/teamTap.js";
 import { teamPeople, TeamSidebarBlock, TeamRail, TeamStrip, TeamSheetBody, TEAM_STRIP_HEIGHT } from "./components/TeamContact.jsx";
@@ -10001,6 +10001,33 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const me = String(auth?.user?.email || "").toLowerCase();
   const watchers = leadOn ? sync.onlineUsers.filter(u => u.user_type !== 'lo' && String(u.email || "").toLowerCase() !== me) : [];
   const clientName = String(activeBorrower?.name || borrowerName || "").trim();
+  // Mortgage insurance: the loan's own figures, whichever kind it carries.
+  const miLoan = isRefi ? (calc.refiNewLoanAmt || 0) : (calc.baseLoan || 0);
+  const miValue = isRefi ? (refiHomeValue || 0) : (calc.ltv > 0 ? miLoan / calc.ltv : salesPrice);
+  const miLtv = miValue > 0 ? miLoan / miValue : 0;
+  const miRate = isRefi ? (calc.refiMiRate || 0) : loanType === "Conventional" ? (calc.pmiRate || 0) : loanType === "FHA" ? (calc.fhaMipRate || 0) : loanType === "USDA" ? 0.0035 : 0;
+  const miMonthly = isRefi ? (calc.refiNewMI || 0) : (calc.monthlyMI || 0);
+  const miBucket = (l) => (l * 100 > 95 ? 97 : l * 100 > 90 ? 95 : l * 100 > 85 ? 90 : 85);
+  const pmiCustom = !pmiRateLocked && pmiRateOverride > 0;
+  const pmiChart = (l) => (pmiChartOverrides && pmiChartOverrides[miBucket(l)] > 0 ? pmiChartOverrides[miBucket(l)] / 100 : 0);
+  const miKind = miMonthly <= 0 || miRate <= 0 ? "none" : loanType === "Conventional" ? "pmi" : loanType === "FHA" ? "mip" : loanType === "USDA" ? "usda" : "none";
+  const sideMi = {
+   kind: miKind,
+   why: loanType === "Conventional" ? "No PMI: the loan is at or under 80% of the home's value."
+    : loanType === "FHA" || loanType === "USDA" ? "Enter a price and loan amount to see the mortgage insurance."
+    : `No monthly mortgage insurance on ${/^[AEIOU]/.test(loanType) ? "an" : "a"} ${loanType} loan.`,
+   loan: miLoan, ltv: miLtv, rate: miRate, monthly: miMonthly,
+   fico: creditScore > 0 ? creditScore : 700, ficoNote: creditScore > 0 ? null : "assumed until a score is entered",
+   rateNote: miKind !== "pmi" ? null : pmiCustom ? "your custom rate" : pmiChart(miLtv) ? "from your PMI chart" : "from the rate card",
+   // What more down would save: purchases only, and not under a custom rate,
+   // which is one number for this loan, not a card.
+   byDown: miKind === "pmi" && !isRefi && !pmiCustom ? pmiByDown({ price: salesPrice, rateFor: (l) => pmiChart(l) || getPMIRate(l, creditScore) }) : null,
+   // The row this loan sits in. Under 3% down there isn't one.
+   curDown: miLtv > 0.9701 ? null : { 97: 3, 95: 5, 90: 10, 85: 15 }[miBucket(miLtv)],
+   drop: miKind === "pmi" ? pmiDropOff({ loan: miLoan, annualRate: rate, termYears: term, value: miValue, firstPayment: calc.firstPayDate || null }) : null,
+   lifeNote: miKind === "mip" ? (miLtv > 0.90 ? "FHA mortgage insurance stays for the life of the loan when the down payment is under 10%." : "With 10% or more down, FHA mortgage insurance comes off after 11 years.")
+    : miKind === "usda" ? "The USDA annual fee stays for the life of the loan." : null,
+  };
   sidePanelProps = {
    who: [!isBorrower ? clientName : "", isRefi ? "Refinance" : "Purchase"].filter(Boolean).join(" · ").toUpperCase(),
    isRefi, california, readOnly: sideReadOnly,
@@ -10021,12 +10048,30 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     }),
    },
    dates: keyDates({ closing: calc.closeDate, notes: sideNotes, isRefi, california }),
+   mi: sideMi,
+   assets: {
+    rows: assets.map(a => ({ id: a.id, name: String(a.bank || "").trim() || a.type || "Account", type: a.type || "", value: a.value || 0, forClosing: a.forClosing || 0 })),
+    saleProceeds: calc.saleProceedsAsset || 0,
+    // calc's totals already include the sale proceeds.
+    total: calc.totalAssetValue || 0, forClosing: calc.totalForClosing || 0, reserves: calc.totalReserves || 0,
+    need: calc.cashToClose || 0, reserveMonths: calc.reserveMonths || 0, reservesReq: calc.reservesReq || 0,
+   },
+   // The Notes tab's own page. A borrower has the card exactly when they
+   // have the tab: "Visible to client" is on and there is something on it.
+   loanNotes: showNotesTab ? {
+    mine: !isBorrower, visible: notesApi.notes.visibleToClient === true,
+    status: notesApi.status, blocks: notesApi.notes.blocks || [], images: notesApi.images || {}, vars: noteVars,
+    onOpen: () => { if (!(isDesktop && sideDocked)) closeSideNotes(); setTab("notes"); },
+    onAdd: notesApi.readOnly || isBorrower ? null : (text) => notesApi.update(n => ({ ...n, blocks: [...n.blocks, { id: `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, type: "text", text }] })),
+   } : null,
    notes: sideNotes,
    setNote: (partial) => setSideNotes(prev => normalizeSideNotes({ ...prev, ...partial })),
    setClosing: (d) => { setClosingMonth(d.getMonth() + 1); setClosingDay(d.getDate()); setClosingYear(d.getFullYear()); },
    onJump: (which) => {
     if (!(isDesktop && sideDocked)) closeSideNotes();   // floating or full screen: get out of the way
     if (which === "tax") { setPropTaxExpanded(true); jumpToSection("overview-payment"); }
+    else if (which === "mi") jumpToSection("overview-payment");
+    else if (which === "assets") jumpToSection("overview-assets");
     else jumpToSection("overview-costs");
    },
    onOpenRates: california && canFrameTaxSite() ? () => openTaxSitePanel() : null,
