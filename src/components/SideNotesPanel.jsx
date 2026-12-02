@@ -685,6 +685,9 @@ export default function SideNotesPanel({
     <Row l="Area median income" sub={ami.year ? `FHFA ${ami.year}` : null}>{fmt0(ami.ami)}</Row>
     <Row l="80% of the median" sub="HomeReady limit" strong>{fmt0(ami.limit)}</Row>
     <Row l="Limit per month">{fmt0(ami.limit / 12)}</Row>
+    {ami.fthbLimit > 0 && (
+     <Row l={`${ami.fthbPct}% of the median`} sub={ami.highCost ? "first-time buyer pricing, high-cost county" : "first-time buyer pricing"}>{fmt0(ami.fthbLimit)}</Row>
+    )}
     <Row l="Qualifying income" sub={ami.income > 0 ? `${Math.round((ami.income / ami.ami) * 100)}% of the median` : null} last>
      {ami.income > 0 ? fmt0(ami.income) : quiet("Not entered")}
     </Row>

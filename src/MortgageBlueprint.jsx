@@ -8124,6 +8124,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // qualify counts toward the AMI limit too.
   const qualifyingAnnual = qualifyingIncome * 12;
   const homeReadyIncomeOk = homeReadyLimit > 0 && qualifyingAnnual > 0 && qualifyingAnnual <= homeReadyLimit;
+  // A second income line, for first-time buyers only (Chris 2026-12-02):
+  // Fannie and Freddie waive their upfront pricing fees (LLPAs) when
+  // qualifying income is at or under 100% of the median, or 120% in a
+  // high-cost county (one whose loan limit is above the baseline). Alaska,
+  // Hawaii, Guam and the Virgin Islands stay at 100%. It is a pricing break,
+  // not the 3% down rule: a first-time buyer has no income limit for 3% down.
+  const amiCountyLimits = getCountyLimits(propertyState, propertyCounty, 1);
+  const amiHighCost = !!String(propertyCounty || "").trim() && amiCountyLimits.isHighCost && !["AK", "HI", "GU", "VI"].includes(amiCountyLimits.state);
+  const fthbAmiPct = amiHighCost ? 120 : 100;
+  const fthbAmiLimit = Math.round(amiAnnual * fthbAmiPct / 100);
   // 97% LTV is 1-unit only; 2–4 units need 5%+.
   const threePctEligible = !isRefi && loanPurpose === "Purchase Primary" && loanCategory === "Conforming" && units === 1;
   const threePctPath = !threePctEligible ? null : firstTimeBuyer ? "fthb" : homeReadyIncomeOk ? "homeready" : null;
@@ -8477,7 +8487,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    govCharges, sectionH, buyerCommAmt, hoaTransferActual, totalClosingCosts, dailyInt, prepaidInt, prepaidIns, insRenewalAtClose, insRenewalDays, insRenewalMonth, insDocCondition,
    refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiNewEscrowPortion, sellerProration, autoPrepaidDays,
    totalPrepaids, initialEscrow, escrowTaxMonths, escrowInsMonths, closeMonth, totalPrepaidExp, totalCredits, cashToClose, emdAmt, emdCredit,
-   reserveMonths, reservesReq, ficoMin, ficoCheck, dtiCheck: finalDtiCheck, cashCheck: cashCheckAll, resCheck, minDPpct, recDPpct, dpWarning, threePctPath, threePctEligible, homeReadyLimit, homeReadyIncomeOk, amiAnnual, amiSplit: countyAmi.split, qualifyingAnnual, homeReadyRelevant: threePctEligible && !firstTimeBuyer && loanType === "Conventional" && homeReadyLimit > 0,
+   reserveMonths, reservesReq, ficoMin, ficoCheck, dtiCheck: finalDtiCheck, cashCheck: cashCheckAll, resCheck, minDPpct, recDPpct, dpWarning, threePctPath, threePctEligible, homeReadyLimit, homeReadyIncomeOk, amiAnnual, amiSplit: countyAmi.split, amiHighCost, fthbAmiPct, fthbAmiLimit, qualifyingAnnual, homeReadyRelevant: threePctEligible && !firstTimeBuyer && loanType === "Conventional" && homeReadyLimit > 0,
    yearlyInc, qualYearlyInc, taxIncomeOverridden, fedStdDeduction, stStdDeduction, fedPropTax, saltCap, mortIntDeductLimit, totalMortInt, deductibleLoanPct, fedMortInt, fedItemized,
    stateMortInt, stateItemized, schedATax, schedAMortInt, fedTaxBefore, fedTaxAfter, fedSavings,
    stateTaxBefore, stateTaxAfter, stateSavings, totalTaxSavings, monthlyTaxSavings,
@@ -10040,6 +10050,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ami: {
     county: String(propertyCounty || "").replace(/\s+[A-Z]{2}$/, ""), year: AMI_YEAR, split: !!calc.amiSplit, ami: calc.amiAnnual || 0, limit: calc.homeReadyLimit || 0,
     income: calc.qualifyingAnnual || 0, under: !!calc.homeReadyIncomeOk,
+    fthbPct: calc.fthbAmiPct || 100, fthbLimit: calc.fthbAmiLimit || 0, highCost: !!calc.amiHighCost, firstTimeBuyer: !!firstTimeBuyer,
     eligible: !!calc.threePctEligible && loanType === "Conventional", path: calc.threePctPath || null,
     why: isRefi ? "It is for purchases, and this is a refinance."
      : loanType !== "Conventional" ? "It is a conventional loan program."

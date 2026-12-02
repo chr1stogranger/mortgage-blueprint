@@ -31,7 +31,17 @@ const fmtRate = (r) => `${Number((r || 0).toFixed(3))}%`;
 // One balance-weighted rate across the mortgage and every debt. On a refi it
 // prices the household today and after the new loan, so a debt-consolidation
 // cash-out shows what the blend becomes. Math: lib/householdRate.js.
+// The card folds down to the rate and its one line (Chris 2026-12-02); the
+// choice is the person's own, kept on the device, never in the scenario.
+const HOUSEHOLD_RATE_OPEN_KEY = "bp_household_rate_open";
 function HouseholdRateCard({ T, isDesktop, fmt, info, Card }) {
+  const [open, setOpen] = useState(() => {
+    try { return localStorage.getItem(HOUSEHOLD_RATE_OPEN_KEY) !== "0"; } catch { return true; }
+  });
+  const toggle = () => setOpen(v => {
+    try { localStorage.setItem(HOUSEHOLD_RATE_OPEN_KEY, v ? "0" : "1"); } catch { /* private mode */ }
+    return !v;
+  });
   if (!info || !info.today || info.today.items.length === 0) return null;
   const { mode, today, after, rows } = info;
   const isRefi = mode === "refi" && after;
@@ -65,7 +75,19 @@ function HouseholdRateCard({ T, isDesktop, fmt, info, Card }) {
 
   return (
     <Card pad={16}>
-      <div style={labelStyle}>Household Interest Rate</div>
+      {today.rate == null ? (
+        <div style={labelStyle}>Household Interest Rate</div>
+      ) : (
+        <button type="button" onClick={toggle} aria-expanded={open}
+          title={open ? "Show just the household rate" : "Show every debt behind the rate"}
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, width: "100%", padding: 0, margin: 0, background: "transparent", border: "none", cursor: "pointer", textAlign: "left" }}>
+          <span style={labelStyle}>Household Interest Rate</span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 600, color: T.textTertiary, fontFamily: FONT }}>
+            {open ? "Hide the breakdown" : `${rows.length} ${rows.length === 1 ? "debt" : "debts"}`}
+            <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1, color: T.textSecondary, transform: `rotate(${open ? 0 : -90}deg)`, transition: "transform 0.2s" }}>▾</span>
+          </span>
+        </button>
+      )}
       {today.rate == null ? (
         <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.5, marginTop: 6 }}>
           Add each debt's interest rate above to see the household rate: one blended rate across the mortgage, car, cards and everything else.
@@ -96,7 +118,7 @@ function HouseholdRateCard({ T, isDesktop, fmt, info, Card }) {
         </div>
       </>)}
 
-      {today.rate != null && (
+      {open && today.rate != null && (
         <div style={{ marginTop: 14 }}>
           <div style={head}>
             <span>Debt</span>
@@ -131,12 +153,17 @@ function HouseholdRateCard({ T, isDesktop, fmt, info, Card }) {
         </div>
       )}
 
-      {missing.length > 0 && today.rate != null && (
+      {missing.length > 0 && today.rate != null && !open && (
+        <div style={{ fontSize: 11.5, color: T.orange, lineHeight: 1.5, marginTop: 4 }}>
+          {missing.length} {missing.length === 1 ? "debt has" : "debts have"} no rate entered, so {missing.length === 1 ? "it's" : "they're"} left out of the blend.
+        </div>
+      )}
+      {open && missing.length > 0 && today.rate != null && (
         <div style={{ fontSize: 11.5, color: T.orange, lineHeight: 1.5, marginTop: 4 }}>
           No rate entered for {missing.map(m => m.label).join(", ")}, so {missing.length === 1 ? "it's" : "they're"} left out of the blend. Add {missing.length === 1 ? "its rate" : "the rates"} above to count {missing.length === 1 ? "it" : "them"}.
         </div>
       )}
-      {consolidatedAny && (
+      {open && consolidatedAny && (
         <div style={{ fontSize: 11, color: T.textTertiary, lineHeight: 1.5, marginTop: 6 }}>
           Rates are weighted by balance. Debt moved onto a mortgage costs less interest each month but is paid off over more years.
         </div>

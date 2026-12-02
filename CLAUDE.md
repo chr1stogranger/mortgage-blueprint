@@ -237,6 +237,16 @@
   showing where Total Annual lands, and under / over the 80% limit. It reads
   `calc.amiAnnual` / `calc.homeReadyLimit`; never put it back as a column of
   the summary table, and keep Total Annual in that table.
+- **Two income lines, two different things (2026-12-02).** 80% of the median is
+  HomeReady: 3% down without being a first-time buyer. The first-time buyer
+  line is 100% of the median, 120% in a high-cost county (loan limit above the
+  baseline; Alaska, Hawaii, Guam and the Virgin Islands stay at 100%):
+  `calc.fthbAmiPct` / `calc.fthbAmiLimit` / `calc.amiHighCost`. It is Fannie
+  and Freddie's waiver of upfront pricing fees (FHFA, October 2022), not a 3%
+  down rule: a first-time buyer has no income limit for 3% down. The app shows
+  the line; it does not price the waiver.
+- The Debts section's Household Interest Rate card folds down to the rate and
+  its one line (`bp_household_rate_open`, the person's own, kept on the device).
 - DTI is named for the test the loan qualifies on (DSCR, Asset Qualifier).
   What Can I Qualify For? is purchase only and carries pre-qualified vs
   pre-approved. The guided walk's "Qualify" step anchors on the DTI section.

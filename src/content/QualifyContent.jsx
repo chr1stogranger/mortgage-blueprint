@@ -75,7 +75,7 @@ function DebtToIncomeSummary({
   canEditMaxDti = false, maxDtiOverrides, setMaxDtiOverrides,
   incomes = [], subjectRentalIncome = 0, otherIncome = 0, otherIncome2 = 0,
   reos = [], debts = [], debtFree = false,
-  propertyCounty = "", propertyState = "California",
+  propertyCounty = "", propertyState = "California", firstTimeBuyer = false,
 }) {
   // ── Income & debts — straight from the engine (Christo 2026-09-24) ──
   // This block used to re-add everything itself and drifted from the header:
@@ -278,19 +278,41 @@ function DebtToIncomeSummary({
   </>);
 
   // ── Area median income: the limits, read against Total Annual above ──
-  // 80% of the median is the HomeReady limit; 100% and 120% are the other
-  // lines programs draw. Nothing is worked out here beyond the percentages.
+  // Two lines matter (Chris 2026-12-02). 80% of the median is HomeReady: 3%
+  // down without being a first-time buyer. The other is for first-time buyers
+  // only: Fannie and Freddie waive their upfront pricing fees at or under 100%
+  // of the median, 120% in a high-cost county (calc.fthbAmiPct). That one is a
+  // pricing break, not the 3% down rule: a first-time buyer has no income
+  // limit for 3% down. Nothing is worked out here beyond the percentages.
   const amiAnnual = Number(calc?.amiAnnual) || 0;
   const amiLimit = Number(calc?.homeReadyLimit) || Math.round(amiAnnual * 0.8);
   const amiCounty = String(propertyCounty || "").replace(/\s+[A-Z]{2}$/, "");
+  const fthbPct = Number(calc?.fthbAmiPct) || 100;
+  const fthbLimit = Number(calc?.fthbAmiLimit) || Math.round(amiAnnual * fthbPct / 100);
+  const fthbSub = calc?.amiHighCost ? "first-time buyer limit, high-cost county" : "first-time buyer limit";
   const amiLevels = [
     { pct: 80, value: amiLimit, sub: "HomeReady limit", strong: true },
-    { pct: 100, value: amiAnnual, sub: "the median" },
-    { pct: 120, value: Math.round(amiAnnual * 1.2) },
+    { pct: 100, value: amiAnnual, sub: fthbPct === 100 ? fthbSub : "the median", strong: fthbPct === 100 },
+    { pct: 120, value: Math.round(amiAnnual * 1.2), sub: fthbPct === 120 ? fthbSub : null, strong: fthbPct === 120 },
   ];
   const amiGap = amiLimit - totalAnnualIncome;
   const amiUnder = amiGap >= 0;
   const amiTone = amiUnder ? T.green : T.orange;
+  const fthbGap = fthbLimit - totalAnnualIncome;
+  const fthbUnder = fthbGap >= 0;
+  // The bar is green while income is under the line that applies to this
+  // buyer: the first-time buyer line for one, the 80% line for everyone else.
+  const barTone = (firstTimeBuyer ? fthbUnder : amiUnder) ? T.green : T.orange;
+  const threePct = !calc?.threePctEligible ? null
+    : calc.threePctPath === "fthb" ? "3% down is open either way: a first-time buyer has no income limit for it."
+    : calc.threePctPath === "homeready" ? "3% down is open through HomeReady."
+    : "Over the 80% limit and not a first-time buyer, so the minimum down payment is 5%.";
+  const amiNote = firstTimeBuyer
+    ? <>{fthbUnder
+        ? <>First-time buyer at or under {fthbPct}% of the median{calc?.amiHighCost ? " (high-cost county)" : ""}: Fannie and Freddie waive their upfront pricing fees.</>
+        : <>Over the {fthbPct}% first-time buyer line{calc?.amiHighCost ? " (high-cost county)" : ""}, so the upfront pricing fees apply.</>}
+        {threePct ? ` ${threePct}` : ""}</>
+    : <>{threePct ? `${threePct} ` : ""}The {fthbPct}% line is a pricing break for first-time buyers only{calc?.amiHighCost ? " (120% because this is a high-cost county)" : ""}.</>;
   const amiScale = Math.max(amiAnnual * 1.2, totalAnnualIncome) * 1.06 || 1;
   const amiPos = (v) => `${Math.max(0, Math.min(100, (v / amiScale) * 100))}%`;
   const amiCard = (
@@ -311,7 +333,7 @@ function DebtToIncomeSummary({
           <div role="img" aria-label={`Total annual income ${fmt(totalAnnualIncome)} is ${Math.round((totalAnnualIncome / amiAnnual) * 100)} percent of the area median income`}
             style={{ position: "relative", height: 44, marginTop: 6 }}>
             <div style={{ position: "absolute", left: 0, right: 0, top: 22, height: 10, borderRadius: 99, background: T.ringTrack, overflow: "hidden" }}>
-              <div style={{ height: "100%", width: amiPos(totalAnnualIncome), background: amiTone, borderRadius: 99, transition: "width 0.5s ease" }} />
+              <div style={{ height: "100%", width: amiPos(totalAnnualIncome), background: barTone, borderRadius: 99, transition: "width 0.5s ease" }} />
             </div>
             {amiLevels.map(l => (
               <div key={l.pct} style={{ position: "absolute", left: amiPos(l.value), top: 0, transform: "translateX(-50%)", display: "flex", flexDirection: "column", alignItems: "center" }}>
@@ -337,12 +359,17 @@ function DebtToIncomeSummary({
             <span style={cellLabel}>Total annual income</span>
             <span style={cellValue}>{fmt(totalAnnualIncome)}</span>
           </div>
-          {totalAnnualIncome > 0 && (
-            <div style={{ ...rowStyle, borderBottom: "none", background: `${amiTone}10`, fontWeight: 700 }}>
+          {totalAnnualIncome > 0 && (<>
+            <div style={{ ...rowStyle, background: `${amiTone}10`, fontWeight: 700 }}>
               <span style={{ fontSize: 11, letterSpacing: 0.6, textTransform: "uppercase", color: amiTone }}>{amiUnder ? "Under the 80% limit" : "Over the 80% limit"}</span>
               <span style={{ color: amiTone, fontFamily: FONT }}>{fmt(Math.abs(amiGap))}</span>
             </div>
-          )}
+            <div style={{ ...rowStyle, background: `${fthbUnder ? T.green : T.orange}10`, fontWeight: 700 }}>
+              <span style={{ fontSize: 11, letterSpacing: 0.6, textTransform: "uppercase", color: fthbUnder ? T.green : T.orange }}>{fthbUnder ? "Under" : "Over"} the {fthbPct}% first-time buyer limit</span>
+              <span style={{ color: fthbUnder ? T.green : T.orange, fontFamily: FONT }}>{fmt(Math.abs(fthbGap))}</span>
+            </div>
+            <div style={{ padding: "9px 12px", fontSize: 11.5, color: T.textSecondary, lineHeight: 1.5 }}>{amiNote}</div>
+          </>)}
         </div>
       </>)}
     </div>
@@ -504,6 +531,7 @@ export default function QualifyContent(props) {
       otherIncome2={otherIncome2}
       reos={reos}
       debts={debts}
+      firstTimeBuyer={!!firstTimeBuyer}
       debtFree={debtFree}
       propertyCounty={propertyCounty}
       propertyState={propertyState}
