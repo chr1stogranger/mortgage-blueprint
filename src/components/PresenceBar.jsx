@@ -54,9 +54,9 @@ export default function PresenceBar({ T, onlineUsers = [], followEmail = null, p
             border: `1px solid ${following ? color : T.separator}`,
             background: following ? `${color}14` : 'transparent',
           }}>
-            <button onClick={() => onJump?.(user)} title={`Jump to ${first}`} style={{
+            <button onClick={user.private ? undefined : () => onJump?.(user)} title={user.private ? `${first} is in this file` : `Jump to ${first}`} style={{
               display: 'inline-flex', alignItems: 'center', gap: 8, padding: '4px 10px 4px 4px',
-              background: 'transparent', border: 'none', cursor: 'pointer', borderRadius: 9999,
+              background: 'transparent', border: 'none', cursor: user.private ? 'default' : 'pointer', borderRadius: 9999,
               fontFamily: FONT, color: T.text, maxWidth: 260,
             }}>
               <PresenceAvatar user={user} size={24} />
@@ -76,7 +76,7 @@ export default function PresenceBar({ T, onlineUsers = [], followEmail = null, p
                 )}
               </span>
             </button>
-            {onToggleFollow && (
+            {onToggleFollow && !user.private && (
               <button onClick={() => onToggleFollow(following ? null : user.email)}
                 aria-pressed={following}
                 title={following ? `Stop following ${first}` : `Follow ${first}`}

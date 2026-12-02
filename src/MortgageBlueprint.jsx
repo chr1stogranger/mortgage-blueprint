@@ -3273,6 +3273,15 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   setTimeout(seek, t !== tab ? 150 : 0);
  };
  const followed = followEmail ? sync.onlineUsers.find(u => u.email === followEmail) : null;
+ // What a borrower's screen SHOWS of a loan officer who isn't presenting:
+ // that they're here, not where (Christo 2026-12-01). No tab or field in the
+ // who's-here list, no field outline, no tax-panel field, no pointer. The
+ // follow logic above and below reads sync.onlineUsers itself.
+ const shownUsers = useMemo(() => (!isBorrower ? sync.onlineUsers : sync.onlineUsers.map(u => (
+  u.user_type === 'lo' && u.lead !== true
+   ? { email: u.email, name: u.name, avatar_url: u.avatar_url, user_type: u.user_type, role: u.role, photo_email: u.photo_email, pointer: u.pointer, online_at: u.online_at, private: true }
+   : u
+ ))), [isBorrower, sync.onlineUsers]);
  // Whose screen mine mirrors (tab, scroll, tax panel): a borrower follows the
  // LO automatically; anyone else (a teammate on an LO account) only after
  // clicking Follow on that person in the presence bar. (Christo 2026-11-30:
@@ -9955,7 +9964,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    <TaxSitePanel T={T} darkMode={darkMode} onClose={() => setTaxPanelOpen(false)} city={propertyState === "California" ? city : ""} price={salesPrice} homeowner={calc.exemption > 0} docked={isDesktop} squeezes={taxDocked} width={taxDocked ? taxDockW : Math.min(taxPanelW, Math.round(taxWinW * 0.5))} setWidth={setTaxPanelW}
      onLocal={(p) => sync.setPresenceInfo({ ...(p.view ? { tax_view: p.view } : {}), ...(typeof p.scroll === "number" ? { tax_scroll: p.scroll } : {}), ...(p.field ? { tax_field: p.field, tax_field_active: !!p.field_active } : {}) })}
      follow={leader?.tax_panel ? { view: leader.tax_view, scroll: leader.tax_scroll } : null}
-     others={sync.onlineUsers.filter(u => u.tax_panel && u.tax_field && u.scenario_id === activeScenarioId).map(u => ({ email: u.email, name: u.name, field: u.tax_field, active: u.tax_field_active, view: u.tax_view }))} />
+     others={shownUsers.filter(u => u.tax_panel && u.tax_field && u.scenario_id === activeScenarioId).map(u => ({ email: u.email, name: u.name, field: u.tax_field, active: u.tax_field_active, view: u.tax_view }))} />
   )}
   {isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC" && (
    <div style={{ position: "fixed", top: 96, right: 0, bottom: 0, width: refiPreviewW, zIndex: 900, display: "flex", flexDirection: "column", background: darkMode ? "rgba(10,17,32,0.88)" : "rgba(240,246,252,0.92)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", borderLeft: `1px solid ${T.glassBorder || T.separator}`, boxShadow: darkMode ? "-8px 0 30px rgba(0,0,0,0.35)" : "-8px 0 30px rgba(10,17,32,0.10)", overflow: "hidden" }}>
@@ -10694,11 +10703,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     purchPillarCount={purchPillarCount} refiPillarCount={refiPillarCount}
     dpOk={dpOk} refiLtvCheck={refiLtvCheck}
     scenarioName={scenarioName} scenarioList={scenarioList} switchScenario={switchScenario}
-    saving={saving} loaded={loaded} cloudSyncStatus={cloudSyncStatus} sync={sync}
+    saving={saving} loaded={loaded} cloudSyncStatus={cloudSyncStatus} sync={sync} presenceUsers={shownUsers}
     onOpenApp={openApp} ppSeen={ppSeen}
     liveMode={liveMode}
     presencePanel={sync.onlineUsers.length > 0 ? (
-     <PresenceBar T={T} onlineUsers={sync.onlineUsers} followEmail={followEmail} pointerNotes={cursorsOn}
+     <PresenceBar T={T} onlineUsers={shownUsers} followEmail={followEmail} pointerNotes={cursorsOn}
       onJump={(u) => { setFollowEmail(null); jumpToPresence(u); }}
       onToggleFollow={(email) => { setFollowEmail(email); const u = email && sync.onlineUsers.find(x => x.email === email); if (u) jumpToPresence(u); }} />
     ) : null}
@@ -10898,17 +10907,17 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       because as an in-flow row it left a ~90px band above the Overview. */}
   {sync.onlineUsers.length > 0 && !isDesktop && (
    <div style={{ padding: '8px 16px 0' }}>
-    <PresenceBar T={T} onlineUsers={sync.onlineUsers} followEmail={followEmail} pointerNotes={cursorsOn}
+    <PresenceBar T={T} onlineUsers={shownUsers} followEmail={followEmail} pointerNotes={cursorsOn}
      onJump={(u) => { setFollowEmail(null); jumpToPresence(u); }}
      onToggleFollow={(email) => { setFollowEmail(email); const u = email && sync.onlineUsers.find(x => x.email === email); if (u) jumpToPresence(u); }} />
    </div>
   )}
   {activeScenarioId && (
-   <LivePresenceLayer users={sync.onlineUsers} tab={tab}
+   <LivePresenceLayer users={shownUsers} tab={tab}
     onLocalField={(field, active) => sync.setPresenceInfo({ field, field_active: active })} />
   )}
   {activeScenarioId && (
-   <LiveCursorLayer users={sync.onlineUsers} tab={tab} scenarioId={activeScenarioId}
+   <LiveCursorLayer users={shownUsers.filter(u => !u.private)} tab={tab} scenarioId={activeScenarioId}
     sendCursor={cursorsOn ? sync.sendCursor : null} subscribeCursor={cursorsOn ? sync.subscribeCursor : null} />
   )}
   {/* ═══ CONSENT MODAL ═══ */}

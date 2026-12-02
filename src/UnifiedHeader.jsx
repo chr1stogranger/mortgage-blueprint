@@ -42,6 +42,9 @@ export default function UnifiedHeader({
   /* Live session mode pill ("Presenting", "Following Chris", "Exploring",
      "Side by side"), left of the avatars. See LiveModePill. */
   liveMode = null,
+  /* Who's here as this viewer may see them (a borrower doesn't see where a
+     non-presenting LO is). Falls back to sync.onlineUsers. */
+  presenceUsers = null,
   /* PricePoint discovery (2026-10-01): the phone wordmark opens an app picker. */
   onOpenApp = null, ppSeen = true,
   /* Financials */
@@ -687,7 +690,7 @@ export default function UnifiedHeader({
           {liveMode && <LiveModePill T={T} mode={liveMode} compact={!isDesktop} />}
           {isDesktop && sync?.onlineUsers?.length > 0 && (
             <span style={{ position: "relative", display: "inline-flex", flexShrink: 0 }}>
-              <PresenceStack T={T} users={sync.onlineUsers} open={presenceOpen}
+              <PresenceStack T={T} users={presenceUsers || sync.onlineUsers} open={presenceOpen}
                 onClick={() => setPresenceOpen(o => !o)} />
               {presenceOpen && presencePanel && (<>
                 <div onClick={() => setPresenceOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 950 }} />
