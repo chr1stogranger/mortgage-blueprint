@@ -10,6 +10,7 @@ import Icon from "../Icon";
 import {
   isLumpSumIncome, isVariablePay, incomeMethodsFor, defaultIncomeMethod,
   incomeMethodOf, ytdMonthsOf, incomeRowDecline, incomeRowMethods, incomeRowMonthly,
+  rawIncomeMethods, ytdAverageMonths,
 } from "../lib/finance.js";
 
 
@@ -275,11 +276,11 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
   const yearSpan = (m) => {
     const u = usedBy(m);
     if (ytdDecline) return `${ytdYear} only`;
-    const names = u.map(k => k === "ytd" ? `${ytdYear} ${lump ? "paid" : "pace"}` : String(yearOf[k]));
+    const names = u.map(k => k === "ytd" ? `${ytdYear} ${lump ? "paid" : "to date"}` : String(yearOf[k]));
     return names.length === 1 ? `${names[0]} only` : names.length === 2 ? names.join(" and ") : `${names[0]}, ${names[1]} and ${names[2]}`;
   };
   // What each method would have been before the declining rule took over.
-  const rawAnnual = { "1Y+": p1, "2Y+": (p1 + p2) / 2, "1Y_YTD": (p1 + ytdAnn) / 2, "2Y_YTD": (p1 + p2 + ytdAnn) / 3 };
+  const rawAnnual = rawIncomeMethods({ ytd, py1: p1, py2: p2, monthsElapsed: ytdMonths, lumpSum: lump });
 
   const lbl = { fontFamily: MONO, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: T.textTertiary, fontWeight: 600 };
   const moneyWrap = {
@@ -349,12 +350,17 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
       : lump ? null : `${fmt(ytdAnn)} a year at this pace`)
     : null;
 
-  // The math behind the answer, in one line.
-  const terms = used.map(k => annualOf[k]);
+  // The math behind the answer, in one line: dollars over the months they
+  // cover (Chris 2026-12-02). Two full years and 10.7 months of year-to-date
+  // is 34.7 months, not "3 years".
+  const dollarsOf = { ytd, p1, p2 };
+  const ytdAvgMonths = ytdAverageMonths(ytdMonths, lump);
+  const monthsUsed = used.reduce((sum, k) => sum + (k === "ytd" ? ytdAvgMonths : 12), 0);
+  const tenth = (n) => Math.round(n * 10) / 10;
   const mathLine = stated ? null
-    : ytdDecline ? <>{fmt(ytdAnn)} ÷ 12 months</>
-    : terms.length === 1 ? <>{fmt(terms[0])} ÷ 12 months</>
-    : <>({terms.map(v => fmt(v)).join(" + ")}) ÷ {terms.length} years = <strong style={{ color: T.text }}>{fmt(annual)} a year</strong></>;
+    : ytdDecline ? <>{fmt(ytd)} ÷ {tenth(ytdAvgMonths)} months</>
+    : used.length === 1 ? <>{fmt(dollarsOf[used[0]])} ÷ 12 months</>
+    : <>({used.map(k => fmt(dollarsOf[k])).join(" + ")}) ÷ {tenth(monthsUsed)} months = <strong style={{ color: T.text }}>{fmt(monthly)}/mo</strong></>;
 
   const methodCard = (m, { active, dead, onPick, name, sub, amount }) => (
     <button key={m} type="button" onClick={onPick} disabled={dead || !onPick} aria-pressed={!!active}
@@ -1514,21 +1520,10 @@ export default function IncomeContent(props) {
     setExpandedComponents(prev => ({ ...prev, [id]: !prev[id] }));
   };
 
-  // Bottom DTI summary — same engine figures the Debts tab and Qualify use
-  // (qualifying income incl. rental offsets; totalPayment incl. REO
-  // shortfalls and the investment rent offset on housing).
-  const monthlyIncome = calc.monthlyIncome || 0;
+  // Engine figure for the total card. The employment / other / rental split
+  // and the DTI math live in the Debt-to-Income section, not here.
   const qualifyingIncome = calc.qualifyingIncome || 0;
-  const totalPayment = calc.totalPayment || 0;
-  const housingForDTI = calc.effectiveHousingForDTI != null ? calc.effectiveHousingForDTI : (calc.housingPayment || 0);
-  const backDTI = qualifyingIncome > 0 ? totalPayment / qualifyingIncome : null;
-  const frontDTI = qualifyingIncome > 0 ? housingForDTI / qualifyingIncome : null;
   const isFHA = loanType === "FHA";
-  const backMax = isFHA && !calc.maxDTIOverridden ? 0.5699 : (calc.maxDTI || 0.50);
-  const frontMax = 0.47;
-  const backOk = backDTI !== null && backDTI <= backMax;
-  const headroom = qualifyingIncome * backMax - totalPayment;
-  const frontOk = frontDTI !== null && frontDTI <= frontMax;
 
   // Total qualifying $/mo across all groups. Mirrors the parent calc layer
   // (MortgageBlueprint.jsx → totalIncomeFromEntries) which excludes every
@@ -1832,19 +1827,17 @@ export default function IncomeContent(props) {
       )}
     </div>
 
-    {/* ─── BOTTOM SUMMARY — mirrors Assets / Debts: amber total, then two cards ─── */}
+    {/* ─── BOTTOM SUMMARY: the total only. The Qualifying Income and
+        Back-End DTI cards that sat under it repeated the Debt-to-Income
+        section (Chris 2026-12-02). ─── */}
     {(() => {
-      const employmentMo = calc.employmentMonthlyIncome != null ? calc.employmentMonthlyIncome : totalEmploymentMo;
-      const otherTotal = Math.max(0, monthlyIncome - employmentMo);
-      const rentalMo = Math.max(0, qualifyingIncome - monthlyIncome);
       const currentEmployers = employerGroups.filter(g => !g.components.some(c => c.end && c.end !== "")).length;
       const parts = [`${fmt(qualifyingIncome * 12)}/yr`];
       if (currentEmployers > 0) parts.push(`${currentEmployers} current ${currentEmployers === 1 ? "employer" : "employers"}`);
+      const previousEmployers = employerGroups.length - currentEmployers;
+      if (previousEmployers > 0) parts.push(`${previousEmployers} previous ${previousEmployers === 1 ? "employer" : "employers"}, history only`);
       if (renderedBorrowerCount > 1) parts.push(`${renderedBorrowerCount} borrowers`);
       const labelStyle = { fontSize: 11, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", color: T.textTertiary, fontWeight: 700 };
-      const kv = { display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 13, gap: 12 };
-      const totRow = { display: "flex", justifyContent: "space-between", padding: "8px 0 12px", fontSize: 14, borderTop: `1px solid ${T.separator}`, marginTop: 4 };
-      const pctTxt = (v, d = 1) => `${(v * 100).toFixed(d)}%`;
       return (
         <div>
           <Card plaid pad={16}>
@@ -1864,43 +1857,6 @@ export default function IncomeContent(props) {
               )}
             </div>
           </Card>
-          <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "1fr 1fr" : "1fr", gap: 12, marginBottom: 12 }}>
-            <Card pastel pad={16} style={{ marginBottom: 0 }}>
-              <div style={{ ...labelStyle, marginBottom: 8 }}>Qualifying Income</div>
-              <div style={kv}><span style={{ color: T.textSecondary }}>Employment (current employers)</span><span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(employmentMo)}</span></div>
-              <div style={kv}><span style={{ color: T.textSecondary }}>Other monthly income</span><span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(otherTotal)}</span></div>
-              {rentalMo > 0 && (
-                <div style={kv}><span style={{ color: T.textSecondary }}>Rental income (75% rule)</span><span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(rentalMo)}</span></div>
-              )}
-              <div style={totRow}>
-                <span style={{ color: T.text, fontWeight: 700 }}>Total qualifying</span>
-                <span style={{ fontFamily: FONT, fontWeight: 700, color: T.orange }}>{fmt(qualifyingIncome)}/mo</span>
-              </div>
-              <div style={{ fontSize: 11, color: T.textTertiary, lineHeight: 1.5 }}>
-                Previous employers count toward averaging history only, not qualifying income.
-              </div>
-            </Card>
-            <Card pastel pad={16} style={{ marginBottom: 0 }}>
-              <div style={{ ...labelStyle, marginBottom: 8 }}>Back-End DTI</div>
-              {qualifyingIncome > 0 && backDTI !== null ? (<>
-                <div style={kv}><span style={{ color: T.textSecondary }}>Housing + debts</span><span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(totalPayment)}/mo</span></div>
-                <div style={kv}><span style={{ color: T.textSecondary }}>Max at {pctTxt(backMax, isFHA ? 2 : 0)} of income</span><span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(qualifyingIncome * backMax)}/mo</span></div>
-                {isFHA && frontDTI !== null && (
-                  <div style={kv}><span style={{ color: T.textSecondary }}>Front-end (housing only)</span><span style={{ fontFamily: FONT, fontWeight: 600, color: frontOk ? T.green : T.red }}>{pctTxt(frontDTI)} of {pctTxt(frontMax, 0)}</span></div>
-                )}
-                <div style={totRow}>
-                  <span style={{ color: T.text, fontWeight: 700 }}>Headroom</span>
-                  <span style={{ fontFamily: FONT, fontWeight: 700, color: headroom >= 0 ? T.green : T.red }}>{headroom >= 0 ? fmt(headroom) : `−${fmt(Math.abs(headroom))}`}</span>
-                </div>
-                <Progress value={backDTI} max={backMax} color={backOk ? T.green : T.red} height={10} />
-                <div style={{ fontSize: 11, color: backOk ? T.green : T.red, fontWeight: 500, marginTop: 6 }}>
-                  {backOk ? `✓ ${pctTxt(backDTI)} of ${pctTxt(backMax, isFHA ? 2 : 0)} max` : `${pctTxt(backDTI)}: above the ${loanType} max. Reduce debts or add income`}
-                </div>
-              </>) : (
-                <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>Enter employment income above to see your DTI.</div>
-              )}
-            </Card>
-          </div>
         </div>
       );
     })()}

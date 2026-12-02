@@ -8,13 +8,16 @@ import { solveMaxPrice, solveScenarioPrice, maxDtiOverrideFor, MAX_DTI_EDITABLE_
 import { repayPillar, HELOC_RULES } from "../lib/nonQm.js";
 import { DscrPanel, AssetProgramTable } from "../components/NonQmPanels.jsx";
 import PillarHouse from "../components/PillarHouse.jsx";
-// AMI lookup is no longer rendered in the Debt to Income Summary card. The
-// old src/data/caAmi.js table was removed (recover from git history if needed).
+import { AMI_YEAR } from "../data/countyAmi.js";
+// Area median income is its own card beside the Debt to Income Summary (Chris
+// 2026-12-02), not a column inside it. Figures come from the engine
+// (calc.amiAnnual, FHFA's county file in src/data/countyAmi.js).
 
 
 // ─────────────────────────────────────────────────────────────────────────
 // Debt to Income Summary — mirrors Christo's client-walkthrough spreadsheet.
-// 3-column body (Income / Area Median Income / Debts) + Qualifying Ratios footer.
+// 2-column body (Income | Debts), with Qualifying Ratios and the Area Median
+// Income card beside it on desktop and under it on a phone.
 //
 // MATH:
 //   Income Min  = totalDebts ÷ maxDTI      → minimum monthly income to qualify
@@ -205,7 +208,7 @@ function DebtToIncomeSummary({
       <div style={topHeader}>Debt to Income Summary</div>
 
       {/* 2-column body — Income | Debts rendered as ONE grid so each row's two
-          cells share a height (grid row = tallest cell). AMI removed per Christo. */}
+          cells share a height (grid row = tallest cell). AMI is its own card. */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0, alignItems: "stretch" }}>
         {/* Sub-headers */}
         <div style={{ ...subHeaderStyle, borderRight: divider }}>Income</div>
@@ -274,15 +277,87 @@ function DebtToIncomeSummary({
       )}
   </>);
 
-  // Phones: one card, the ratios as its footer.
-  if (!isDesktop) return (
+  // ── Area median income: the limits, read against Total Annual above ──
+  // 80% of the median is the HomeReady limit; 100% and 120% are the other
+  // lines programs draw. Nothing is worked out here beyond the percentages.
+  const amiAnnual = Number(calc?.amiAnnual) || 0;
+  const amiLimit = Number(calc?.homeReadyLimit) || Math.round(amiAnnual * 0.8);
+  const amiCounty = String(propertyCounty || "").replace(/\s+[A-Z]{2}$/, "");
+  const amiLevels = [
+    { pct: 80, value: amiLimit, sub: "HomeReady limit", strong: true },
+    { pct: 100, value: amiAnnual, sub: "the median" },
+    { pct: 120, value: Math.round(amiAnnual * 1.2) },
+  ];
+  const amiGap = amiLimit - totalAnnualIncome;
+  const amiUnder = amiGap >= 0;
+  const amiTone = amiUnder ? T.green : T.orange;
+  const amiScale = Math.max(amiAnnual * 1.2, totalAnnualIncome) * 1.06 || 1;
+  const amiPos = (v) => `${Math.max(0, Math.min(100, (v / amiScale) * 100))}%`;
+  const amiCard = (
+    <div style={{ ...cardStyle, marginBottom: 0 }}>
+      <div style={topHeader}>Area Median Income</div>
+      {amiAnnual <= 0 ? (
+        <div style={{ padding: "14px 16px", fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>
+          {!amiCounty ? "Pick the property's county to see its area median income."
+            : calc?.amiSplit ? `${amiCounty} County is split between two income areas, so the limit depends on the address. Look the address up in Fannie Mae's Area Median Income Lookup Tool.`
+            : `No area median income on file for ${amiCounty} County.`}
+        </div>
+      ) : (<>
+        <div style={{ padding: "14px 16px 12px" }}>
+          <div style={{ fontSize: 12, color: T.textSecondary }}>
+            {amiCounty ? `${amiCounty} County` : "This county"} <span style={{ color: T.textTertiary }}>FHFA {AMI_YEAR}</span>
+          </div>
+          {/* Where Total Annual lands against the three lines. */}
+          <div role="img" aria-label={`Total annual income ${fmt(totalAnnualIncome)} is ${Math.round((totalAnnualIncome / amiAnnual) * 100)} percent of the area median income`}
+            style={{ position: "relative", height: 44, marginTop: 6 }}>
+            <div style={{ position: "absolute", left: 0, right: 0, top: 22, height: 10, borderRadius: 99, background: T.ringTrack, overflow: "hidden" }}>
+              <div style={{ height: "100%", width: amiPos(totalAnnualIncome), background: amiTone, borderRadius: 99, transition: "width 0.5s ease" }} />
+            </div>
+            {amiLevels.map(l => (
+              <div key={l.pct} style={{ position: "absolute", left: amiPos(l.value), top: 0, transform: "translateX(-50%)", display: "flex", flexDirection: "column", alignItems: "center" }}>
+                <span style={{ fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", color: l.strong ? T.text : T.textTertiary }}>{l.pct}%</span>
+                <span style={{ width: l.strong ? 2 : 1, height: 24, marginTop: 2, background: l.strong ? T.text : T.textTertiary, opacity: l.strong ? 0.8 : 0.5 }} />
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>
+            {totalAnnualIncome > 0
+              ? <>Total annual income is <strong style={{ color: T.text }}>{Math.round((totalAnnualIncome / amiAnnual) * 100)}%</strong> of the median.</>
+              : "Enter income to see where it lands."}
+          </div>
+        </div>
+        <div style={{ borderTop: divider }}>
+          {amiLevels.map(l => (
+            <div key={l.pct} style={rowStyle}>
+              <span style={cellLabel}>{l.pct}% AMI{l.sub ? <span style={{ color: T.textTertiary }}> {l.sub}</span> : null}</span>
+              <span style={{ ...cellValue, fontWeight: l.strong ? 700 : 600 }}>{fmt(l.value)}</span>
+            </div>
+          ))}
+          <div style={{ ...rowStyle, borderBottom: totalAnnualIncome > 0 ? rowStyle.borderBottom : "none" }}>
+            <span style={cellLabel}>Total annual income</span>
+            <span style={cellValue}>{fmt(totalAnnualIncome)}</span>
+          </div>
+          {totalAnnualIncome > 0 && (
+            <div style={{ ...rowStyle, borderBottom: "none", background: `${amiTone}10`, fontWeight: 700 }}>
+              <span style={{ fontSize: 11, letterSpacing: 0.6, textTransform: "uppercase", color: amiTone }}>{amiUnder ? "Under the 80% limit" : "Over the 80% limit"}</span>
+              <span style={{ color: amiTone, fontFamily: FONT }}>{fmt(Math.abs(amiGap))}</span>
+            </div>
+          )}
+        </div>
+      </>)}
+    </div>
+  );
+
+  // Phones: one card, the ratios as its footer; the AMI card under it.
+  if (!isDesktop) return (<>
     <div style={cardStyle}>
       {table}
       {/* Qualifying Ratios footer, same soft tint as the top header */}
       <div style={{ ...headerStyle, borderBottom: "none", borderTop: `1px solid ${T.subHeadBorder}`, padding: "8px 16px" }}>Qualifying Ratios</div>
       {ratioRows}
     </div>
-  );
+    <div style={{ marginBottom: 16 }}>{amiCard}</div>
+  </>);
   // Desktop: the section is the full page width (Chris 2026-12-02), so the
   // table and the ratios sit side by side instead of one stretched card.
   const over = personalDTI > maxDTI;
@@ -290,6 +365,8 @@ function DebtToIncomeSummary({
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.5fr) minmax(0, 1fr)", gap: 20, alignItems: "start", marginBottom: 16 }}>
       <div style={{ ...cardStyle, marginBottom: 0 }}>{table}</div>
+      {/* Right-hand side: the ratios, then the AMI limits as their own card. */}
+      <div style={{ display: "grid", gap: 20, minWidth: 0 }}>
       <div style={{ ...cardStyle, marginBottom: 0 }}>
         <div style={topHeader}>Qualifying Ratios</div>
         <div style={{ padding: "18px 16px 8px" }}>
@@ -307,6 +384,8 @@ function DebtToIncomeSummary({
           </div>
         </div>
         <div style={{ borderTop: `1px solid ${T.separator}` }}>{ratioRows}</div>
+      </div>
+      {amiCard}
       </div>
     </div>
   );

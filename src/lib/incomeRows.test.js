@@ -80,11 +80,11 @@ describe("most recent paystub date", () => {
     expect(ytdMonthsOf({ ytdThru: "garbage" }, DEC)).toBe(12);
   });
 
-  it("annualizes overtime over the paystub months, not the calendar month", () => {
-    // $44,830.37 through Nov 15 is a $51,234.71/yr pace, not $44,830/yr.
+  it("divides overtime by the paystub months, not the calendar month", () => {
+    // 2025 plus $44,830.37 through Nov 15 is 22.5 months of pay.
     const ot = row({ payType: "Overtime", ytd: 44830.37, py1: 44000, py2: 0, selection: "1Y_YTD", ytdThru: "2026-11-15" });
-    expect(incomeRowMonthly(ot, DEC)).toBeCloseTo((44000 + 44830.37 * 12 / 10.5) / 2 / 12, 2);
-    expect(incomeRowMonthly({ ...ot, ytdThru: "" }, DEC)).toBeCloseTo((44000 + 44830.37) / 2 / 12, 2);
+    expect(incomeRowMonthly(ot, DEC)).toBeCloseTo((44000 + 44830.37) / 22.5, 2);
+    expect(incomeRowMonthly({ ...ot, ytdThru: "" }, DEC)).toBeCloseTo((44000 + 44830.37) / 24, 2);
   });
 });
 
@@ -95,12 +95,12 @@ describe("declining income goes off the most recent year", () => {
     expect(incomeRowMonthly(ot, DEC)).toBe(2500);
   });
 
-  it("a quarterly bonus averages with its year-to-date pace over the paystub months", () => {
-    // $18,000 through Sep 30 is a $24,000/yr pace; with 2025 at $20,000 the
-    // 1-yr + YTD average is $22,000/yr.
+  it("a quarterly bonus averages its year-to-date dollars over the paystub months", () => {
+    // $18,000 through Sep 30 is 9 months: with 2025 at $20,000 the 1-yr + YTD
+    // average is $38,000 over 21 months, and 2-yr + YTD is $54,000 over 33.
     const q = row({ payType: "Bonus", frequency: "Quarterly", ytd: 18000, py1: 20000, py2: 16000, selection: "1Y_YTD", ytdThru: "2026-09-30" });
-    expect(incomeRowMonthly(q, DEC)).toBeCloseTo(22000 / 12, 2);
-    expect(incomeRowMonthly({ ...q, selection: "2Y_YTD" }, DEC)).toBeCloseTo(20000 / 12, 2);
+    expect(incomeRowMonthly(q, DEC)).toBeCloseTo(38000 / 21, 2);
+    expect(incomeRowMonthly({ ...q, selection: "2Y_YTD" }, DEC)).toBeCloseTo(54000 / 33, 2);
   });
 
   it("a bonus that fell year over year uses the most recent year, not the average", () => {

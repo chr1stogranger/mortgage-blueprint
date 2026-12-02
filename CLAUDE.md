@@ -222,6 +222,12 @@
   each cleared pillar adds a stage (foundation, framing, walls, roof) and only
   a full set makes it a home. Nothing else goes in that section. The FICO
   slider that lived there is gone: the score is set in Quick Start and Credit.
+- **Area Median Income is its own card in the DTI section (Chris 2026-12-02)**,
+  on the right under Qualifying Ratios on desktop and under the summary on a
+  phone: 80% (the HomeReady limit), 100% and 120% of the county median, a bar
+  showing where Total Annual lands, and under / over the 80% limit. It reads
+  `calc.amiAnnual` / `calc.homeReadyLimit`; never put it back as a column of
+  the summary table, and keep Total Annual in that table.
 - DTI is named for the test the loan qualifies on (DSCR, Asset Qualifier).
   What Can I Qualify For? is purchase only and carries pre-qualified vs
   pre-approved. The guided walk's "Qualify" step anchors on the DTI section.
@@ -240,6 +246,13 @@
   returns; the rest get all four. A saved pick the pay type no longer allows is
   read as its twin (same span of years), never rewritten on load. Declining
   income always goes off the most recent year (`incomeDecline`).
+- **Year-to-date averages are dollars over months, never "years" (Chris
+  2026-12-02).** 2-yr + YTD with a paystub through November 22 is (2024 + 2025
+  + YTD dollars) ÷ 34.7 months; 1-yr + YTD is ÷ 22.7. Averaging the annualized
+  pace with the full years as if it were a third year gives the partial year
+  too much weight. `rawIncomeMethods` / `ytdAverageMonths` in `finance.js`; a
+  once-a-year bonus counts as 12 months. The panel's math line shows the same
+  division.
 - **Most recent paystub date** (`ytdThru` on each row, one date per employer):
   year-to-date pay is annualized over January 1 to that date (`ytdMonthsOf`).
   With no date it falls back to the current month number. The same date is
@@ -251,6 +264,10 @@
   figure and its one-line math under the list. On a phone the bar drops under
   its row. A declining file strikes the methods it overrides and adds a
   "<year> only" row; the reason is a shared `Note`.
+- The Income section ends with the Total Monthly Income card and nothing after
+  it. The Qualifying Income and Back-End DTI cards that sat under it repeated
+  the Debt-to-Income section and are gone (Chris 2026-12-02): don't bring them
+  back.
 
 ## Departing home on the REO tab (2026-12-02)
 - **Rented, it nets rent like an investment property.** A Departing row with

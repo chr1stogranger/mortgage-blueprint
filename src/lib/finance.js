@@ -396,8 +396,15 @@ export function isDecliningIncome(py1, py2) {
  * the SAME math the Income tab displays (they were hand-mirrored copies and
  * drifted — same failure mode as the toMonthly dedup, audit M-1).
  *
- * ytd / py1 / py2 are annual amounts; monthsElapsed is the number of months
- * represented by the YTD figure. Returns annual qualifying $/yr per method.
+ * py1 / py2 are full-year amounts, ytd is the dollars paid so far this year
+ * and monthsElapsed the months those dollars cover. Returns annual qualifying
+ * $/yr per method (divide by 12 for the monthly figure).
+ *
+ * The year-to-date methods divide dollars by months (Chris 2026-12-02), the
+ * way an underwriter works it: 2-yr + YTD with a paystub through November 22
+ * is (2024 + 2025 + YTD dollars) ÷ 34.7 months, not three "years" averaged
+ * with the partial year scaled up to a full one. A partial year carries only
+ * the weight of the months it covers.
  *
  * Declining-income protection: when py2 > py1 the 2-year methods collapse to
  * the corresponding 1-year method (most recent year only) per Fannie/Freddie
@@ -444,12 +451,39 @@ export function computeIncomeMethods({ ytd, py1, py2, monthsElapsed, lumpSum = f
  if (ytdAnn > 0 && p1 > 0 && ytdAnn < p1) {
   return { "1Y+": ytdAnn, "2Y+": ytdAnn, "1Y_YTD": ytdAnn, "2Y_YTD": ytdAnn };
  }
+ const raw = rawIncomeMethods({ ytd, py1, py2, monthsElapsed, lumpSum });
  const declining = isDecliningIncome(p1, p2);
  return {
+  "1Y+":    raw["1Y+"],
+  "2Y+":    declining ? raw["1Y+"] : raw["2Y+"],
+  "1Y_YTD": raw["1Y_YTD"],
+  "2Y_YTD": declining ? raw["1Y_YTD"] : raw["2Y_YTD"],
+ };
+}
+
+/**
+ * Months the year-to-date dollars stand for in a year-to-date average: the
+ * months they cover, or a full 12 for a once-a-year bonus (it is the year's
+ * amount once paid).
+ */
+export const ytdAverageMonths = (monthsElapsed, lumpSum = false) =>
+ lumpSum ? 12 : Math.max(1, Number(monthsElapsed) || 1);
+
+/**
+ * The four methods before the declining-income rule is applied, annual $/yr.
+ * The Income tab shows these struck through beside the figure that replaces
+ * them.
+ */
+export function rawIncomeMethods({ ytd, py1, py2, monthsElapsed, lumpSum = false }) {
+ const y  = Number(ytd) || 0;
+ const p1 = Number(py1) || 0;
+ const p2 = Number(py2) || 0;
+ const ym = ytdAverageMonths(monthsElapsed, lumpSum);
+ return {
   "1Y+":    p1,
-  "2Y+":    declining ? p1 : (p1 + p2) / 2,
-  "1Y_YTD": (p1 + ytdAnn) / 2,
-  "2Y_YTD": declining ? (p1 + ytdAnn) / 2 : (p1 + p2 + ytdAnn) / 3,
+  "2Y+":    (p1 + p2) / 2,
+  "1Y_YTD": ((p1 + y) / (12 + ym)) * 12,
+  "2Y_YTD": ((p1 + p2 + y) / (24 + ym)) * 12,
  };
 }
 

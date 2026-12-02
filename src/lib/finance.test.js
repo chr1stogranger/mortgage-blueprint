@@ -347,13 +347,14 @@ describe("isDecliningIncome", () => {
 });
 
 describe("computeIncomeMethods", () => {
-  // 6 months elapsed → ytdAnn = 24000 × 12 / 6 = 48000
+  // Year-to-date methods are dollars ÷ months: 6 months of YTD beside a full
+  // prior year is 18 months of pay, not two "years" averaged.
   const base = { ytd: 24000, py1: 40000, py2: 50000, monthsElapsed: 6 };
 
   it("declining (py2 > py1): 2-year methods collapse to most recent year", () => {
     const m = computeIncomeMethods(base);
     expect(m["2Y+"]).toBe(40000);              // NOT (40k+50k)/2 = 45k
-    expect(m["2Y_YTD"]).toBe((40000 + 48000) / 2); // NOT (40k+50k+48k)/3
+    expect(m["2Y_YTD"] / 12).toBeCloseTo((40000 + 24000) / 18, 6); // 2025 + YTD over 18 months, 2024 left out
     // the live repro: $40k declining "2Y+" must be $3,333/mo, not $3,750
     expect(m["2Y+"] / 12).toBeCloseTo(3333.33, 1);
   });
@@ -361,24 +362,32 @@ describe("computeIncomeMethods", () => {
   it("declining leaves the 1-year methods untouched", () => {
     const m = computeIncomeMethods(base);
     expect(m["1Y+"]).toBe(40000);
-    expect(m["1Y_YTD"]).toBe((40000 + 48000) / 2);
+    expect(m["1Y_YTD"] / 12).toBeCloseTo((40000 + 24000) / 18, 6);
   });
 
   it("rising (py1 ≥ py2): true 2-year averages", () => {
     const m = computeIncomeMethods({ ytd: 26000, py1: 50000, py2: 40000, monthsElapsed: 6 });
     expect(m["2Y+"]).toBe(45000);
-    expect(m["2Y_YTD"]).toBe((50000 + 40000 + 52000) / 3);
+    expect(m["2Y_YTD"] / 12).toBeCloseTo((50000 + 40000 + 26000) / 30, 6); // 30 months of pay
   });
 
   it("string inputs and missing fields coerce safely", () => {
     const m = computeIncomeMethods({ ytd: "", py1: "40000", py2: "50000", monthsElapsed: 6 });
     expect(m["2Y+"]).toBe(40000);      // declining still detected from strings
-    expect(m["1Y_YTD"]).toBe(20000);   // no YTD → ytdAnn 0 → 40000/2
+    expect(m["1Y_YTD"] / 12).toBeCloseTo(40000 / 18, 6);   // no YTD typed: $0 over its 6 months
   });
 
   it("monthsElapsed floors at 1 (no divide-by-zero on January YTD)", () => {
     const m = computeIncomeMethods({ ytd: 5000, py1: 60000, py2: 0, monthsElapsed: 0 });
-    expect(m["1Y_YTD"]).toBe((60000 + 60000) / 2); // ytdAnn = 5000×12/1
+    expect(m["1Y_YTD"] / 12).toBeCloseTo((60000 + 5000) / 13, 6); // 13 months of pay
+  });
+
+  it("Chris 2026-12-02: 2-yr + YTD through Nov 22 divides by 34.7 months, not 3 years", () => {
+    const months = 10 + 22 / 30;
+    const m = computeIncomeMethods({ ytd: 44830.37, py1: 35000, py2: 30000, monthsElapsed: months });
+    expect(m["2Y_YTD"] / 12).toBeCloseTo(109830.37 / (24 + months), 6);
+    expect(m["2Y_YTD"] / 12).toBeCloseTo(3162.1, 1);
+    expect(m["1Y_YTD"] / 12).toBeCloseTo(79830.37 / (12 + months), 6);
   });
 });
 
@@ -453,7 +462,7 @@ describe("annual bonus YTD (lump sum)", () => {
     expect(lump["1Y_YTD"]).toBe(30000);
     expect(lump["2Y_YTD"]).toBe(28000);
     const even = computeIncomeMethods({ ytd: 30000, py1: 30000, py2: 24000, monthsElapsed: 9 });
-    expect(even["1Y_YTD"]).toBe(35000); // (30k + 40k) / 2
+    expect(even["1Y_YTD"] / 12).toBeCloseTo(60000 / 21, 6); // 12 + 9 months of pay
   });
 });
 
