@@ -51,7 +51,9 @@ import { DEFAULT_APPLY_URL, getApplyUrl, applyHref } from "./lib/applyUrl.js";
 import { readLoCode, identityFromLoCard } from "./lib/loLink.js";
 import Icon from "./Icon";
 import { CA_TAX_HUB_URL } from "./lib/seoPaths.js";
-import TaxSitePanel, { TAX_PANEL_MIN_W, TAX_PANEL_MAX_W, canFrameTaxSite } from "./components/TaxSitePanel.jsx";
+import TaxSitePanel, { TAX_PANEL_MIN_W, TAX_PANEL_MAX_W, canFrameTaxSite, openTaxSitePanel } from "./components/TaxSitePanel.jsx";
+import SideNotesPanel, { SIDE_PANEL_MIN_W, SIDE_PANEL_MAX_W, SIDE_PANEL_W_KEY } from "./components/SideNotesPanel.jsx";
+import { SIDE_NOTES_DEFAULTS, normalizeSideNotes, escrowSchedule, supplementalEstimate, keyDates } from "./lib/sideNotes.js";
 import MobileTabBar, { MOBILE_TAB_BAR_HEIGHT, useKeyboardOpen } from "./components/MobileTabBar.jsx";
 import { logTeamTap, setTeamTapContext } from "./lib/teamTap.js";
 import { teamPeople, TeamSidebarBlock, TeamRail, TeamStrip, TeamSheetBody, TEAM_STRIP_HEIGHT } from "./components/TeamContact.jsx";
@@ -2027,6 +2029,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [buyerPaysComm, setBuyerPaysComm] = useState(false);
  const [buyerCommPct, setBuyerCommPct] = useState(2.5);
  const [sellerTaxBasis, setSellerTaxBasis] = useState(5000);
+ // The Side Notes panel's own inputs (seller's tax bill, contract and lock
+ // dates). One object so a scenario saved before the panel loads as defaults.
+ const [sideNotes, setSideNotes] = useState(() => ({ ...SIDE_NOTES_DEFAULTS }));
  const [prepaidDays, setPrepaidDays] = useState(15);
  const [coeDays, setCoeDays] = useState(30);
  const [debts, setDebts] = useState([]);
@@ -2790,7 +2795,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   salesPrice, downPct, rate, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, annualInsAuto, includeEscrow, escrowInsWaived, subjectRentalIncome,
   propTaxMode, taxBaseRateOverride, fixedAssessments, fixedAssessmentsAuto, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
-  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis,
+  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes,
   prepaidDays, coeDays, closingMonth, closingDay, closingYear, propertyTaxesInstallment, sellersProratedTaxCredit, debts, married, taxState, appreciationRate, taxIncomeOverride,
   sellPrice, sellMortgagePayoff, sellCommission, sellTransferTaxCity,
   sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct, sellProration,
@@ -2935,6 +2940,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (s.buyerPaysComm !== undefined) setBuyerPaysComm(s.buyerPaysComm);
   if (s.buyerCommPct !== undefined) setBuyerCommPct(s.buyerCommPct);
   if (s.sellerTaxBasis !== undefined) setSellerTaxBasis(s.sellerTaxBasis);
+  // A scenario saved before Side Notes has no key at all: open it with blank
+  // dates, not the last scenario's. A key that is there but undefined is a
+  // live merge from someone on an older build (useBlueprintSync lays their
+  // missing field over ours): keep what's on screen.
+  if (!("sideNotes" in s)) setSideNotes({ ...SIDE_NOTES_DEFAULTS });
+  else if (s.sideNotes !== undefined) setSideNotes(normalizeSideNotes(s.sideNotes));
   if (s.prepaidDays !== undefined) setPrepaidDays(s.prepaidDays);
   if (s.coeDays !== undefined) setCoeDays(s.coeDays);
   if (s.closingMonth !== undefined) setClosingMonth(s.closingMonth);
@@ -3380,6 +3391,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (moveTab) { loTabJustMovedRef.current = Date.now(); setTab(t); }
   if (u.page_scroll) setTimeout(() => scrollToPageAnchor(u.page_scroll), otherScenario ? 600 : moveTab ? 250 : 0);
   if (u.tax_panel) { setTaxPanelOpen(true); setRefiPreviewOpen(false); }
+  if (u.side_panel) { setSideOpen(true); setTaxPanelOpen(false); setRefiPreviewOpen(false); }
  };
  const lastLeaderRef = useRef(null);
  useEffect(() => {
@@ -4151,7 +4163,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  }, [salesPrice, downPct, rate, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, includeEscrow, escrowInsWaived, subjectRentalIncome, rentMode, unitRents, occupiedUnits,
   propTaxMode, taxBaseRateOverride, fixedAssessments, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
-  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis,
+  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes,
   prepaidDays, coeDays, debts, married, taxState, appreciationRate, taxIncomeOverride, sellPrice, sellMortgagePayoff,
   sellCommission, sellTransferTaxCity, sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct,
   sellProration, sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned,
@@ -5894,14 +5906,32 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const taxPanelShown = taxPanelOpen && appMode === "blueprint" && canFrameTaxSite() && !(isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC");
  // Dock only while the page keeps ~760px for its two columns; on a narrower
  // window the panel floats over the right edge instead of crushing the page.
+ // ── Side Notes: reference cards docked on the right (Chris 2026-12-01) ──
+ // Property tax, Escrow account and Dates, beside the Blueprint instead of
+ // inside it (components/SideNotesPanel.jsx). One dock at a time: the Live
+ // PDF and the tax site sit on top of it, opening Side Notes closes both, and
+ // closing the tax site brings Side Notes back. Open state and width persist
+ // per device. Not inside Ops' panel or the split-view pane: no room.
+ // Only my own open and close are remembered (a presenter opening it on my
+ // screen isn't my choice), and only a desktop reopens it on load: on a phone
+ // it would cover the Blueprint.
+ const [sideOpen, setSideOpen] = useState(() => { try { return localStorage.getItem('bp_side_notes_open') === '1' && window.innerWidth >= 900; } catch { return false; } });
+ const [sidePanelW, setSidePanelW] = useState(() => {
+  try { const w = parseInt(localStorage.getItem(SIDE_PANEL_W_KEY), 10); if (w >= SIDE_PANEL_MIN_W && w <= SIDE_PANEL_MAX_W) return w; } catch { /* ignore */ }
+  return 420;
+ });
+ const sideAllowed = appMode === "blueprint" && !EMBED;
+ const sideShown = sideOpen && sideAllowed && !taxPanelShown && !(isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC");
+ const openSideNotes = () => { setSideOpen(true); setTaxPanelOpen(false); setRefiPreviewOpen(false); try { localStorage.setItem('bp_side_notes_open', '1'); } catch { /* ignore */ } };
+ const dockShown = taxPanelShown || sideShown;
  const [taxWinW, setTaxWinW] = useState(() => (typeof window !== "undefined" ? window.innerWidth : 1440));
  useEffect(() => {
-  if (!taxPanelShown) return;
+  if (!dockShown) return;
   const onResize = () => setTaxWinW(window.innerWidth);
   onResize();
   window.addEventListener('resize', onResize);
   return () => window.removeEventListener('resize', onResize);
- }, [taxPanelShown]);
+ }, [dockShown]);
  // Live co-editing (Christo 2026-11-29): the tax panel goes out with presence,
  // and when the LO opens or closes it the borrower's opens or closes too, so
  // they watch the tax figures move with the price. Only on the LO's change
@@ -5922,6 +5952,26 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  }, [leaderEmail, loTaxPanel]);
  const taxDockW = Math.min(taxPanelW, taxWinW - (sidebarCollapsed ? 56 : sidebarWidth) - 760);
  const taxDocked = isDesktop && taxDockW >= TAX_PANEL_MIN_W;
+ // Side Notes follows the same way: whether it's open, and (from the panel)
+ // which card is at the top and how far through it. A follower's panel opens
+ // and closes with the leader's. While the leader has the tax site over it,
+ // side_panel reads false; that isn't a close.
+ useEffect(() => { sync.setPresenceInfo({ side_panel: !!sideShown }); }, [sideShown]); // eslint-disable-line react-hooks/exhaustive-deps
+ const loSidePanel = leader ? !!leader.side_panel : null;
+ const lastLoSidePanelRef = useRef(null);   // "<leader email>|<open>"
+ useEffect(() => {
+  if (loSidePanel === null) return;
+  const prev = lastLoSidePanelRef.current;
+  const sig = `${leaderEmail}|${loSidePanel}`;
+  lastLoSidePanelRef.current = sig;
+  if (prev === sig) return;
+  const fresh = prev === null || prev.split("|")[0] !== String(leaderEmail);
+  if (loSidePanel) { setSideOpen(true); setRefiPreviewOpen(false); if (!leader.tax_panel) setTaxPanelOpen(false); }
+  else if (!fresh && !leader.tax_panel) setSideOpen(false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [leaderEmail, loSidePanel]);
+ const sideDockW = Math.min(sidePanelW, taxWinW - (sidebarCollapsed ? 56 : sidebarWidth) - 760);
+ const sideDocked = isDesktop && sideDockW >= SIDE_PANEL_MIN_W;
  const startRefiPreviewResize = (e) => {
   e.preventDefault();
   setRefiPreviewDragging(true);
@@ -8064,6 +8114,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const insRenewalAtClose = isRefi
    ? (insRenewalDays !== null && insRenewalDays <= INS_RENEWAL_WINDOW_DAYS)
    : true;
+  // The month escrow pays the premium out (1–12): the existing policy's
+  // renewal month on a refi, else null (a new policy renews on its
+  // closing-month anniversary). Feeds the escrow calendar.
+  const insRenewalMonth = isRefi && insEffectiveDate ? (Number(insEffectiveDate.slice(5, 7)) || null) : null;
   // Docs condition, not a dollar: waived-escrow insurance renewing inside the window.
   const insDocCondition = isRefi && !refiNewEscrowIns && insRenewalAtClose;
   const prepaidIns = isRefi
@@ -8458,7 +8512,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    heloc: { piggy: helocPiggy, standalone: helocStandalone, split: piggy, piggyPmts: piggyHeloc, rate: helocRate, rateEstimated: helocRateEstimated,
             line: standaloneLine, pmts: standaloneHeloc, firstPiti: standaloneFirstPiti, firstBalance: helocStandalone ? refiEffBalance : 0 },
    ttEntry, buyerCityTT, buyerCountyTT, countyTTRate, pointsCost, origCharges, hoaCert, cannotShop, canShop, titleEscrowTotal,
-   govCharges, sectionH, buyerCommAmt, hoaTransferActual, totalClosingCosts, dailyInt, prepaidInt, prepaidIns, insRenewalAtClose, insRenewalDays, insDocCondition,
+   govCharges, sectionH, buyerCommAmt, hoaTransferActual, totalClosingCosts, dailyInt, prepaidInt, prepaidIns, insRenewalAtClose, insRenewalDays, insRenewalMonth, insDocCondition,
    refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiNewEscrowPortion, sellerProration, autoPrepaidDays,
    totalPrepaids, initialEscrow, escrowTaxMonths, escrowInsMonths, closeMonth, totalPrepaidExp, totalCredits, cashToClose, emdAmt, emdCredit,
    reserveMonths, reservesReq, ficoMin, ficoCheck, dtiCheck: finalDtiCheck, cashCheck: cashCheckAll, resCheck, minDPpct, recDPpct, dpWarning, threePctPath, threePctEligible, homeReadyLimit, amiAnnual, qualifyingAnnual, homeReadyRelevant: threePctEligible && !firstTimeBuyer && loanType === "Conventional" && homeReadyLimit > 0,
@@ -9927,6 +9981,76 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Current Loan" on Setup only). A solid blue header button on every refi
  // tab: desktop toggles the docked Refi Summary preview, phones (no docked
  // preview) open the PDF itself.
+ // ── Side Notes: what the panel reads ──
+ // Views of figures the Blueprint already has; the only stored inputs are
+ // the few under sideNotes (lib/sideNotes.js).
+ const closeSideNotes = () => { setSideOpen(false); try { localStorage.setItem('bp_side_notes_open', '0'); } catch { /* ignore */ } };
+ const toggleSideNotes = () => { if (sideShown) closeSideNotes(); else openSideNotes(); };
+ let sidePanelProps = null;
+ if (sideShown) {
+  const california = propertyState === "California";
+  // A refinance with a real tax bill has no price × rate story to show.
+  const taxFromBill = isRefi && !refiTaxAssessedMode && refiAnnualTax > 0;
+  const sideYearly = isRefi ? (calc.refiNewMonthlyTax || 0) * 12 : (calc.yearlyTax || 0);
+  const showSupplemental = !isRefi && california;
+  const escTaxOn = isRefi ? !!calc.refiNewEscrowTax : !!calc.purchEscTax;
+  const escInsOn = isRefi ? !!calc.refiNewEscrowIns : !!calc.purchEscIns;
+  const escTaxMo = isRefi ? (calc.refiNewMonthlyTax || 0) : (calc.monthlyTax || 0);
+  const escInsMo = isRefi ? (calc.refiNewMonthlyIns || 0) : (calc.ins || 0);
+  const sideReadOnly = isBorrower || scenarioReadOnly;
+  const me = String(auth?.user?.email || "").toLowerCase();
+  const watchers = leadOn ? sync.onlineUsers.filter(u => u.user_type !== 'lo' && String(u.email || "").toLowerCase() !== me) : [];
+  const clientName = String(activeBorrower?.name || borrowerName || "").trim();
+  sidePanelProps = {
+   who: [!isBorrower ? clientName : "", isRefi ? "Refinance" : "Purchase"].filter(Boolean).join(" · ").toUpperCase(),
+   isRefi, california, readOnly: sideReadOnly,
+   showShared: !isBorrower && isCloud && !!activeBorrower,
+   tax: {
+    breakdown: !taxFromBill, place: city || (propertyCounty ? `${propertyCounty} County` : ""),
+    price: salesPrice, exemption: calc.exemption || 0, taxable: calc.taxableValue || 0, rate: calc.taxRate || 0,
+    baseTax: calc.baseTax || 0, fixed: calc.yearlyFixedAssess || 0,
+    yearly: sideYearly, monthly: sideYearly / 12, effective: salesPrice > 0 ? sideYearly / salesPrice : 0,
+    showSupplemental, supplemental: showSupplemental ? supplementalEstimate({ yearlyTax: sideYearly, sellerTaxes: sideNotes.sellerTaxes }) : null,
+   },
+   escrow: {
+    on: escTaxOn || escInsOn, taxOn: escTaxOn, insOn: escInsOn,
+    schedule: escrowSchedule({
+     closingMonth, monthlyTax: escTaxOn ? escTaxMo : 0, monthlyIns: escInsOn ? escInsMo : 0,
+     startingBalance: (escTaxOn ? escTaxMo * calc.escrowTaxMonths : 0) + (escInsOn ? escInsMo * calc.escrowInsMonths : 0),
+     insMonth: calc.insRenewalMonth || closingMonth,
+    }),
+   },
+   dates: keyDates({ closing: calc.closeDate, notes: sideNotes, isRefi, california }),
+   notes: sideNotes,
+   setNote: (partial) => setSideNotes(prev => normalizeSideNotes({ ...prev, ...partial })),
+   setClosing: (d) => { setClosingMonth(d.getMonth() + 1); setClosingDay(d.getDate()); setClosingYear(d.getFullYear()); },
+   onJump: (which) => {
+    if (!(isDesktop && sideDocked)) closeSideNotes();   // floating or full screen: get out of the way
+    if (which === "tax") { setPropTaxExpanded(true); jumpToSection("overview-payment"); }
+    else jumpToSection("overview-costs");
+   },
+   onOpenRates: california && canFrameTaxSite() ? () => openTaxSitePanel() : null,
+   strip: (leader?.side_panel && leader.scenario_id === activeScenarioId)
+    ? { kind: "following", name: liveFirst(leader), onExplore: followEmail ? () => setFollowEmail(null) : () => setExploring(true) }
+    : watchers.length > 0
+     ? { kind: "presenting", name: watchers.length === 1 ? liveFirst(watchers[0]) : `${watchers.length} people`, count: watchers.length }
+     : null,
+   follow: (leader?.side_panel && leader.scenario_id === activeScenarioId && leader.side_card) ? { card: leader.side_card, off: leader.side_off || 0 } : null,
+  };
+ }
+ // The header's Side Notes pill: an outline on the navy bar, filled while the
+ // panel is open. Desktop only; a phone opens it from the More sheet.
+ const sideNotesButton = sideAllowed && isDesktop ? (
+  <button type="button" onClick={toggleSideNotes} aria-pressed={sideShown}
+   title={sideShown ? "Hide Side Notes" : "Side Notes: property tax, escrow account and dates beside the Blueprint"}
+   style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "6px 14px", borderRadius: 9999, fontSize: 12, fontWeight: 700, fontFamily: FONT, cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap",
+    ...(navyChrome
+     ? { background: sideShown ? "#fff" : "rgba(255,255,255,0.14)", color: sideShown ? "#0B2545" : "#fff", border: "1px solid rgba(255,255,255,0.85)" }
+     : { background: sideShown ? `${T.blue}18` : T.pillBg, color: sideShown ? T.blue : T.text, border: `1px solid ${sideShown ? T.blue : T.inputBorder}` }) }}>
+   <Icon name="clipboard" size={13} />
+   Side Notes
+  </button>
+ ) : null;
  const livePdfButton = (isRefi && loanType !== "HELOC") ? (
   <button type="button" onClick={() => { if (isDesktop) setRefiPreviewOpen(v => !v); else openRefiSummaryPdf(false); }}
    aria-pressed={isDesktop ? refiPreviewOpen : undefined}
@@ -9968,6 +10092,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      onLocal={(p) => sync.setPresenceInfo({ ...(p.view ? { tax_view: p.view } : {}), ...(typeof p.scroll === "number" ? { tax_scroll: p.scroll } : {}), ...(p.field ? { tax_field: p.field, tax_field_active: !!p.field_active } : {}) })}
      follow={leader?.tax_panel ? { view: leader.tax_view, scroll: leader.tax_scroll } : null}
      others={shownUsers.filter(u => u.tax_panel && u.tax_field && u.scenario_id === activeScenarioId).map(u => ({ email: u.email, name: u.name, field: u.tax_field, active: u.tax_field_active, view: u.tax_view }))} />
+  )}
+  {sidePanelProps && (
+   <SideNotesPanel T={T} darkMode={darkMode} Note={Note} fmt2={fmt2} onClose={closeSideNotes}
+    docked={isDesktop} squeezes={sideDocked} width={sideDocked ? sideDockW : Math.min(sidePanelW, Math.round(taxWinW * 0.5))} setWidth={setSidePanelW}
+    onLocal={(p) => sync.setPresenceInfo({ side_card: p.card, side_off: p.off })}
+    {...sidePanelProps} />
   )}
   {isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC" && (
    <div style={{ position: "fixed", top: 96, right: 0, bottom: 0, width: refiPreviewW, zIndex: 900, display: "flex", flexDirection: "column", background: darkMode ? "rgba(10,17,32,0.88)" : "rgba(240,246,252,0.92)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", borderLeft: `1px solid ${T.glassBorder || T.separator}`, boxShadow: darkMode ? "-8px 0 30px rgba(0,0,0,0.35)" : "-8px 0 30px rgba(10,17,32,0.10)", overflow: "hidden" }}>
@@ -10127,7 +10257,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     </div>
    </div>
   )}
-  <div style={{ minHeight: "100vh", background: "transparent", position: "relative", zIndex: 1, color: T.text, fontFamily: FONT, width: "100%", overflowX: "clip", boxSizing: "border-box", display: isDesktop ? "flex" : "block", paddingRight: (isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC") ? refiPreviewW : (taxPanelShown && taxDocked) ? taxDockW : 0 }}>
+  <div style={{ minHeight: "100vh", background: "transparent", position: "relative", zIndex: 1, color: T.text, fontFamily: FONT, width: "100%", overflowX: "clip", boxSizing: "border-box", display: isDesktop ? "flex" : "block", paddingRight: (isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC") ? refiPreviewW : (taxPanelShown && taxDocked) ? taxDockW : (sideShown && sideDocked) ? sideDockW : 0 }}>
    <style>{`html, body, #root { overflow-x: hidden !important; max-width: 100vw !important; width: 100% !important; -webkit-text-size-adjust: 100%; box-sizing: border-box !important; background: ${T.bg}; }
     *, *::before, *::after { box-sizing: border-box; }
     input::placeholder { color: ${T.textTertiary} !important; opacity: 0.7; font-weight: 400 !important; }
@@ -10727,7 +10857,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     scenarioActions={{ rename: renameScenario, duplicate: duplicateScenarioByName, remove: deleteScenario, create: createScenario, ...(isBorrower ? { canManage: (n) => borrowerCanManageRow(cloudRowForName(n)) } : {}), ...(versionsAvailable ? { history: openVersionHistory } : {}) }}
     canEditScenarios={!isBorrower || borrowerCanCreate}
     embed={EMBED}
-    headerActions={livePdfButton}
+    headerActions={<>{sideNotesButton}{livePdfButton}</>}
     panelControls={EMBED === "ops" ? (
      <EmbedPanelControls T={T} frac={opsPanel.frac} follow={opsPanel.follow}
       popoutUrl={isCloud && !isBorrower && activeBorrower?.id ? `${window.location.origin}/?client=${encodeURIComponent(activeBorrower.id)}` : `${window.location.origin}/`} />
@@ -10829,6 +10959,18 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
          </button>
         );
        })}
+       {/* Side Notes on a phone: here, not the top bar, where one more
+           button squeezed the scenario name down to a letter. */}
+       {sideAllowed && (
+        <button type="button" role="listitem" onClick={() => { setMoreSheetOpen(false); openSideNotes(); }}
+         style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 48, padding: "0 12px", borderRadius: 12, border: "none", textAlign: "left", width: "100%", background: "transparent", color: T.text, cursor: "pointer", fontFamily: FONT, WebkitTapHighlightColor: "transparent" }}>
+         <Icon name="clipboard" size={18} color={T.textSecondary} />
+         <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: "block", fontSize: 14, fontWeight: 600 }}>Side Notes</span>
+          <span style={{ display: "block", fontSize: 11.5, color: T.textTertiary }}>Property tax, escrow account and dates</span>
+         </span>
+        </button>
+       )}
       </div>
       {applyUrl && (
        <a href={applyHref(applyUrl, applySlug)} target="_blank" rel="noopener noreferrer" onClick={notifyPreapprovalIntent}

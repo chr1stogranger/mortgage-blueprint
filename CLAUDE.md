@@ -152,6 +152,30 @@
   header and on the highlighted Recent row. Closing the open client is the
   "Close <name>" row at the top of the search dropdown.
 
+## Side Notes panel (2026-12-01)
+- The old spreadsheet's "Side Notes" column: a docked right panel
+  (`src/components/SideNotesPanel.jsx`) with reference cards. First three:
+  Property tax (with the first-year supplemental bill, California purchases),
+  Escrow account (first 12 payments) and Dates (contract, lock, after closing).
+- **Views, not copies.** Every figure is one the Blueprint already calculates;
+  the math helpers are in `src/lib/sideNotes.js`. The only stored inputs are the
+  scenario's `sideNotes` (seller's tax bill, ratified date, contingency days,
+  lock date and days). Never give one of them a made-up default: the
+  supplemental estimate stays blank until the seller's bill is typed in.
+- The Costs tab's Escrow Calendar and the panel share `escrowSchedule`. It
+  starts at the first-payment month and only counts what is escrowed. It still
+  assumes December and April tax installments in every state.
+- **One dock at a time.** The Live PDF and the tax site sit on top of Side
+  Notes; opening Side Notes closes both. Desktop opens it from the top bar's
+  Side Notes pill, a phone from the More sheet (a top-bar button squeezed the
+  scenario name). Not in the Ops side panel or the split-view pane.
+- **Live follow** rides on presence like the tax site: `side_panel`,
+  `side_card`, `side_off`. It opens, scrolls and closes on a follower's screen,
+  which for a borrower means only while the loan officer is presenting. Only a
+  person's own open and close are remembered (`bp_side_notes_open`), and a
+  phone never reopens it on load. Borrowers read; the loan officer edits.
+  Pointers and field outlines do not reach inside the panel yet.
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;

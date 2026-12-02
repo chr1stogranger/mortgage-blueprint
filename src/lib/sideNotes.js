@@ -1,0 +1,172 @@
+// ─── Side Notes — the math behind the docked right panel (2026-12-01) ────────
+// Pure helpers for components/SideNotesPanel.jsx: the escrow account's first
+// year, the first-year supplemental tax estimate and the contract / lock /
+// after-closing dates. The Costs tab's Escrow Calendar draws from the same
+// escrowSchedule, so the two can't disagree.
+//
+// Dates are local calendar days, never through UTC (that lands a day early).
+
+/** What a scenario stores under `sideNotes`. Everything else in the panel is
+ *  read from figures the Blueprint already has. */
+export const SIDE_NOTES_DEFAULTS = Object.freeze({
+  sellerTaxes: null, // the seller's current yearly tax bill, for the supplemental estimate
+  ratified: "",      // contract ratified, "YYYY-MM-DD"
+  apprDays: 17,      // appraisal contingency, days from ratified
+  loanDays: 17,      // loan contingency, days from ratified
+  lockDate: "",      // rate locked on, "YYYY-MM-DD"
+  lockDays: 30,      // lock period
+});
+
+const pad = (n) => String(n).padStart(2, "0");
+
+/** "2026-12-01" → a local Date, or null when it isn't a real day. */
+export function parseYmd(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ""));
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3]) ? d : null;
+}
+export const toYmd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+/** Whole calendar days from a to b (negative when b is earlier). */
+export const daysBetween = (a, b) => Math.round(
+  (Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86400000,
+);
+
+const dayCount = (v, fallback) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 0 && n <= 365 ? n : fallback;
+};
+
+/** Whatever was saved (or nothing) → a complete, safe sideNotes object. */
+export function normalizeSideNotes(v) {
+  const s = v && typeof v === "object" ? v : {};
+  const seller = s.sellerTaxes === null || s.sellerTaxes === undefined || s.sellerTaxes === "" ? null : Number(s.sellerTaxes);
+  return {
+    sellerTaxes: Number.isFinite(seller) && seller >= 0 ? seller : null,
+    ratified: parseYmd(s.ratified) ? s.ratified : "",
+    apprDays: dayCount(s.apprDays, SIDE_NOTES_DEFAULTS.apprDays),
+    loanDays: dayCount(s.loanDays, SIDE_NOTES_DEFAULTS.loanDays),
+    lockDate: parseYmd(s.lockDate) ? s.lockDate : "",
+    lockDays: dayCount(s.lockDays, SIDE_NOTES_DEFAULTS.lockDays),
+  };
+}
+
+/**
+ * The escrow account's first 12 payments.
+ *
+ *   closingMonth    1–12
+ *   monthlyTax      escrowed taxes per month (0 when taxes aren't escrowed)
+ *   monthlyIns      escrowed insurance per month (0 when it isn't escrowed)
+ *   startingBalance the reserves collected at closing (Section G)
+ *   insMonth        1–12, the month the insurance premium is paid out;
+ *                   defaults to the closing month (a new policy renews on
+ *                   its anniversary)
+ *   taxMonths       months a half-year tax installment is paid out
+ *                   (California: December and April)
+ *
+ * The first deposit rides with the first payment, the 1st of the SECOND
+ * month after closing (close in January → March 1), so the calendar starts
+ * there. Starting a month early showed a deposit nobody makes and carried
+ * every balance one deposit too high.
+ */
+export function escrowSchedule({ closingMonth, monthlyTax = 0, monthlyIns = 0, startingBalance = 0, insMonth, taxMonths = [12, 4] }) {
+  const cm = Math.min(12, Math.max(1, Math.round(Number(closingMonth)) || 1));
+  const tax = Math.max(0, Number(monthlyTax) || 0);
+  const ins = Math.max(0, Number(monthlyIns) || 0);
+  const annualTax = tax * 12;
+  const annualIns = ins * 12;
+  const monthlyDeposit = tax + ins;
+  const firstMonthIdx = (cm - 1 + 2) % 12;
+  const im = Math.round(Number(insMonth));
+  const insMonthIdx = (im >= 1 && im <= 12 ? im : cm) - 1;
+  const rows = [];
+  let balance = Number(startingBalance) || 0;
+  for (let i = 0; i < 12; i++) {
+    const monthIdx = (firstMonthIdx + i) % 12;
+    let disbursement = 0;
+    if (taxMonths.includes(monthIdx + 1)) disbursement += annualTax / taxMonths.length;
+    if (monthIdx === insMonthIdx) disbursement += annualIns;
+    balance = balance + monthlyDeposit - disbursement;
+    rows.push({ monthIdx, deposit: monthlyDeposit, disbursement, balance });
+  }
+  let lowIdx = 0;
+  rows.forEach((r, i) => { if (r.balance < rows[lowIdx].balance) lowIdx = i; });
+  const peak = rows.reduce((m, r) => Math.max(m, r.balance), Math.max(0, Number(startingBalance) || 0));
+  return { monthlyDeposit, annualTax, annualIns, startingBalance: Number(startingBalance) || 0, firstMonthIdx, insMonthIdx, rows, lowIdx, peak };
+}
+
+/**
+ * First-year supplemental property tax (California): the county bills the
+ * gap between the seller's assessed taxes and the buyer's, apart from the
+ * regular bills, usually in two installments. An estimate of the first 12
+ * months: new yearly taxes less the seller's current yearly taxes.
+ * null until the seller's bill is known.
+ */
+export function supplementalEstimate({ yearlyTax, sellerTaxes }) {
+  if (sellerTaxes === null || sellerTaxes === undefined || !Number.isFinite(Number(sellerTaxes))) return null;
+  const total = Math.max(0, (Number(yearlyTax) || 0) - Number(sellerTaxes));
+  return { total, each: total / 2 };
+}
+
+/**
+ * Every date the panel shows, in three groups, plus what's next.
+ *
+ *   closing     Date (the Blueprint's closing date)
+ *   notes       normalized sideNotes
+ *   isRefi      no contract on a refinance
+ *   california  adds the next two property-tax due dates (Apr 10 / Dec 10)
+ *   today       Date, for "next up"
+ *
+ * Each row: { id, label, date: Date|null, days?: number|null, sub?: string }.
+ */
+export function keyDates({ closing, notes, isRefi = false, california = false, today = new Date() }) {
+  const n = normalizeSideNotes(notes);
+  const ratified = parseYmd(n.ratified);
+  const locked = parseYmd(n.lockDate);
+  const expires = locked ? addDays(locked, n.lockDays) : null;
+
+  const contract = isRefi
+    ? [{ id: "coe", label: "Closing", date: closing }]
+    : [
+      { id: "ratified", label: "Ratified", date: ratified },
+      { id: "appr", label: "Appraisal contingency", date: ratified ? addDays(ratified, n.apprDays) : null, days: n.apprDays },
+      { id: "loan", label: "Loan contingency", date: ratified ? addDays(ratified, n.loanDays) : null, days: n.loanDays },
+      { id: "coe", label: "Close of escrow", date: closing, days: ratified && closing ? daysBetween(ratified, closing) : null },
+    ];
+
+  const lock = [
+    { id: "locked", label: "Locked", date: locked },
+    { id: "expires", label: "Lock expires", date: expires, days: n.lockDays },
+  ];
+
+  const after = [];
+  if (closing) {
+    if (!isRefi) after.push({ id: "ins", label: "Insurance effective", date: closing });
+    // The 1st of the second month after closing.
+    after.push({ id: "first", label: "First payment", date: new Date(closing.getFullYear(), closing.getMonth() + 2, 1) });
+    if (california) {
+      const y = closing.getFullYear();
+      [
+        { date: new Date(y, 3, 10), sub: "installment 2" },
+        { date: new Date(y, 11, 10), sub: "installment 1" },
+        { date: new Date(y + 1, 3, 10), sub: "installment 2" },
+        { date: new Date(y + 1, 11, 10), sub: "installment 1" },
+      ].filter((t) => t.date > closing).slice(0, 2)
+        .forEach((t, i) => after.push({ id: `tax${i + 1}`, label: "Property tax due", date: t.date, sub: t.sub }));
+    }
+  }
+
+  // Days the lock falls short of closing (0 = it covers closing, or no lock yet).
+  const lockShort = expires && closing && expires < closing ? daysBetween(expires, closing) : 0;
+
+  const upcoming = [...contract.filter((r) => r.id !== "ratified"), lock[1], ...after.filter((r) => r.id === "first")]
+    .filter((r) => r.date && daysBetween(today, r.date) >= 0)
+    .sort((a, b) => a.date - b.date);
+  const next = upcoming.length ? { id: upcoming[0].id, label: upcoming[0].label, date: upcoming[0].date, days: daysBetween(today, upcoming[0].date) } : null;
+
+  return { contract, lock, after, lockShort, next };
+}
+
+/** "today", "tomorrow", "in 12 days". */
+export const inDays = (n) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);

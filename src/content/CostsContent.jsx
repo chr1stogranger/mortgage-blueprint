@@ -4,6 +4,7 @@ import React, { useState, useContext, createContext, useMemo } from "react";
 import Icon from "../Icon";
 import CashToCloseSummary from "../components/CashToCloseSummary";
 import { devCheckProps } from "../lib/devPropCheck.js";
+import { escrowSchedule } from "../lib/sideNotes.js";
 import { TIERS as TITLE_ESCROW_TIERS, isRegionState, lookupTitleEscrow } from "../data/titleEscrowFees.js";
 
 // Collapsible "where these numbers come from" chart for the refi title/escrow
@@ -782,38 +783,28 @@ function ToggleRow({ label, hint, on, onChange }) {
 // + amounts so users get the headline numbers without scanning the whole table.
 function EscrowCalendar({
   open, onToggle,
-  closingMonth, closingDay,
-  monthlyTax, monthlyIns, annualIns,
+  closingMonth, insMonth,
+  monthlyTax, monthlyIns,
   startingBalance,
   monthNames, fmt2,
 }) {
   const { T, ACCENT } = useContext(CostsCtx);
-  const annualTax = monthlyTax * 12;
-  const monthlyDeposit = (annualTax + annualIns) / 12;
-  const insMonthIdx = closingMonth - 1; // 0-based; insurance disburses on closing-month anniversary
-  // Build 13 rows: starting balance + 12 forward months. We start from the month
-  // AFTER the closing month so the first deposit row is one month post-close.
-  const rows = [];
-  let balance = startingBalance;
-  for (let i = 0; i < 13; i++) {
-    const monthIdx = (closingMonth + i) % 12;
-    const monthName = monthNames[monthIdx];
-    const deposit = monthlyDeposit;
-    let disbursement = 0;
-    if (monthIdx === 11) disbursement += annualTax / 2;     // December
-    if (monthIdx === 3)  disbursement += annualTax / 2;     // April
-    if (monthIdx === insMonthIdx) disbursement += annualIns; // closing-month anniversary
-    balance = balance + deposit - disbursement;
-    rows.push({ monthName, deposit, disbursement, balance });
-  }
+  // The same schedule the Side Notes panel draws (lib/sideNotes.js): 12
+  // payments from the first payment month (the 1st of the second month after
+  // closing), and only what the loan actually escrows.
+  const sch = escrowSchedule({ closingMonth, monthlyTax, monthlyIns, startingBalance, insMonth });
+  const { annualTax, annualIns, monthlyDeposit, insMonthIdx } = sch;
+  const rows = sch.rows.map(r => ({ ...r, monthName: monthNames[r.monthIdx] }));
 
   // Account-info chips — compact summary, only visible when expanded.
   // Starting Balance is already shown in its own row at the top of the calendar table,
   // so we don't repeat it as a chip.
   const chips = [
-    { label: "Tax Inst. 1", value: `${fmt2(annualTax / 2)} · Dec 10` },
-    { label: "Tax Inst. 2", value: `${fmt2(annualTax / 2)} · Apr 10` },
-    { label: "Insurance",   value: `${fmt2(annualIns)} · ${monthNames[insMonthIdx].slice(0, 3)} (annual)` },
+    ...(annualTax > 0 ? [
+      { label: "Tax Inst. 1", value: `${fmt2(annualTax / 2)} · Dec 10` },
+      { label: "Tax Inst. 2", value: `${fmt2(annualTax / 2)} · Apr 10` },
+    ] : []),
+    ...(annualIns > 0 ? [{ label: "Insurance", value: `${fmt2(annualIns)} · ${monthNames[insMonthIdx].slice(0, 3)} (annual)` }] : []),
     { label: "Monthly",     value: fmt2(monthlyDeposit) },
   ];
 
@@ -1622,10 +1613,9 @@ export default function CostsContent(props) {
                 open={escrowCalendarOpen}
                 onToggle={() => setEscrowCalendarOpen(o => !o)}
                 closingMonth={closingMonth}
-                closingDay={closingDay}
+                insMonth={calc.insRenewalMonth || closingMonth}
                 monthlyTax={gEscTax ? gMonthlyTax : 0}
                 monthlyIns={gEscIns ? gMonthlyIns : 0}
-                annualIns={annualIns}
                 startingBalance={escrowHOI_reserve + escrowTax_reserve}
                 monthNames={monthNames}
                 fmt2={fmt2}
