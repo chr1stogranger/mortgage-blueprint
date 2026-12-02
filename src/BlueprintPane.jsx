@@ -15,6 +15,7 @@ import { STATE_PROPERTY_TAX_RATES } from "./data/propertyTax.js";
 import { calcPI, getPMIRate } from "./lib/finance.js"; // shared engine — was a drift-prone local copy
 import Icon from "./Icon";
 import { CONF_BASELINE } from "./data/loanLimits.js";
+import { reoNetsRent } from "./lib/reoDti.js";
 
 
 // ── Theme (passed in as prop, but need a module-level ref for components) ──
@@ -293,13 +294,13 @@ export default function BlueprintPane({ theme, paneId, paneConfig, onCalcUpdate,
     }, 0) + (Number(sharedOtherIncome) || 0);
 
     // Monthly debts (exclude debts linked to investment REOs — they net via rental income)
-    const investReoIds = new Set(reoArr.filter(r => r.propUse === "Investment").map(r => String(r.id)));
+    const investReoIds = new Set(reoArr.filter(reoNetsRent).map(r => String(r.id)));
     const linkedDebtIds = new Set(debtArr.filter(d => d.linkedReoId && investReoIds.has(d.linkedReoId) && (d.type === "Mortgage" || d.type === "HELOC")).map(d => d.id));
     const monthlyDebts = debtArr.filter(d => !linkedDebtIds.has(d.id)).reduce((s, d) => s + (Number(d.payment || d.monthly) || 0), 0);
 
     // Investment property netting (75% of rent - PITIA)
     let reoInvNet = 0;
-    reoArr.filter(r => r.propUse === "Investment").forEach(r => {
+    reoArr.filter(reoNetsRent).forEach(r => {
       const linked = debtArr.filter(d => d.linkedReoId === String(r.id));
       const linkedPmt = linked.reduce((s, d) => s + (Number(d.monthly || d.payment) || 0), 0);
       const pitia = linked.length > 0 ? linkedPmt : (Number(r.payment) || 0);
@@ -308,7 +309,7 @@ export default function BlueprintPane({ theme, paneId, paneConfig, onCalcUpdate,
 
     // Primary/Second Home REO debt
     let reoPrimDebt = 0;
-    reoArr.filter(r => r.propUse !== "Investment").forEach(r => {
+    reoArr.filter(r => !reoNetsRent(r)).forEach(r => {
       const linked = debtArr.filter(d => d.linkedReoId === String(r.id));
       if (linked.length === 0) reoPrimDebt += (Number(r.payment) || 0);
     });

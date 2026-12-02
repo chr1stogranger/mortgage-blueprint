@@ -268,7 +268,7 @@ export default function DebtsContent(props) {
       <Sel label="Linked REO Property" value={d.linkedReoId || ""} onChange={v => linkReo(d, v)}
         options={[{ value: "", label: "Not linked" }, ...reos.map((r, i) => ({ value: String(r.id), label: r.address || `Property ${i + 1}` }))]} sm />
       <div style={{ fontSize: 11, color: T.textSecondary, lineHeight: 1.5 }}>
-        Linking keeps this payment from being counted twice. Investment properties net it against 75% of rent; a primary or second home counts full PITIA.
+        Linking keeps this payment from being counted twice. An investment property, or a departing home you are renting out, nets it against 75% of rent; a primary or second home counts full PITIA.
       </div>
     </div>
   );
@@ -388,10 +388,10 @@ export default function DebtsContent(props) {
     {calc.reoNegativeDebt > 0 && (
       <Note color={T.orange}>
         {calc.reoPrimaryDebt > 0 && calc.reoInvestmentNet < 0
-          ? `+${fmt(calc.reoPrimaryDebt)}/mo primary/2nd home PITIA + ${fmt(Math.abs(calc.reoInvestmentNet))}/mo investment shortfall`
+          ? `+${fmt(calc.reoPrimaryDebt)}/mo primary/2nd home PITIA + ${fmt(Math.abs(calc.reoInvestmentNet))}/mo rental property shortfall`
           : calc.reoPrimaryDebt > 0
             ? `+${fmt(calc.reoPrimaryDebt)}/mo primary/2nd home PITIA`
-            : `+${fmt(Math.abs(calc.reoInvestmentNet))}/mo investment property shortfall (75% rule)`} added as debt in DTI.
+            : `+${fmt(Math.abs(calc.reoInvestmentNet))}/mo rental property shortfall (75% rule)`} added as debt in DTI.
       </Note>
     )}
 

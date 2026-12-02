@@ -244,6 +244,19 @@
   January 1 to that date (`ytdMonthsOf`). With no date it falls back to the
   current month number.
 
+## Departing home on the REO tab (2026-12-02)
+- **Rented, it nets rent like an investment property.** A Departing row with
+  rent typed in counts 75% of the rent against its payment in DTI, and its
+  linked liens leave the ordinary debt list. With no rent it still counts the
+  full payment. One rule, `reoNetsRent` / `reoDti` in `src/lib/reoDti.js`, read
+  by the live engine, the Compare estimate, the split-view pane and the REO row.
+  `propUse` stays "Primary" for a departing home: never test it to decide rent.
+- **Sold, it is the seller's primary residence.** Picking a property under
+  "Planning to sell a property?" (or Seller Net's Link to REO Property) fills
+  price, payoff, Primary Residence and Original Purchase Price from the row
+  (`src/lib/sellFromReo.js`), and `updateReo` keeps the last two in step while
+  the row is edited. A row with no purchase price never wipes a typed one.
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;

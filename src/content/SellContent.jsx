@@ -1,6 +1,7 @@
 import { FONT, MONO } from "../lib/fonts.js";
 import React, { useState } from "react";
 import { devCheckProps } from "../lib/devPropCheck.js";
+import { sellFillFromReo } from "../lib/sellFromReo.js";
 
 
 export default function SellContent(props) {
@@ -157,18 +158,17 @@ export default function SellContent(props) {
     if (v) {
      const reo = reos.find(r => String(r.id) === v);
      if (reo) {
-      setSellPrice(Number(reo.value) || 0);
-      const linked = debts.filter(d => d.linkedReoId === v && (d.type === "Mortgage" || d.type === "HELOC"));
-      const totalBal = linked.length > 0 ? linked.reduce((s, d) => s + (Number(d.balance) || 0), 0) : (Number(reo.mortgageBalance) || 0);
-      setSellMortgagePayoff(totalBal);
-      setSellPrimaryRes(reo.propUse === "Primary");
-      if (reo.propUse === "Primary") setSellPrimaryRes(true);
-      else setSellPrimaryRes(false);
+      // Same fill as the REO section's "Planning to sell a property?" (lib/sellFromReo.js).
+      const fill = sellFillFromReo(reo, debts);
+      setSellPrice(fill.price);
+      setSellMortgagePayoff(fill.payoff);
+      setSellPrimaryRes(fill.primaryRes);
+      if (fill.costBasis != null) setSellCostBasis(fill.costBasis);
      }
     }
-   }} options={[{value: "", label: "Manual entry"}, ...reos.map(r => ({value: String(r.id), label: r.address || `Property (${fmt(r.value)})`}))]} tip="Select an existing property to auto-fill sale price, mortgage payoff, and residence status from your REO data." />
+   }} options={[{value: "", label: "Manual entry"}, ...reos.map(r => ({value: String(r.id), label: r.address || `Property (${fmt(r.value)})`}))]} tip="Select an existing property to auto-fill sale price, mortgage payoff, original purchase price and residence status from your REO data. A departing home counts as your primary residence." />
   )}
-  {linkedReo && <div style={{ fontSize: 11, color: T.green, marginBottom: 10 }}>✓ Linked to: {linkedReo.address || "REO property"} · {linkedReo.propUse}</div>}
+  {linkedReo && <div style={{ fontSize: 11, color: T.green, marginBottom: 10 }}>✓ Linked to: {linkedReo.address || "REO property"} · {linkedReo.occupancy || linkedReo.propUse}</div>}
   <div style={twoUp}>
    <Inp sm label="Sale Price" value={sellPrice} onChange={setSellPrice} req tip="Expected selling price. If linked to an REO property, this auto-fills from the estimated value." />
    <Inp sm label="Mortgage Payoff" value={sellMortgagePayoff} onChange={setSellMortgagePayoff} tip="Remaining loan balance at time of sale. If linked to an REO, this pulls from the mortgage balance or linked debts." />

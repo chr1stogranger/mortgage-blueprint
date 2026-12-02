@@ -93,6 +93,8 @@ import RefiPdfPagesPreview from "./components/RefiPdfPagesPreview";
 import StatementIntake from "./components/StatementIntake.jsx";
 import ArmViewToggle from "./components/ArmViewToggle.jsx";
 import { syncSubjectLiens, isRefiSubjectLien, isSubjectReo } from "./lib/subjectLiens.js";
+import { reoDti, reoNetsRent } from "./lib/reoDti.js";
+import { reoIsSellersHome } from "./lib/sellFromReo.js";
 import { armWorstCase, DEFAULT_ARM_CAPS } from "./lib/armWorstCase.js";
 import { cleanHunterKey, refiPrefillFromHandoff, canMarkOfferSent, estimateCurrentMi } from "./lib/refiHandoff.js";
 import { WorkspaceProvider, useWorkspace, WORKSPACE_MODES } from "./WorkspaceContext";
@@ -2414,13 +2416,22 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Signed-in LOs only — same audience as Import from Arive. Anonymous
  // visitors and borrowers on a share link never see the link.
  const openMismoImport = isCloud && !isBorrower ? () => { setMismoAfterArive(null); setMismoImportOpen(true); } : null;
- const updateReo = (id, k, v) => setReos(prev => prev.map(r => {
-  if (r.id !== id) return r;
-  const next = { ...r, [k]: v };
-  // Auto-sync propUse when occupancy changes — keeps the existing 75% investment netting calc working.
-  if (k === "occupancy") next.propUse = occupancyToPropUse(v);
-  return next;
- }));
+ const updateReo = (id, k, v) => {
+  setReos(prev => prev.map(r => {
+   if (r.id !== id) return r;
+   const next = { ...r, [k]: v };
+   // Auto-sync propUse when occupancy changes — keeps the existing 75% investment netting calc working.
+   if (k === "occupancy") next.propUse = occupancyToPropUse(v);
+   return next;
+  }));
+  // The home being sold keeps feeding Seller Net after it is picked: marking
+  // it Departing (or Primary) turns Primary Residence on, and its purchase
+  // price is the Original Purchase Price (Chris 2026-12-02).
+  if (hasSellProperty && sellLinkedReoId && String(id) === String(sellLinkedReoId)) {
+   if (k === "occupancy") setSellPrimaryRes(reoIsSellersHome({ occupancy: v }));
+   if (k === "purchasePrice") setSellCostBasis(Number(v) || 0);
+  }
+ };
  // Sync-aware: update REO payment and push to single linked debt (or pull from debts)
  const syncReoPayment = (reoId, newPayment) => {
   setReos(prev => prev.map(r => r.id === reoId ? { ...r, payment: newPayment } : r));
@@ -5554,13 +5565,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const monthlyInc = quickIncomeMonthly(s.incomes, VARIABLE_PAY_TYPES) + (s.otherIncome || 0) + (s.otherIncome2 || 0);
   const debtArr = s.debts || [];
   const reoArr = (s.reos || []).filter(r => !isSubjectReo(r));
-  // Identify linked debts — only exclude those linked to INVESTMENT REOs
-  const investReoIds = new Set(reoArr.filter(r => r.propUse === "Investment").map(r => String(r.id)));
+  // Identify linked debts — only exclude those linked to a RENTAL (lib/reoDti.js reoNetsRent)
+  const investReoIds = new Set(reoArr.filter(reoNetsRent).map(r => String(r.id)));
   const linkedIds = new Set(debtArr.filter(d => d.linkedReoId && investReoIds.has(d.linkedReoId) && (d.type === "Mortgage" || d.type === "HELOC")).map(d => d.id));
   const monthlyDebts = debtArr.filter(d => !linkedIds.has(d.id)).reduce((sum, d) => sum + (d.payment || d.monthly || 0), 0);
-  // Investment properties: 75% netting
+  // Rentals (investment, or a rented departing home): 75% netting
   let reoInvNet = 0;
-  reoArr.filter(r => r.propUse === "Investment").forEach(r => {
+  reoArr.filter(reoNetsRent).forEach(r => {
    const linked = debtArr.filter(d => d.linkedReoId === String(r.id));
    const linkedPmt = linked.reduce((sum, d) => sum + (Number(d.monthly || d.payment) || 0), 0);
    const pitia = linked.length > 0 ? linkedPmt + (r.includesTI ? 0 : ((Number(r.reoTax)||0)+(Number(r.reoIns)||0)+(Number(r.reoHoa)||0))) : (Number(r.payment) || 0) + (r.includesTI ? 0 : ((Number(r.reoTax)||0)+(Number(r.reoIns)||0)+(Number(r.reoHoa)||0)));
@@ -5568,7 +5579,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   });
   // Primary/Second Home: full PITIA as debt
   let reoPrimDebt = 0;
-  reoArr.filter(r => r.propUse !== "Investment").forEach(r => {
+  reoArr.filter(r => !reoNetsRent(r)).forEach(r => {
    const linked = debtArr.filter(d => d.linkedReoId === String(r.id));
    const extraTI = r.includesTI ? 0 : ((Number(r.reoTax)||0)+(Number(r.reoIns)||0)+(Number(r.reoHoa)||0));
    if (linked.length > 0) { reoPrimDebt += extraTI; }
@@ -7397,34 +7408,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    }));
   const totalIncomeFromEntries = incomeRows.reduce((s, r) => s + r.monthly, 0);
   const monthlyIncome = totalIncomeFromEntries + otherIncome + otherIncome2;
-  // REO DTI: Investment properties use 75% rental netting; Primary/Second Home full PITIA counted as debt
-  // Only debts linked to INVESTMENT REOs are excluded from normal debt count
-  // The subject property's REO row ("(Subj)") is the 1003 picture only: its
-  // payment is the new housing payment, so it stays out of REO netting.
-  const dtiReos = reos.filter(r => !isSubjectReo(r));
-  const investmentReoIds = new Set(dtiReos.filter(r => r.propUse === "Investment").map(r => String(r.id)));
-  const reoLinkedDebtIds = new Set(debts.filter(d => d.linkedReoId && investmentReoIds.has(d.linkedReoId) && (d.type === "Mortgage" || d.type === "HELOC") && d.payoff !== "Yes - at Escrow" && d.payoff !== "Yes - POC" && d.payoff !== "Omit").map(d => d.id));
-  // Investment properties: 75% of gross rent minus PITIA, netted together
-  const reoInvestmentNet = dtiReos.filter(r => r.propUse === "Investment").reduce((s, r) => {
-   const grossRent75 = (Number(r.rentalIncome) || 0) * 0.75;
-   const linkedDebts = debts.filter(d => d.linkedReoId === String(r.id) && d.payoff !== "Yes - at Escrow" && d.payoff !== "Yes - POC" && d.payoff !== "Omit");
-   const linkedPayments = linkedDebts.reduce((sum, d) => sum + (Number(d.monthly) || 0), 0);
-   const pitia = linkedDebts.length > 0 ? linkedPayments + (r.includesTI ? 0 : ((Number(r.reoTax)||0)+(Number(r.reoIns)||0)+(Number(r.reoHoa)||0))) : (Number(r.payment) || 0) + (r.includesTI ? 0 : ((Number(r.reoTax)||0)+(Number(r.reoIns)||0)+(Number(r.reoHoa)||0)));
-   return s + (grossRent75 - pitia);
-  }, 0);
-  // Primary / Second Home: full PITIA as debt obligation (no rental offset)
-  // Linked debts for these stay in qualifyingDebts; we only add supplemental T&I if not included
-  const reoPrimaryDebt = dtiReos.filter(r => r.propUse !== "Investment").reduce((s, r) => {
-   const linkedDebts = debts.filter(d => d.linkedReoId === String(r.id) && d.payoff !== "Yes - at Escrow" && d.payoff !== "Yes - POC" && d.payoff !== "Omit");
-   const extraTI = r.includesTI ? 0 : ((Number(r.reoTax)||0)+(Number(r.reoIns)||0)+(Number(r.reoHoa)||0));
-   if (linkedDebts.length > 0) {
-    // Linked debts already in qualifyingDebts — just add T&I supplement
-    return s + extraTI;
-   } else {
-    // No linked debts — full payment + T&I
-    return s + (Number(r.payment) || 0) + extraTI;
-   }
-  }, 0);
+  // REO DTI (lib/reoDti.js): a rental (an investment property, or a departing
+  // home with rent typed in) nets 75% of rent against its payment, and its
+  // linked liens leave the ordinary debt count. A primary or second home
+  // counts its full PITIA as debt. The subject property's own row is skipped.
+  const { reoLinkedDebtIds, reoInvestmentNet, reoPrimaryDebt } = reoDti(reos, debts);
   const reoPositiveIncome = reoInvestmentNet > 0 ? reoInvestmentNet : 0;
   const reoNegativeDebt = (reoInvestmentNet < 0 ? Math.abs(reoInvestmentNet) : 0) + reoPrimaryDebt;
   // ── Subject Property Rental Income ──

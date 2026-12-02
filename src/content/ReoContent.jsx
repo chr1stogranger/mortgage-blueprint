@@ -3,6 +3,8 @@ import React, { useState } from "react";
 import SellContent from "./SellContent";
 import PlacesAddressInput from "../components/AddressAutocomplete.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
+import { reoNetsRent } from "../lib/reoDti.js";
+import { sellFillFromReo } from "../lib/sellFromReo.js";
 
 
 function AutoBadge({ T }) {
@@ -92,7 +94,9 @@ export default function ReoContent(props) {
     const expenses = pi + (r.includesTI ? 0 : (tax + ins + hoa)) + helocPmt;
     const income = Number(r.rentalIncome) || 0;
     const net = income - expenses;
-    const isInvestment = (r.propUse || "Investment") === "Investment" || (r.occupancy || "").startsWith("Invest");
+    // A rental nets 75% of rent against the payment: an investment property,
+    // or a departing home with rent typed in (lib/reoDti.js, same rule as the engine).
+    const isInvestment = (r.propUse || "Investment") === "Investment" || (r.occupancy || "").startsWith("Invest") || reoNetsRent(r);
     // The subject row ("(Subj)") is the property being refinanced: its new
     // payment is the housing payment, so the row adds nothing to DTI here.
     const isSubject = /\(Subj\)\s*$/.test(r.occupancy || "");
@@ -483,11 +487,13 @@ export default function ReoContent(props) {
             setSellExpanded(true);
             const reo = reos.find(r => String(r.id) === v);
             if (reo) {
-              setSellPrice && setSellPrice(Number(reo.value) || 0);
-              const linked = debts.filter(d => d.linkedReoId === v && (d.type === "Mortgage" || d.type === "HELOC"));
-              const totalBal = linked.length > 0 ? linked.reduce((s, d) => s + (Number(d.balance) || 0), 0) : (Number(reo.mortgageBalance) || 0);
-              setSellMortgagePayoff && setSellMortgagePayoff(totalBal);
-              setSellPrimaryRes && setSellPrimaryRes((reo.propUse || "") === "Primary");
+              // Price, payoff, primary residence (a departing home counts) and
+              // what was paid for it, all from the REO row (lib/sellFromReo.js).
+              const fill = sellFillFromReo(reo, debts);
+              setSellPrice && setSellPrice(fill.price);
+              setSellMortgagePayoff && setSellMortgagePayoff(fill.payoff);
+              setSellPrimaryRes && setSellPrimaryRes(fill.primaryRes);
+              if (fill.costBasis != null && setSellCostBasis) setSellCostBasis(fill.costBasis);
             }
           }
         }} options={[
