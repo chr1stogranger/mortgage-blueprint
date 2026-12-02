@@ -6464,7 +6464,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    // to re-enter all of that just to flip into guided mode.
    setIsRefi(null);
    setFirstTimeBuyer(null);
-   setOwnsProperties(false);
+   // Listed properties are real data and still count in DTI: keep the
+   // REO section on while there are any.
+   setOwnsProperties(reos.length > 0);
    setHasSellProperty(false);
    setShowInvestor(false);
    setShowProp19(false);
@@ -6483,7 +6485,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   } else if (level === "standard") {
    // Standard mode: unlock every tab and drop the guided pulse machinery.
    setFirstTimeBuyer(false);
-   setOwnsProperties(false);
+   setOwnsProperties(reos.length > 0);
    setHasSellProperty(false);
    setShowInvestor(false);
    setShowProp19(false);
@@ -6526,7 +6528,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (t === "calc" || t === "costs") return true;
   if (t === "income") return incomes.length > 0 && incomes.some(i => i.amount > 0 || i.py1 > 0);
   if (t === "assets") return assets.length > 0 && assets.some(a => a.value > 0 && a.forClosing > 0);
-  if (t === "debts") return (debtFree || debts.length > 0) && guideTouched.has("owns-properties-toggle");
+  if (t === "debts") return (debtFree || debts.length > 0) && (guideTouched.has("owns-properties-toggle") || (ownsProperties && reos.length > 0));
   if (t === "qualify") return creditScore > 0 && incomes.length > 0 && incomes.some(i => i.amount > 0 || i.py1 > 0);
   if (t === "tax") return incomes.length > 0 && incomes.some(i => i.amount > 0 || i.py1 > 0);
   if (t === "amort") return true; // display-only, always complete
@@ -6869,7 +6871,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (!guideTouched.has("assets-section-done")) return "assets-section";
 
   // Debts — answer the "do you own other property?" question
-  if (!guideTouched.has("owns-properties-toggle")) return "owns-properties-toggle";
+  // A property already listed under REO answers it Yes (Chris 2026-12-01).
+  if (!guideTouched.has("owns-properties-toggle") && !(ownsProperties && reos.length > 0)) return "owns-properties-toggle";
   if (!guideTouched.has("debts-section-done")) return "debts-section";
 
   // REO — only when the borrower owns other property

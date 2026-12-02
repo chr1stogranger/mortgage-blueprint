@@ -165,6 +165,10 @@ export default function DebtsContent(props) {
 } = props;
 
   const [linkOpenId, setLinkOpenId] = useState(null);
+  // "Do you own any properties?" counts as answered Yes whenever a property is
+  // already listed under REO (an import, a saved file, the Quick Start switch),
+  // not only after a click here in this session (Chris 2026-12-01).
+  const ownsAnswered = guideTouched.has("owns-properties-toggle") || (ownsProperties === true && (reos || []).length > 0);
 
   const totalMonthly = debts.reduce((s, d) => s + (Number(d.monthly) || 0), 0);
   const totalBalance = debts.reduce((s, d) => s + (Number(d.balance) || 0), 0);
@@ -344,7 +348,7 @@ export default function DebtsContent(props) {
     {/* ─── Own Properties toggle — full width, structural (gates REO tab).
         First thing in the Debts section when Overview splits Credit out. ─── */}
     <div data-field="debts-section" style={{ marginTop: part === "debts" ? 0 : 20, marginBottom: 16 }}>
-      {guideTouched.has("owns-properties-toggle") && ClusterContinue && <ClusterContinue stepId="debts-section" />}
+      {ownsAnswered && ClusterContinue && <ClusterContinue stepId="debts-section" />}
       <div data-field="owns-properties-toggle" className={isPulse("owns-properties-toggle")} style={{ borderRadius: 14, transition: "all 0.3s" }}>
         <Card>
           {/* Question left, Yes/No right on desktop (Christo 2026-09-23);
@@ -359,15 +363,15 @@ export default function DebtsContent(props) {
             <div style={{ display: "flex", gap: 8, marginTop: isDesktop ? 0 : 12, width: isDesktop ? 260 : "auto", flexShrink: 0 }}>
               <button onClick={() => { setOwnsProperties(true); markTouched("owns-properties-toggle"); }} style={{
                 flex: 1, padding: "10px 0", borderRadius: 12, fontSize: 14, fontWeight: 700, cursor: "pointer", transition: "all 0.2s", fontFamily: FONT,
-                background: ownsProperties === true && guideTouched.has("owns-properties-toggle") ? `${T.blue}22` : T.inputBg,
-                color: ownsProperties === true && guideTouched.has("owns-properties-toggle") ? T.blue : T.textSecondary,
-                border: `2px solid ${ownsProperties === true && guideTouched.has("owns-properties-toggle") ? T.blue : T.separator}`,
+                background: ownsProperties === true && ownsAnswered ? `${T.blue}22` : T.inputBg,
+                color: ownsProperties === true && ownsAnswered ? T.blue : T.textSecondary,
+                border: `2px solid ${ownsProperties === true && ownsAnswered ? T.blue : T.separator}`,
               }}>Yes</button>
               <button onClick={() => { setOwnsProperties(false); markTouched("owns-properties-toggle"); }} style={{
                 flex: 1, padding: "10px 0", borderRadius: 12, fontSize: 14, fontWeight: 700, cursor: "pointer", transition: "all 0.2s", fontFamily: FONT,
-                background: ownsProperties === false && guideTouched.has("owns-properties-toggle") ? `${T.blue}22` : T.inputBg,
-                color: ownsProperties === false && guideTouched.has("owns-properties-toggle") ? T.blue : T.textSecondary,
-                border: `2px solid ${ownsProperties === false && guideTouched.has("owns-properties-toggle") ? T.blue : T.separator}`,
+                background: ownsProperties === false && ownsAnswered ? `${T.blue}22` : T.inputBg,
+                color: ownsProperties === false && ownsAnswered ? T.blue : T.textSecondary,
+                border: `2px solid ${ownsProperties === false && ownsAnswered ? T.blue : T.separator}`,
               }}>No</button>
             </div>
           </div>
