@@ -188,6 +188,29 @@ export default function UnifiedHeader({
         ["__t", "LTV", pct(calc.ltv, 1)],
       ] };
     }
+    if (key === "loan") {
+      // The Loan Summary strip's figures and its (i) tip, since the strip left
+      // the desktop Overview (Chris 2026-12-02): how the loan is built, its
+      // LTV and category, and the county limits that set the category.
+      const dp = Math.max(0, salesPrice - (calc.baseLoan || 0));
+      const cl = calc.countyLimit || {};
+      const place = cl.assumedCeiling ? "national maximum" : [cl.county, cl.state].filter(Boolean).join(", ");
+      return { title: "Loan Amount", section: "overview-payment", rows: [
+        ["Purchase Price", fmtFull(salesPrice)],
+        ["Down Payment", "−" + fmtFull(dp)],
+        ...(calc.fhaUp > 0 ? [["Financed UFMIP", "+" + fmtFull(calc.fhaUp)]] : []),
+        ...(calc.vaFundingFee > 0 ? [["Financed VA Fee", "+" + fmtFull(calc.vaFundingFee)]] : []),
+        ["__t", "Loan Amount", fmtFull(calc.loan)],
+        ["LTV", pct(calc.ltv, 1)],
+        ["Category", calc.loanCategory || "—"],
+        ...(calc.confLimit > 0 ? [
+          ["__h", `${calc.limitYear || ""} limits${place ? " · " + place : ""}`.trim()],
+          ["Conforming up to", fmtFull(calc.confLimit)],
+          ...(calc.highBalLimit > calc.confLimit ? [["High balance up to", fmtFull(calc.highBalLimit)]] : []),
+        ] : []),
+        ...(cl.assumedCeiling ? [["__n", "County not set. Most counties are well below the national maximum, so set the county to get its real high-balance limit."]] : []),
+      ] };
+    }
     if (key === "down") {
       const dp = salesPrice * (downPct || 0) / 100;
       return { title: "Down Payment", section: "overview-payment", rows: [
@@ -420,6 +443,22 @@ export default function UnifiedHeader({
   // Standalone HELOC: the first stays, so there's no new loan, savings or
   // cash-out walk — the line, what's drawn and the combined LTV matter.
   const helocAlone = calc.heloc && calc.heloc.standalone && calc.heloc.line;
+  // Loan Amount on the desktop bar (Chris 2026-12-02): it replaced the Loan
+  // Summary strip on the Overview, so the bar reads price, less down, is the
+  // loan. Six figures are tighter than five, so what rides beside the amount
+  // goes by measured room: the LTV from a 1200px bar, and from 1560px the
+  // category when it is not plain Conforming, or "set county" while the county
+  // is missing (the category can't be trusted then). Narrower bars keep all of
+  // it in the dropdown.
+  // Under 880px the three big figures round ("$640K") so six cells never
+  // touch; the payment stays exact, and the dropdowns have the rest.
+  const fmtBig = (v) => (isDesktop && barW < 880 ? fmt(v) : fmtBar(v));
+  const loanSub = barW < 1200 || noPrice ? null : (<>
+    {pct(calc.ltv, 0)} LTV
+    {barW < 1560 ? null : calc.countyLimit?.assumedCeiling
+      ? <span style={{ color: T.orange }}> · set county</span>
+      : calc.loanCategory && calc.loanCategory !== "Conforming" ? ` · ${calc.loanCategory}` : null}
+  </>);
   const statRow = helocAlone ? (<>
     <Stat label="Value" value={fmtBar(salesPrice)} statKey="price" />
     <Stat label="HELOC Line" short="Line" value={fmtBar(calc.heloc.line.line)} statKey="price" />
@@ -428,21 +467,22 @@ export default function UnifiedHeader({
     <Stat label="CLTV" value={pct(calc.heloc.line.cltv, 0)} color={calc.heloc.line.cltv > 0.9 + 1e-9 ? T.red : T.text} statKey="qualbadge" />
   </>) : isRefi ? (<>
     <Stat label="Value" value={fmtBar(salesPrice)} statKey="price" />
-    <Stat label="Loan Amount" short="Loan" value={fmtBar(calc.refiNewLoanAmt || 0)} statKey="price" />
+    <Stat label="Loan Amount" short="Loan" value={fmtBar(calc.refiNewLoanAmt || 0)} sub={barW >= 1200 && (calc.refiNewLoanAmt || 0) > 0 ? `${pct(calc.refiNewLTV || calc.ltv, 0)} LTV` : null} statKey="price" />
     <Stat label="Savings" value={`${(calc.refiMonthlyTotalSavings || 0) < 0 ? "−" : ""}${fmtBar(Math.abs(Math.round(calc.refiMonthlyTotalSavings || 0)))}/mo`} color={(calc.refiMonthlyTotalSavings || 0) >= 0 ? T.green : T.red} statKey="savings" />
     <Stat label={roomy ? "Monthly Payment" : "Payment"} value={fmtBar(allInPayment)} statKey="payment" />
     <Stat label="Net Cash" value={`${(calc.refiNetCashInHand || 0) < 0 ? "−" : ""}${fmtBar(Math.abs(Math.round(calc.refiNetCashInHand || 0)))}`} color={(calc.refiNetCashInHand || 0) >= 0 ? T.green : T.red} statKey="netcash" />
   </>) : (<>
-    <Stat label={roomy ? "Purchase Price" : "Price"} value={fmtBar(salesPrice)} statKey="price" />
+    <Stat label={roomy ? "Purchase Price" : "Price"} value={fmtBig(salesPrice)} statKey="price" />
     <Stat label={roomy ? "Down Payment" : "Down"} value={((downPct || 0)).toFixed(0) + "%"} sub={roomy && !noPrice ? fmtFull((Number(salesPrice) || 0) * (downPct || 0) / 100) : null} statKey="down" />
-    <Stat label={isDesktop ? "Cash to Close" : "Cash Close"} short="To Close" value={orDash(fmtBar(calc.cashToClose))} statKey="cashclose" />
-    <Stat label={roomy ? "Monthly Payment" : "Payment"} value={orDash(fmtBar(allInPayment))} statKey="payment" />
+    {isDesktop && <Stat label={roomy ? "Loan Amount" : "Loan"} value={orDash(fmtBig(calc.loan))} sub={loanSub} statKey="loan" />}
+    <Stat label={isDesktop ? (barW >= 760 ? "Cash to Close" : "To Close") : "Cash Close"} short="To Close" value={orDash(fmtBig(calc.cashToClose))} statKey="cashclose" />
+    <Stat label={barW >= 1200 ? "Monthly Payment" : "Payment"} value={orDash(fmtBar(allInPayment))} statKey="payment" />
     {calc.qualMethod === "dscr" ? (
       calc.dscr && calc.dscr.ratio !== null && <Stat label="DSCR" value={calc.dscr.ratio.toFixed(2)} color={calc.dscr.pass ? T.text : T.red} statKey="qualbadge" />
     ) : calc.qualMethod === "assets" ? (
       calc.aqSummary && calc.aqSummary.anyData && <Stat label="Programs" value={`${calc.aqSummary.passCount}/${calc.aqSummary.total}`} color={calc.aqSummary.passCount > 0 ? T.text : T.red} statKey="qualbadge" />
     ) : calc.qualifyingIncome > 0 && (
-      <Stat label="DTI" value={pct(calc.yourDTI, 1)} sub={`${roomy ? "max" : "/"} ${pct(calc.maxDTI, 0)}`} color={calc.yourDTI <= calc.maxDTI ? T.text : T.red} statKey="dti" />
+      <Stat label="DTI" value={pct(calc.yourDTI, 1)} sub={isDesktop && barW < 760 ? null : `${roomy ? "max" : "/"} ${pct(calc.maxDTI, 0)}`} color={calc.yourDTI <= calc.maxDTI ? T.text : T.red} statKey="dti" />
     )}
   </>);
 
@@ -826,6 +866,7 @@ export default function UnifiedHeader({
               })}
               {!c.pillars && c.rows.map((r, i) => {
                 if (r[0] === "__h") return (<div key={i} style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", color: P.blue, fontFamily: FONT, margin: i > 0 ? "9px 0 3px" : "0 0 3px" }}>{r[1]}</div>);
+                if (r[0] === "__n") return (<div key={i} style={{ fontSize: 11, color: P.orange, fontFamily: FONT, lineHeight: 1.35, marginTop: 6 }}>{r[1]}</div>);
                 const isT = r[0] === "__t";
                 const label = isT ? r[1] : r[0];
                 const val = isT ? r[2] : r[1];
