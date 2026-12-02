@@ -116,6 +116,26 @@ page" pill first: tap it → Hide), drop them into `raw/`, run
 `python3 scripts/app-store-shots.py`. Keep a single iPhone set (6.9"); Apple
 scales it to smaller iPhones. An older 6.5" set would override it on those.
 
+## Replacing a build that's already waiting for review
+
+When a fix has to go into the version that is still in Apple's queue (2026-12-01:
+1.10 build 15 was waiting for review with a bug that dropped people out of the
+live room), don't stack a new version on it. Swap the build:
+
+1. `scripts/ios-release.sh --sim --force --version <same version>`, smoke-test as in Step 1b.
+2. `scripts/ios-release.sh --force --version <same version>` uploads the next build
+   number under the same version. The submission is untouched so far.
+3. Wait until the new build is VALID, so the old one keeps its place until the
+   replacement is ready.
+4. `node scripts/asc.mjs withdraw <version>` pulls the version out of review
+   (it shows `DEVELOPER_REJECTED`, which is Apple's name for "withdrawn by you").
+   **Christo runs this one himself or approves it first**: it gives up the
+   version's place in the queue, and Claude's permission system refuses it.
+5. `prepare <version> <new build> <notes.txt>` then `submit <version>`, and Step 4.
+
+Before telling anyone "the app has this bug", check which version is actually
+live: `--check` prints live vs. in-review.
+
 ## Step 4 — Confirm it's updated
 
 Confirm each, and report what you actually saw:

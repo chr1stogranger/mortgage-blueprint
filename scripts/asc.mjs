@@ -8,6 +8,8 @@
 //                                                    the build, set What's New, auto-release
 //   node scripts/asc.mjs screenshots 1.5 a.png b.png …   replace the iPhone 6.9" set, in order
 //   node scripts/asc.mjs submit 1.5                  submit that version for review
+//   node scripts/asc.mjs withdraw 1.5                pull that version back out of review
+//                                                    (to swap in a newer build, then prepare + submit again)
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -162,7 +164,31 @@ async function submit(versionString) {
   console.log(`submitted ${versionString} for review`);
 }
 
+// Pull a version that is waiting for review (or in review) back out, so a
+// newer build can take its place. It goes to the back of Apple's queue when
+// it is submitted again.
+async function withdraw(versionString) {
+  const v = await findVersion(versionString);
+  if (!v) throw new Error(`no version ${versionString}`);
+  const r = await api("GET", `/v1/apps/${APP_ID}/reviewSubmissions?filter[platform]=IOS&filter[state]=WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES&limit=20`);
+  let found = null;
+  for (const s of r.data) {
+    const items = await api("GET", `/v1/reviewSubmissions/${s.id}/items?include=appStoreVersion&limit=20`);
+    if (items.data.some((i) => i.relationships?.appStoreVersion?.data?.id === v.id)) { found = s; break; }
+  }
+  if (!found) throw new Error(`${versionString} is ${v.attributes.appStoreState}: no open review submission holds it`);
+  await api("PATCH", `/v1/reviewSubmissions/${found.id}`, { data: { type: "reviewSubmissions", id: found.id, attributes: { canceled: true } } });
+  // Apple takes a moment to hand the version back for editing.
+  for (let i = 0; i < 30; i++) {
+    const now = await findVersion(versionString);
+    const st = now.attributes.appStoreState;
+    if (st !== "WAITING_FOR_REVIEW" && st !== "IN_REVIEW") { console.log(`withdrew ${versionString} from review (now ${st})`); return; }
+    await new Promise((res) => setTimeout(res, 4000));
+  }
+  throw new Error(`asked Apple to withdraw ${versionString}, but it still shows as in review; check status in a minute`);
+}
+
 const [cmd, ...args] = process.argv.slice(2);
-const run = { status, prepare: () => prepare(...args), screenshots: () => screenshots(args[0], args.slice(1)), submit: () => submit(args[0]) }[cmd];
-if (!run) { console.error("usage: status | prepare <ver> <build> <notes.txt> | screenshots <ver> <png…> | submit <ver>"); process.exit(1); }
+const run = { status, prepare: () => prepare(...args), screenshots: () => screenshots(args[0], args.slice(1)), submit: () => submit(args[0]), withdraw: () => withdraw(args[0]) }[cmd];
+if (!run) { console.error("usage: status | prepare <ver> <build> <notes.txt> | screenshots <ver> <png…> | submit <ver> | withdraw <ver>"); process.exit(1); }
 run().catch((e) => { console.error("ERROR:", e.message); process.exit(1); });
