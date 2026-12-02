@@ -15,6 +15,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
+import CcPicker from "./CcPicker.jsx";
 import { gmailSendAvailable, getStoredGmailToken } from "../lib/gmailAuth.js";
 import { mailName } from "../lib/microsoftAuth.js";
 import { sendMailViaOps } from "../lib/opsMail.js";
@@ -64,7 +65,8 @@ export default function SendBlueprintModal({
   shareUrl,
   loInfo = {},           // { loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls }
   signature = "",        // Ops signature (HTML) or a plain-text one
-  realtorPartner,        // optional { name, email } — enables the CC chip
+  realtorPartner,        // optional { name, email } — a CC chip, off by default
+  authEmail = "",        // the signed-in LO (works out who their loan team is)
   borrowerName = "",
   onSent,                // () => void after the email goes out (either path)
 }) {
@@ -85,7 +87,7 @@ export default function SendBlueprintModal({
   const [buttonLabel, setButtonLabel] = useState(seed.buttonLabel);
   const [usingSaved, setUsingSaved] = useState(seed.saved);
   const [savedNote, setSavedNote] = useState("");
-  const [ccRealtor, setCcRealtor] = useState(false);
+  const [cc, setCc] = useState([]);           // from CcPicker: loan team + saved addresses
   const [phase, setPhase] = useState("idle"); // idle | sending | sent | error
   const [error, setError] = useState(null);
 
@@ -107,6 +109,9 @@ export default function SendBlueprintModal({
   }, [open, borrowerId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const recipients = useMemo(() => people.map((p) => p.email).filter((e) => picked.has(e)), [people, picked]);
+  const ccExclude = useMemo(() => [...recipients, loInfo.loEmail || ""], [recipients, loInfo.loEmail]);
+  const ccExtra = useMemo(() => (realtorPartner?.email ? [{ email: realtorPartner.email, name: realtorPartner.name || "", label: "Realtor" }] : []), [realtorPartner]);
+  const realtorOn = !!realtorPartner?.email && cc.includes(String(realtorPartner.email).toLowerCase());
   const canMail = gmailSendAvailable();
   const linked = !!getStoredGmailToken();
   const busy = phase === "sending";
@@ -136,7 +141,7 @@ export default function SendBlueprintModal({
         subject: subject.trim() || defaultBlueprintSubject({ firstName, isRefi }),
         htmlBody: buildBlueprintEmailHtml(emailArgs),
         fromName: loInfo.loanOfficer || undefined,
-        cc: (ccRealtor && realtorPartner?.email) ? realtorPartner.email : undefined,
+        cc: cc.length ? cc.join(", ") : undefined,
         bcc: loInfo.loEmail || undefined,
         log: {
           borrowerEmail: recipients.join(", "),
@@ -144,7 +149,7 @@ export default function SendBlueprintModal({
           scenarioName: "Blueprint link",
           loEmail: loInfo.loEmail || "",
           sentVia: mailName().toLowerCase(),
-          ccRealtor: !!(ccRealtor && realtorPartner?.email),
+          ccRealtor: realtorOn,
         },
       });
       setPhase("sent");
@@ -162,7 +167,7 @@ export default function SendBlueprintModal({
     window.open(buildBlueprintMailto({
       to: recipients,
       subject: subject.trim() || defaultBlueprintSubject({ firstName, isRefi }),
-      bcc: loInfo.loEmail,
+      cc, bcc: loInfo.loEmail,
       message, buttonLabel, shareUrl, loInfo,
     }), "_self");
     onSent?.();
@@ -234,6 +239,10 @@ export default function SendBlueprintModal({
             </div>
 
             <div style={{ marginBottom: 14 }}>
+              <CcPicker T={T} borrowerId={borrowerId} authEmail={authEmail} exclude={ccExclude} extra={ccExtra} onChange={setCc} />
+            </div>
+
+            <div style={{ marginBottom: 14 }}>
               <label style={label} htmlFor="bp-send-subject">Subject</label>
               <input id="bp-send-subject" value={subject} onChange={(e) => setSubject(e.target.value)} style={input} />
             </div>
@@ -260,11 +269,6 @@ export default function SendBlueprintModal({
                 <div style={{ fontSize: 12, fontFamily: FONT, color: T.textTertiary, background: T.pillBg, borderRadius: 9999, padding: "6px 12px" }}>
                   BCC: {loInfo.loEmail}
                 </div>
-              )}
-              {canMail && realtorPartner?.email && (
-                <button type="button" aria-pressed={ccRealtor} onClick={() => setCcRealtor(!ccRealtor)} style={chip(ccRealtor)}>
-                  <Icon name={ccRealtor ? "check" : "plus"} size={12} />CC {realtorPartner.name || realtorPartner.email}
-                </button>
               )}
             </div>
 
@@ -322,6 +326,9 @@ export default function SendBlueprintModal({
                 <div style={{ fontFamily: FONT, fontSize: 12, color: "#6B7280", marginTop: 2, overflowWrap: "anywhere" }}>
                   {loInfo.loanOfficer || "You"} to {recipients.length ? recipients.join(", ") : "nobody yet"}
                 </div>
+                {cc.length > 0 && (
+                  <div style={{ fontFamily: FONT, fontSize: 12, color: "#6B7280", marginTop: 2, overflowWrap: "anywhere" }}>CC {cc.join(", ")}</div>
+                )}
               </div>
               <EmailPreview html={previewHtml} />
             </div>

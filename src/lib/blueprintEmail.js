@@ -151,11 +151,13 @@ export function buildBlueprintEmailText({ message = "", buttonLabel, shareUrl, s
   ].join("\n");
 }
 
-export function buildBlueprintMailto({ to = [], subject, bcc, ...rest } = {}) {
+export function buildBlueprintMailto({ to = [], subject, cc = [], bcc, ...rest } = {}) {
   const list = (Array.isArray(to) ? to : [to]).filter(Boolean);
   const body = buildBlueprintEmailText({ signInEmails: list, ...rest });
+  const ccList = (Array.isArray(cc) ? cc : [cc]).filter(Boolean);
+  const ccParam = ccList.length ? `&cc=${ccList.map(encodeURIComponent).join(",")}` : "";
   const bccParam = bcc ? `&bcc=${encodeURIComponent(bcc)}` : "";
-  return `mailto:${list.map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(subject || "")}&body=${encodeURIComponent(body)}${bccParam}`;
+  return `mailto:${list.map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(subject || "")}&body=${encodeURIComponent(body)}${ccParam}${bccParam}`;
 }
 
 // ── The LO's own default wording (this device) ──────────────────────────────

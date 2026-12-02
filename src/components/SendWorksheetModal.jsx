@@ -16,6 +16,7 @@ import {
   requestGmailToken, ensureGmailToken,
 } from "../lib/gmailAuth.js";
 import { mailName } from "../lib/microsoftAuth.js";
+import CcPicker from "./CcPicker.jsx";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "https://ops.realstack.app";
 // Ops caps attachments at ~700KB of base64 (fits its 1MB body limit).
@@ -73,7 +74,8 @@ export default function SendWorksheetModal({
   buildWorksheetProps,       // () => props object for FeesWorksheetDoc
   defaultTo, defaultSubject, defaultBody,
   loEmail, loanOfficer, scenarioName, borrowerName,
-  realtorPartner,            // optional { name, email } — enables the CC chip
+  realtorPartner,            // optional { name, email } — a CC chip, off by default
+  borrowerId, authEmail,     // for the CC row: the client's loan team (lib/emailCc.js)
   logMeta,                   // optional { scenarioName, borrowerName } for the send log
   signatureHtml,             // optional raw-HTML signature appended below the body at send
   onFallbackMailto,          // () => void — old mailto path
@@ -85,7 +87,7 @@ export default function SendWorksheetModal({
   const [body, setBody] = useState(defaultBody || "");
   const [phase, setPhase] = useState("idle"); // idle | sending | sent | error
   const [error, setError] = useState(null);
-  const [ccRealtor, setCcRealtor] = useState(false); // off by default — LO opts in per send
+  const [cc, setCc] = useState([]); // from CcPicker: loan team + saved addresses (+ realtor if ticked)
   // Refi only: whether page 2 (the closing-costs / fees worksheet) rides along.
   const [includeFees, setIncludeFees] = useState(true);
   const linked = !!getStoredGmailToken();
@@ -98,7 +100,6 @@ export default function SendWorksheetModal({
       setBody(defaultBody || "");
       setPhase("idle");
       setError(null);
-      setCcRealtor(false);
       setIncludeFees(true);
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -108,6 +109,9 @@ export default function SendWorksheetModal({
   const recipients = useMemo(() => to.split(/[,;]+/).map((x) => x.trim()).filter(Boolean), [to]);
   const emailValid = useMemo(() => recipients.length > 0 && recipients.every((r) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r)), [recipients]);
   const fileName = worksheetFileName(borrowerName, scenarioName, docKind);
+  const ccExclude = useMemo(() => [...recipients, loEmail || ""], [recipients, loEmail]);
+  const ccExtra = useMemo(() => (realtorPartner?.email ? [{ email: realtorPartner.email, name: realtorPartner.name || "", label: "Realtor" }] : []), [realtorPartner]);
+  const realtorOn = !!realtorPartner?.email && cc.includes(String(realtorPartner.email).toLowerCase());
 
   if (!open) return null;
 
@@ -132,7 +136,7 @@ export default function SendWorksheetModal({
         subject: subject.trim() || "Your Fees Worksheet",
         htmlBody: bodyToHtml(body) + (signatureHtml ? `<div style="height:16px"></div>${signatureHtml}` : ""),
         fromName: loanOfficer || undefined,
-        cc: (ccRealtor && realtorPartner?.email) ? realtorPartner.email : undefined,
+        cc: cc.length ? cc.join(", ") : undefined,
         bcc: loEmail || undefined,
         attachments: [{ filename: fileName, mimeType: "application/pdf", contentBase64 }],
         // Best-effort send log (written server-side to Supabase; see Ops gmail.js)
@@ -142,7 +146,7 @@ export default function SendWorksheetModal({
           scenarioName: logMeta?.scenarioName || scenarioName || "",
           loEmail: loEmail || "",
           sentVia: mailName().toLowerCase(),
-          ccRealtor: !!(ccRealtor && realtorPartner?.email),
+          ccRealtor: realtorOn,
         },
       };
       let token = await ensureGmailToken();
@@ -198,6 +202,9 @@ export default function SendWorksheetModal({
           )}
         </div>
         <div style={{ marginBottom: 10 }}>
+          <CcPicker T={T} borrowerId={borrowerId} authEmail={authEmail} exclude={ccExclude} extra={ccExtra} onChange={setCc} />
+        </div>
+        <div style={{ marginBottom: 10 }}>
           <label style={labelStyle}>Subject</label>
           <input value={subject} onChange={(e) => setSubject(e.target.value)} style={inputStyle} />
         </div>
@@ -232,18 +239,6 @@ export default function SendWorksheetModal({
                 borderRadius: 9999, padding: "5px 12px",
               }}>
               {includeFees ? "✓ " : "+ "}Closing costs page
-            </button>
-          )}
-          {realtorPartner?.email && (
-            <button onClick={() => setCcRealtor(!ccRealtor)} title={ccRealtor ? "Remove realtor from CC" : "CC the realtor on this email"}
-              style={{
-                fontSize: 11.5, fontFamily: FONT, cursor: "pointer",
-                color: ccRealtor ? T.blue : T.textTertiary,
-                background: ccRealtor ? `${T.blue}14` : "transparent",
-                border: `1px ${ccRealtor ? "solid" : "dashed"} ${ccRealtor ? `${T.blue}50` : T.separator}`,
-                borderRadius: 9999, padding: "5px 12px",
-              }}>
-              {ccRealtor ? "✓ " : "+ "}CC {realtorPartner.name || realtorPartner.email}
             </button>
           )}
         </div>

@@ -35,6 +35,7 @@ import { WEB_ORIGIN } from "../apiBase.js";
 import { gmailSendAvailable, getStoredGmailToken } from "../lib/gmailAuth.js";
 import { mailName } from "../lib/microsoftAuth.js";
 import { sendMailViaOps } from "../lib/opsMail.js";
+import CcPicker from "./CcPicker.jsx";
 import {
   buildBlueprintEmailHtml, buildBlueprintMailto, defaultBlueprintMessage, defaultBlueprintSubject,
   loadEmailTemplate, fillEmailTemplate, BLUEPRINT_EMAIL_BUTTON,
@@ -51,6 +52,7 @@ export default function PipelineImportModal({ open, row, onClose, T, fetchPayloa
   const [borrower, setBorrower] = useState(null); // created Blueprint client row
   const [message, setMessage] = useState("");
   const [buttonLabel, setButtonLabel] = useState(BLUEPRINT_EMAIL_BUTTON);
+  const [cc, setCc] = useState([]); // from CcPicker: loan team + saved addresses
   const [error, setError] = useState(null);
 
   const firstName = (payload?.borrower?.name || row?.borrower || "").trim().split(/\s+/)[0] || "";
@@ -108,7 +110,7 @@ export default function PipelineImportModal({ open, row, onClose, T, fetchPayloa
     if (!emailValid) return;
     // Fallback: no Gmail send here (native app / no client id) → mail app.
     if (!gmailPath) {
-      window.open(buildBlueprintMailto({ to: [clientEmail], subject, bcc: loInfo.loEmail, message, buttonLabel, shareUrl, loInfo }), "_self");
+      window.open(buildBlueprintMailto({ to: [clientEmail], subject, cc, bcc: loInfo.loEmail, message, buttonLabel, shareUrl, loInfo }), "_self");
       onClose({ borrowerId: borrower?.id });
       return;
     }
@@ -119,6 +121,7 @@ export default function PipelineImportModal({ open, row, onClose, T, fetchPayloa
         subject,
         htmlBody: buildBlueprintEmailHtml(emailArgs),
         fromName: loInfo.loanOfficer || undefined,
+        cc: cc.length ? cc.join(", ") : undefined,
         bcc: loInfo.loEmail || undefined,
         log: {
           borrowerEmail: clientEmail,
@@ -264,6 +267,11 @@ export default function PipelineImportModal({ open, row, onClose, T, fetchPayloa
             </div>
             <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={7}
               style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5, minHeight: 130, marginBottom: 10 }} />
+            {emailValid && (
+              <div style={{ marginBottom: 12 }}>
+                <CcPicker T={T} borrowerId={borrower?.id || null} authEmail={loInfo.authEmail || ""} exclude={[clientEmail, loInfo.loEmail || ""]} onChange={setCc} />
+              </div>
+            )}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
               <div style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, fontFamily: FONT, color: T.accent, background: `${T.accent}14`, border: `1px solid ${T.accent}30`, borderRadius: 9999, padding: "5px 12px" }}>
                 <Icon name="link" size={11} /> Their Blueprint link is included

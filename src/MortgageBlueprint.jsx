@@ -10987,6 +10987,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    scenarioName={scenarioName}
    borrowerName={borrowerName}
    realtorPartner={realtorPartner}
+   borrowerId={activeBorrower?.id || null}
+   authEmail={auth?.user?.email || ""}
    signatureHtml={loSigIsHtml ? loSignature : ""}
    onFallbackMailto={handleEmailSummary}
    onSent={isRefi ? markHunterOfferSent : undefined}
@@ -11005,6 +11007,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    loInfo={{ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls }}
    signature={loSignature}
    realtorPartner={realtorPartner}
+   authEmail={auth?.user?.email || ""}
    onSent={markHunterOfferSent}
   />}
   {/* ═══ CREATE NEW CLIENT ═══ */}
@@ -11350,7 +11353,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     // lack it — row.id then degrades to a friendly in-modal error.
     fetchPayload: (row) => fetchAriveImport(row.guid || row.id),
     create: createClientFromArivePayload,
-    loInfo: { loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls, loSignature },
+    loInfo: { loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls, loSignature, authEmail: auth?.user?.email || "" },
    }} />
  </Suspense>
 )}
