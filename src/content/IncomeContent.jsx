@@ -1,11 +1,16 @@
 import { FONT, MONO } from "../lib/fonts.js";
 import { washOn } from "../lib/onColor.js";
 import { todayLocal } from "../lib/today.js";
-import React, { useState, useMemo, useEffect, Fragment } from "react";
+import React, { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { ASSET_INCOME_PRESETS, computeAssetIncome, assetIncomePct, programDivisors } from "../lib/nonQm.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import Icon from "../Icon";
-import { toMonthly, computeIncomeMethods, incomeDecline, isLumpSumIncome } from "../lib/finance.js"; // shared engine — was a drift-prone local copy
+// The shared income-row engine: what a row counts for is decided there, once,
+// for this tab, the DTI total, Compare and the saved summary.
+import {
+  isLumpSumIncome, isVariablePay, incomeMethodsFor, defaultIncomeMethod,
+  incomeMethodOf, ytdMonthsOf, incomeRowDecline, incomeRowMethods, incomeRowMonthly,
+} from "../lib/finance.js";
 
 
 const FREQ_OPTIONS = [
@@ -58,6 +63,7 @@ function payTypeLabel(payType) {
     "1120-S":     { label: "S-Corp income",     jargon: "1120-S", variable: true },
     "1065":       { label: "Partnership",       jargon: "1065",  variable: true  },
     "Self-Emp":   { label: "Self-employment",   jargon: null,    variable: true  },
+    "Self-Employment": { label: "Self-employment", jargon: null, variable: true  },
     // ── Fixed / award income (current amount, not averaged) ─────
     "Pension":      { label: "Pension",           jargon: null, variable: false },
     "SSI":          { label: "Social Security",   jargon: "SSI", variable: false },
@@ -70,7 +76,9 @@ function payTypeLabel(payType) {
     // ── Catch-all ───────────────────────────────────────────────
     "Other":      { label: "Other income",      jargon: null,    variable: true  },
   };
-  return map[payType] || { label: payType, jargon: null, variable: false };
+  // Which pay is variable is the engine's call (finance.js isVariablePay), so a
+  // row can never show one figure here and count for another in the total.
+  return { ...(map[payType] || { label: payType, jargon: null }), variable: isVariablePay(payType) };
 }
 
 // Pay-type dropdown options grouped to match Christo's reference
@@ -128,36 +136,11 @@ function PayTypeOptions() {
 // copies. The shared version uses the parent's behavior; every frequency in
 // FREQ_OPTIONS computes identically in both.
 
-// Pay types that follow the self-employment rules: tax-return-only
-// (no YTD eligible) and 2-year average is the standard.
-const SELF_EMP_TYPES = new Set(["Sch-C", "1120-S", "1065", "Self-Emp"]);
-
-// Returns the subset of SELECTION_METHODS valid for the given pay
-// type + frequency combination. Christo (2026-05-05):
-//   - Self-employment (Sch C / 1120-S / 1065) goes off tax returns
-//     only — no YTD options. Use 1-yr or 2-yr average.
-//   - Bonus: all 4 methods (Christo 2026-09-24 reversed the old "annual
-//     bonus → no YTD" rule). An annual bonus's YTD counts as-is, not
-//     annualized (finance.js isLumpSumIncome). Default stays 2-yr avg for
-//     annual, 1-yr + YTD for more frequent bonuses.
-//   - Hourly / Commission / RSU / Tips / OT / Other → all 4 methods.
-function availableMethodsFor(payType, frequency) {
-  if (SELF_EMP_TYPES.has(payType)) return ["1Y+", "2Y+"];
-  return ["1Y+", "2Y+", "1Y_YTD", "2Y_YTD"];
-}
-
-// Default selection on creation / pay-type change. Picks the
-// most-common qualifying method for that combination.
-function defaultMethodFor(payType, frequency) {
-  if (SELF_EMP_TYPES.has(payType)) return "2Y+";
-  if (payType === "Bonus") return frequency === "Annual" ? "2Y+" : "1Y_YTD";
-  // Hourly variable / Commission / RSU / Tips / OT / Other
-  return "1Y_YTD";
-}
-
-// isDecliningIncome / computeIncomeMethods now imported from ../lib/finance.js —
-// they were hand-mirrored in MortgageBlueprint's qualifying-income aggregation
-// and drifted (declining-income protection was missing there, inflating DTI).
+// Which averaging methods a pay type may use, and its default, live in the
+// engine (finance.js incomeMethodsFor / defaultIncomeMethod). Christo
+// 2026-12-02: overtime is always 1-yr + YTD or 2-yr + YTD; a bonus is a 1-yr or
+// 2-yr average; self-employment goes off tax returns (1-yr or 2-yr).
+const availableMethodsFor = (payType) => incomeMethodsFor(payType);
 
 // Mo. Income for one row, honoring the user-picked Selection.
 /** Underwriter monthly override (the lock next to $/mo). null/"" = not set. */
@@ -190,30 +173,17 @@ function MoneyInput({ value, onChange, onClear, style, placeholder = "0", autoFo
   );
 }
 
-/** Declining-income check for one income row (finance.js incomeDecline). */
-const declineOf = (inc, monthsElapsed) => incomeDecline({
-  ytd: inc.ytd, py1: inc.py1, py2: inc.py2, monthsElapsed, lumpSum: isLumpSumIncome(inc),
-});
+/** Declining-income check for one income row (finance.js incomeRowDecline). */
+const declineOf = (inc) => incomeRowDecline(inc);
 
-function computeMoIncome(inc, isVariable, monthsElapsed) {
-  const ov = moOverrideOf(inc);
-  if (ov !== null) return ov;
-  const sel = inc.selection || (isVariable ? "2Y+" : "Amount");
-  if (!isVariable || sel === "Amount") {
-    return toMonthly(Number(inc.amount) || 0, inc.frequency);
-  }
-  // Legacy "YTD" alone — preserved for back-compat with older scenarios.
-  if (sel === "YTD") {
-    const y = Number(inc.ytd) || 0;
-    const m = Math.max(1, Number(monthsElapsed) || 1);
-    return y > 0 ? (y * 12 / m) / 12 : 0;
-  }
-  const methods = computeIncomeMethods({
-    ytd: inc.ytd, py1: inc.py1, py2: inc.py2, monthsElapsed, lumpSum: isLumpSumIncome(inc),
-  });
-  const annual = methods[sel] || 0;
-  return annual / 12;
-}
+/** Qualifying $/mo for one row: the engine's figure, the same one the total adds up. */
+const computeMoIncome = (inc) => incomeRowMonthly(inc);
+
+/** "Nov 15" from a YYYY-MM-DD paystub date. */
+const shortDate = (iso) => {
+  const [y, m, d] = String(iso || "").split("-").map(Number);
+  return y && m && d ? new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
+};
 
 // Does this employer group have any dollar figure entered yet? Drives the
 // B4 summary-first default: groups WITH a value collapse to a summary row,
@@ -243,13 +213,18 @@ function VariableCalcPanel({ inc, updateIncome, monthsElapsed, T, fmt, ACCENT })
   const now = new Date();
   const currentYear = now.getFullYear();
   const monthLabel = now.toLocaleString("default", { month: "short" });
-  const methods = computeIncomeMethods({
-    ytd: inc.ytd, py1: inc.py1, py2: inc.py2, monthsElapsed, lumpSum: isLumpSumIncome(inc),
-  });
-  const sel = inc.selection || "2Y+";
+  const methods = incomeRowMethods(inc);
+  // A stated figure with no history yet (an import) shows the default method
+  // as the one that takes over once a year is entered.
+  const stated = incomeMethodOf(inc) === "Amount";
+  const sel = stated ? defaultIncomeMethod(inc.payType) : incomeMethodOf(inc);
   const annual = methods[sel] || 0;
   const monthly = annual / 12;
-  const decline = declineOf(inc, monthsElapsed);
+  const decline = declineOf(inc);
+  // The YTD figure runs through the most recent paystub when its date is on
+  // the employer; otherwise it is assumed to run through this month.
+  const ytdYear = inc.ytdThru ? Number(String(inc.ytdThru).slice(0, 4)) || currentYear : currentYear;
+  const ytdMonths = ytdMonthsOf(inc);
 
   // Year selectors — broker can override py1Year / py2Year to skip a
   // distorted year or pick a different historical window. Default to
@@ -312,14 +287,16 @@ function VariableCalcPanel({ inc, updateIncome, monthsElapsed, T, fmt, ACCENT })
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 8, alignItems: "end" }}>
         <div>
           <div style={cellLabelStyle}>
-            {currentYear} YTD
-            <div style={{ color: T.textTertiary, fontSize: 9, fontWeight: 400, letterSpacing: 0.3 }}>
-              (thru {monthLabel})
+            {ytdYear} YTD
+            <div style={{ color: inc.ytdThru ? T.textTertiary : T.orange, fontSize: 9, fontWeight: 400, letterSpacing: 0.3 }}>
+              {inc.ytdThru
+                ? `(thru ${shortDate(inc.ytdThru)} paystub · ${Math.round(ytdMonths * 10) / 10} mo)`
+                : `(thru ${monthLabel} · add the paystub date above)`}
             </div>
           </div>
           <div style={{ position: "relative" }}>
             <span style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", color: T.textTertiary, fontSize: 13, fontFamily: FONT }}>$</span>
-            <MoneyInput value={inc.ytd} onChange={(v) => updateIncome(inc.id, "ytd", v)} style={inputStyle} ariaLabel={`${currentYear} year-to-date income`} />
+            <MoneyInput value={inc.ytd} onChange={(v) => updateIncome(inc.id, "ytd", v)} style={inputStyle} ariaLabel={`${ytdYear} year-to-date income`} />
           </div>
         </div>
         <div>
@@ -380,7 +357,7 @@ function VariableCalcPanel({ inc, updateIncome, monthsElapsed, T, fmt, ACCENT })
             background: `${ACCENT}08`, color: ACCENT, cursor: "pointer", fontFamily: FONT,
           }}
         >
-          {SELECTION_METHODS.filter(m => availableMethodsFor(inc.payType, inc.frequency).includes(m.value)).map(m => (
+          {SELECTION_METHODS.filter(m => availableMethodsFor(inc.payType).includes(m.value)).map(m => (
             <option key={m.value} value={m.value}>
               {m.label} ({fmt(methods[m.value] || 0)}/yr)
             </option>
@@ -400,7 +377,7 @@ function VariableCalcPanel({ inc, updateIncome, monthsElapsed, T, fmt, ACCENT })
           fontFamily: FONT,
         }}>
           {decline.kind === "ytd" ? (
-            <><strong>Declining income</strong> · {py1Year} {fmt(inc.py1)} → {currentYear} {isLumpSumIncome(inc) ? "" : "pace "}{fmt(decline.toAnnual)}. Qualifying off {currentYear} only: {fmt(decline.toAnnual)}/yr = <strong>{fmt(decline.toAnnual / 12)}/mo</strong> on every method. The underwriter will want a written explanation for the drop and may ask whether it is likely to continue.</>
+            <><strong>Declining income</strong> · {py1Year} {fmt(inc.py1)} → {ytdYear} {isLumpSumIncome(inc) ? "" : "pace "}{fmt(decline.toAnnual)}. Qualifying off {ytdYear} only: {fmt(decline.toAnnual)}/yr = <strong>{fmt(decline.toAnnual / 12)}/mo</strong> on every method. The underwriter will want a written explanation for the drop and may ask whether it is likely to continue.</>
           ) : (
             <><strong>Declining income</strong> · {py2Year} ({fmt(inc.py2)}) → {py1Year} ({fmt(inc.py1)}). Per Fannie/Freddie, qualifying income falls back to the most recent year only. 2-yr methods collapse to 1-yr.</>
           )}
@@ -410,12 +387,12 @@ function VariableCalcPanel({ inc, updateIncome, monthsElapsed, T, fmt, ACCENT })
       {/* 4-tile preview — filtered to available methods only. */}
       <div style={{
         display: "grid",
-        gridTemplateColumns: `repeat(${availableMethodsFor(inc.payType, inc.frequency).length}, 1fr)`,
+        gridTemplateColumns: `repeat(${availableMethodsFor(inc.payType).length}, 1fr)`,
         gap: 6,
         padding: "5px 6px", background: T.card, borderRadius: 6,
         border: `1px solid ${T.separator}`,
       }}>
-        {SELECTION_METHODS.filter(m => availableMethodsFor(inc.payType, inc.frequency).includes(m.value)).map(m => {
+        {SELECTION_METHODS.filter(m => availableMethodsFor(inc.payType).includes(m.value)).map(m => {
           const isActive = sel === m.value;
           return (
             <div key={m.value} onClick={() => updateIncome(inc.id, "selection", m.value)}
@@ -447,7 +424,7 @@ function VariableCalcPanel({ inc, updateIncome, monthsElapsed, T, fmt, ACCENT })
         fontSize: 10, color: ACCENT, lineHeight: 1.4, fontFamily: FONT,
       }}>
         Using <strong>{(SELECTION_METHODS.find(m => m.value === sel) || {}).label || sel}</strong> · qualifying {fmt(annual)}/yr → <strong>{fmt(monthly)}/mo</strong>.
-        {sel !== "2Y+" && sel !== "1Y+" && " Higher methods qualify for more income, but only if the lender allows it."}
+        {stated && ` Until a year is entered, the stated ${fmt(incomeRowMonthly(inc))}/mo counts.`}
       </div>
     </div>
   );
@@ -461,24 +438,28 @@ function ComponentRow({
 }) {
   const meta = payTypeLabel(inc.payType);
   const isVar = meta.variable;
-  const mo = computeMoIncome(inc, isVar, monthsElapsed);
-  const sel = inc.selection || (isVar ? "2Y+" : "Amount");
-  const methodLabel = (SELECTION_METHODS.find(m => m.value === sel) || {}).label;
-  const decline = isVar ? declineOf(inc, monthsElapsed) : null;
+  const mo = computeMoIncome(inc);
+  const sel = incomeMethodOf(inc);
+  // Variable pay carrying a stated figure and no history yet (an import from
+  // the application): it counts as stated until a year is entered.
+  const stated = isVar && sel === "Amount";
+  const methodLabel = stated ? "Stated, no history yet" : (SELECTION_METHODS.find(m => m.value === sel) || {}).label;
+  const decline = isVar ? declineOf(inc) : null;
   const declining = !!decline;
 
-  // Auto-correct the averaging selection when pay type or frequency
-  // changes invalidate the current pick. Self-employment never has
-  // YTD options; annual Bonus never has YTD options; etc. If the
-  // current `inc.selection` is no longer in the available set, swap
-  // it for the default for that combination.
+  // When the pay type is changed by hand, start the row on that type's
+  // default: averaging for variable pay, amount × frequency for fixed. Not on
+  // mount: opening a file never rewrites it, and the engine already reads a
+  // saved pick the pay type doesn't allow as the nearest allowed one.
+  const lastPayType = useRef(inc.payType);
   useEffect(() => {
-    if (!isVar) return;
-    const available = availableMethodsFor(inc.payType, inc.frequency);
-    if (!available.includes(sel)) {
-      updateIncome(inc.id, "selection", defaultMethodFor(inc.payType, inc.frequency));
-    }
-  }, [inc.payType, inc.frequency]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (lastPayType.current === inc.payType) return;
+    lastPayType.current = inc.payType;
+    const want = isVar
+      ? (availableMethodsFor(inc.payType).includes(inc.selection) ? inc.selection : defaultIncomeMethod(inc.payType))
+      : "Amount";
+    if (want !== inc.selection) updateIncome(inc.id, "selection", want);
+  }, [inc.payType]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Year-span suffix for the method chip — e.g. "· '24–'25" for a
   // 2-yr avg over 2024–2025. Helps the broker confirm at a glance
@@ -726,7 +707,7 @@ function ComponentRow({
           {isVar ? methodChipEl : (
             <span style={{ color: T.textTertiary, fontSize: 12, padding: "0 6px" }}>—</span>
           )}
-          {isVar ? (
+          {isVar && !stated ? (
             <span style={{ color: T.textTertiary, fontSize: 11, fontStyle: "italic", padding: "0 6px" }}>
               computed
             </span>
@@ -753,7 +734,7 @@ function ComponentRow({
             display: "grid", gridTemplateColumns: "1.15fr 1fr 1fr", alignItems: "center",
             gap: 6, marginTop: 8, paddingLeft: isVar ? 30 : 0,
           }}>
-            {isVar ? methodChipEl : amountEl({ padding: "0 10px", minWidth: 0 })}
+            {isVar && !stated ? methodChipEl : amountEl({ padding: "0 10px", minWidth: 0 })}
             {freqEl({ padding: "0 10px", minWidth: 0 })}
             {verifiedEl({ padding: "0 10px", minWidth: 0 })}
           </div>
@@ -796,7 +777,7 @@ function EmployerGroup({
   };
 
   const totalMo = components.reduce(
-    (s, c) => s + computeMoIncome(c, payTypeLabel(c.payType).variable, monthsElapsed),
+    (s, c) => s + computeMoIncome(c),
     0,
   );
 
@@ -822,6 +803,8 @@ function EmployerGroup({
   // For now we don't store a title separately, so use the source field with
   // the start date if available.
   const firstStart = components.find(c => c.start)?.start || "";
+  // Most recent paystub date, one per employer (kept on every row).
+  const paystubThru = components.find(c => c.ytdThru)?.ytdThru || "";
   const subtitle = firstStart ? `Since ${firstStart}` : `${components.length} component${components.length === 1 ? "" : "s"}`;
 
   // ── B4 summary metadata (collapsed row) ─────────────────────────
@@ -835,7 +818,8 @@ function EmployerGroup({
   const varSelections = [...new Set(
     components
       .filter(c => payTypeLabel(c.payType).variable)
-      .map(c => c.selection || "2Y+"),
+      .map(c => incomeMethodOf(c))
+      .filter(m => m !== "Amount"),
   )];
   const methodShort = varSelections.length === 0 ? null
     : varSelections.length > 1 ? "MIXED"
@@ -843,7 +827,7 @@ function EmployerGroup({
   // Declining-income flag for the summary row (orange dot + label —
   // full explanatory banner lives in the expanded VariableCalcPanel).
   const hasDeclining = components.some(c =>
-    payTypeLabel(c.payType).variable && !!declineOf(c, monthsElapsed));
+    payTypeLabel(c.payType).variable && !!declineOf(c));
 
   const chevron = (
     <span style={{
@@ -1013,6 +997,7 @@ function EmployerGroup({
           {(() => {
             const start = firstStart;
             const end = endDate;
+            const hasYtdPay = components.some(c => payTypeLabel(c.payType).variable && !isLumpSumIncome(c));
             const setAll = (field, v) => components.forEach(c => updateIncome(c.id, field, v));
             const toDate = (v) => { const [y, m, d] = String(v).split("-").map(Number); return y ? new Date(y, (m || 1) - 1, d || 1) : null; };
             const sd = toDate(start), ed = end ? toDate(end) : new Date();
@@ -1040,6 +1025,28 @@ function EmployerGroup({
                 {yrs !== null && (
                   <span style={{ fontSize: 12, color: T.textSecondary, fontFamily: FONT, fontVariantNumeric: "tabular-nums" }}>
                     {yrs.toFixed(2)} yr{end ? "" : " to date"}
+                  </span>
+                )}
+                {/* Most recent paystub (Christo 2026-12-02): the pay period end
+                    date the year-to-date figures run through. Year-to-date pay
+                    is annualized over January 1 to this date, so overtime at
+                    $40k through Nov 15 is not read as a full 12 months. One
+                    date per employer, kept on every row of it. */}
+                {!end && (
+                  <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={lbl}>Paystub through</span>
+                    <input type="date" aria-label="Most recent paystub date" value={paystubThru} max={todayLocal()}
+                      onChange={(e) => setAll("ytdThru", e.target.value)} style={dateInp} />
+                  </label>
+                )}
+                {!end && paystubThru && (
+                  <span style={{ fontSize: 12, color: T.textSecondary, fontFamily: FONT, fontVariantNumeric: "tabular-nums" }}>
+                    {Math.round(ytdMonthsOf({ ytdThru: paystubThru }) * 10) / 10} mo of year-to-date
+                  </span>
+                )}
+                {!end && !paystubThru && hasYtdPay && (
+                  <span style={{ fontSize: 12, color: T.orange, fontFamily: FONT }}>
+                    No paystub date: year-to-date is read as running through this month.
                   </span>
                 )}
               </div>
@@ -1086,7 +1093,7 @@ function EmployerGroup({
           {/* + Add Income Type — full-width light-blue dashed bar */}
           <div style={{ padding: "10px 16px 4px" }}>
             <button
-              onClick={() => addIncome(borrowerNum, source)}
+              onClick={() => addIncome(borrowerNum, source, paystubThru ? { ytdThru: paystubThru } : {})}
               style={{
                 padding: 12, width: "100%",
                 fontSize: 13, fontWeight: 600, color: ACCENT,
@@ -1504,7 +1511,7 @@ export default function IncomeContent(props) {
     const groupIsPrevious = g.components.some(c => c.end && c.end !== "");
     if (groupIsPrevious) return s; // Previous employer — skip entire group.
     return s + g.components.reduce(
-      (cs, c) => cs + computeMoIncome(c, payTypeLabel(c.payType).variable, monthsElapsed),
+      (cs, c) => cs + computeMoIncome(c),
       0,
     );
   }, 0);
@@ -1603,7 +1610,7 @@ export default function IncomeContent(props) {
           const groupIsPrevious = g.components.some(c => c.end && c.end !== "");
           if (groupIsPrevious) return s; // Previous employer — skip entire group.
           return s + g.components.reduce(
-            (cs, c) => cs + computeMoIncome(c, payTypeLabel(c.payType).variable, monthsElapsed),
+            (cs, c) => cs + computeMoIncome(c),
             0,
           );
         }, 0);

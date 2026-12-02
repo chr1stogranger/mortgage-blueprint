@@ -4,30 +4,14 @@
 // MortgageBlueprint.jsx so the math is testable and the tab component stays
 // presentational. Everything here takes plain numbers — no React, no theme.
 
-import { toMonthly, computeIncomeMethods, isLumpSumIncome } from "./finance.js";
+import { qualifyingIncomeMonthly } from "./finance.js";
 
-// Qualifying monthly income from a saved scenario's `incomes` array — the
-// same rules as the live engine (MortgageBlueprint totalIncomeFromEntries):
-// previous employers (any component end-dated) are excluded as a group, fixed
-// pay converts by frequency, variable pay uses the picked averaging method.
-// The old quick-estimate read `inc.monthly`, a field income rows don't have,
-// so every non-active option's DTI came out as 0.
-export function quickIncomeMonthly(incomes, variablePayTypes = []) {
-  const list = Array.isArray(incomes) ? incomes : [];
-  const monthsElapsed = Math.max(1, new Date().getMonth() + 1);
-  const prev = new Set();
-  list.forEach(i => { if (i.end && i.end !== "") prev.add(`${i.borrower}::${i.source || ""}`); });
-  return list.reduce((s, i) => {
-    if (prev.has(`${i.borrower}::${i.source || ""}`)) return s;
-    if (i.moOverride !== undefined && i.moOverride !== null && i.moOverride !== "") return s + (Number(i.moOverride) || 0);
-    const isVariable = variablePayTypes.includes(i.payType);
-    const sel = i.selection || (isVariable ? "2Y+" : "Amount");
-    if (sel === "Amount") return s + toMonthly(Number(i.amount) || 0, i.frequency);
-    if (sel === "YTD") { const y = Number(i.ytd) || 0; return s + (y > 0 ? (y * 12 / monthsElapsed) / 12 : 0); }
-    const methods = computeIncomeMethods({ ytd: i.ytd, py1: i.py1, py2: i.py2, monthsElapsed, lumpSum: isLumpSumIncome(i) });
-    if (sel in methods) return s + methods[sel] / 12;
-    return s + toMonthly(Number(i.amount) || 0, i.frequency);
-  }, 0);
+// Qualifying monthly income from a saved scenario's `incomes` array: the same
+// engine as the live total and the Income tab rows (finance.js
+// qualifyingIncomeMonthly). The second argument is no longer read; which pay
+// types are variable is decided in one place.
+export function quickIncomeMonthly(incomes) {
+  return qualifyingIncomeMonthly(incomes);
 }
 
 // How monthly mortgage insurance ends. Conventional PMI cancels automatically

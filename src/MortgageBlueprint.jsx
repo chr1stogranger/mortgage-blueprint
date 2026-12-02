@@ -22,7 +22,7 @@ import { CA_CITY_TAX_RATES, CA_CITY_NAMES, STATE_CITIES } from "./citiesData.js"
 // Pure, unit-tested (src/lib/finance.test.js). Change formulas THERE, not here.
 import {
  calcPI, calcBalance, balanceAfter, calcAPR, calcTempBuydown, computeLTV, computeDTI,
- getPMIRate, getFHAMipRate, vaFundingFeeRate, toMonthly, computeIncomeMethods, isLumpSumIncome, progressiveTax,
+ getPMIRate, getFHAMipRate, vaFundingFeeRate, incomeRowMonthly, incomeMethodOf, progressiveTax,
  computeTaxSavings, computeRentalTaxEffect, computePassiveLossAllowance, buildAmortization, computeProp19,
  VA_FUNDING_FEES, FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax, longTermGainFedTax, gainNIIT,
 } from "./lib/finance.js";
@@ -6376,7 +6376,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // py1Year / py2Year default to last 2 calendar years. Broker can
  // override per-row in the variable averaging panel to skip a
  // distorted year or pick a different historical window.
- const addIncome = (borrower, source = "") => { const cy = new Date().getFullYear(); return setIncomes([...incomes, { id: Date.now(), borrower, source, start: "", end: "", payType: "Salary", amount: 0, frequency: "Annual", ytd: 0, py1: 0, py2: 0, py1Year: cy - 1, py2Year: cy - 2, selection: "Amount", verifiedBy: "", monthlyIncome: 0 }]); };
+ const addIncome = (borrower, source = "", extra = {}) => { const cy = new Date().getFullYear(); return setIncomes([...incomes, { id: Date.now(), borrower, source, start: "", end: "", payType: "Salary", amount: 0, frequency: "Annual", ytd: 0, py1: 0, py2: 0, py1Year: cy - 1, py2Year: cy - 2, selection: "Amount", verifiedBy: "", monthlyIncome: 0, ...extra }]); };
  // Functional updates: renaming an employer or toggling Current/Previous
  // calls updateIncome once per component in the same tick. Closing over
  // `incomes` made every call but the last one a no-op, so a 2-component
@@ -7372,68 +7372,29 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // HOA dues go to the association, never through the servicer (Christo
   // 2026-11-25): out of the mortgage payment, still in housingPayment / DTI.
   const displayPayment = pi + monthlyMI + piggyHelocPmt + (purchEscTax ? monthlyTax : 0) + (purchEscIns ? ins : 0);
-  // Income calc — honors user-picked Selection for variable pay (Bonus/Commission/RSU/etc.)
-  // Selection values:
-  //   "Amount"  — Amount × Frequency (fixed pay; salary)
-  //   "YTD"     — legacy annualized-YTD only (kept for back-compat with
-  //               older scenarios; not exposed in the new UI)
-  //   "1Y+" / "2Y+" / "1Y_YTD" / "2Y_YTD" — averaging methods, computed by
-  //   finance.js computeIncomeMethods (incl. the Fannie/Freddie declining-
-  //   income collapse when py2 > py1).
-  //   default for variable is "2Y+", for fixed is "Amount".
-  const monthsElapsed = Math.max(1, new Date().getMonth() + 1);
-  // Previous employers do NOT count toward qualifying income — that's
-  // mortgage-broker convention. The Income tab still shows historical $/mo
-  // next to the employer card for context, but the aggregation excludes them.
-  // Christo (2026-05-12).
+  // Income: one engine for the Income tab rows, this total, Compare, the Side
+  // Notes card and the saved summary (finance.js incomeRowMonthly). Fixed pay
+  // is amount × frequency, variable pay is its averaging method on the row's
+  // own paystub date, and an underwriter override wins. It replaced a copy of
+  // the row math here that disagreed with the tab: a Salary row still carrying
+  // an averaging pick showed $11,939/mo on its row and counted as $0 here.
   //
-  // Detection has to be at the EMPLOYER level, not the component level: a
-  // group is "Previous" when ANY of its components has an `end` date stamped
-  // (same rule the UI uses, IncomeContent.jsx line 711). Per-component
-  // filtering would leak previous-employer salary when only one component
-  // (e.g. an RSU vest schedule) had the end date.
+  // Previous employers do NOT count toward qualifying income (Christo
+  // 2026-05-12). An employer is previous when ANY of its rows has an end date,
+  // so the whole group is left out, not just the end-dated row.
   const previousEmployerKeys = new Set();
   incomes.forEach(i => {
    if (i.end && i.end !== "") previousEmployerKeys.add(`${i.borrower}::${i.source || ""}`);
   });
-  // One row's qualifying monthly income and the method behind it. The total
-  // below and the Side Notes Income card both read this, so they can't differ.
-  const incomeMonthlyOf = (i) => {
-   // Underwriter monthly override (lock next to $/mo on the Income tab).
-   if (i.moOverride !== undefined && i.moOverride !== null && i.moOverride !== "") return { monthly: Number(i.moOverride) || 0, method: "override" };
-   const isVariable = VARIABLE_PAY_TYPES.includes(i.payType);
-   const ytd = Number(i.ytd) || 0;
-   const yr1 = Number(i.py1) || 0;
-   const yr2 = Number(i.py2) || 0;
-   const fromAmount = toMonthly(Number(i.amount) || 0, i.frequency);
-   const sel = i.selection || (isVariable ? "2Y+" : "Amount");
-
-   if (sel === "Amount") return { monthly: fromAmount, method: "Amount" };
-   if (sel === "YTD") return { monthly: ytd > 0 ? (ytd * 12 / monthsElapsed) / 12 : 0, method: "YTD" };
-   // Averaging methods come from the SAME engine the Income tab displays
-   // (finance.js computeIncomeMethods), so qualifying income / DTI can never
-   // drift from the per-row $/mo figures — including the Fannie/Freddie
-   // declining-income collapse, which a hand-mirrored copy here used to miss.
-   const methods = computeIncomeMethods({
-    ytd: i.ytd, py1: i.py1, py2: i.py2, monthsElapsed, lumpSum: isLumpSumIncome(i),
-   });
-   if (sel in methods) return { monthly: methods[sel] / 12, method: sel };
-   // Legacy fallback: conservative auto-pick for variable pay (lower of yr1 vs 2yr-avg)
-   if (isVariable) {
-    if (yr1 > 0 && yr2 > 0) {
-     const avg2 = (yr1 + yr2) / 2;
-     return { monthly: Math.min(yr1, avg2) / 12, method: "auto" };
-    }
-    if (yr1 > 0) return { monthly: yr1 / 12, method: "auto" };
-    if (yr2 > 0) return { monthly: yr2 / 12, method: "auto" };
-    if (ytd > 0) return { monthly: ytd / 12, method: "auto" };
-   }
-   return { monthly: fromAmount, method: "Amount" };
-  };
-  // Current employers only, in the order they were entered.
+  // Current employers only, in the order they were entered. The total below
+  // and the Side Notes Income card both read these rows, so they can't differ.
   const incomeRows = incomes
    .filter(i => !previousEmployerKeys.has(`${i.borrower}::${i.source || ""}`))
-   .map(i => ({ id: i.id, borrower: i.borrower, source: i.source || "", payType: i.payType || "", ...incomeMonthlyOf(i) }));
+   .map(i => ({
+    id: i.id, borrower: i.borrower, source: i.source || "", payType: i.payType || "",
+    monthly: incomeRowMonthly(i),
+    method: (i.moOverride !== undefined && i.moOverride !== null && i.moOverride !== "") ? "override" : incomeMethodOf(i),
+   }));
   const totalIncomeFromEntries = incomeRows.reduce((s, r) => s + r.monthly, 0);
   const monthlyIncome = totalIncomeFromEntries + otherIncome + otherIncome2;
   // REO DTI: Investment properties use 75% rental netting; Primary/Second Home full PITIA counted as debt
@@ -12158,7 +12119,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 <Suspense fallback={null}>
  <BottomSheet isOpen={sheetContent === "income"} onClose={() => setSheetContent(null)} title="Income" T={T}>
   <IncomeSheet
-   incomes={incomes} addIncome={(borrower, source = "") => { const cy = new Date().getFullYear(); return setIncomes([...incomes, { id: Date.now(), borrower, source, start: "", end: "", payType: "Salary", amount: 0, frequency: "Annual", ytd: 0, py1: 0, py2: 0, py1Year: cy - 1, py2Year: cy - 2, selection: "Amount", verifiedBy: "", monthlyIncome: 0 }]); }}
+   incomes={incomes} addIncome={(borrower, source = "", extra = {}) => { const cy = new Date().getFullYear(); return setIncomes([...incomes, { id: Date.now(), borrower, source, start: "", end: "", payType: "Salary", amount: 0, frequency: "Annual", ytd: 0, py1: 0, py2: 0, py1Year: cy - 1, py2Year: cy - 2, selection: "Amount", verifiedBy: "", monthlyIncome: 0, ...extra }]); }}
    updateIncome={(id, f, v) => setIncomes(incomes.map(i => i.id === id ? { ...i, [f]: v } : i))}
    removeIncome={(id) => setIncomes(incomes.filter(i => i.id !== id))}
    otherIncome={otherIncome} setOtherIncome={setOtherIncome}

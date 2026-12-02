@@ -453,6 +453,116 @@ export function computeIncomeMethods({ ytd, py1, py2, monthsElapsed, lumpSum = f
  };
 }
 
+// ── One income-row engine (2026-12-02) ──────────────────────────────────────
+// The Income tab, the DTI total, Compare and the saved summary each had their
+// own copy of "what does this row count for", and they disagreed: a Salary row
+// that still carried an averaging pick from an earlier pay type showed
+// $11,939/mo on its row and counted as $0 in the total. Everything below is the
+// single answer; nothing else decides what a row is worth.
+
+/** Self-employment goes off tax returns only: no YTD methods. */
+const SELF_EMPLOYED_PAY = new Set(["Sch-C", "1120-S", "1065", "Self-Emp", "Self-Employment"]);
+/** Pay that is averaged from history instead of amount × frequency. */
+const VARIABLE_PAY = new Set(["Overtime", "Bonus", "Commission", "RSU", "Tips", "Other", ...SELF_EMPLOYED_PAY]);
+export const isVariablePay = (payType) => VARIABLE_PAY.has(payType);
+export const isSelfEmployedPay = (payType) => SELF_EMPLOYED_PAY.has(payType);
+
+/**
+ * Averaging methods a pay type may use (Christo 2026-12-02):
+ *   Overtime        → 1-yr + YTD or 2-yr + YTD, always with the year to date
+ *   Bonus           → 1-yr or 2-yr average
+ *   Self-employment → 1-yr or 2-yr average (tax returns only)
+ *   everything else → all four
+ */
+export function incomeMethodsFor(payType) {
+ if (SELF_EMPLOYED_PAY.has(payType) || payType === "Bonus") return ["1Y+", "2Y+"];
+ if (payType === "Overtime") return ["1Y_YTD", "2Y_YTD"];
+ return ["1Y+", "2Y+", "1Y_YTD", "2Y_YTD"];
+}
+
+export function defaultIncomeMethod(payType) {
+ if (SELF_EMPLOYED_PAY.has(payType) || payType === "Bonus") return "2Y+";
+ return "1Y_YTD";
+}
+
+// Same span of years, with or without the year to date. A saved pick the pay
+// type no longer allows moves to its twin, so a 2-year bonus stays 2-year.
+const METHOD_TWIN = { "1Y+": "1Y_YTD", "1Y_YTD": "1Y+", "2Y+": "2Y_YTD", "2Y_YTD": "2Y+" };
+
+const hasIncomeHistory = (inc) => (Number(inc?.ytd) || 0) > 0 || (Number(inc?.py1) || 0) > 0 || (Number(inc?.py2) || 0) > 0;
+
+/**
+ * How a row is counted: "Amount" (amount × frequency), legacy "YTD", or one of
+ * the four averaging methods. Fixed pay is always "Amount", whatever is saved
+ * on the row. Variable pay is "Amount" only for a stated figure with no history
+ * behind it yet (an import from the application); once a year is entered it
+ * averages.
+ */
+export function incomeMethodOf(inc) {
+ const payType = inc?.payType;
+ if (!isVariablePay(payType)) return "Amount";
+ const sel = inc?.selection;
+ if (sel === "Amount" && (Number(inc?.amount) || 0) > 0 && !hasIncomeHistory(inc)) return "Amount";
+ if (sel === "YTD") return "YTD";
+ const allowed = incomeMethodsFor(payType);
+ if (allowed.includes(sel)) return sel;
+ if (allowed.includes(METHOD_TWIN[sel])) return METHOD_TWIN[sel];
+ return defaultIncomeMethod(payType);
+}
+
+/**
+ * Months the year-to-date figure covers. With a paystub date (`ytdThru`,
+ * YYYY-MM-DD: the period end on the most recent paystub) it is January 1
+ * through that day, in months and a fraction. Without one it falls back to the
+ * current month number, which overstates the months early in a month.
+ */
+export function ytdMonthsOf(inc, now = new Date()) {
+ const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(inc?.ytdThru || ""));
+ if (m) {
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  if (mo >= 1 && mo <= 12 && d >= 1) {
+   const daysInMonth = new Date(y, mo, 0).getDate();
+   return Math.max(0.5, (mo - 1) + Math.min(d, daysInMonth) / daysInMonth);
+  }
+ }
+ return Math.max(1, now.getMonth() + 1);
+}
+
+/** Declining-income check for one row (see incomeDecline). */
+export function incomeRowDecline(inc, now = new Date()) {
+ if (!isVariablePay(inc?.payType) || incomeMethodOf(inc) === "Amount") return null;
+ return incomeDecline({ ytd: inc.ytd, py1: inc.py1, py2: inc.py2, monthsElapsed: ytdMonthsOf(inc, now), lumpSum: isLumpSumIncome(inc) });
+}
+
+/** All four methods for one row, annual $/yr, on that row's own YTD months. */
+export function incomeRowMethods(inc, now = new Date()) {
+ return computeIncomeMethods({ ytd: inc?.ytd, py1: inc?.py1, py2: inc?.py2, monthsElapsed: ytdMonthsOf(inc, now), lumpSum: isLumpSumIncome(inc) });
+}
+
+/** Qualifying $/mo for one income row. The underwriter override wins. */
+export function incomeRowMonthly(inc, now = new Date()) {
+ if (!inc) return 0;
+ if (inc.moOverride !== undefined && inc.moOverride !== null && inc.moOverride !== "") return Number(inc.moOverride) || 0;
+ const method = incomeMethodOf(inc);
+ if (method === "Amount") return toMonthly(Number(inc.amount) || 0, inc.frequency);
+ if (method === "YTD") {
+  const y = Number(inc.ytd) || 0;
+  return y > 0 ? y / ytdMonthsOf(inc, now) : 0;
+ }
+ return (incomeRowMethods(inc, now)[method] || 0) / 12;
+}
+
+/**
+ * Qualifying $/mo across income rows. A previous employer (any of its rows has
+ * an end date) is left out as a whole group: its history is context only.
+ */
+export function qualifyingIncomeMonthly(incomes, now = new Date()) {
+ const list = Array.isArray(incomes) ? incomes : [];
+ const previous = new Set();
+ list.forEach(i => { if (i.end && i.end !== "") previous.add(`${i.borrower}::${i.source || ""}`); });
+ return list.reduce((s, i) => previous.has(`${i.borrower}::${i.source || ""}`) ? s : s + incomeRowMonthly(i, now), 0);
+}
+
 /**
  * State tax on a gain. Most states tax gains as ordinary income, so it stacks on
  * top of other income through the state's own brackets, after its standard

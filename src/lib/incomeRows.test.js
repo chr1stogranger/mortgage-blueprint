@@ -1,0 +1,114 @@
+// The one income-row engine (finance.js, 2026-12-02). Every figure here is the
+// number an income row shows AND the number the DTI total adds up.
+import { describe, it, expect } from "vitest";
+import {
+  isVariablePay, incomeMethodsFor, incomeMethodOf, ytdMonthsOf,
+  incomeRowMonthly, incomeRowDecline, qualifyingIncomeMonthly,
+} from "./finance.js";
+
+const DEC = new Date(2026, 11, 2);
+const row = (o) => ({ borrower: 1, source: "Santa Clara County", end: "", amount: 0, frequency: "Monthly", ytd: 0, py1: 0, py2: 0, ...o });
+
+describe("fixed pay always counts as amount × frequency", () => {
+  it("the live repro: a Salary row still carrying an averaging pick counts in full", () => {
+    // Santa Clara County, 2026-12-02: $11,939.20 salary showed on its row and
+    // was $0 in the total because the row kept "2Y_YTD" from an earlier pay type.
+    const salary = row({ payType: "Salary", amount: 11939.2, selection: "2Y_YTD" });
+    const overtime = row({ payType: "Overtime", ytd: 44830.37, py1: 44000, py2: 0, selection: "2Y_YTD" });
+    expect(incomeRowMonthly(salary, DEC)).toBeCloseTo(11939.2, 2);
+    expect(incomeRowMonthly(overtime, DEC)).toBeCloseTo(2467.51, 1);
+    expect(qualifyingIncomeMonthly([salary, overtime], DEC)).toBeCloseTo(14406.71, 1);
+  });
+
+  it("ignores a missing or junk selection on Salary and Hourly rows", () => {
+    expect(incomeRowMonthly(row({ payType: "Salary", amount: 120000, frequency: "Annual" }), DEC)).toBe(10000);
+    expect(incomeRowMonthly(row({ payType: "Hourly", amount: 50, frequency: "Hourly", selection: "2Y+" }), DEC)).toBeCloseTo(8666.67, 1);
+    expect(incomeMethodOf(row({ payType: "Pension", selection: "1Y_YTD" }))).toBe("Amount");
+  });
+});
+
+describe("averaging methods by pay type", () => {
+  it("overtime is always with the year to date; a bonus never is", () => {
+    expect(incomeMethodsFor("Overtime")).toEqual(["1Y_YTD", "2Y_YTD"]);
+    expect(incomeMethodsFor("Bonus")).toEqual(["1Y+", "2Y+"]);
+    expect(incomeMethodsFor("Sch-C")).toEqual(["1Y+", "2Y+"]);
+    expect(incomeMethodsFor("Commission")).toHaveLength(4);
+  });
+
+  it("a saved pick the pay type no longer allows keeps its span of years", () => {
+    expect(incomeMethodOf(row({ payType: "Bonus", py1: 1, selection: "2Y_YTD" }))).toBe("2Y+");
+    expect(incomeMethodOf(row({ payType: "Bonus", py1: 1, selection: "1Y_YTD" }))).toBe("1Y+");
+    expect(incomeMethodOf(row({ payType: "Overtime", py1: 1, selection: "2Y+" }))).toBe("2Y_YTD");
+    expect(incomeMethodOf(row({ payType: "Overtime", py1: 1, selection: "1Y+" }))).toBe("1Y_YTD");
+    expect(incomeMethodOf(row({ payType: "Overtime", py1: 1 }))).toBe("1Y_YTD");
+    expect(incomeMethodOf(row({ payType: "Bonus", py1: 1 }))).toBe("2Y+");
+    expect(incomeMethodOf(row({ payType: "Commission", py1: 1, selection: "2Y+" }))).toBe("2Y+");
+  });
+
+  it("an imported variable row counts as stated until a year is entered", () => {
+    const stated = row({ payType: "Bonus", amount: 1000, selection: "Amount" });
+    expect(incomeMethodOf(stated)).toBe("Amount");
+    expect(incomeRowMonthly(stated, DEC)).toBe(1000);
+    const withHistory = { ...stated, py1: 24000, py2: 18000 };
+    expect(incomeMethodOf(withHistory)).toBe("2Y+");
+    expect(incomeRowMonthly(withHistory, DEC)).toBe(1750);
+  });
+
+  it("knows which pay is variable, legacy names included", () => {
+    for (const t of ["Overtime", "Bonus", "Commission", "RSU", "Tips", "Sch-C", "1120-S", "1065", "Self-Employment", "Other"]) expect(isVariablePay(t)).toBe(true);
+    for (const t of ["Salary", "Hourly", "Pension", "SSI", "Child-Support"]) expect(isVariablePay(t)).toBe(false);
+  });
+});
+
+describe("most recent paystub date", () => {
+  it("counts months from January 1 through the paystub date", () => {
+    expect(ytdMonthsOf({ ytdThru: "2026-11-15" }, DEC)).toBeCloseTo(10.5, 5);
+    expect(ytdMonthsOf({ ytdThru: "2026-06-30" }, DEC)).toBe(6);
+    expect(ytdMonthsOf({ ytdThru: "2026-12-31" }, DEC)).toBe(12);
+    expect(ytdMonthsOf({ ytdThru: "2026-01-07" }, DEC)).toBe(0.5); // never under half a month
+  });
+
+  it("falls back to the current month number with no date", () => {
+    expect(ytdMonthsOf({}, DEC)).toBe(12);
+    expect(ytdMonthsOf({ ytdThru: "" }, new Date(2026, 5, 20))).toBe(6);
+    expect(ytdMonthsOf({ ytdThru: "garbage" }, DEC)).toBe(12);
+  });
+
+  it("annualizes overtime over the paystub months, not the calendar month", () => {
+    // $44,830.37 through Nov 15 is a $51,234.71/yr pace, not $44,830/yr.
+    const ot = row({ payType: "Overtime", ytd: 44830.37, py1: 44000, py2: 0, selection: "1Y_YTD", ytdThru: "2026-11-15" });
+    expect(incomeRowMonthly(ot, DEC)).toBeCloseTo((44000 + 44830.37 * 12 / 10.5) / 2 / 12, 2);
+    expect(incomeRowMonthly({ ...ot, ytdThru: "" }, DEC)).toBeCloseTo((44000 + 44830.37) / 2 / 12, 2);
+  });
+});
+
+describe("declining income goes off the most recent year", () => {
+  it("overtime running below last year qualifies off this year's pace only", () => {
+    const ot = row({ payType: "Overtime", ytd: 15000, py1: 44000, py2: 40000, selection: "2Y_YTD", ytdThru: "2026-06-30" });
+    expect(incomeRowDecline(ot, DEC)).toMatchObject({ kind: "ytd", toAnnual: 30000 });
+    expect(incomeRowMonthly(ot, DEC)).toBe(2500);
+  });
+
+  it("a bonus that fell year over year uses the most recent year, not the average", () => {
+    const bonus = row({ payType: "Bonus", frequency: "Annual", py1: 40000, py2: 50000, selection: "2Y+" });
+    expect(incomeRowDecline(bonus, DEC)).toMatchObject({ kind: "prior" });
+    expect(incomeRowMonthly(bonus, DEC)).toBeCloseTo(3333.33, 1);
+  });
+
+  it("fixed pay is never flagged", () => {
+    expect(incomeRowDecline(row({ payType: "Salary", amount: 9000, py1: 1, py2: 2 }), DEC)).toBeNull();
+  });
+});
+
+describe("qualifyingIncomeMonthly", () => {
+  it("leaves out a previous employer as a whole group and honors the override", () => {
+    const rows = [
+      row({ payType: "Salary", amount: 8000 }),
+      row({ payType: "Bonus", py1: 24000, py2: 24000, moOverride: 1500 }),
+      row({ source: "Old Job", payType: "Salary", amount: 7000, end: "2025-03-01" }),
+      row({ source: "Old Job", payType: "Bonus", py1: 12000 }),
+    ];
+    expect(qualifyingIncomeMonthly(rows, DEC)).toBe(9500);
+    expect(qualifyingIncomeMonthly(null, DEC)).toBe(0);
+  });
+});

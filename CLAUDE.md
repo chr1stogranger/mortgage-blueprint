@@ -226,6 +226,24 @@
   What Can I Qualify For? is purchase only and carries pre-qualified vs
   pre-approved. The guided walk's "Qualify" step anchors on the DTI section.
 
+## Income rows: one engine (2026-12-02)
+- What an income row counts for is decided once, in `src/lib/finance.js`
+  (`incomeRowMonthly`, `incomeMethodOf`, `qualifyingIncomeMonthly`). The Income
+  tab rows, the DTI total, Compare, the Side Notes card and the saved summary
+  all read it. Never re-derive a row's monthly anywhere else: a second copy in
+  `MortgageBlueprint.jsx` once counted a Salary row as $0 because the row still
+  carried an averaging pick from an earlier pay type.
+- Methods by pay type (Chris 2026-12-02, `incomeMethodsFor`): overtime is 1-yr +
+  YTD or 2-yr + YTD only; a bonus is a 1-yr or 2-yr average only;
+  self-employment is 1-yr or 2-yr off tax returns; the rest get all four. A
+  saved pick the pay type no longer allows is read as its twin (same span of
+  years), never rewritten on load. Declining income always goes off the most
+  recent year (`incomeDecline`).
+- **Most recent paystub date** (`ytdThru` on each row, one date per employer,
+  set in the employer's dates row): year-to-date pay is annualized over
+  January 1 to that date (`ytdMonthsOf`). With no date it falls back to the
+  current month number.
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;
