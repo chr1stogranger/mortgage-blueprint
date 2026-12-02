@@ -69,14 +69,14 @@ function MonthYear({ T, label, FieldLabel, tip, value, onChange, years, defaultY
   );
 }
 
-function PillSeg({ T, Icon, options, value, onPick, ariaLabel, className }) {
+function PillSeg({ T, Icon, options, value, onPick, ariaLabel, className, sm = false }) {
   return (
     <div role="group" aria-label={ariaLabel} className={className} style={{ display: "grid", gridTemplateColumns: `repeat(${options.length}, 1fr)`, gap: 4, padding: 3, background: T.inputBg, border: `1px solid ${T.separator}`, borderRadius: 9999 }}>
       {options.map(({ key, label, icon }) => {
         const on = value === key;
         return (
           <button key={key} type="button" aria-pressed={on} onClick={() => onPick(key)}
-            style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, height: 30, padding: "0 10px", border: "none", borderRadius: 9999, cursor: "pointer", whiteSpace: "nowrap", fontFamily: FONT, fontSize: 13, fontWeight: 600, transition: "all 0.2s",
+            style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, height: sm ? 26 : 30, padding: sm ? "0 9px" : "0 10px", border: "none", borderRadius: 9999, cursor: "pointer", whiteSpace: "nowrap", fontFamily: FONT, fontSize: sm ? 12 : 13, fontWeight: 600, transition: "all 0.2s",
               background: on ? T.card : "transparent", color: on ? T.blue : T.textSecondary,
               boxShadow: on ? `0 0 0 1.5px ${T.blue}, 0 1px 3px rgba(16,27,46,0.12)` : "none" }}>
             {icon && <Icon name={icon} size={14} />}
@@ -221,9 +221,23 @@ export default function SetupContent(props) {
      card: purchase renders it inside Quick Start (or under the ZIP on
      Overview), refi renders it on the right. Defined before the location card,
      which embeds it. */
+  // Phone Overview purchase (Christo 2026-12-01, mockup A "One card"): Quick
+  // Start is one card. Experience Level moves to the banner's Guided pill,
+  // Purchase / Refinance is one switch, the city sits inside the ZIP box and
+  // the FICO check rides on its label line. OverviewTab supplies the card.
+  const qsOne = !!props.qsOne;
+  const ficoMeets = creditScore >= calc.ficoMin;
+  const ficoCheck = creditScore > 0 && (
+   <span style={{ fontSize: 12, color: ficoMeets ? T.green : T.red, fontWeight: 600, whiteSpace: "nowrap" }}>
+    {qsOne
+     ? (ficoMeets ? `✓ ${loanType} min ${calc.ficoMin}+` : `${calc.ficoMin - creditScore} pts below ${loanType} min`)
+     : (ficoMeets ? `✓ Meets ${loanType} min (${calc.ficoMin}+)` : `Below ${loanType} min (${calc.ficoMin}+): need ${calc.ficoMin - creditScore} more pts`)}
+   </span>
+  );
   const ficoBlock = (
     <div data-field="fico-input" className={isPulse("fico-input")} style={{ borderRadius: 14, transition: "all 0.3s" }}>
-     <FieldLabel label="Middle FICO Score" tip={"Your credit score (FICO is the most common kind, 300–850). Not sure? Use the score from your bank or card app.\n\nLenders pull all three credit bureaus (Equifax, Experian, TransUnion), take the middle of your three scores, and use the lowest middle score if there's more than one borrower."} req filled={creditScore > 0} />
+     {qsOne && <div style={{ float: "right", marginTop: 1 }}>{ficoCheck}</div>}
+     <FieldLabel label={qsOne ? "Middle FICO" : "Middle FICO Score"} tip={"Your credit score (FICO is the most common kind, 300–850). Not sure? Use the score from your bank or card app.\n\nLenders pull all three credit bureaus (Equifax, Experian, TransUnion), take the middle of your three scores, and use the lowest middle score if there's more than one borrower."} req filled={creditScore > 0} />
      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
       <div style={{ flex: "0 0 90px" }}>
        <input type="text" inputMode="numeric" value={creditScore === 0 ? "" : creditScore} placeholder="750"
@@ -248,10 +262,8 @@ export default function SetupContent(props) {
        </div>
       </div>
      </div>
-     {creditScore > 0 && <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: isDesktop ? 6 : 4, marginBottom: isDesktop ? 10 : 2 }}>
-      <span style={{ fontSize: 12, color: creditScore >= calc.ficoMin ? T.green : T.red, fontWeight: 600 }}>
-       {creditScore >= calc.ficoMin ? `✓ Meets ${loanType} min (${calc.ficoMin}+)` : `Below ${loanType} min (${calc.ficoMin}+): need ${calc.ficoMin - creditScore} more pts`}
-      </span>
+     {!qsOne && creditScore > 0 && <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: isDesktop ? 6 : 4, marginBottom: isDesktop ? 10 : 2 }}>
+      {ficoCheck}
      </div>}
     </div>
   );
@@ -294,8 +306,8 @@ export default function SetupContent(props) {
   // Purchase only: the switch between a ZIP (still shopping) and the real
   // address (a house in mind / under contract). Refi always has the address.
   const propertyModeSeg = !isRefi && (
-   <PillSeg T={T} Icon={Icon} ariaLabel="Property address" value={showAddress ? "address" : "tbd"}
-    options={[{ key: "tbd", label: "Shopping" }, { key: "address", label: "Have an address" }]}
+   <PillSeg T={T} Icon={Icon} ariaLabel="Property address" value={showAddress ? "address" : "tbd"} sm={qsOne}
+    options={[{ key: "tbd", label: "Shopping" }, { key: "address", label: qsOne ? "Address" : "Have an address" }]}
     onPick={pickPropertyMode} />
   );
   const zipMovedNote = zipMoved && propertyZip === zipMoved.to && (
@@ -303,11 +315,24 @@ export default function SetupContent(props) {
     ZIP changed from {zipMoved.from} to {zipMoved.to}: the tax rate and loan limit now follow the new address.
    </div>
   );
+  // The one-card layout draws a hairline instead of a card edge. Stable
+  // element types (never a component defined here) so typing keeps focus.
+  const QsCard = qsOne ? "div" : Card;
+  const qsCardProps = qsOne ? {} : { style: isDesktop ? { flex: 1, marginBottom: 0 } : { padding: "10px 14px", marginBottom: 8 } };
+  const LocWrap = qsOne ? "div" : Card;
+  const locWrapProps = { style: qsOne
+   ? { borderTop: `1px solid ${T.separator}`, marginTop: 12, paddingTop: 12 }
+   : { marginTop: isDesktop && (isRefi || hideModules) ? 0 : (isDesktop ? 12 : 0), ...(isDesktop ? { marginBottom: 0 } : { padding: "10px 14px", marginBottom: 8 }), ...(locationFillsColumn ? { flex: 1 } : {}) } };
   const propertyLocationCard = (
    <div data-field="zip-code" className={isPulse("zip-code")} onBlur={() => { if (propertyZip && propertyZip.length === 5) markTouched("zip-code-done"); }} style={{ borderRadius: 14, transition: "all 0.3s", ...(locationFillsColumn ? { flex: 1, display: "flex", flexDirection: "column" } : {}) }}>
-   <Card style={{ marginTop: isDesktop && (isRefi || hideModules) ? 0 : (isDesktop ? 12 : 0), ...(isDesktop ? { marginBottom: 0 } : { padding: "10px 14px", marginBottom: 8 }), ...(locationFillsColumn ? { flex: 1 } : {}) }}>
+   <LocWrap {...locWrapProps}>
     {isDesktop && <div style={{ fontSize: 11, fontWeight: 600, color: T.textTertiary, fontFamily: FONT, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 10 }}>Property Location</div>}
-    {propertyModeSeg && <div style={{ marginBottom: isDesktop ? 12 : 8 }}>{propertyModeSeg}</div>}
+    {qsOne
+     ? <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+        <div style={{ flex: 1 }}><FieldLabel label="Where" req filled={!!(propertyZip && propertyZip.length === 5)} /></div>
+        {propertyModeSeg && <div style={{ marginTop: -6 }}>{propertyModeSeg}</div>}
+       </div>
+     : propertyModeSeg && <div style={{ marginBottom: isDesktop ? 12 : 8 }}>{propertyModeSeg}</div>}
     {showAddress ? (
      <>
       <AddressAutocomplete
@@ -361,6 +386,24 @@ export default function SetupContent(props) {
         tip="Current estimated market value. Sets your LTV and equity position." />
       )}
      </>
+    ) : qsOne ? (
+     <div>
+      {/* ZIP and the city it resolved to share one box. */}
+      <div style={{ display: "flex", alignItems: "center", gap: 8, background: T.inputBg, border: `1px solid ${T.inputBorder}`, borderRadius: 12, padding: "0 12px", minHeight: 42 }}>
+       <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="postal-code" aria-label="ZIP code" placeholder="ZIP code, e.g. 94501"
+        value={propertyZip || ""} onChange={e => onZipChange(e.target.value)}
+        style={{ flex: 1, minWidth: 0, background: "transparent", border: "none", outline: "none", color: T.text, fontSize: 15, fontWeight: 500, fontFamily: FONT, padding: "10px 0" }} />
+       {zipKnown && (city || propertyCounty || propertyState) && (
+        <span style={{ flexShrink: 0, maxWidth: "60%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 13, fontWeight: 600, color: T.green, fontFamily: FONT }}>
+         ✓ {city || propertyCounty || ""}{(city || propertyCounty) ? ", " : ""}{STATE_ABBR_LOCAL[propertyState] || propertyState || ""}
+        </span>
+       )}
+      </div>
+      {zipLettersHint}
+      {propertyZip && propertyZip.length === 5 && (!zipKnown || (!city && !propertyCounty)) && (
+       <div role="status" style={{ fontSize: 11, color: T.orange, fontWeight: 600, marginTop: 4, fontFamily: FONT }}>ZIP not in lookup. Set the city and state below.</div>
+      )}
+     </div>
     ) : (
     <div style={{ display: "flex", alignItems: "flex-end", gap: 12 }}>
      <div style={{ flex: "0 0 140px" }}>
@@ -404,9 +447,9 @@ export default function SetupContent(props) {
    {/* Purchase on Overview: FICO sits under the ZIP (Christo 2026-09-23),
         leaving the Quick Start card to Experience + Transaction Type. */}
     {!isRefi && hideModules && (
-     <div style={{ borderTop: `1px solid ${T.separator}`, marginTop: isDesktop ? 14 : 8, paddingTop: isDesktop ? 14 : 8 }}>{ficoBlock}</div>
+     <div style={{ borderTop: `1px solid ${T.separator}`, marginTop: isDesktop ? 14 : qsOne ? 12 : 8, paddingTop: isDesktop ? 14 : qsOne ? 12 : 8 }}>{ficoBlock}</div>
     )}
-   </Card>
+   </LocWrap>
    </div>
   );
 
@@ -1289,7 +1332,7 @@ export default function SetupContent(props) {
    {/* Phones (Christo 2026-10-01: Quick Start should fit one screen with the
        Monthly Payment bar showing): tighter card, no inner header (the banner
        already says Quick Start), one-line label + switch rows. */}
-   <Card style={isDesktop ? { flex: 1, marginBottom: 0 } : { padding: "10px 14px", marginBottom: 8 }}>
+   <QsCard {...qsCardProps}>
     {/* On the Overview the banner above already says Quick Start and carries REQUIRED. */}
     {isDesktop && !hideModules && <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 10 }}>
      <div style={{ fontSize: 14 }}></div>
@@ -1297,8 +1340,8 @@ export default function SetupContent(props) {
      <div style={{ fontSize: 9, fontWeight: 600, color: T.green, background: `${T.green}15`, padding: "2px 6px", borderRadius: 5, marginLeft: "auto" }}>REQUIRED</div>
     </div>}
 
-    {/* 1) Experience Level */}
-    <div data-field="experience-level" className={isPulse("experience-level")} style={{ marginBottom: isDesktop ? 10 : 8, borderRadius: 14, transition: "all 0.3s", ...(isDesktop ? {} : { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }) }}>
+    {/* 1) Experience Level (the banner's Guided pill in the one-card layout) */}
+    {!qsOne && <div data-field="experience-level" className={isPulse("experience-level")} style={{ marginBottom: isDesktop ? 10 : 8, borderRadius: 14, transition: "all 0.3s", ...(isDesktop ? {} : { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }) }}>
      <div style={{ fontSize: 12, fontWeight: 600, color: T.textSecondary, marginBottom: isDesktop ? 6 : 0, display: "flex", alignItems: "center", gap: 6 }}>
       Experience Level
      </div>
@@ -1318,9 +1361,16 @@ export default function SetupContent(props) {
        </button>
       ))}
      </div>
-    </div>
+    </div>}
 
     {/* 2) Transaction Type */}
+    {qsOne ? (
+     <div data-field="transaction-type" className={isPulse("transaction-type")} style={{ borderRadius: 9999, transition: "all 0.3s" }}>
+      <PillSeg T={T} Icon={Icon} ariaLabel="Transaction type" value={isRefi ? "refi" : "purchase"}
+       options={[{ key: "purchase", label: "Purchase" }, { key: "refi", label: "Refinance" }]}
+       onPick={(k) => { setIsRefi(k === "refi"); markTouched("transaction-type-done"); }} />
+     </div>
+    ) : (<>
     <div style={{ borderTop: `1px solid ${T.separator}`, marginBottom: isDesktop ? 10 : 8 }} />
     <div data-field="transaction-type" className={isPulse("transaction-type")} style={{ marginBottom: isDesktop ? 10 : (isRefi ? 8 : 0), borderRadius: 14, transition: "all 0.3s", ...(isDesktop ? {} : { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }) }}>
      <div style={{ fontSize: 12, fontWeight: 600, color: T.textSecondary, marginBottom: isDesktop ? 6 : 0 }}>{isDesktop ? "Transaction Type" : "Transaction"}</div>
@@ -1335,6 +1385,7 @@ export default function SetupContent(props) {
       })}
      </div>
     </div>
+    </>)}
 
     {/* 2b) Refi Purpose — appears the moment Refinance is picked, directly under
         it (Christo 2026-07-22). It used to live in its own full-width section
@@ -1365,7 +1416,7 @@ export default function SetupContent(props) {
         the right column, in the slot the Modules card used to occupy. */}
     {!isRefi && !hideModules && ficoBlock}
     {/* Filing Status removed — set under Tax Savings / Settings instead */}
-   </Card>
+   </QsCard>
 
    {/* Purchase keeps the location card here under Quick Start. Refi renders
        it in the right column instead — see below. */}

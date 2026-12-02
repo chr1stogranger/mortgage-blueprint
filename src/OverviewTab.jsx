@@ -13,7 +13,7 @@ import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, A
 /* ─── Collapsible section wrapper ─── */
 // `open` + `onToggle` make it controlled (Quick Start's auto-collapse);
 // `collapsedSubtitle` replaces the subtitle only while the section is shut.
-function CollapsibleSection({ title, T, defaultOpen = true, children, id, heroStyle = false, subtitle, collapsedSubtitle, open: openProp, onToggle, compact = false, headerRight = null }) {
+function CollapsibleSection({ title, T, defaultOpen = true, children, id, heroStyle = false, subtitle, collapsedSubtitle, collapsedBelow = null, open: openProp, onToggle, compact = false, headerRight = null }) {
   const [openState, setOpenState] = useState(defaultOpen);
   const open = openProp ?? openState;
   const setOpen = onToggle ?? setOpenState;
@@ -55,6 +55,7 @@ function CollapsibleSection({ title, T, defaultOpen = true, children, id, heroSt
           {headerRight && <div onClick={e => e.stopPropagation()} style={{ flexShrink: 0, display: "flex", alignItems: "center" }}>{headerRight}</div>}
         </div>
         {open && <div className="bp-sec-body">{children}</div>}
+        {!open && collapsedBelow}
       </div>
     );
   }
@@ -192,6 +193,19 @@ export default function OverviewTab(props) {
     [props.loanType === "Conventional" ? "Conv." : props.loanType, props.term ? `${props.term}-yr` : null].filter(Boolean).join(" ") || null,
   ].filter(Boolean).join(" · ");
 
+  // Collapsed Quick Start on phones (Christo 2026-12-01, mockup A): chips
+  // under a plain banner, instead of a summary cut off inside it. Price lives
+  // in the top bar, so it isn't repeated here.
+  const OCC_SHORT = { "Purchase Primary": "Primary", "Purchase 2nd Home": "2nd home", "Purchase Investment": "Investment", "Refi Rate/Term": "Rate/term", "Refi Cash-Out": "Cash-out" };
+  const PROP_SHORT = { "Single Family": "SFR" };
+  const setupChips = [
+    { k: "tx", v: isRefi ? "Refinance" : "Purchase" },
+    (city || propertyZip) && { k: "where", v: city || propertyZip },
+    creditScore > 0 && { k: "fico", label: "FICO", v: creditScore },
+    (props.loanPurpose || props.propType) && { k: "occ", v: [OCC_SHORT[props.loanPurpose] || props.loanPurpose, PROP_SHORT[props.propType] || props.propType].filter(Boolean).join(" · ") },
+    props.loanType && { k: "loan", v: [props.loanType === "Conventional" ? "Conv." : props.loanType, props.term ? `${props.term} yr` : null].filter(Boolean).join(" ") },
+  ].filter(Boolean);
+
   // No paddingTop on the root below: the parent content spacer in
   // MortgageBlueprint.jsx already reserves 98px + env(safe-area-inset-top) to
   // clear the fixed UnifiedHeader. Re-applying the safe-area inset here
@@ -246,19 +260,52 @@ export default function OverviewTab(props) {
         id="overview-setup"
         open={stepMode ? true : setupOpen}
         onToggle={toggleSetup}
-        collapsedSubtitle={setupSummary}
+        collapsedSubtitle={isDesktop ? setupSummary : null}
+        collapsedBelow={!isDesktop && !stepMode ? (
+          <div role="button" tabIndex={0} aria-label="Open Quick Start" onClick={() => toggleSetup(true)}
+            onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleSetup(true); } }}
+            style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "8px 0 10px", cursor: "pointer" }}>
+            {setupChips.map(c => (
+              <span key={c.k} style={{ fontSize: 12.5, fontWeight: 600, fontFamily: FONT, color: T.text, background: T.card, border: `1px solid ${T.separator}`, borderRadius: 9999, padding: "5px 10px", whiteSpace: "nowrap" }}>
+                {c.label && <span style={{ color: T.textTertiary, fontWeight: 500, marginRight: 4 }}>{c.label}</span>}{c.v}
+              </span>
+            ))}
+          </div>
+        ) : null}
         heroStyle={true}
         /* REQUIRED moved up from the card's inner header (Christo 2026-10-21),
-           which the condensed Quick Start dropped. */
-        headerRight={isDesktop && setupOpen ? (
+           which the condensed Quick Start dropped. Phones: the banner carries
+           the Guided switch (it left the card, Christo 2026-12-01) while open,
+           and Edit while collapsed. */
+        headerRight={isDesktop ? (setupOpen ? (
           <span style={{ fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: "0.15em", color: "#fff", background: "rgba(255,255,255,0.18)", padding: "3px 8px", borderRadius: 9999 }}>REQUIRED</span>
-        ) : null}>
-        <SetupContent {...props} hideHero={true} hideModules={true} />
-        {/* Loan structure: in Quick Start on phones (Christo 2026-10-01: set
-            once, tucks away when Quick Start collapses, keeps the phone
-            screenshot short); on desktop it heads Monthly Payment instead,
-            right above the rate it drives (Christo 2026-10-13). */}
-        {!isDesktop && <CalculatorContent {...props} loanStructureOnly={true} />}
+        ) : null) : (setupOpen || stepMode) ? (onToggleSkillLevel ? (
+          <button type="button" aria-pressed={isGuided} title={isGuided ? "Guided mode is on. Tap for Standard." : "Turn on Guided mode: step-by-step help"}
+            className={props.skillLevel ? undefined : "pulse-next"}
+            onClick={() => onToggleSkillLevel(isGuided ? "standard" : "guided")}
+            style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 600, fontFamily: FONT, cursor: "pointer", borderRadius: 9999, padding: "3px 10px", whiteSpace: "nowrap",
+              border: "1px solid rgba(255,255,255,0.55)", background: isGuided ? "#fff" : "rgba(255,255,255,0.14)", color: isGuided ? T.banner : "#fff" }}>
+            {isGuided && <Icon name="check" size={12} />}Guided
+          </button>
+        ) : null) : (
+          <span onClick={() => toggleSetup(true)} style={{ fontSize: 12, fontWeight: 600, fontFamily: FONT, color: "#fff", background: "rgba(255,255,255,0.18)", borderRadius: 9999, padding: "3px 10px", cursor: "pointer" }}>Edit</span>
+        )}>
+        {/* Phones, purchase: one card (Christo 2026-12-01, mockup A). The
+            sections inside draw hairlines instead of card edges. A refi keeps
+            its cards: its current-loan walk runs on below Quick Start. */}
+        {!isDesktop && !isRefi ? (
+          <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, boxShadow: T.cardShadow, padding: "12px 14px", marginBottom: 8 }}>
+            <SetupContent {...props} hideHero={true} hideModules={true} qsOne={true} />
+            <CalculatorContent {...props} loanStructureOnly={true} qsOne={true} />
+          </div>
+        ) : (<>
+          <SetupContent {...props} hideHero={true} hideModules={true} />
+          {/* Loan structure: in Quick Start on phones (Christo 2026-10-01: set
+              once, tucks away when Quick Start collapses, keeps the phone
+              screenshot short); on desktop it heads Monthly Payment instead,
+              right above the rate it drives (Christo 2026-10-13). */}
+          {!isDesktop && <CalculatorContent {...props} loanStructureOnly={true} />}
+        </>)}
       </CollapsibleSection>}
 
       {/* ═══════════════════════════════════════

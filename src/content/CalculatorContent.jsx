@@ -888,7 +888,10 @@ export default function CalculatorContent(props) {
        These sit with Rate in grid row 1: a broker tunes rate and loan
        structure together, and keeping them out of row 2 lets the pillar row
        align with the 3-stat row on the left. */}
-   <div data-field="calc-pills" className={isPulse && isPulse("calc-pills")} style={{ display: "grid", gridTemplateColumns: isDesktop && props.loanStructureOnly ? "repeat(4, 1fr)" : "1fr 1fr", gap: isDesktop ? 12 : "0 10px", marginBottom: props.loanStructureOnly ? 12 : isDesktop ? 0 : 8, ...(isDesktop && !props.loanStructureOnly ? { flex: 1, alignContent: "center" } : {}), borderRadius: 12, transition: "all 0.3s", background: T.card, border: `1px solid ${T.cardBorder}`, padding: isDesktop ? 12 : "10px 12px 4px", boxShadow: T.cardShadow }}>
+   <div data-field="calc-pills" className={isPulse && isPulse("calc-pills")} style={{ display: "grid", gridTemplateColumns: isDesktop && props.loanStructureOnly ? "repeat(4, 1fr)" : "1fr 1fr", gap: isDesktop ? 12 : "0 10px", marginBottom: props.loanStructureOnly ? 12 : isDesktop ? 0 : 8, ...(isDesktop && !props.loanStructureOnly ? { flex: 1, alignContent: "center" } : {}), borderRadius: 12, transition: "all 0.3s", ...(props.qsOne
+     // Phone Quick Start is one card (Christo 2026-12-01): a hairline, not a card of its own.
+     ? { borderTop: `1px solid ${T.separator}`, borderRadius: 0, marginTop: 12, paddingTop: 12, marginBottom: 0 }
+     : { background: T.card, border: `1px solid ${T.cardBorder}`, padding: isDesktop ? 12 : "10px 12px 4px", boxShadow: T.cardShadow }) }}>
     <div data-field="calc-occupancy" className={isPulse && isPulse("calc-occupancy")} onChange={() => markTouched && markTouched("calc-occupancy-done")}>
     <Sel label="Occupancy" value={loanPurpose} onChange={v => {
      // Preserve investment rate auto-adjustment (+1%) from the original Occupancy dropdown
@@ -927,6 +930,7 @@ export default function CalculatorContent(props) {
   // Every "heads up" about the numbers lives here, most severe first, each its
   // own swipeable card. A swiped card comes back once its condition clears
   // and returns (escrow on → off, down payment fixed then short again…).
+  const shortUsd = (v) => v >= 1e6 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`;
   const minDownSuffix = loanType === "Conventional" && calc.threePctPath === "fthb" ? " (FTHB)" : loanType === "Conventional" && calc.threePctPath === "homeready" ? " (HomeReady)" : "";
   const alerts = [
    // Held until there's a price: a red "needs 5% down" on a blank form read
@@ -935,21 +939,19 @@ export default function CalculatorContent(props) {
      title: `${loanType} needs ${calc.minDPpct}% down${minDownSuffix}`,
      body: `You're at ${downPct}% · add ${(calc.minDPpct - downPct).toFixed(1)}% to qualify` },
    { key: "jumbo", show: !!autoJumboSwitch, color: T.orange,
-     // Says the APP made the switch: "Jumbo: … / Show Conventional anyway" read
-     // as a nag on a loan the LO had already put on Jumbo (Chris 2026-11-30).
-     // Keep Jumbo adopts the choice so the alert stops coming back.
-     title: `Switched to Jumbo: ${fmt(Math.round(isRefi ? (calc.refiNewLoanAmt || 0) : salesPrice * (1 - downPct / 100)))} is over the ${fmt(getHighBalLimit(propType))} limit${UNIT_COUNT[propType] > 1 ? ` (${propType.toLowerCase()})` : ""}`,
-     body: "Loans this size usually need 20% down, a 700+ credit score, and monthly debts under about 43–50% of income.",
-     action: <div style={{ display: "flex", flexDirection: "column", alignItems: "stretch", gap: 5, flexShrink: 0 }}>
-      <button type="button" onClick={() => { userLoanTypeRef.current = "Jumbo"; setAutoJumboSwitch(false); }}
-       style={{ flexShrink: 0, background: T.cta || T.blue, border: `1px solid ${T.cta || T.blue}`, borderRadius: 9999, padding: "4px 10px", color: "#fff", fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Keep Jumbo</button>
-      <button type="button" onClick={() => {
+     // One line (Christo 2026-12-01: "way too big"): says the APP made the
+     // switch, Undo goes back to Conventional, the X keeps Jumbo (adopts the
+     // choice so the alert stops coming back). The 20% / 700 / DTI guidance
+     // lives on the pillars row, which checks each one.
+     title: <span style={{ display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Now Jumbo<span style={{ color: T.textSecondary, fontWeight: 500 }}> · over the {shortUsd(getHighBalLimit(propType))}{UNIT_COUNT[propType] > 1 ? ` ${propType.toLowerCase()}` : ""} limit</span></span>,
+     grip: false,
+     onDismiss: () => { userLoanTypeRef.current = "Jumbo"; setAutoJumboSwitch(false); },
+     action: <button type="button" title="Back to Conventional" onClick={() => {
        // Bring today's conventional rate back with it, if Jumbo's was in use.
        const j = liveRateFor(liveRates, "Jumbo", term), c = liveRateFor(liveRates, "Conventional", term);
        if (j != null && c != null && Math.abs(Number(rate) - j) < 0.0005) setRate(c);
        setLoanType("Conventional"); userLoanTypeRef.current = "Conventional"; setAutoJumboSwitch(false); }}
-       style={{ flexShrink: 0, background: "none", border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "4px 10px", color: T.blue, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Back to Conventional</button>
-     </div> },
+       style={{ flexShrink: 0, background: "none", border: "none", padding: "2px 4px", color: T.blue, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Undo</button> },
    // "Keep Conventional" on an over-limit loan used to clear every warning
    // and read as fully eligible (QA 2026-10-27). Stays up while it's true.
    { key: "conv-over-limit", show: !isRefi && loanType === "Conventional" && !autoJumboSwitch && salesPrice > 0 && downPct > 0 && salesPrice * (1 - downPct / 100) > getHighBalLimit(propType), color: T.red,
@@ -1004,8 +1006,8 @@ export default function CalculatorContent(props) {
    return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, ...wrapStyle }}>
      {list.map(a => (
-      <Note key={a.key} color={a.color} title={a.title} action={a.action} style={{ marginTop: 0 }}
-       onDismiss={() => setHiddenAlerts(h => ({ ...h, [a.key]: true }))}>{a.body}</Note>
+      <Note key={a.key} color={a.color} title={a.title} action={a.action} style={{ marginTop: 0 }} grip={a.grip}
+       onDismiss={a.onDismiss || (() => setHiddenAlerts(h => ({ ...h, [a.key]: true })))}>{a.body}</Note>
      ))}
     </div>
    );
