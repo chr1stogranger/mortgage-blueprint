@@ -94,7 +94,7 @@ export default function OverviewTab(props) {
     showRefi3, renderRefiSummarySection, renderRefi3Section,
     hasSellProperty, setHasSellProperty,
     ownsProperties, setOwnsProperties,
-    showProp19, prop19, sellPrice,
+    showProp19, prop19,
     showRateLadder, vaResidualOn,
     salesPrice, creditScore, refiCurrentBalance, isTabFieldsComplete,
     blueprintLoaded, activeScenarioId, shareLabel,
@@ -475,6 +475,22 @@ export default function OverviewTab(props) {
       </>)}
 
       {/* ═══════════════════════════════════════
+          SELLER NET: right after REO (Chris 2026-12-02), on as soon as a
+          home is being sold: picked under REO's "Planning to sell a
+          property?" or switched on with "Selling a home too?". It is the only
+          Seller Net on the page: REO used to draw a second one inside its
+          card. No sale price needed to show it: manual entry starts blank.
+          ═══════════════════════════════════════ */}
+      {hasSellProperty && (
+        <>
+          <SectionDivider T={T} />
+          <CollapsibleSection compact={!isDesktop} title="Seller Net" T={T} id="overview-seller" heroStyle={true}>
+            <SellContent {...props} />
+          </CollapsibleSection>
+        </>
+      )}
+
+      {/* ═══════════════════════════════════════
           SECTION 7: INCOME — sits after Debts/REO so the guided pulse
           flows straight down (assets → debts → REO → income)
           ═══════════════════════════════════════ */}
@@ -558,18 +574,6 @@ export default function OverviewTab(props) {
           <SectionDivider T={T} />
           <CollapsibleSection compact={!isDesktop} title="Investor" T={T} id="overview-investor" heroStyle={true}>
             <InvestContent {...props} />
-          </CollapsibleSection>
-        </>
-      )}
-
-      {/* ═══════════════════════════════════════
-          SECTION 13: SELLER NET (conditional)
-          ═══════════════════════════════════════ */}
-      {hasSellProperty && sellPrice > 0 && (
-        <>
-          <SectionDivider T={T} />
-          <CollapsibleSection compact={!isDesktop} title="Seller Net" T={T} id="overview-seller" heroStyle={true}>
-            <SellContent {...props} />
           </CollapsibleSection>
         </>
       )}

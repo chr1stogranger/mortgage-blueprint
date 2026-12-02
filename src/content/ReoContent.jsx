@@ -1,6 +1,5 @@
 import { FONT } from "../lib/fonts.js";
 import React, { useState } from "react";
-import SellContent from "./SellContent";
 import PlacesAddressInput from "../components/AddressAutocomplete.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { reoNetsRent } from "../lib/reoDti.js";
@@ -26,7 +25,7 @@ function AutoBadge({ T }) {
    ═══════════════════════════════════════════════════════════════ */
 export default function ReoContent(props) {
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
-  if (import.meta.env.DEV) devCheckProps("ReoContent", props, ["T", "isDesktop", "calc", "fmt", "reos", "addReo", "updateReo", "removeReo", "syncReoPayment", "syncReoBalance", "debts", "setReos", "debtFree", "hasSellProperty", "setHasSellProperty", "sellLinkedReoId", "setSellLinkedReoId", "setSellPrice", "setSellMortgagePayoff", "setSellPrimaryRes", "ownsProperties", "setOwnsProperties", "Hero", "Card", "Sec", "Inp", "Sel", "TextInp", "Note", "Progress", "REO_PROPERTY_TYPES", "REO_OCCUPANCY_TYPES", "isPulse", "markTouched", "GuidedNextButton", "sellPrice", "sellMortgagePayoff", "sellCommission", "setSellCommission", "sellTransferTaxCity", "setSellTransferTaxCity", "sellEscrow", "setSellEscrow", "sellTitle", "setSellTitle", "sellOther", "setSellOther", "sellSellerCredit", "setSellSellerCredit", "sellCostBasis", "setSellCostBasis", "sellImprovements", "setSellImprovements", "sellYearsOwned", "setSellYearsOwned", "sellPrimaryRes", "married", "taxState", "TT_CITY_NAMES", "getTTForCity", "MRow"]);
+  if (import.meta.env.DEV) devCheckProps("ReoContent", props, ["T", "isDesktop", "calc", "fmt", "reos", "addReo", "updateReo", "removeReo", "syncReoPayment", "syncReoBalance", "debts", "setReos", "debtFree", "hasSellProperty", "setHasSellProperty", "sellLinkedReoId", "setSellLinkedReoId", "setSellPrice", "setSellMortgagePayoff", "setSellPrimaryRes", "ownsProperties", "setOwnsProperties", "Hero", "Card", "Inp", "Sel", "TextInp", "Note", "Progress", "REO_PROPERTY_TYPES", "REO_OCCUPANCY_TYPES", "isPulse", "markTouched", "GuidedNextButton", "setSellCostBasis"]);
   const {
   T, isDesktop, calc, fmt,
   reos, addReo, updateReo, removeReo,
@@ -36,33 +35,15 @@ export default function ReoContent(props) {
   sellLinkedReoId, setSellLinkedReoId,
   setSellPrice, setSellMortgagePayoff, setSellPrimaryRes,
   ownsProperties, setOwnsProperties,
-  Hero, Card, Sec, Inp, Sel, TextInp, Note, Progress,
+  Hero, Card, Inp, Sel, TextInp, Note, Progress,
   REO_PROPERTY_TYPES, REO_OCCUPANCY_TYPES,
   isPulse, markTouched,
   hideHero = false,
   GuidedNextButton,
-  // SellContent props (forwarded so the Seller Net calculator can render
-  // inline below the "Planning to sell?" card via a chevron — same pattern
-  // as the Property Tax breakdown in Monthly Payment).
-  sellPrice, sellMortgagePayoff,
-  sellCommission, setSellCommission,
-  sellTransferTaxCity, setSellTransferTaxCity,
-  sellEscrow, setSellEscrow,
-  sellTitle, setSellTitle,
-  sellOther, setSellOther,
-  sellSellerCredit, setSellSellerCredit,
-  sellSellerCreditPct = null, setSellSellerCreditPct,
-  sellCostBasis, setSellCostBasis,
-  sellImprovements, setSellImprovements,
-  sellYearsOwned, setSellYearsOwned,
-  sellPrimaryRes,
-  married, taxState,
-  TT_CITY_NAMES, getTTForCity, MRow,
+  // The sale's purchase price: filled from the row of the home being sold.
+  setSellCostBasis,
 } = props;
 
-  // Default the inline Seller Net to OPEN once the user picks "yes" so they
-  // see the calculator immediately. They can still collapse via the chevron.
-  const [sellExpanded, setSellExpanded] = useState(true);
   const ACCENT = T.blue;
   // Sub-section banners use a soft light-indigo gradient (matches the Payment
   // Breakdown header style) with INDIGO text. Reads as a child of the main
@@ -443,35 +424,17 @@ export default function ReoContent(props) {
       </div>
     </div>
 
-    {/* ─── Planning to sell card + inline Seller Net (chevron-expanded) ─── */}
+    {/* ─── Planning to sell: picks the home being sold. The Seller Net sheet
+        itself is its own section, right after REO on the Overview (and its own
+        tab elsewhere). It used to be drawn here too, so it showed twice
+        (Chris 2026-12-02). ─── */}
     {setHasSellProperty && (
       <Card>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 6, gap: 12 }}>
           <div>
             <span style={{ fontSize: 14, fontWeight: 600, color: T.text }}>Planning to sell a property?</span>
-            <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 2 }}>Pick which one to unlock the Seller Net calculator</div>
+            <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 2 }}>Pick which one to add its Seller Net sheet</div>
           </div>
-          {/* Chevron — only visible once the user has said yes. Mirrors the
-              Property Tax breakdown chevron in the Monthly Payment section. */}
-          {hasSellProperty && (
-            <span
-              role="button"
-              tabIndex={0}
-              aria-label={sellExpanded ? "Hide Seller Net calculator" : "Show Seller Net calculator"}
-              aria-expanded={sellExpanded}
-              onClick={() => setSellExpanded(!sellExpanded)}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSellExpanded(!sellExpanded); } }}
-              title={sellExpanded ? "Hide Seller Net calculator" : "Show Seller Net calculator"}
-              style={{
-                fontSize: 18, fontWeight: 700, color: T.blue,
-                cursor: "pointer", padding: "2px 8px",
-                lineHeight: 1, userSelect: "none",
-                transform: `rotate(${sellExpanded ? 180 : 0}deg)`,
-                transition: "transform 0.2s",
-                flexShrink: 0,
-              }}
-            >▾</span>
-          )}
         </div>
         <Sel label="" value={hasSellProperty ? (sellLinkedReoId || "__yes__") : ""} onChange={v => {
           if (v === "") {
@@ -480,11 +443,9 @@ export default function ReoContent(props) {
           } else if (v === "__yes__") {
             setHasSellProperty(true);
             setSellLinkedReoId && setSellLinkedReoId("");
-            setSellExpanded(true);
           } else {
             setHasSellProperty(true);
             setSellLinkedReoId && setSellLinkedReoId(v);
-            setSellExpanded(true);
             const reo = reos.find(r => String(r.id) === v);
             if (reo) {
               // Price, payoff, primary residence (a departing home counts) and
@@ -505,43 +466,13 @@ export default function ReoContent(props) {
           const reo = reos.find(r => String(r.id) === sellLinkedReoId);
           return reo ? (
             <div style={{ fontSize: 11, color: T.green, marginTop: 4, fontWeight: 500 }}>
-              ✓ Seller Net unlocked. Linked to {reo.address || "selected property"}
+              ✓ Seller Net sheet added. Linked to {reo.address || "selected property"}
             </div>
           ) : null;
         })()}
         {hasSellProperty && !sellLinkedReoId && (
           <div style={{ fontSize: 11, color: T.green, marginTop: 4, fontWeight: 500 }}>
-            ✓ Seller Net unlocked. Manual entry mode
-          </div>
-        )}
-
-        {/* Inline Seller Net calculator — opens when chevron is expanded.
-            isDesktop=false forces the SellContent body to stack vertically
-            (no sticky 50/50 split) so it fits inside the card's column. */}
-        {hasSellProperty && sellExpanded && setSellCommission && (
-          <div style={{ marginTop: 14, paddingTop: 14, borderTop: `1px solid ${T.separator}` }}>
-            <SellContent
-              T={T} isDesktop={false} calc={calc} fmt={fmt}
-              reos={reos} debts={debts}
-              sellLinkedReoId={sellLinkedReoId} setSellLinkedReoId={setSellLinkedReoId}
-              sellPrice={sellPrice} setSellPrice={setSellPrice}
-              sellMortgagePayoff={sellMortgagePayoff} setSellMortgagePayoff={setSellMortgagePayoff}
-              sellCommission={sellCommission} setSellCommission={setSellCommission}
-              sellTransferTaxCity={sellTransferTaxCity} setSellTransferTaxCity={setSellTransferTaxCity}
-              sellEscrow={sellEscrow} setSellEscrow={setSellEscrow}
-              sellTitle={sellTitle} setSellTitle={setSellTitle}
-              sellOther={sellOther} setSellOther={setSellOther}
-              sellSellerCredit={sellSellerCredit} setSellSellerCredit={setSellSellerCredit}
-              sellSellerCreditPct={sellSellerCreditPct} setSellSellerCreditPct={setSellSellerCreditPct}
-              sellCostBasis={sellCostBasis} setSellCostBasis={setSellCostBasis}
-              sellImprovements={sellImprovements} setSellImprovements={setSellImprovements}
-              sellYearsOwned={sellYearsOwned} setSellYearsOwned={setSellYearsOwned}
-              sellPrimaryRes={sellPrimaryRes} setSellPrimaryRes={setSellPrimaryRes}
-              married={married} taxState={taxState}
-              TT_CITY_NAMES={TT_CITY_NAMES} getTTForCity={getTTForCity}
-              Hero={Hero} Card={Card} Sec={Sec} Inp={Inp} Sel={Sel} Note={Note} MRow={MRow}
-              GuidedNextButton={() => null}
-            />
+            ✓ Seller Net sheet added. Enter the sale there
           </div>
         )}
       </Card>
@@ -579,7 +510,7 @@ export default function ReoContent(props) {
           </Card>
         </div>
         <Note color={T.blue}>
-          DTI rule: Investment properties get 75% of gross rent netted against PITIA. Primary &amp; second-home PITIA counts as full debt.
+          DTI rule: an investment property, or a departing home you are renting out, gets 75% of gross rent netted against PITIA. Primary &amp; second-home PITIA counts as full debt.
         </Note>
       </>);
     })()}

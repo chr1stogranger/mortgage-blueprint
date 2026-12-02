@@ -163,8 +163,8 @@
   (contract, lock, after closing), Assets (accounts, what covers closing and
   reserves), Income (each current employer's qualifying monthly figure, the
   total, DTI), Area median income (the 80% HomeReady limit against qualifying
-  income), Seller net (only while the scenario is selling a home, the same rule
-  as the Overview's Seller Net section), Loan notes and a Calculator.
+  income), Seller net (only while the scenario is selling a home and has a
+  sale price), Loan notes and a Calculator.
 - **Loan notes sits on top; each person arranges the rest (2026-12-02).** A
   card folds shut from its header and moves with its up / down arrows. Order
   and folded cards are the person's own, kept on the device
@@ -256,6 +256,11 @@
   price, payoff, Primary Residence and Original Purchase Price from the row
   (`src/lib/sellFromReo.js`), and `updateReo` keeps the last two in step while
   the row is edited. A row with no purchase price never wipes a typed one.
+- **Seller Net is one section, right after REO** on the Overview, shown as
+  soon as a home is being sold (`hasSellProperty`: picked under REO's
+  "Planning to sell a property?" or switched on with "Selling a home too?"),
+  sale price or not. The REO card only picks the home; it never draws the
+  sheet itself (it once did, so the sheet showed twice).
 
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,

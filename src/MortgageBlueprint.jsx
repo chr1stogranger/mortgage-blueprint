@@ -9789,6 +9789,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   { id: "overview-credit",        label: "Credit" },
   { id: "overview-debts",         label: "Debts" },
   ...(ownsProperties ? [{ id: "overview-reo", label: "REO" }] : []),
+  ...(hasSellProperty ? [{ id: "overview-seller", label: "Seller Net" }] : []),
   { id: "overview-income",        label: "Income" },
   ...(vaResidualOn ? [{ id: "overview-varesidual", label: "VA Residual" }] : []),
   { id: "overview-dti",           label: calc.qualMethod === "dscr" ? "DSCR" : calc.qualMethod === "assets" ? "Asset Qualifier" : "DTI" },
@@ -9797,7 +9798,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   { id: "overview-equity",        label: "Equity" },
   ...((showRentVsBuy && !isRefi) ? [{ id: "overview-rentvbuy", label: "Rent vs Buy" }] : []),
   ...(showInvestor ? [{ id: "overview-investor", label: "Investor" }] : []),
-  ...((hasSellProperty && sellPrice > 0) ? [{ id: "overview-seller", label: "Seller Net" }] : []),
   ...((showProp19 && propertyState === "California" && !isRefi) ? [{ id: "overview-prop19", label: "Prop 19" }] : []),
  ];
  const moreSheetTabs = TABS.filter(([k]) => !BAR_TAB_KEYS.includes(k) && k !== "workspace");
