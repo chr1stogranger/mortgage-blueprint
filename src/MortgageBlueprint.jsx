@@ -1759,10 +1759,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   } catch {}
   return 'blueprint';
  });
- // Native clock/battery contrast with the top bar: Blueprint's bar is deep
- // navy in light mode too (2026-11-29), so only PricePoint / Markets in light
- // mode (white bar) take dark status-bar text. Found in the 1.10 smoke test.
- useEffect(() => { syncNativeStatusBar(themeMode === 'dark' || appMode === 'blueprint'); }, [themeMode, appMode]);
+ // Native clock/battery contrast with the top bar: every app's bar is deep
+ // navy in light mode (Blueprint 2026-11-29, PricePoint / Markets 2026-12-02),
+ // so the status-bar text is light everywhere but the light Ops panel.
+ useEffect(() => { syncNativeStatusBar(themeMode === 'dark' || navyChrome); }, [themeMode, navyChrome]);
  // Keep the address bar in sync with the section, so a link is shareable and a
  // refresh stays put. Skipped for co-brand (/r/:slug) paths and for the section
  // subdomains (there the bare host already implies the section — no path needed).
@@ -3962,9 +3962,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (darkMode) document.documentElement.dataset.theme = 'dark';
   else delete document.documentElement.dataset.theme;
   const meta = document.querySelector('meta[name="theme-color"]');
-  // Light Blueprint has a navy top bar (UnifiedHeader); the other apps' phone
-  // header is still light.
-  const barColor = darkMode ? '#0a1120' : appMode === 'blueprint' && EMBED !== 'ops' ? '#0B2545' : '#f4f9fc';
+  // Every app has the navy top bar in light mode (Blueprint's UnifiedHeader;
+  // PricePoint and Markets' phone header since 2026-12-02).
+  const barColor = darkMode ? '#0a1120' : navyChrome ? '#0B2545' : '#f4f9fc';
   if (meta) meta.setAttribute('content', barColor);
   else {
    const newMeta = document.createElement('meta');
@@ -11492,12 +11492,15 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        as "Blueprint". The Blueprint|PricePoint segmented pill that used
        to live here was removed because cross-product nav now lives in
        the drawer. Desktop continues to use the sidebar switcher. */}
+   {/* Navy in light mode (Chris 2026-12-02), the same bar as Blueprint's and
+       as PricePoint's on desktop. Solid, no blur: iOS 26 Safari only tints the
+       status-bar strip from a solid bar (see UnifiedHeader). */}
    {!isDesktop && appMode !== "blueprint" && (
     <div style={{
       position: "sticky", top: 0,
-      zIndex: 60, background: T.headerBg,
-      backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)",
-      borderBottom: `1px solid ${T.separator}`,
+      zIndex: 60, background: navyChrome ? "#0B2545" : T.headerBg,
+      ...(navyChrome ? {} : { backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)" }),
+      borderBottom: `1px solid ${navyChrome ? "rgba(255,255,255,0.14)" : T.separator}`,
       paddingTop: "max(0px, env(safe-area-inset-top))",
     }}>
      <div style={{
@@ -11509,8 +11512,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
           with the one-per-surface "powered by" microline beneath. */}
       <button type="button" onClick={() => setMobileMenuOpen(true)} aria-label="Open RealStack menu" aria-expanded={mobileMenuOpen} aria-haspopup="dialog"
        style={{ background: "transparent", border: "none", padding: 0, margin: 0, cursor: "pointer", textAlign: "left", display: "flex", flexDirection: "column", gap: 2, minHeight: 36, justifyContent: "center", WebkitTapHighlightColor: "transparent" }}>
-       <span style={{ fontSize: 15, fontWeight: 800, letterSpacing: "-0.03em", color: T.text, whiteSpace: "nowrap", lineHeight: 1, fontFamily: FONT }}>{appMode === "pricepoint" ? "PricePoint" : appMode === "markets" ? "Markets" : ""}</span>
-       <span style={{ fontFamily: MONO, fontSize: 8.5, fontWeight: 500, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary, lineHeight: 1, whiteSpace: "nowrap" }}>Powered by RealStack</span>
+       <span style={{ fontSize: 15, fontWeight: 800, letterSpacing: "-0.03em", color: navyChrome ? "#fff" : T.text, whiteSpace: "nowrap", lineHeight: 1, fontFamily: FONT }}>{appMode === "pricepoint" ? "PricePoint" : appMode === "markets" ? "Markets" : ""}</span>
+       <span style={{ fontFamily: MONO, fontSize: 8.5, fontWeight: 500, letterSpacing: "0.15em", textTransform: "uppercase", color: navyChrome ? "rgba(255,255,255,0.68)" : T.textTertiary, lineHeight: 1, whiteSpace: "nowrap" }}>Powered by RealStack</span>
       </button>
       {/* PricePoint portals its notifications bell in here (top-right, in line
           with the wordmark) — see ppBellSlot in PricePoint.jsx. */}

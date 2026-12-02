@@ -5352,7 +5352,7 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
     // No 100vh floor on desktop: inside the shell (40px bottom padding) it
     // made every PricePoint page scroll ~56px with nothing below the fold.
     <div ref={ppRootRef} style={{ maxWidth: fill ? "none" : isDesktop ? (twoCol && (view === "live" || view === "freeplay" || view === "challenge") ? TWO_COL_MAX : (DESKTOP_VIEW_WIDTH[view] || 520)) : 480, margin: "0 auto", width: "100%", minHeight: isDesktop ? undefined : "100vh", fontFamily: FONT, color: T.text, boxSizing: "border-box", position: "relative" }}>
-      {ppBellSlot && createPortal(renderBellButton(32), ppBellSlot)}
+      {ppBellSlot && createPortal(renderBellButton(32, navyBar), ppBellSlot)}
       {ppBarSlot && createPortal(renderTopBar(), ppBarSlot)}
       <style>{`
         /* The shell's global input::placeholder rule (white @15%, built for
