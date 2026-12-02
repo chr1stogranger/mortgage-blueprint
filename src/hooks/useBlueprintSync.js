@@ -33,7 +33,15 @@ const DEBOUNCE_MS = 500;          // Write delay after last change
 const RECENT_SENT = 8;            // How many of our own writes to remember for echo detection
 
 // Per-device keys: in getState() but never applied by loadState.
-const UI_ONLY_KEYS = new Set(['darkMode', 'themeMode']);
+// The loan officer's identity is one of them (device-level since 2026-07-05):
+// a borrower's device holds the built-in company name, the LO's holds the Ops
+// profile's, and the difference alone used to save the file and log
+// "Company Name: Xpert Home Lending → Xpert Home Lending, Inc." under the
+// borrower's name (2026-12-01).
+const UI_ONLY_KEYS = new Set([
+  'darkMode', 'themeMode',
+  'loanOfficer', 'loEmail', 'loPhone', 'loNmls', 'companyName', 'companyNmls',
+]);
 
 // Stable stringify (sorted keys) so key order never reads as a change.
 function stable(v) {

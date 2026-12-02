@@ -16,6 +16,17 @@ describe('changedKeys', () => {
   it('lists only keys whose value moved', () => {
     expect(changedKeys({ a: 1, b: [1], c: 3 }, { a: 1, b: [2], d: 4 }).sort()).toEqual(['b', 'c', 'd']);
   });
+
+  // Each device keeps its own loan officer details, so a borrower's copy
+  // differing from the LO's is not an edit (the "Company Name" false alarm).
+  it('ignores the loan officer identity each device keeps for itself', () => {
+    const lo = { rate: 7.25, loanOfficer: 'Chris Granger', loEmail: 'a@example.com', loPhone: '1', loNmls: '1', companyName: 'Xpert Home Lending', companyNmls: '1' };
+    const borrower = { rate: 7.25, loanOfficer: 'Someone Else', loEmail: 'b@example.com', loPhone: '2', loNmls: '2', companyName: 'Xpert Home Lending, Inc.', companyNmls: '2' };
+    expect(changedKeys(lo, borrower)).toEqual([]);
+    expect(stateSig(lo)).toBe(stateSig(borrower));
+    expect(decideWrite({ stateSig: stateSig(borrower), baseSig: stateSig(lo), lastUserInputAt: 50 })).toBe('skip');
+    expect(changedKeys(lo, { ...borrower, rate: 7 })).toEqual(['rate']);
+  });
 });
 
 describe('resolveRemote', () => {
