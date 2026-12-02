@@ -28,25 +28,31 @@ describe("fixed pay always counts as amount × frequency", () => {
 });
 
 describe("averaging methods by pay type", () => {
-  it("overtime is always with the year to date; a bonus never is", () => {
+  it("overtime is always with the year to date; a once-a-year bonus never is", () => {
     expect(incomeMethodsFor("Overtime")).toEqual(["1Y_YTD", "2Y_YTD"]);
-    expect(incomeMethodsFor("Bonus")).toEqual(["1Y+", "2Y+"]);
+    expect(incomeMethodsFor("Bonus", "Annual")).toEqual(["1Y+", "2Y+"]);
+    expect(incomeMethodsFor("Bonus")).toEqual(["1Y+", "2Y+"]); // no frequency saved = once a year
+    // Paid more than once a year, the year to date is a real pace: all four.
+    for (const f of ["Bi-Annual", "Quarterly", "Monthly", "Bi-Weekly"]) expect(incomeMethodsFor("Bonus", f)).toHaveLength(4);
     expect(incomeMethodsFor("Sch-C")).toEqual(["1Y+", "2Y+"]);
     expect(incomeMethodsFor("Commission")).toHaveLength(4);
   });
 
   it("a saved pick the pay type no longer allows keeps its span of years", () => {
-    expect(incomeMethodOf(row({ payType: "Bonus", py1: 1, selection: "2Y_YTD" }))).toBe("2Y+");
-    expect(incomeMethodOf(row({ payType: "Bonus", py1: 1, selection: "1Y_YTD" }))).toBe("1Y+");
+    expect(incomeMethodOf(row({ payType: "Bonus", frequency: "Annual", py1: 1, selection: "2Y_YTD" }))).toBe("2Y+");
+    expect(incomeMethodOf(row({ payType: "Bonus", frequency: "Annual", py1: 1, selection: "1Y_YTD" }))).toBe("1Y+");
+    // A quarterly bonus keeps its year-to-date pick.
+    expect(incomeMethodOf(row({ payType: "Bonus", frequency: "Quarterly", py1: 1, selection: "2Y_YTD" }))).toBe("2Y_YTD");
+    expect(incomeMethodOf(row({ payType: "Bonus", frequency: "Quarterly", py1: 1 }))).toBe("1Y_YTD");
     expect(incomeMethodOf(row({ payType: "Overtime", py1: 1, selection: "2Y+" }))).toBe("2Y_YTD");
     expect(incomeMethodOf(row({ payType: "Overtime", py1: 1, selection: "1Y+" }))).toBe("1Y_YTD");
     expect(incomeMethodOf(row({ payType: "Overtime", py1: 1 }))).toBe("1Y_YTD");
-    expect(incomeMethodOf(row({ payType: "Bonus", py1: 1 }))).toBe("2Y+");
+    expect(incomeMethodOf(row({ payType: "Bonus", frequency: "Annual", py1: 1 }))).toBe("2Y+");
     expect(incomeMethodOf(row({ payType: "Commission", py1: 1, selection: "2Y+" }))).toBe("2Y+");
   });
 
   it("an imported variable row counts as stated until a year is entered", () => {
-    const stated = row({ payType: "Bonus", amount: 1000, selection: "Amount" });
+    const stated = row({ payType: "Bonus", frequency: "Annual", amount: 12000, selection: "Amount" });
     expect(incomeMethodOf(stated)).toBe("Amount");
     expect(incomeRowMonthly(stated, DEC)).toBe(1000);
     const withHistory = { ...stated, py1: 24000, py2: 18000 };
@@ -87,6 +93,14 @@ describe("declining income goes off the most recent year", () => {
     const ot = row({ payType: "Overtime", ytd: 15000, py1: 44000, py2: 40000, selection: "2Y_YTD", ytdThru: "2026-06-30" });
     expect(incomeRowDecline(ot, DEC)).toMatchObject({ kind: "ytd", toAnnual: 30000 });
     expect(incomeRowMonthly(ot, DEC)).toBe(2500);
+  });
+
+  it("a quarterly bonus averages with its year-to-date pace over the paystub months", () => {
+    // $18,000 through Sep 30 is a $24,000/yr pace; with 2025 at $20,000 the
+    // 1-yr + YTD average is $22,000/yr.
+    const q = row({ payType: "Bonus", frequency: "Quarterly", ytd: 18000, py1: 20000, py2: 16000, selection: "1Y_YTD", ytdThru: "2026-09-30" });
+    expect(incomeRowMonthly(q, DEC)).toBeCloseTo(22000 / 12, 2);
+    expect(incomeRowMonthly({ ...q, selection: "2Y_YTD" }, DEC)).toBeCloseTo(20000 / 12, 2);
   });
 
   it("a bonus that fell year over year uses the most recent year, not the average", () => {

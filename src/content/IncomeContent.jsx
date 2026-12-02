@@ -138,9 +138,10 @@ function PayTypeOptions() {
 
 // Which averaging methods a pay type may use, and its default, live in the
 // engine (finance.js incomeMethodsFor / defaultIncomeMethod). Christo
-// 2026-12-02: overtime is always 1-yr + YTD or 2-yr + YTD; a bonus is a 1-yr or
-// 2-yr average; self-employment goes off tax returns (1-yr or 2-yr).
-const availableMethodsFor = (payType) => incomeMethodsFor(payType);
+// 2026-12-02: overtime is always 1-yr + YTD or 2-yr + YTD; a once-a-year bonus
+// is a 1-yr or 2-yr average, a bonus paid more often can also average with the
+// year to date; self-employment goes off tax returns (1-yr or 2-yr).
+const availableMethodsFor = (payType, frequency) => incomeMethodsFor(payType, frequency);
 
 // Mo. Income for one row, honoring the user-picked Selection.
 /** Underwriter monthly override (the lock next to $/mo). null/"" = not set. */
@@ -209,222 +210,250 @@ function MicroChip({ T, color, children }) {
 }
 
 // ─── Variable-pay averaging panel (the 2nd-level chevron expand) ─────
-function VariableCalcPanel({ inc, updateIncome, monthsElapsed, T, fmt, ACCENT }) {
+// Trend bars + method list (Christo 2026-12-02, picked from side-by-side
+// mockups). Each row reads year · the box you type in · a bar, so rising or
+// declining shows before a number is read; the methods the pay type allows
+// sit beside it as a short list with the monthly figure on each. The most
+// recent paystub date is here too, because it sets the year-to-date pace.
+function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, isDesktop = true, Note }) {
   const now = new Date();
   const currentYear = now.getFullYear();
   const monthLabel = now.toLocaleString("default", { month: "short" });
+  const lump = isLumpSumIncome(inc);
   const methods = incomeRowMethods(inc);
+  const available = availableMethodsFor(inc.payType, inc.frequency);
   // A stated figure with no history yet (an import) shows the default method
   // as the one that takes over once a year is entered.
   const stated = incomeMethodOf(inc) === "Amount";
-  const sel = stated ? defaultIncomeMethod(inc.payType) : incomeMethodOf(inc);
-  const annual = methods[sel] || 0;
-  const monthly = annual / 12;
+  const sel = stated ? defaultIncomeMethod(inc.payType, inc.frequency) : incomeMethodOf(inc);
   const decline = declineOf(inc);
+  const ytdDecline = decline?.kind === "ytd";
+  const priorDecline = decline?.kind === "prior";
+  const override = moOverrideOf(inc);
+
   // The YTD figure runs through the most recent paystub when its date is on
   // the employer; otherwise it is assumed to run through this month.
   const ytdYear = inc.ytdThru ? Number(String(inc.ytdThru).slice(0, 4)) || currentYear : currentYear;
   const ytdMonths = ytdMonthsOf(inc);
+  const ytd = Number(inc.ytd) || 0;
+  const p1 = Number(inc.py1) || 0;
+  const p2 = Number(inc.py2) || 0;
+  // A once-a-year bonus is the year's amount as paid; anything else is a pace.
+  const ytdAnn = ytd > 0 ? (lump ? ytd : (ytd * 12) / ytdMonths) : 0;
 
-  // Year selectors — broker can override py1Year / py2Year to skip a
-  // distorted year or pick a different historical window. Default to
-  // currentYear - 1 / currentYear - 2. Build option lists that exclude
-  // the year picked in the OTHER slot so the broker can't double-count.
+  // Year selectors: the broker can point py1 / py2 at a different year to
+  // skip a distorted one. Each list leaves out the other slot's year so a
+  // year can't be counted twice.
   const py1Year = inc.py1Year || (currentYear - 1);
   const py2Year = inc.py2Year || (currentYear - 2);
   const yearChoices = (excludeYear) => {
     const out = [];
-    for (let y = currentYear - 1; y >= currentYear - 6; y--) {
-      out.push(y);
-    }
+    for (let y = currentYear - 1; y >= currentYear - 6; y--) out.push(y);
     return out.filter(y => y !== excludeYear);
   };
 
-  const inputStyle = {
-    width: "100%", padding: "8px 8px 8px 22px",
-    fontFamily: FONT, fontSize: 13, fontWeight: 500,
-    border: `1px solid ${T.inputBorder}`, borderRadius: 6,
-    background: T.inputBg, color: T.text, outline: "none",
-    boxSizing: "border-box",
+  // Which years the qualifying figure is built from. Declining income goes
+  // off the most recent year, whatever method is picked.
+  const usedBy = (m) => {
+    if (ytdDecline) return ["ytd"];
+    if (m === "1Y+") return ["p1"];
+    if (m === "2Y+") return priorDecline ? ["p1"] : ["p2", "p1"];
+    if (m === "1Y_YTD") return ["p1", "ytd"];
+    return priorDecline ? ["p1", "ytd"] : ["p2", "p1", "ytd"];
   };
-  // Label style for the 3 history-input cells. Reserves 2 lines of
-  // height (~26px) so single-line labels (2025, 2024) hold the same
-  // vertical space as the YTD label which always wraps to "{year}
-  // YTD" + "(thru {month})". Without this the YTD input pill sits
-  // ~13px below its siblings on mobile.
-  const cellLabelStyle = {
-    fontSize: 10,
-    color: T.textTertiary,
-    marginBottom: 3,
-    letterSpacing: 0.4,
-    fontFamily: FONT,
-    minHeight: 26,
-    lineHeight: 1.2,
+  const used = stated ? ["p2", "p1", "ytd"] : usedBy(sel);
+  const annualOf = { ytd: ytdAnn, p1, p2 };
+  const yearOf = { ytd: ytdYear, p1: py1Year, p2: py2Year };
+  const annual = methods[sel] || 0;
+  const monthly = annual / 12;
+  const scale = Math.max(ytdAnn, p1, p2, 1);
+
+  // Rising only when every year entered is at or above the one before it.
+  const series = [p2, p1, ytdAnn].filter(v => v > 0);
+  const rising = !decline && series.length >= 2 && series.every((v, i) => i === 0 || v >= series[i - 1]) && series[series.length - 1] > series[0];
+
+  const yearSpan = (m) => {
+    const u = usedBy(m);
+    if (ytdDecline) return `${ytdYear} only`;
+    const names = u.map(k => k === "ytd" ? `${ytdYear} ${lump ? "paid" : "pace"}` : String(yearOf[k]));
+    return names.length === 1 ? `${names[0]} only` : names.length === 2 ? names.join(" and ") : `${names[0]}, ${names[1]} and ${names[2]}`;
   };
+  // What each method would have been before the declining rule took over.
+  const rawAnnual = { "1Y+": p1, "2Y+": (p1 + p2) / 2, "1Y_YTD": (p1 + ytdAnn) / 2, "2Y_YTD": (p1 + p2 + ytdAnn) / 3 };
+
+  const lbl = { fontFamily: MONO, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: T.textTertiary, fontWeight: 600 };
+  const moneyWrap = {
+    height: 34, borderRadius: 10, border: `1px solid ${T.inputBorder}`, background: T.inputBg,
+    display: "flex", alignItems: "center", gap: 4, padding: "0 10px", boxSizing: "border-box", minWidth: 0,
+  };
+  const moneyInput = {
+    background: "transparent", border: "none", outline: "none", flex: 1, minWidth: 0, padding: 0,
+    fontFamily: FONT, fontSize: 13, fontWeight: 600, color: T.text, fontVariantNumeric: "tabular-nums",
+  };
+  const yearSelect = {
+    fontSize: 13, fontWeight: 600, color: T.text, fontFamily: FONT, background: "transparent",
+    border: "none", padding: 0, cursor: "pointer", outline: "none",
+  };
+  const dateInp = {
+    padding: "5px 10px", borderRadius: 9999, border: `1px solid ${T.inputBorder}`,
+    background: T.inputBg, color: T.text, fontSize: 12, fontFamily: FONT, outline: "none",
+  };
+
+  // One year: label · input · bar. On a phone the bar drops to its own thin
+  // line under the label and input.
+  const yearRow = (key, label, caption, captionColor, field, aria, barText) => {
+    const value = annualOf[key];
+    const on = used.includes(key);
+    const pct = Math.max(value > 0 ? 3 : 0, Math.min(100, (value / scale) * 100));
+    const low = key === "ytd" && ytdDecline;
+    const solid = key === "ytd";
+    const fill = low ? T.red : solid ? ACCENT : `${ACCENT}47`;
+    const inside = pct >= 55;
+    const bar = (
+      <div style={{ position: "relative", height: isDesktop ? 26 : 8, borderRadius: 8, background: T.inputBg, overflow: "hidden" }}>
+        <div style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: `${pct}%`, borderRadius: 8, background: fill, transition: "width 0.25s" }} />
+        {isDesktop && barText && (
+          <span style={{
+            position: "absolute", top: 0, bottom: 0, left: inside ? 10 : `calc(${pct}% + 8px)`,
+            display: "flex", alignItems: "center", fontSize: 11, fontWeight: 600, fontFamily: FONT, whiteSpace: "nowrap",
+            color: inside && (solid || low) ? "#fff" : T.textSecondary,
+          }}>{barText}</span>
+        )}
+      </div>
+    );
+    return (
+      <div key={key} style={{ opacity: on ? 1 : 0.45, transition: "opacity 0.2s" }}>
+        <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "136px 132px minmax(0, 1fr)" : "minmax(0, 1fr) 132px", gap: isDesktop ? 12 : 10, alignItems: "center" }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: T.text, fontFamily: FONT }}>{label}</div>
+            {caption && <div style={{ fontSize: 11, color: captionColor || T.textTertiary, fontFamily: FONT, marginTop: 1 }}>{caption}</div>}
+          </div>
+          <div style={moneyWrap}>
+            <span style={{ color: T.textTertiary, fontSize: 13, fontFamily: FONT }}>$</span>
+            <MoneyInput value={inc[field]} onChange={(v) => updateIncome(inc.id, field, v)} style={moneyInput} ariaLabel={aria} />
+          </div>
+          {isDesktop && bar}
+        </div>
+        {!isDesktop && <div style={{ marginTop: 6 }}>{bar}</div>}
+        {!isDesktop && barText && <div style={{ fontSize: 11, color: T.textSecondary, fontFamily: FONT, marginTop: 3 }}>{barText}</div>}
+      </div>
+    );
+  };
+
+  const emptyNote = (key) => used.includes(key) && !(annualOf[key] > 0) && !stated ? "not entered, counts as $0" : null;
+  const ytdCaption = inc.ytdThru
+    ? `thru ${shortDate(inc.ytdThru)}${lump ? "" : ` · ${Math.round(ytdMonths * 10) / 10} mo`}`
+    : `thru ${monthLabel}, no paystub date`;
+  const ytdBarText = ytd > 0
+    ? (ytdDecline && p1 > 0 ? `down ${Math.round((1 - ytdAnn / p1) * 100)}% from ${py1Year}`
+      : lump ? null : `${fmt(ytdAnn)} a year at this pace`)
+    : null;
+
+  // The math behind the answer, in one line.
+  const terms = used.map(k => annualOf[k]);
+  const mathLine = stated ? null
+    : ytdDecline ? <>{fmt(ytdAnn)} ÷ 12 months</>
+    : terms.length === 1 ? <>{fmt(terms[0])} ÷ 12 months</>
+    : <>({terms.map(v => fmt(v)).join(" + ")}) ÷ {terms.length} years = <strong style={{ color: T.text }}>{fmt(annual)} a year</strong></>;
+
+  const methodCard = (m, { active, dead, onPick, name, sub, amount }) => (
+    <button key={m} type="button" onClick={onPick} disabled={dead || !onPick} aria-pressed={!!active}
+      style={{
+        display: "grid", gridTemplateColumns: "16px minmax(0, 1fr) auto", gap: 10, alignItems: "center",
+        width: "100%", textAlign: "left", fontFamily: FONT, padding: "8px 12px", borderRadius: 12,
+        border: `1px solid ${active ? ACCENT : T.separator}`, background: active ? `${ACCENT}12` : T.card,
+        cursor: dead || !onPick ? "default" : "pointer", opacity: dead ? 0.45 : 1,
+      }}>
+      <span style={{
+        width: 16, height: 16, borderRadius: "50%", boxSizing: "border-box",
+        border: active ? `5px solid ${ACCENT}` : `1.5px solid ${T.inputBorder}`,
+      }} />
+      <span style={{ minWidth: 0 }}>
+        <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: T.text }}>{name}</span>
+        <span style={{ display: "block", fontSize: 11, color: T.textTertiary, marginTop: 1 }}>{sub}</span>
+      </span>
+      <span style={{ fontSize: 13, fontWeight: 700, color: active ? T.orange : T.textSecondary, textDecoration: dead ? "line-through" : "none", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+        {amount}<span style={{ fontSize: 10, fontWeight: 500, color: T.textTertiary }}>/mo</span>
+      </span>
+    </button>
+  );
+
+  const declineText = decline && (ytdDecline ? (
+    <><strong>Declining income.</strong> {py1Year} {fmt(p1)} → {ytdYear} {lump ? "" : "pace "}{fmt(decline.toAnnual)}, so it goes off {ytdYear} only: {fmt(decline.toAnnual)} a year = <strong>{fmt(decline.toAnnual / 12)}/mo</strong> on every method. The underwriter will want a written explanation for the drop and may ask whether it is likely to continue.</>
+  ) : (
+    <><strong>Declining income.</strong> {py2Year} {fmt(p2)} → {py1Year} {fmt(p1)}. Qualifying income goes off the most recent year, so {py2Year} is left out of the 2-year methods.</>
+  ));
 
   return (
-    <div style={{
-      background: `${T.orange}08`, borderTop: `1px solid ${T.orange}30`,
-      padding: "8px 10px 10px", borderRadius: "0 0 8px 8px",
-    }}>
-      <div style={{
-        fontSize: 9, color: T.orange, letterSpacing: "0.08em",
-        textTransform: "uppercase", fontWeight: 600, marginBottom: 6,
-        fontFamily: MONO,
-      }}>Bonus / variable history &amp; averaging</div>
+    <div style={{ borderTop: `1px solid ${T.separator}`, padding: isDesktop ? "14px 18px 16px 48px" : "12px 14px 14px", background: T.card }}>
+      {/* Most recent paystub: one date per employer, the same one as the
+          employer's dates row above. Editing it here updates every row. */}
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 12 }}>
+        <span style={lbl}>Paystub through</span>
+        <input type="date" aria-label="Most recent paystub date" value={inc.ytdThru || ""} max={todayLocal()}
+          onChange={(e) => (setPaystubThru ? setPaystubThru(e.target.value) : updateIncome(inc.id, "ytdThru", e.target.value))} style={dateInp} />
+        <span style={{ fontSize: 12, color: inc.ytdThru ? T.textSecondary : T.orange, fontFamily: FONT }}>
+          {inc.ytdThru
+            ? (lump ? "A once-a-year bonus counts as paid, not as a pace." : `Year-to-date covers ${Math.round(ytdMonths * 10) / 10} months.`)
+            : (lump ? "The pay period end date on the most recent paystub." : "Add the pay period end date so the year-to-date pace is right. Without it, year-to-date is read as running through this month.")}
+        </span>
+      </div>
 
-      {/* 3 history inputs — auto-labeled by year.
-          Christo (2026-05-05): on mobile, "{year} YTD (thru {month})"
-          wraps to 2 lines while "{year-1}" / "{year-2}" stay on one
-          line, which pushed the YTD pill below the others. Fix:
-          - "(thru {month})" is forced onto its own line via a block
-            child, so the YTD label is reliably 2 lines on every width.
-          - All three labels reserve a 2-line minHeight (cellLabelStyle)
-            so the label rows are equal height.
-          - The grid is `alignItems: "end"` as a belt-and-suspenders
-            measure: even if a label still wraps unexpectedly the
-            input pills stay anchored to the bottom row. */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 8, alignItems: "end" }}>
-        <div>
-          <div style={cellLabelStyle}>
-            {ytdYear} YTD
-            <div style={{ color: inc.ytdThru ? T.textTertiary : T.orange, fontSize: 9, fontWeight: 400, letterSpacing: 0.3 }}>
-              {inc.ytdThru
-                ? `(thru ${shortDate(inc.ytdThru)} paystub · ${Math.round(ytdMonths * 10) / 10} mo)`
-                : `(thru ${monthLabel} · add the paystub date above)`}
-            </div>
-          </div>
-          <div style={{ position: "relative" }}>
-            <span style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", color: T.textTertiary, fontSize: 13, fontFamily: FONT }}>$</span>
-            <MoneyInput value={inc.ytd} onChange={(v) => updateIncome(inc.id, "ytd", v)} style={inputStyle} ariaLabel={`${ytdYear} year-to-date income`} />
-          </div>
-        </div>
-        <div>
-          {/* Year selector — broker picks which calendar year py1
-              represents. Default currentYear - 1. Excludes whatever
-              year is in py2Year so we can't double-count. */}
-          <div style={cellLabelStyle}>
-            <select
-              value={py1Year}
-              onChange={(e) => updateIncome(inc.id, "py1Year", parseInt(e.target.value, 10))}
-              style={{
-                fontSize: 10, color: T.textTertiary, fontFamily: FONT,
-                background: "transparent", border: "none", padding: 0,
-                letterSpacing: 0.4, cursor: "pointer", fontWeight: 500,
-                outline: "none",
-              }}>
+      <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "minmax(0, 1fr) 330px" : "minmax(0, 1fr)", gap: isDesktop ? 28 : 16, alignItems: "start" }}>
+        <div style={{ display: "grid", gap: isDesktop ? 9 : 12 }}>
+          {yearRow("ytd", `${ytdYear} ${lump ? "paid" : "YTD"}`, ytdCaption, inc.ytdThru ? null : T.orange, "ytd", `${ytdYear} year-to-date income`, ytdBarText)}
+          {yearRow("p1",
+            <select value={py1Year} aria-label="Most recent full year" onChange={(e) => updateIncome(inc.id, "py1Year", parseInt(e.target.value, 10))} style={yearSelect}>
               {yearChoices(py2Year).map(y => <option key={y} value={y}>{y}</option>)}
-            </select>
-          </div>
-          <div style={{ position: "relative" }}>
-            <span style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", color: T.textTertiary, fontSize: 13, fontFamily: FONT }}>$</span>
-            <MoneyInput value={inc.py1} onChange={(v) => updateIncome(inc.id, "py1", v)} style={inputStyle} ariaLabel={`${py1Year} income`} />
-          </div>
-        </div>
-        <div>
-          <div style={cellLabelStyle}>
-            <select
-              value={py2Year}
-              onChange={(e) => updateIncome(inc.id, "py2Year", parseInt(e.target.value, 10))}
-              style={{
-                fontSize: 10, color: T.textTertiary, fontFamily: FONT,
-                background: "transparent", border: "none", padding: 0,
-                letterSpacing: 0.4, cursor: "pointer", fontWeight: 500,
-                outline: "none",
-              }}>
+            </select>,
+            emptyNote("p1"), T.orange, "py1", `${py1Year} income`, null)}
+          {yearRow("p2",
+            <select value={py2Year} aria-label="Year before that" onChange={(e) => updateIncome(inc.id, "py2Year", parseInt(e.target.value, 10))} style={yearSelect}>
               {yearChoices(py1Year).map(y => <option key={y} value={y}>{y}</option>)}
-            </select>
-          </div>
-          <div style={{ position: "relative" }}>
-            <span style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", color: T.textTertiary, fontSize: 13, fontFamily: FONT }}>$</span>
-            <MoneyInput value={inc.py2} onChange={(v) => updateIncome(inc.id, "py2", v)} style={inputStyle} ariaLabel={`${py2Year} income`} />
-          </div>
-        </div>
-      </div>
-
-      {/* Method selector — filtered by pay type + frequency.
-          Self-employment + Annual Bonus get only 1Y/2Y options.
-          Other variable types get all 4. */}
-      {(() => { return null; })()}
-      <div style={{ display: "grid", gridTemplateColumns: "110px 1fr", gap: 8, alignItems: "center", marginBottom: 6 }}>
-        <div style={{ fontSize: 11, color: T.textSecondary, fontWeight: 500, fontFamily: FONT }}>Averaging method</div>
-        <select
-          value={sel}
-          onChange={(e) => updateIncome(inc.id, "selection", e.target.value)}
-          style={{
-            padding: "5px 10px", fontSize: 12, fontWeight: 500,
-            border: `1px solid ${ACCENT}44`, borderRadius: 6,
-            background: `${ACCENT}08`, color: ACCENT, cursor: "pointer", fontFamily: FONT,
-          }}
-        >
-          {SELECTION_METHODS.filter(m => availableMethodsFor(inc.payType).includes(m.value)).map(m => (
-            <option key={m.value} value={m.value}>
-              {m.label} ({fmt(methods[m.value] || 0)}/yr)
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* Declining-income banner — surfaces the protection rule when
-          py2 > py1. Without this banner the broker might not realize
-          the 2-yr method silently collapsed to 1-yr. */}
-      {decline && (
-        <div role="alert" style={{
-          marginBottom: 6, padding: "6px 10px",
-          background: `${T.red}10`, color: T.red,
-          border: `1px solid ${T.red}40`,
-          borderRadius: 6, fontSize: 11, lineHeight: 1.45,
-          fontFamily: FONT,
-        }}>
-          {decline.kind === "ytd" ? (
-            <><strong>Declining income</strong> · {py1Year} {fmt(inc.py1)} → {ytdYear} {isLumpSumIncome(inc) ? "" : "pace "}{fmt(decline.toAnnual)}. Qualifying off {ytdYear} only: {fmt(decline.toAnnual)}/yr = <strong>{fmt(decline.toAnnual / 12)}/mo</strong> on every method. The underwriter will want a written explanation for the drop and may ask whether it is likely to continue.</>
-          ) : (
-            <><strong>Declining income</strong> · {py2Year} ({fmt(inc.py2)}) → {py1Year} ({fmt(inc.py1)}). Per Fannie/Freddie, qualifying income falls back to the most recent year only. 2-yr methods collapse to 1-yr.</>
-          )}
-        </div>
-      )}
-
-      {/* 4-tile preview — filtered to available methods only. */}
-      <div style={{
-        display: "grid",
-        gridTemplateColumns: `repeat(${availableMethodsFor(inc.payType).length}, 1fr)`,
-        gap: 6,
-        padding: "5px 6px", background: T.card, borderRadius: 6,
-        border: `1px solid ${T.separator}`,
-      }}>
-        {SELECTION_METHODS.filter(m => availableMethodsFor(inc.payType).includes(m.value)).map(m => {
-          const isActive = sel === m.value;
-          return (
-            <div key={m.value} onClick={() => updateIncome(inc.id, "selection", m.value)}
-              style={{
-                textAlign: "center",
-                background: isActive ? `${ACCENT}15` : "transparent",
-                borderRadius: 4, padding: "3px 0",
-                cursor: "pointer", transition: "all 0.2s",
-              }}>
-              <div style={{
-                fontSize: 9, color: isActive ? ACCENT : T.textTertiary,
-                letterSpacing: 0.4, fontWeight: isActive ? 700 : 600,
-                fontFamily: FONT,
-              }}>{m.short}</div>
-              <div style={{
-                fontFamily: FONT, fontSize: 11,
-                fontWeight: isActive ? 700 : 500,
-                color: isActive ? ACCENT : T.textSecondary,
-              }}>{fmt(methods[m.value] || 0)}</div>
+            </select>,
+            emptyNote("p2"), T.orange, "py2", `${py2Year} income`, null)}
+          {(rising || decline) && (
+            <div>
+              <span style={{
+                display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 600, fontFamily: FONT,
+                borderRadius: 9999, padding: "3px 9px",
+                color: decline ? T.red : T.green, background: decline ? `${T.red}14` : `${T.green}14`,
+              }}>{decline ? "▼ Declining" : "▲ Rising"}</span>
             </div>
-          );
-        })}
-      </div>
+          )}
+          {decline && (Note
+            ? <Note color={T.red} grip={false} style={{ marginBottom: 0 }}>{declineText}</Note>
+            : <div role="alert" style={{ borderLeft: `3px solid ${T.red}`, padding: "8px 12px", fontSize: 12, lineHeight: 1.5, color: T.textSecondary, fontFamily: FONT }}>{declineText}</div>)}
+        </div>
 
-      {/* Result summary banner. */}
-      <div style={{
-        marginTop: 6, padding: "5px 10px",
-        background: `${ACCENT}12`, borderRadius: 6,
-        fontSize: 10, color: ACCENT, lineHeight: 1.4, fontFamily: FONT,
-      }}>
-        Using <strong>{(SELECTION_METHODS.find(m => m.value === sel) || {}).label || sel}</strong> · qualifying {fmt(annual)}/yr → <strong>{fmt(monthly)}/mo</strong>.
-        {stated && ` Until a year is entered, the stated ${fmt(incomeRowMonthly(inc))}/mo counts.`}
+        <div style={{ display: "grid", gap: 6 }}>
+          <span style={lbl}>Averaging method</span>
+          {available.map(m => {
+            const meta = SELECTION_METHODS.find(x => x.value === m) || { label: m };
+            if (ytdDecline) {
+              return methodCard(m, { dead: true, name: meta.label, sub: "not used: income is declining", amount: fmt((rawAnnual[m] || 0) / 12) });
+            }
+            return methodCard(m, {
+              active: !stated && sel === m,
+              onPick: () => updateIncome(inc.id, "selection", m),
+              name: meta.label, sub: yearSpan(m), amount: fmt((methods[m] || 0) / 12),
+            });
+          })}
+          {ytdDecline && methodCard("only", { active: true, name: `${ytdYear} only`, sub: "most recent year, declining", amount: fmt(ytdAnn / 12) })}
+          <div style={{ marginTop: 6 }}>
+            <span style={{ fontSize: 24, fontWeight: 800, color: T.orange, letterSpacing: "-0.02em", fontFamily: FONT, fontVariantNumeric: "tabular-nums" }}>
+              {fmt(override !== null ? override : stated ? incomeRowMonthly(inc) : monthly)}
+            </span>
+            <span style={{ fontSize: 12, fontWeight: 600, color: T.textTertiary, fontFamily: FONT }}>/mo qualifying</span>
+          </div>
+          <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5, fontFamily: FONT }}>
+            {override !== null
+              ? <>Set by hand. The method above works out to {fmt(monthly)}/mo; relock the monthly figure to use it.</>
+              : stated
+                ? <>Stated on the application. Enter a year above and it switches to the average.</>
+                : mathLine}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -432,9 +461,9 @@ function VariableCalcPanel({ inc, updateIncome, monthsElapsed, T, fmt, ACCENT })
 
 // ─── Component row inside an expanded employer block ────────────────
 function ComponentRow({
-  inc, isExpanded, onToggleExpand, updateIncome, removeIncome,
+  inc, isExpanded, onToggleExpand, updateIncome, removeIncome, setPaystubThru,
   monthsElapsed, T, fmt, ACCENT, isDesktop = true,
-  isFirst = true, isLast = true, isBorrower = false,
+  isFirst = true, isLast = true, isBorrower = false, Note,
 }) {
   const meta = payTypeLabel(inc.payType);
   const isVar = meta.variable;
@@ -456,7 +485,7 @@ function ComponentRow({
     if (lastPayType.current === inc.payType) return;
     lastPayType.current = inc.payType;
     const want = isVar
-      ? (availableMethodsFor(inc.payType).includes(inc.selection) ? inc.selection : defaultIncomeMethod(inc.payType))
+      ? (availableMethodsFor(inc.payType, inc.frequency).includes(inc.selection) ? inc.selection : defaultIncomeMethod(inc.payType, inc.frequency))
       : "Amount";
     if (want !== inc.selection) updateIncome(inc.id, "selection", want);
   }, [inc.payType]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -685,7 +714,7 @@ function ComponentRow({
       }}>×</button>
   );
 
-  const rowBg = isVar && isExpanded ? `${T.orange}06` : "transparent";
+  const rowBg = "transparent";
   const rowBorder = isFirst ? "none" : `1px solid ${T.separator}`;
 
   return (
@@ -744,9 +773,8 @@ function ComponentRow({
       {/* Inline averaging panel for variable pay (under the row). */}
       {isVar && isExpanded && (
         <VariableCalcPanel
-          inc={inc} updateIncome={updateIncome}
-          monthsElapsed={monthsElapsed}
-          T={T} fmt={fmt} ACCENT={ACCENT}
+          inc={inc} updateIncome={updateIncome} setPaystubThru={setPaystubThru}
+          T={T} fmt={fmt} ACCENT={ACCENT} isDesktop={isDesktop} Note={Note}
         />
       )}
     </div>
@@ -758,7 +786,7 @@ function EmployerGroup({
   source, components, borrowerNum, isExpanded, onToggleExpand,
   componentExpandState, toggleComponentExpand,
   updateIncome, addIncome, removeIncome, onSourceRename,
-  monthsElapsed, T, fmt, ACCENT, isDesktop = true, isBorrower = false,
+  monthsElapsed, T, fmt, ACCENT, isDesktop = true, isBorrower = false, Note,
 }) {
   // Local edit state for the source field. Committing on every keystroke
   // would re-key the group (because grouping is by source), destroy the
@@ -1082,9 +1110,10 @@ function EmployerGroup({
               onToggleExpand={() => toggleComponentExpand(c.id)}
               updateIncome={updateIncome}
               removeIncome={removeIncome}
+              setPaystubThru={(v) => components.forEach(x => updateIncome(x.id, "ytdThru", v))}
               monthsElapsed={monthsElapsed}
               T={T} fmt={fmt} ACCENT={ACCENT} isDesktop={isDesktop}
-              isBorrower={isBorrower}
+              isBorrower={isBorrower} Note={Note}
               isFirst={idx === 0}
               isLast={idx === components.length - 1}
             />
@@ -1742,6 +1771,7 @@ export default function IncomeContent(props) {
                   addIncome={addIncome}
                   removeIncome={removeIncome}
                   isBorrower={isBorrower}
+                  Note={Note}
                   onSourceRename={(newSource) => {
                     // Renaming re-keys the group — carry the expand state
                     // to the new key so the card doesn't snap shut.

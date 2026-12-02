@@ -470,18 +470,22 @@ export const isSelfEmployedPay = (payType) => SELF_EMPLOYED_PAY.has(payType);
 /**
  * Averaging methods a pay type may use (Christo 2026-12-02):
  *   Overtime        → 1-yr + YTD or 2-yr + YTD, always with the year to date
- *   Bonus           → 1-yr or 2-yr average
+ *   Bonus, once a year → 1-yr or 2-yr average (one payment is not a pace)
+ *   Bonus, paid more than once a year → all four, year to date included
  *   Self-employment → 1-yr or 2-yr average (tax returns only)
  *   everything else → all four
+ * A bonus with no frequency saved is read as once a year (isLumpSumIncome).
  */
-export function incomeMethodsFor(payType) {
- if (SELF_EMPLOYED_PAY.has(payType) || payType === "Bonus") return ["1Y+", "2Y+"];
+export function incomeMethodsFor(payType, frequency) {
+ if (SELF_EMPLOYED_PAY.has(payType)) return ["1Y+", "2Y+"];
+ if (payType === "Bonus" && (frequency || "Annual") === "Annual") return ["1Y+", "2Y+"];
  if (payType === "Overtime") return ["1Y_YTD", "2Y_YTD"];
  return ["1Y+", "2Y+", "1Y_YTD", "2Y_YTD"];
 }
 
-export function defaultIncomeMethod(payType) {
- if (SELF_EMPLOYED_PAY.has(payType) || payType === "Bonus") return "2Y+";
+export function defaultIncomeMethod(payType, frequency) {
+ if (SELF_EMPLOYED_PAY.has(payType)) return "2Y+";
+ if (payType === "Bonus" && (frequency || "Annual") === "Annual") return "2Y+";
  return "1Y_YTD";
 }
 
@@ -504,10 +508,10 @@ export function incomeMethodOf(inc) {
  const sel = inc?.selection;
  if (sel === "Amount" && (Number(inc?.amount) || 0) > 0 && !hasIncomeHistory(inc)) return "Amount";
  if (sel === "YTD") return "YTD";
- const allowed = incomeMethodsFor(payType);
+ const allowed = incomeMethodsFor(payType, inc?.frequency);
  if (allowed.includes(sel)) return sel;
  if (allowed.includes(METHOD_TWIN[sel])) return METHOD_TWIN[sel];
- return defaultIncomeMethod(payType);
+ return defaultIncomeMethod(payType, inc?.frequency);
 }
 
 /**

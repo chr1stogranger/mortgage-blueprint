@@ -233,16 +233,24 @@
   all read it. Never re-derive a row's monthly anywhere else: a second copy in
   `MortgageBlueprint.jsx` once counted a Salary row as $0 because the row still
   carried an averaging pick from an earlier pay type.
-- Methods by pay type (Chris 2026-12-02, `incomeMethodsFor`): overtime is 1-yr +
-  YTD or 2-yr + YTD only; a bonus is a 1-yr or 2-yr average only;
-  self-employment is 1-yr or 2-yr off tax returns; the rest get all four. A
-  saved pick the pay type no longer allows is read as its twin (same span of
-  years), never rewritten on load. Declining income always goes off the most
-  recent year (`incomeDecline`).
-- **Most recent paystub date** (`ytdThru` on each row, one date per employer,
-  set in the employer's dates row): year-to-date pay is annualized over
-  January 1 to that date (`ytdMonthsOf`). With no date it falls back to the
-  current month number.
+- Methods by pay type (Chris 2026-12-02, `incomeMethodsFor(payType,
+  frequency)`): overtime is 1-yr + YTD or 2-yr + YTD only; a bonus paid once a
+  year (frequency Annual) is a 1-yr or 2-yr average only, and a bonus paid more
+  often than that gets all four; self-employment is 1-yr or 2-yr off tax
+  returns; the rest get all four. A saved pick the pay type no longer allows is
+  read as its twin (same span of years), never rewritten on load. Declining
+  income always goes off the most recent year (`incomeDecline`).
+- **Most recent paystub date** (`ytdThru` on each row, one date per employer):
+  year-to-date pay is annualized over January 1 to that date (`ytdMonthsOf`).
+  With no date it falls back to the current month number. The same date is
+  typed in two places, the employer's dates row and the top of every averaging
+  panel; either one sets it on all of that employer's rows.
+- **Averaging panel** (`VariableCalcPanel` in `IncomeContent.jsx`, Chris
+  2026-12-02): year · amount · trend bar down the left, the allowed methods as
+  a radio list with each one's monthly figure on the right, the qualifying
+  figure and its one-line math under the list. On a phone the bar drops under
+  its row. A declining file strikes the methods it overrides and adds a
+  "<year> only" row; the reason is a shared `Note`.
 
 ## Departing home on the REO tab (2026-12-02)
 - **Rented, it nets rent like an investment property.** A Departing row with
