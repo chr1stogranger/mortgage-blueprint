@@ -12931,12 +12931,26 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    {/* ═══════════════════════════════════════════ */}
    {/* PRICEPOINT MODE */}
    {/* ═══════════════════════════════════════════ */}
+   {/* PricePoint's top bar on desktop (Chris 2026-12-02): the same strip as
+       Blueprint's, navy in light mode and as tall as the sidebar corner
+       beside it, so switching apps (or splitting the window) keeps one bar
+       across the top. PricePoint fills it through the slot: wordmark, bell,
+       then level / wins / hits / XP where Blueprint has its numbers. */}
+   {appMode === "pricepoint" && isDesktop && <>
+    <div id="pp-topbar" style={{ position: "fixed", top: 0, left: sidebarCollapsed ? 56 : sidebarWidth, right: splitMode && splitApp ? `${100 - splitRatio}vw` : 0, height: 96, boxSizing: "border-box", zIndex: 50,
+      background: navyChrome ? "#0B2545" : darkMode ? "rgba(5,5,5,0.92)" : "#FFFFFF",
+      ...(navyChrome ? {} : { backdropFilter: "blur(20px) saturate(180%)", WebkitBackdropFilter: "blur(20px) saturate(180%)" }),
+      borderBottom: `1px solid ${navyChrome ? "rgba(255,255,255,0.14)" : T.separator}`, transition: "left 0.2s" }} />
+    <div style={{ height: 96 }} />
+   </>}
    {appMode === "pricepoint" && (
     <div onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
     <Suspense fallback={<div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh', color: T.textDim, fontSize: 13 }}>Loading PricePoint...</div>}>
     <PricePoint
      T={T}
      isDesktop={isDesktop}
+     topBarSlotId={isDesktop ? "pp-topbar" : null}
+     navyBar={navyChrome}
      FONT={FONT}
      realtorPartner={realtorPartner}
      appMode={null}
@@ -13005,6 +13019,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        T={T}
        isDesktop={false}
        fill
+       topBarSlotId="pp-topbar-split"
+       navyBar={navyChrome}
        FONT={FONT}
        realtorPartner={realtorPartner}
        appMode={null}
@@ -13054,20 +13070,35 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
           pinned to the pane's bottom edge. */}
       <div style={{ position: "fixed", top: 0, bottom: 0, right: 0, left: `calc(${splitRatio}vw + 6px)`, background: T.bg, zIndex: 15, overflow: "hidden", borderLeft: `1px solid ${T.separator}`, transform: "translateZ(0)" }}>
        <div style={{ position: "absolute", inset: 0, overflow: "auto" }}>
-       <div style={{ padding: "8px 12px", borderBottom: `1px solid ${T.separator}`, display: "flex", justifyContent: "space-between", alignItems: "center", background: T.headerBg, backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", position: "sticky", top: 0, zIndex: 10 }}>
+       {/* Pane header: navy in light mode like the top bar it sits beside
+           (Chris 2026-12-02). PricePoint's is the full bar, exactly as tall as
+           the one on the left, filled through the slot; the others keep the
+           one-line strip. */}
+       {splitApp === "pricepoint" ? (
+        <div style={{ position: "sticky", top: 0, zIndex: 10, height: appMode === "blueprint" ? "var(--bp-header-h, 96px)" : 96, boxSizing: "border-box",
+          background: navyChrome ? "#0B2545" : T.headerBg, ...(navyChrome ? {} : { backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)" }),
+          borderBottom: `1px solid ${navyChrome ? "rgba(255,255,255,0.14)" : T.separator}` }}>
+         <div id="pp-topbar-split" style={{ height: "100%" }} />
+         <button aria-label="Close split view" onClick={closeSplit} style={{ position: "absolute", top: 8, right: 10, background: "none", border: "none", cursor: "pointer", color: navyChrome ? "rgba(255,255,255,0.8)" : T.textTertiary, padding: 4, display: "flex" }}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+         </button>
+        </div>
+       ) : (
+       <div style={{ padding: "8px 12px", borderBottom: `1px solid ${navyChrome ? "rgba(255,255,255,0.14)" : T.separator}`, display: "flex", justifyContent: "space-between", alignItems: "center", background: navyChrome ? "#0B2545" : T.headerBg, ...(navyChrome ? {} : { backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)" }), color: navyChrome ? "#fff" : T.text, position: "sticky", top: 0, zIndex: 10 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-         <Icon name={splitApp === "pricepoint" ? "target" : splitApp === "markets" ? "trending-up" : "settings"} size={14} />
-         <span style={{ fontSize: 13, fontWeight: 700, color: T.text }}>{splitApp === "pricepoint" ? "PricePoint" : splitApp === "markets" ? "Markets" : "Second Blueprint"}</span>
+         <Icon name={splitApp === "markets" ? "trending-up" : "settings"} size={14} />
+         <span style={{ fontSize: 13, fontWeight: 700 }}>{splitApp === "markets" ? "Markets" : "Second Blueprint"}</span>
          {splitApp === "blueprint2" && paneSameScenario && (
-          <span role="status" style={{ marginLeft: 6, fontSize: 11, fontWeight: 600, color: T.orange, background: `${T.orange}18`, border: `1px solid ${T.orange}40`, borderRadius: 9999, padding: "2px 9px" }}>
+          <span role="status" style={{ marginLeft: 6, fontSize: 11, fontWeight: 600, color: navyChrome ? "#FFC978" : T.orange, background: navyChrome ? "rgba(255,201,120,0.14)" : `${T.orange}18`, border: `1px solid ${navyChrome ? "rgba(255,201,120,0.4)" : `${T.orange}40`}`, borderRadius: 9999, padding: "2px 9px" }}>
            Same scenario as the left side: switch one so edits don't overwrite each other
           </span>
          )}
         </div>
-        <button aria-label="Close split view" onClick={closeSplit} style={{ background: "none", border: "none", cursor: "pointer", color: T.textTertiary, padding: 4, display: "flex" }}>
+        <button aria-label="Close split view" onClick={closeSplit} style={{ background: "none", border: "none", cursor: "pointer", color: navyChrome ? "rgba(255,255,255,0.8)" : T.textTertiary, padding: 4, display: "flex" }}>
          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
        </div>
+       )}
        {renderSplitPane(splitApp)}
        </div>
       </div>

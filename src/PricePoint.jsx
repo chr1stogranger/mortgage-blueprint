@@ -1139,6 +1139,15 @@ const WIDE_MEDIA_MIN = 240;
 const WIDE_FILL_BOTTOM = MOBILE_TAB_BAR_HEIGHT + 16;
 const WIDE_FILL_FIXED_MIN = 520;
 const WIDE_VIEW_PAD = `16px 16px ${WIDE_FILL_BOTTOM - 40}px`;
+// Two-column wide card (Chris 2026-12-02): on a wide window the facts and the
+// prediction sit in a left rail, the whole photo sits to the right with the
+// map under it. TWO_COL_MIN = the room PricePoint needs (the window minus the
+// sidebar) before it switches; below that the photo | map card above stays.
+const TWO_COL_MIN = 1000;
+const TWO_COL_MAX = 1760;
+const TWO_COL_GAP = 16;
+const twoColRail = (w) => (w >= 1500 ? 460 : w >= 1180 ? 410 : 380);
+const TWO_COL_MAP_MIN = 220;
 
 // ── Photo Carousel ──
 // MODULE SCOPE ON PURPOSE (2026-07-19). This used to be declared inside
@@ -1147,7 +1156,7 @@ const WIDE_VIEW_PAD = `16px 16px ${WIDE_FILL_BOTTOM - 40}px`;
 // Typing a guess re-renders the parent on each keystroke, so the carousel
 // silently snapped back to photo 1 mid-typing. Hoisting it out keeps carousel
 // AND lightbox state alive; `isDesktop` now arrives as a prop.
-const PhotoCarouselBase = ({ photos, fallbackPhoto, badge, badgeColor, accent, pType, showExtras, datePill, listing, FONT, isDesktop, hideHoodPill, isLoadingDetails, onShare, photoHeight, fieldPill, noMapSlide, mapNeighbors, mapPoint, onMapOpen }) => {
+const PhotoCarouselBase = ({ photos, fallbackPhoto, badge, badgeColor, accent, pType, showExtras, datePill, listing, FONT, isDesktop, hideHoodPill, isLoadingDetails, onShare, photoHeight, fieldPill, noMapSlide, mapNeighbors, mapPoint, onMapOpen, contain }) => {
   const [idx, setIdx] = useState(0);
   const [zoomed, setZoomed] = useState(false);
   const touchStartX = useRef(null);
@@ -1185,7 +1194,7 @@ const PhotoCarouselBase = ({ photos, fallbackPhoto, badge, badgeColor, accent, p
   }, [zoomed, count]);
 
   return (
-    <div style={{ position: "relative", touchAction: "pan-y", ...(isDesktop ? { height: "100%" } : {}) }}
+    <div style={{ position: "relative", touchAction: "pan-y", ...(isDesktop ? { height: "100%" } : {}), ...(contain ? { background: "#0d1424", overflow: "hidden" } : {}) }}
       onTouchStart={e => { e.stopPropagation(); touchStartX.current = e.touches[0].clientX; }}
       onTouchEnd={e => {
         // Keep photo swipes local — don't let them bubble up and switch apps.
@@ -1195,9 +1204,15 @@ const PhotoCarouselBase = ({ photos, fallbackPhoto, badge, badgeColor, accent, p
         touchStartX.current = null;
         if (Math.abs(dx) > 40) go(dx < 0 ? "next" : "prev");
       }}>
+      {/* contain: the whole photo, never cropped (Chris 2026-12-02: a tall
+          box zoomed every shot in). A blurred copy of the same photo fills
+          whatever the box has left over, so there are no blank bars. */}
+      {contain && allPhotos[idx] && !isMapSlide && (
+        <div aria-hidden style={{ position: "absolute", inset: -32, backgroundImage: `url(${JSON.stringify(allPhotos[idx])})`, backgroundSize: "cover", backgroundPosition: "center", filter: "blur(28px) brightness(0.62) saturate(1.15)" }} />
+      )}
       <img src={allPhotos[idx] || NO_PHOTO} alt={isMapSlide ? "Property location map" : ""} loading={idx === 0 ? "eager" : "lazy"} decoding="async"
         onClick={() => { if (isMapSlide && onMapOpen) onMapOpen(); else setZoomed(true); }}
-        style={{ width: "100%", height: photoHeight || (IS_MOBILE ? "clamp(160px, calc(100vh - 625px), 400px)" : (isDesktop ? "100%" : 260)), objectFit: "cover", display: "block", transition: "opacity 0.25s", cursor: "zoom-in" }}
+        style={{ width: "100%", height: photoHeight || (IS_MOBILE ? "clamp(160px, calc(100vh - 625px), 400px)" : (isDesktop ? "100%" : 260)), objectFit: contain && !isMapSlide ? "contain" : "cover", display: "block", transition: "opacity 0.25s", cursor: "zoom-in", ...(contain ? { position: "relative" } : {}) }}
         onError={onPhotoError} />
       {/* Map slide "Location" label — top left on map, replaces badges */}
       {isMapSlide ? (
@@ -1318,7 +1333,7 @@ const onKeyActivate = (fn) => (e) => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(e); }
 };
 
-export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumbers, onBackToBlueprint, onOpenMarkets, realtorPartner, appMode, setAppMode, sidebarTab, sidebarTabKey, onTabChange, homeZip }) {
+export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlotId = null, navyBar = false, onRunNumbers, onBackToBlueprint, onOpenMarkets, realtorPartner, appMode, setAppMode, sidebarTab, sidebarTabKey, onTabChange, homeZip }) {
   // Run migration BEFORE any useState initializers read localStorage
   const [needsFreshFetch] = useState(() => migrateLocalStorage());
 
@@ -4204,15 +4219,24 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumb
   const wideFillRef = useRef(null);
   const ppRootRef = useRef(null);
   const [wideFillH, setWideFillH] = useState(null);
+  // availW = the width PricePoint's parent gives it (the window minus the
+  // sidebar), which decides the two-column wide card. Not the root's own
+  // width: that is capped per view, and the cap depends on this.
+  const [availW, setAvailW] = useState(0);
+  // Two-column wide card: only with real room beside the sidebar.
+  const twoCol = isDesktop && !fill && availW >= TWO_COL_MIN;
   const [, setVpTick] = useState(0);
   useEffect(() => {
     const bump = () => setVpTick(t => t + 1);
     window.addEventListener("resize", bump);
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(bump) : null;
     if (ppRootRef.current) ro?.observe(ppRootRef.current);
+    if (ppRootRef.current?.parentElement) ro?.observe(ppRootRef.current.parentElement);
     return () => { window.removeEventListener("resize", bump); ro?.disconnect(); };
   }, []);
   useLayoutEffect(() => {
+    const aw = ppRootRef.current?.parentElement?.clientWidth || 0;
+    if (aw !== availW) setAvailW(aw);
     const el = wideFillRef.current;
     if (!el || !el.isConnected) return;
     // offsetTop, not getBoundingClientRect: the views slide in with a
@@ -4332,29 +4356,86 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumb
   useEffect(() => {
     setPpBellSlot(isDesktop ? null : document.getElementById("pp-header-actions"));
   }, [isDesktop]);
+  // ── Top bar (Chris 2026-12-02). The shell draws a bar for PricePoint on
+  // desktop and over the split-view pane, the same navy and the same two rows
+  // as Blueprint's, so the two apps read as one product side by side. The
+  // level / wins / hits row lives in it (it was a card at the top of three
+  // views), and so does the bell. No slot (phones) = the old card and bell. ──
+  const [ppBarSlot, setPpBarSlot] = useState(null);
+  useEffect(() => {
+    setPpBarSlot(topBarSlotId ? document.getElementById(topBarSlotId) : null);
+  }, [topBarSlotId, isDesktop]);
+  const bellInBar = !!ppBellSlot || !!ppBarSlot;
   const openNotifications = async () => {
     const result = await fetchNotifications(playerId, true);
     if (result) { setNotifications(result.notifications || []); setUnreadCount(result.unreadCount || 0); }
     setShowNotifDrawer(true);
   };
-  const renderBellButton = (size = 36) => (
+  // onBar: the bell as it sits on the navy top bar (white on a white wash).
+  const renderBellButton = (size = 36, onBar = false) => (
     <button onClick={openNotifications} aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"} style={{
       position: "relative", width: size, height: size, borderRadius: 9999,
-      background: `${T.accent}12`, border: `1px solid ${T.accent}30`, cursor: "pointer",
+      background: onBar ? "rgba(255,255,255,0.12)" : `${T.accent}12`, border: `1px solid ${onBar ? "rgba(255,255,255,0.3)" : `${T.accent}30`}`, cursor: "pointer",
       display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, padding: 0,
     }}>
-      <Icon name="bell" size={size > 32 ? 16 : 15} style={{ color: T.accent }} />
+      <Icon name="bell" size={size > 32 ? 16 : 15} style={{ color: onBar ? "#fff" : T.accent }} />
       {unreadCount > 0 && (
         <div style={{
           position: "absolute", top: -2, right: -2, minWidth: 16, height: 16,
           borderRadius: 8, background: T.red || "#e5484d", color: "#fff",
           fontSize: 9, fontWeight: 800, fontFamily: FONT,
           display: "flex", alignItems: "center", justifyContent: "center",
-          padding: "0 4px", border: `2px solid ${T.card}`, boxSizing: "border-box",
+          padding: "0 4px", border: `2px solid ${onBar ? "#0B2545" : T.card}`, boxSizing: "border-box",
         }}>{unreadCount > 9 ? "9+" : unreadCount}</div>
       )}
     </button>
   );
+
+  const renderTopBar = () => {
+    // Bar palette: white type on the navy (mint / gold / sky standing in for
+    // green / gold / blue, as in Blueprint's bar); the page palette otherwise.
+    const B = navyBar
+      ? { text: "#fff", ter: "rgba(255,255,255,0.68)", accent: "#9DBBFF", green: "#7CF0B4", gold: "#FFD479", track: "rgba(255,255,255,0.14)", fill: "linear-gradient(90deg, #3B6BF5, #9DBBFF)" }
+      : { text: T.text, ter: T.textTertiary, accent: T.accent, green: T.green, gold: "#D9A21B", track: T.inputBg, fill: "linear-gradient(90deg, #3B6BF5, #2B4FCE)" };
+    const roomy = !fill; // the full desktop bar; the split pane's is narrower
+    const tabLabel = { daily: "Daily", free: "Sold", live: "For Sale", stats: "Stats", board: "Board" }[currentTab];
+    const stat = (label, value, { sub, icon, color } = {}) => (
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minWidth: 0, flex: 1 }}>
+        <div style={{ fontSize: 10, color: B.ter, fontWeight: 600, letterSpacing: 1.2, fontFamily: FONT, textTransform: "uppercase", marginBottom: 3, whiteSpace: "nowrap" }}>{label}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: roomy ? 17 : 15, fontWeight: 700, color: B.text, fontFamily: FONT, letterSpacing: "-0.02em", whiteSpace: "nowrap", minWidth: 0, maxWidth: "100%" }}>
+          {icon && <span style={{ color, display: "flex", flexShrink: 0 }}><Icon name={icon} size={15} /></span>}
+          <span>{value}</span>
+          {sub && <span style={{ fontSize: 11, fontWeight: 600, color: B.ter, letterSpacing: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</span>}
+        </div>
+      </div>
+    );
+    return (
+      <div style={{ height: "100%", display: "flex", flexDirection: "column", fontFamily: FONT, position: "relative" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: roomy ? "0 32px" : "0 46px 0 14px", minHeight: roomy ? 44 : 40, flexShrink: 0 }}>
+          <span style={{ fontSize: 16, fontWeight: 800, letterSpacing: "-0.03em", color: B.text, whiteSpace: "nowrap" }}>PricePoint</span>
+          {tabLabel && <>
+            <span style={{ color: B.ter, fontSize: 13 }}>·</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: B.ter, whiteSpace: "nowrap" }}>{tabLabel}</span>
+          </>}
+          <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>{renderBellButton(30, navyBar)}</div>
+        </div>
+        <div onClick={() => setShowLevelModal(true)} onKeyDown={onKeyActivate(() => setShowLevelModal(true))} tabIndex={0} role="button"
+          aria-label={`Level ${currentLevel.level}, ${wins} wins, ${hits} hits. Open badges`}
+          style={{ flex: 1, minHeight: 0, display: "flex", alignItems: "center", padding: roomy ? "0 32px 3px" : "0 8px 3px", cursor: "pointer" }}>
+          {stat("Level", `Lv.${currentLevel.level}`, { sub: currentLevel.name, icon: currentLevel.icon, color: B.accent })}
+          {stat("Wins", wins, { icon: "trophy", color: B.gold })}
+          {stat("Hits", hits, { icon: "target", color: B.green })}
+          {roomy && stat("Badges", earnedBadges.length, { sub: `of ${badges.length}`, icon: "award", color: B.accent })}
+          {stat("XP", xp.toLocaleString("en-US"), { sub: nextLevel ? `/ ${nextLevel.req.toLocaleString("en-US")}` : "max level" })}
+        </div>
+        {/* XP toward the next level: the bar's own bottom edge. */}
+        <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3, background: B.track }}>
+          <div style={{ height: "100%", background: B.fill, borderRadius: "0 3px 3px 0", transition: "width 0.5s ease",
+            width: nextLevel ? `${((xp - currentLevel.req) / (nextLevel.req - currentLevel.req)) * 100}%` : "100%" }} />
+        </div>
+      </div>
+    );
+  };
 
   const renderListMapToggle = (accent, iconOnly) => (
     <div style={{ display: "inline-flex", background: T.inputBg, border: `1px solid ${T.cardBorder}`, borderRadius: 9999, padding: 3, flexShrink: 0 }}>
@@ -4459,7 +4540,11 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumb
     const datePill = showSoldDate ? fmtSoldPill(listing.soldDate) : null;
     // Under-contract homes stay in For Sale but wear a PENDING badge (orange,
     // Redfin's sash) instead of FOR SALE — you're still calling the final price.
-    if (badge === "FOR SALE" && listing.status === "pending") { badge = "PENDING"; badgeColor = T.orange; }
+    // forSaleCard is read BEFORE the relabel: a pending home is still a For
+    // Sale card (exact pin, live map). Reading the badge afterwards gave every
+    // pending home the Sold card's general-area picture, which can't be zoomed.
+    const forSaleCard = badge === "FOR SALE";
+    if (forSaleCard && listing.status === "pending") { badge = "PENDING"; badgeColor = T.orange; }
     const lastSoldLabel = showLastSold
       ? fmtMonthYear(details?.lastSoldDate || listing.lastSoldDate)
       : null;
@@ -4629,12 +4714,12 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumb
     // The rest of this card's pool on its location map: For Sale listings on
     // For Sale cards, sold homes on Sold cards (locations only, no prices).
     const mapNeighbors = Array.isArray(valuePool) && valuePool.length
-      ? { list: valuePool, color: badge === "FOR SALE" ? "e5484d" : "0f9e8e", selfZpid: listing.zpid }
+      ? { list: valuePool, color: forSaleCard ? "e5484d" : "0f9e8e", selfZpid: listing.zpid }
       : null;
     // Location rule (Christo 2026-10-09): For Sale = exact pin (it's public —
     // links carry only rounded coords, so take the pool's or details' exact
     // point when we have one); Sold/Daily/challenge = general area, always.
-    const isForSale = badge === "FOR SALE";
+    const isForSale = forSaleCard;
     const poolTwin = isForSale && listing.zpid && Array.isArray(valuePool)
       ? valuePool.find(l => l?.zpid && String(l.zpid) === String(listing.zpid) && l.latitude && l.longitude) : null;
     const exactPt = (!listing.approxLocation && listing.latitude && listing.longitude) ? { lat: listing.latitude, lng: listing.longitude }
@@ -4643,8 +4728,8 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumb
     const mapPoint = isForSale
       ? (exactPt ? { ...exactPt, approx: false } : { lat: listing.latitude, lng: listing.longitude, approx: true })
       : { lat: listing.latitude, lng: listing.longitude, approx: true };
-    const carousel = (noMapSlide) => (
-      <PhotoCarouselBase photos={mergedPhotos} fallbackPhoto={listing.photo} badge={badge} badgeColor={badgeColor} accent={accent} pType={pType} showExtras={showType} datePill={datePill} listing={listing} FONT={FONT} isDesktop={isDesktop} hideHoodPill={view === "live"} isLoadingDetails={isLoadingDetails} onShare={onShare} noMapSlide={noMapSlide} mapNeighbors={mapNeighbors} mapPoint={mapPoint} onMapOpen={isForSale && MAP_ENABLED && cardMap ? () => setFullMapOpen(true) : undefined}
+    const carousel = (noMapSlide, contain) => (
+      <PhotoCarouselBase contain={contain} photos={mergedPhotos} fallbackPhoto={listing.photo} badge={badge} badgeColor={badgeColor} accent={accent} pType={pType} showExtras={showType} datePill={datePill} listing={listing} FONT={FONT} isDesktop={isDesktop} hideHoodPill={view === "live"} isLoadingDetails={isLoadingDetails} onShare={onShare} noMapSlide={noMapSlide} mapNeighbors={mapNeighbors} mapPoint={mapPoint} onMapOpen={isForSale && MAP_ENABLED && cardMap ? () => setFullMapOpen(true) : undefined}
         photoHeight={compact ? `clamp(170px, calc(100dvh - ${cardChrome}px), 340px)` : undefined} />
     );
 
@@ -4668,31 +4753,141 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumb
       ) : null;
       const pillH = 68;
       const pillBase = { height: pillH, borderRadius: 9999, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", boxSizing: "border-box", fontFamily: FONT };
+      const liveMap = isForSale && MAP_ENABLED && cardMap;
+      const mapPanel = (style) => mapUrl && (
+        <div style={{ position: "relative", borderRadius: 16, overflow: "hidden", border: `1px solid ${T.cardBorder}`, background: "#e8eef2", ...style }}>
+          {liveMap ? (
+            <Suspense fallback={null}>
+              <div style={{ position: "absolute", inset: 0 }}>
+                <PPMapView listings={cardMap.pool} T={T} darkMode={darkMode} activeIdx={cardMap.activeIdx} onSelect={handleCardMapSelect} onUnsupported={() => {}} isDesktop={isDesktop} guessedZpids={liveGuessedZpids} height="100%" focusActive />
+              </div>
+            </Suspense>
+          ) : (
+            <img src={mapUrl} alt="Property location map" loading="lazy" decoding="async" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+          )}
+          <div style={{ position: "absolute", top: 12, left: 12, zIndex: 2, pointerEvents: "none", background: "rgba(0,0,0,0.7)", backdropFilter: "blur(8px)", borderRadius: 8, padding: "5px 12px", display: "flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 700, color: "#fff", fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase" }}>
+            <Icon name="map-pin" size={12} /> {mapPoint.approx && !liveMap ? "GENERAL AREA" : "LOCATION"}
+          </div>
+        </div>
+      );
+      // ── Two columns (Chris 2026-12-02): a rail on the left with the home,
+      // the prediction and the read on it; the whole photo on the right with
+      // the map under it. The photo keeps a 3:2 box and gives height back to
+      // the map on a short window; the read card scrolls inside the rail, so
+      // the page itself never does. ──
+      if (twoCol) {
+        const box = { background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16 };
+        const tileH = 62;
+        const tile = { ...pillBase, height: tileH, borderRadius: 14 };
+        const priceReadEl = view === "live" && valuePool ? renderPriceRead(listing, valuePool, details, T) : null;
+        const railDescEl = showExtras && desc ? (
+          <div style={{ minWidth: 0, background: T.inputBg, borderRadius: 10, padding: "12px 14px", border: `1px solid ${T.cardBorder}` }}>
+            {/* In full: the read card scrolls inside the rail, so there is
+                nothing to clamp and no Read more. */}
+            <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: 2, textTransform: "uppercase", fontFamily: MONO, color: T.textTertiary, marginBottom: 6 }}>Listing remarks</div>
+            <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.6, fontFamily: FONT }}>{renderHighlightedDesc(desc, T)}</div>
+          </div>
+        ) : null;
+        return (
+          <div ref={wideFillRef} style={{ display: "grid", gridTemplateColumns: `${twoColRail(availW)}px minmax(0, 1fr)`, gap: TWO_COL_GAP, alignItems: "stretch", minHeight: wideFillH || undefined, height: wideFillH >= WIDE_FILL_FIXED_MIN ? wideFillH : undefined }}>
+            <div style={{ minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", gap: 12 }}>
+              <div style={{ ...box, padding: "20px 20px 16px", flexShrink: 0 }}>
+                <div style={{ fontSize: 22, fontWeight: 700, color: T.text, letterSpacing: "-0.025em", lineHeight: 1.15, fontFamily: FONT, overflowWrap: "anywhere" }}>{showAddress ? listing.address : resolveNeighborhood(listing)}</div>
+                <div style={{ fontSize: 13, color: T.textSecondary, marginTop: 4, fontFamily: FONT, lineHeight: 1.4 }}>
+                  {showAddress ? `${resolveNeighborhood(listing)} · ${listing.city}, ${listing.state} ${listing.zip}` : `${listing.city}, ${listing.state} ${listing.zip}`}{showType && listing.propertyType ? ` · ${listing.propertyType}` : ""}
+                </div>
+                {fieldPill && (
+                  <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 5, color: T.textTertiary, minWidth: 0 }}>
+                    <Icon name="users" size={11} style={{ flexShrink: 0 }} />
+                    <span style={{ fontSize: 11.5, fontWeight: 500, fontFamily: FONT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{fieldPill}</span>
+                  </div>
+                )}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8, marginTop: 14 }}>
+                  {specs.map(([v, l], i) => (
+                    <div key={i} style={{ background: T.inputBg, borderRadius: 10, padding: "9px 0", textAlign: "center", border: `1px solid ${T.cardBorder}` }}>
+                      <div style={{ fontSize: 17, fontWeight: 700, color: T.text, fontFamily: FONT }}>{v || "—"}</div>
+                      <div style={{ fontSize: 9, color: T.textTertiary, marginTop: 2, fontFamily: MONO, letterSpacing: 1, textTransform: "uppercase" }}>{l}</div>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ height: 1, background: T.cardBorder, margin: "16px 0 12px" }} />
+                <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: 2, textTransform: "uppercase", fontFamily: MONO, color: T.textTertiary, marginBottom: 8 }}>{labelOverrides?.guessLabel || "What do you think it sold for?"}</div>
+                <div style={{ display: "grid", gridTemplateColumns: displayLp ? "repeat(2, minmax(0, 1fr))" : "1fr", gap: 8 }}>
+                  {displayLp && (
+                    <div style={{ ...tile, background: T.inputBg, border: `1px solid ${T.cardBorder}` }}>
+                      <OverlineLabel>LIST PRICE{listing.daysOnMarket > 0 ? ` · ${listing.daysOnMarket} DOM` : ""}</OverlineLabel>
+                      <div style={{ fontSize: 20, fontWeight: 800, color: T.text, marginTop: 1, whiteSpace: "nowrap", letterSpacing: "-0.02em" }}>{fmt(displayLp)}</div>
+                    </div>
+                  )}
+                  {priorCall ? (
+                    <div style={{ ...tile, background: T.inputBg, border: `2px solid ${accent}` }}>
+                      <OverlineLabel>YOUR CALL{priorCall.at ? ` · ${new Date(priorCall.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}</OverlineLabel>
+                      <div style={{ fontSize: 20, fontWeight: 800, color: T.text, marginTop: 1, whiteSpace: "nowrap", letterSpacing: "-0.02em" }}>{priorCall.guess ? fmt(priorCall.guess) : "Locked in"}</div>
+                    </div>
+                  ) : (
+                    <div onClick={() => { const el = document.getElementById(`pp-guess-${badge || "d"}`); if (el) el.focus(); }}
+                      style={{ ...tile, position: "relative", cursor: "text", background: T.inputBg, border: `2px solid ${guess ? T.cardBorder : accent}`, boxShadow: guess ? "none" : `0 0 12px ${accent}33`, transition: "border-color 0.2s" }}>
+                      <div style={{ fontSize: guess ? 21 : 16, fontWeight: guess ? 800 : 500, color: guess ? T.text : T.textTertiary, letterSpacing: guess ? "-0.02em" : 0, whiteSpace: "nowrap" }}>
+                        {guess ? `$${parseInt(guess).toLocaleString("en-US")}` : (guessPlaceholder || "Tap to enter price")}
+                      </div>
+                      <input id={`pp-guess-${badge || "d"}`} value={guess || ""} onChange={onGuessChange} onKeyDown={e => e.key === "Enter" && onGuess()} inputMode="numeric" autoComplete="off" aria-label={labelOverrides?.guessLabel || "Your guess"}
+                        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, fontSize: 18, border: "none", outline: "none", background: "none", cursor: "text" }}
+                        onFocus={e => e.target.parentElement.style.borderColor = accent} onBlur={e => e.target.parentElement.style.borderColor = guess ? T.cardBorder : accent} />
+                    </div>
+                  )}
+                </div>
+                <div style={{ marginTop: 8 }}>
+                  {priorCall ? (
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <PillButton onClick={priorCall.onOpen} secondary style={{ height: 50, padding: "0 16px", fontSize: 14, flex: 1 }}>See the board</PillButton>
+                      {priorCall.onEdit && <button onClick={priorCall.onEdit} style={{ background: "none", border: "none", padding: "0 6px", color: accent, fontSize: 13, fontWeight: 700, fontFamily: FONT, cursor: "pointer", flexShrink: 0 }}>Change my call</button>}
+                    </div>
+                  ) : (
+                    <PillButton onClick={onGuess} disabled={!guess} accent={accent === T.accent} tealAccent={accent === T.cyan} style={{ height: 50, padding: "0 16px", fontSize: 15 }}>{labelOverrides?.buttonLabel || "Final Answer"}</PillButton>
+                  )}
+                </div>
+                {!priorCall && (
+                  <div style={{ textAlign: "center", fontSize: 12, color: T.textSecondary, marginTop: 7, fontFamily: FONT, minHeight: 16, visibility: guess ? "visible" : "hidden" }}>{feedbackText}</div>
+                )}
+                {showZillowLink && listing.detailUrl && (
+                  <a href={listing.detailUrl.startsWith("http") ? listing.detailUrl : `https://www.zillow.com${listing.detailUrl}`} target="_blank" rel="noopener noreferrer"
+                    style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "10px 16px", marginTop: 10, borderRadius: 10, border: `1px solid ${T.cardBorder}`, background: T.inputBg, textDecoration: "none", color: T.textSecondary, fontSize: 12, fontWeight: 600, fontFamily: FONT }}>
+                    <Icon name="external-link" size={13} /> View Full Listing on {String(listing.detailUrl).includes("redfin.com") ? "Redfin" : "Zillow"}
+                  </a>
+                )}
+              </div>
+              {(priceReadEl || valueSignalsEl || railDescEl) && (
+                <div className="pp-rail-read" style={{ ...box, padding: 12, flex: "0 1 auto", minHeight: 96, overflowY: "auto", overscrollBehavior: "contain", display: "flex", flexDirection: "column", gap: 10 }}>
+                  {priceReadEl}
+                  {valueSignalsEl}
+                  {railDescEl}
+                </div>
+              )}
+            </div>
+            <div style={{ minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", gap: WIDE_GAP }}>
+              <div className="pp-wide-media" style={{ position: "relative", borderRadius: 16, overflow: "hidden", border: `1px solid ${T.cardBorder}`, background: "#0d1424", flex: mapUrl ? "0 1 auto" : "1 1 auto", aspectRatio: "3 / 2", minHeight: 240 }}>
+                <div style={{ position: "absolute", inset: 0 }}>{carousel(true, true)}</div>
+              </div>
+              {mapPanel({ flex: `1 0 ${TWO_COL_MAP_MIN}px`, minHeight: TWO_COL_MAP_MIN })}
+            </div>
+          </div>
+        );
+      }
+      // One column of room (900px up to the two-column switch): photo | map
+      // across the top. The row never grows taller than a 4:3 photo, so a tall
+      // window can't stretch the photo box into a crop.
+      const midW = Math.min(availW || 1060, 1060) - 32;
+      const midMediaMax = availW ? Math.round((mapUrl ? (midW - WIDE_GAP) * 0.6 : midW) * 0.75) : undefined;
       return (
         // Exactly window-height once measured (a very short window falls back
         // to growing + page scroll): the media row takes the slack, and when
         // space runs out the remarks | signals row scrolls inside the panel.
         <div ref={wideFillRef} style={{ display: "flex", flexDirection: "column", minHeight: wideFillH || undefined, height: wideFillH >= WIDE_FILL_FIXED_MIN ? wideFillH : undefined }}>
-          <div className="pp-wide-media" style={{ display: "grid", gridTemplateColumns: mapUrl ? WIDE_COLS : "1fr", gap: WIDE_GAP, flex: "1 1 auto", minHeight: wideFillH ? WIDE_MEDIA_MIN : WIDE_MEDIA_H }}>
-            <div style={{ position: "relative", borderRadius: 16, overflow: "hidden", border: `1px solid ${T.cardBorder}`, background: T.card }}>
+          <div className="pp-wide-media" style={{ display: "grid", gridTemplateColumns: mapUrl ? WIDE_COLS : "1fr", gap: WIDE_GAP, flex: "1 1 auto", minHeight: wideFillH ? WIDE_MEDIA_MIN : WIDE_MEDIA_H, maxHeight: midMediaMax && midMediaMax > WIDE_MEDIA_MIN ? midMediaMax : undefined }}>
+            <div style={{ position: "relative", borderRadius: 16, overflow: "hidden", border: `1px solid ${T.cardBorder}`, background: "#0d1424" }}>
               <div style={{ position: "absolute", inset: 0 }}>{carousel(true)}</div>
             </div>
-            {mapUrl && (
-              <div style={{ position: "relative", borderRadius: 16, overflow: "hidden", border: `1px solid ${T.cardBorder}`, background: "#e8eef2" }}>
-                {isForSale && MAP_ENABLED && cardMap ? (
-                  <Suspense fallback={null}>
-                    <div style={{ position: "absolute", inset: 0 }}>
-                      <PPMapView listings={cardMap.pool} T={T} darkMode={darkMode} activeIdx={cardMap.activeIdx} onSelect={handleCardMapSelect} onUnsupported={() => {}} isDesktop={isDesktop} guessedZpids={liveGuessedZpids} height="100%" focusActive />
-                    </div>
-                  </Suspense>
-                ) : (
-                  <img src={mapUrl} alt="Property location map" loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                )}
-                <div style={{ position: "absolute", top: 12, left: 12, zIndex: 2, pointerEvents: "none", background: "rgba(0,0,0,0.7)", backdropFilter: "blur(8px)", borderRadius: 8, padding: "5px 12px", display: "flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 700, color: "#fff", fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase" }}>
-                  <Icon name="map-pin" size={12} /> {mapPoint.approx && !(isForSale && MAP_ENABLED && cardMap) ? "GENERAL AREA" : "LOCATION"}
-                </div>
-              </div>
-            )}
+            {mapPanel()}
           </div>
           <div style={{ marginTop: WIDE_GAP, background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: "20px 24px 22px", flex: "0 1 auto", minHeight: 0, display: "flex", flexDirection: "column" }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: T.textSecondary, textAlign: "center", marginBottom: 10, fontFamily: FONT }}>{labelOverrides?.guessLabel || "What do you think it sold for?"}</div>
@@ -5123,7 +5318,7 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumb
             {result.detailUrl && (
               <a href={result.detailUrl.startsWith("http") ? result.detailUrl : `https://www.zillow.com${result.detailUrl}`} target="_blank" rel="noopener noreferrer"
                 style={{ display: "flex", width: "100%", boxSizing: "border-box", alignItems: "center", justifyContent: "center", gap: 6, padding: 12, marginBottom: 10, borderRadius: 9999, border: `1px solid ${T.cardBorder}`, background: "transparent", textDecoration: "none", color: T.textSecondary, fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: FONT, transition: "all 0.2s" }}
-                onMouseEnter={e => { e.currentTarget.style.borderColor = accent; e.currentTarget.style.color = T.text; }}
+                onMouseEnter={e => { e.currentTarget.style.borderColor = T.accent; e.currentTarget.style.color = T.text; }}
                 onMouseLeave={e => { e.currentTarget.style.borderColor = T.cardBorder; e.currentTarget.style.color = T.textSecondary; }}>
                 <Icon name="external-link" size={14} /> View on Zillow
               </a>
@@ -5156,12 +5351,14 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumb
   return (
     // No 100vh floor on desktop: inside the shell (40px bottom padding) it
     // made every PricePoint page scroll ~56px with nothing below the fold.
-    <div ref={ppRootRef} style={{ maxWidth: fill ? "none" : isDesktop ? (DESKTOP_VIEW_WIDTH[view] || 520) : 480, margin: "0 auto", width: "100%", minHeight: isDesktop ? undefined : "100vh", fontFamily: FONT, color: T.text, boxSizing: "border-box", position: "relative" }}>
+    <div ref={ppRootRef} style={{ maxWidth: fill ? "none" : isDesktop ? (twoCol && (view === "live" || view === "freeplay" || view === "challenge") ? TWO_COL_MAX : (DESKTOP_VIEW_WIDTH[view] || 520)) : 480, margin: "0 auto", width: "100%", minHeight: isDesktop ? undefined : "100vh", fontFamily: FONT, color: T.text, boxSizing: "border-box", position: "relative" }}>
       {ppBellSlot && createPortal(renderBellButton(32), ppBellSlot)}
+      {ppBarSlot && createPortal(renderTopBar(), ppBarSlot)}
       <style>{`
         /* The shell's global input::placeholder rule (white @15%, built for
            dark mode) made "Search any address…" invisible in light mode. */
         .pp-vs-fill > div:first-child { flex: 1; margin-top: 0 !important; }
+        .pp-rail-read > div { margin-top: 0 !important; flex-shrink: 0; }
         .pp-search-input::placeholder { color: var(--pp-ph, #6B7280) !important; opacity: 1 !important; font-weight: 400 !important; }
         @keyframes ppSpin { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }
         @keyframes ppFadeIn { from { opacity: 0 } to { opacity: 1 } }
@@ -5421,10 +5618,11 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumb
         </div>
       )}
 
-      {/* Persistent XP bar — visible on Free, Live, Stats. Scoreline row
+      {/* Persistent XP bar — visible on Free, Live, Stats (phones: on desktop
+          and in split view the same numbers sit in the top bar). Scoreline row
           (level · wins · hits · latest badges); XP progress is the card's
           bottom edge so the row stays one line tall. */}
-      {(view === "freeplay" || view === "live" || view === "tomorrow") && (
+      {!ppBarSlot && (view === "freeplay" || view === "live" || view === "tomorrow") && (
         <div onClick={() => setShowLevelModal(true)} onKeyDown={onKeyActivate(() => setShowLevelModal(true))} tabIndex={0} role="button" aria-label={`Level ${currentLevel.level}, ${wins} wins, ${hits} hits. Open badges`} style={{
           margin: IS_MOBILE ? "10px 12px 6px" : "16px 16px 12px", padding: IS_MOBILE ? "8px 12px 9px" : "10px 16px 11px", background: T.card,
           border: `1px solid ${T.cardBorder}`, borderRadius: 12, position: "relative", overflow: "hidden",
@@ -5631,7 +5829,7 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumb
                 Set name <Icon name="user" size={12} />
               </button>
             )}
-            {!ppBellSlot && renderBellButton()}
+            {!bellInBar && renderBellButton()}
           </div>
 
           {/* Admin-only: fire the prediction-resolution cron by hand. Hidden
@@ -5963,7 +6161,7 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumb
         <div style={{ padding: (IS_MOBILE ? "8px 12px 74px" : WIDE_VIEW_PAD), animation: "ppSlideUp 0.4s ease" }}>
           {/* Desktop: market line | search share one row on the same 3fr/2fr
               grid as the photo | map below (Christo 2026-10-07). */}
-          <div style={isDesktop ? { display: "grid", gridTemplateColumns: WIDE_COLS, gap: WIDE_GAP, alignItems: "center", marginBottom: 12 } : undefined}>
+          <div style={isDesktop ? { display: "grid", gridTemplateColumns: twoCol ? `${twoColRail(availW)}px minmax(0, 1fr)` : WIDE_COLS, gap: twoCol ? TWO_COL_GAP : WIDE_GAP, alignItems: "center", marginBottom: 12 } : undefined}>
           {/* One-row header (Christo 2026-09-30): market + filter left, count +
               (desktop) bell right. The FOR SALE overline is gone — the tab and
               the photo badge already say it. On mobile the bell lives in the
@@ -5989,9 +6187,9 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumb
               <span style={{ fontSize: 12, fontWeight: 600, color: liveRefresh.note ? T.textSecondary : T.red, fontFamily: FONT, whiteSpace: "nowrap" }}>{liveRefresh.note || `${liveRemaining} left`}</span>
               {renderRefreshButton(liveRefresh, refreshLiveListings, "Check for new listings")}
               </>}
-              {isDesktop && !ppBellSlot && renderBellButton()}
+              {isDesktop && !bellInBar && renderBellButton()}
               {(isDesktop || livePrediction) && MAP_ENABLED && liveListings.length > 0 && renderListMapToggle(T.red, true)}
-              {!isDesktop && !ppBellSlot && renderBellButton()}
+              {!isDesktop && !bellInBar && renderBellButton()}
             </div>
           </div>
           {/* ── Address search (A3): predict ANY property, not just the pool.
@@ -6620,7 +6818,7 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, onRunNumb
         <div style={{ padding: (IS_MOBILE ? "8px 12px 74px" : WIDE_VIEW_PAD), animation: "ppSlideUp 0.4s ease" }}>
           {/* Desktop: market line | search share one row on the same 3fr/2fr
               grid as the photo | map below (Christo 2026-10-07). */}
-          <div style={isDesktop ? { display: "grid", gridTemplateColumns: WIDE_COLS, gap: WIDE_GAP, alignItems: "center", marginBottom: 12 } : undefined}>
+          <div style={isDesktop ? { display: "grid", gridTemplateColumns: twoCol ? `${twoColRail(availW)}px minmax(0, 1fr)` : WIDE_COLS, gap: twoCol ? TWO_COL_GAP : WIDE_GAP, alignItems: "center", marginBottom: 12 } : undefined}>
           {/* One-row header (Christo 2026-09-30) — matches For Sale. */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8, ...(isDesktop ? { margin: 0, minHeight: 42, minWidth: 0 } : {}) }}>
             <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, fontSize: 13, fontFamily: FONT, whiteSpace: "nowrap" }}>
