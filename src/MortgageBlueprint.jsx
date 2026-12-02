@@ -760,7 +760,7 @@ function Spark({ data, color, w, h }) {
 // call sites reading as emphasized (darker body) without the tinted wash.
 // `onDismiss` makes it swipeable (Christo 2026-10-01): drag it sideways past
 // ~80px and it slides away. Whoever owns the note decides when it comes back.
-function Note({ children, color, strong, title, action, onClick, style, onDismiss }) {
+function Note({ children, color, strong, title, action, onClick, style, onDismiss, grip = true }) {
  const c = color || T.blue;
  const [dx, setDx] = useState(0);
  const [gone, setGone] = useState(false);
@@ -791,13 +791,13 @@ function Note({ children, color, strong, title, action, onClick, style, onDismis
    {action}
    {/* Swipe affordance: a faint grip on the right edge, plus a one-time
        nudge (slides a few px and back) until the first swipe ever. */}
-   {onDismiss && <span aria-hidden="true" style={{ flexShrink: 0, display: "flex", gap: 2, opacity: 0.35, marginRight: -4 }}>
+   {onDismiss && grip && <span aria-hidden="true" style={{ flexShrink: 0, display: "flex", gap: 2, opacity: 0.35, marginRight: -4 }}>
     <span style={{ width: 2, height: 14, borderRadius: 1, background: T.textTertiary }} />
     <span style={{ width: 2, height: 14, borderRadius: 1, background: T.textTertiary }} />
    </span>}
    {/* Swipe-only dismiss isn't reachable by keyboard or switch users. */}
    {onDismiss && <button type="button" aria-label="Dismiss" onClick={(e) => { e.stopPropagation(); onDismiss(); }}
-    style={{ flexShrink: 0, alignSelf: "flex-start", background: "none", border: "none", padding: 2, margin: "-2px -6px 0 0", color: T.textTertiary, cursor: "pointer", lineHeight: 0, borderRadius: 9999 }}>
+    style={{ flexShrink: 0, alignSelf: grip ? "flex-start" : "center", background: "none", border: "none", padding: 2, margin: grip ? "-2px -6px 0 0" : "0 -6px 0 0", color: T.textTertiary, cursor: "pointer", lineHeight: 0, borderRadius: 9999 }}>
     <Icon name="x" size={14} />
    </button>}
    {onDismiss && nudge && <style>{`@keyframes bp-note-nudge { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-16px); } 55% { transform: translateX(4px); } } .bp-note-nudge { animation: bp-note-nudge 0.9s ease 0.6s 1; }`}</style>}
@@ -2157,7 +2157,17 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [firstTimeBuyer, setFirstTimeBuyer] = useState(null);
  // LO identity — device-level, seeded from bp_lo_info (survives scenario
  // switches and sync; "Set once — applies to all scenarios" for real now).
- const loInfoSaved = (() => { try { return JSON.parse(localStorage.getItem("bp_lo_info") || "{}"); } catch { return {}; } })();
+ const loInfoSaved = (() => {
+  try {
+   const saved = JSON.parse(localStorage.getItem("bp_lo_info") || "{}") || {};
+   // The built-in company name lost its "Inc." (Chris 2026-12-01): the short
+   // name is the contact / brand spelling in both apps, the legal name stays
+   // on the license lines only. Every device saved the old default back to
+   // bp_lo_info, so read that one value as "never chosen".
+   if (saved.companyName === "Xpert Home Lending, Inc.") delete saved.companyName;
+   return saved;
+  } catch { return {}; }
+ })();
  // True only on the very first render of a fresh device (before the persist
  // effect writes the defaults back) — the signal that identity was never
  // customized here, so a signed-in LO should be seeded from their Ops profile.
@@ -2181,7 +2191,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Settings → Signature) and it's appended to worksheet emails as rendered
  // HTML instead of being escaped into the plain-text body.
  const loSigIsHtml = /<[a-z][\s\S]*>/i.test(loSignature);
- const [companyName, setCompanyName] = useState(loInfoSaved.companyName ?? "Xpert Home Lending, Inc.");
+ const [companyName, setCompanyName] = useState(loInfoSaved.companyName ?? "Xpert Home Lending");
  const [companyNmls, setCompanyNmls] = useState(loInfoSaved.companyNmls ?? "2179191");
  // (Effect must sit BELOW every const it references — TDZ in deps array
  //  crashed the 2026-07-05 deploy when it lived above companyName.)

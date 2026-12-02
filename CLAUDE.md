@@ -17,6 +17,11 @@
 - The RealStack shell drawer is the umbrella surface: it carries the
   RealStack logo/wordmark and short product names in its nav. It gets
   **no** badge — a platform doesn't badge its own products.
+- **Company name (Chris 2026-12-01):** "Xpert Home Lending" wherever the
+  company is shown as a contact or brand (the built-in default, contact
+  cards, signatures, flyers; Ops already does this). "Xpert Home Lending,
+  Inc." only on the license lines that carry the company NMLS #2179191
+  (Terms, Privacy, disclosures, email footers).
 - **"Homebase" is reserved** for a possible future borrower portal. Don't
   use it as a product name; note that `loan-pipeline` already uses
   `homebase*` as internal localStorage keys and a realtime topic.
