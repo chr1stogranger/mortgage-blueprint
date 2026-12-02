@@ -202,8 +202,8 @@ export default function OverviewTab(props) {
     { k: "tx", v: isRefi ? "Refinance" : "Purchase" },
     (city || propertyZip) && { k: "where", v: city || propertyZip },
     creditScore > 0 && { k: "fico", label: "FICO", v: creditScore },
-    (props.loanPurpose || props.propType) && { k: "occ", v: [OCC_SHORT[props.loanPurpose] || props.loanPurpose, PROP_SHORT[props.propType] || props.propType].filter(Boolean).join(" · ") },
-    props.loanType && { k: "loan", v: [props.loanType === "Conventional" ? "Conv." : props.loanType, props.term ? `${props.term} yr` : null].filter(Boolean).join(" ") },
+    (props.loanPurpose || props.propType) && { k: "occ", v: [OCC_SHORT[props.loanPurpose] || props.loanPurpose, PROP_SHORT[props.propType] || props.propType].filter(Boolean).join(" ") },
+    props.loanType && { k: "loan", v: [props.loanType === "Conventional" ? "Conv." : props.loanType, props.term ? `${props.term}` : null].filter(Boolean).join(" ") },
   ].filter(Boolean);
 
   // No paddingTop on the root below: the parent content spacer in
@@ -264,10 +264,16 @@ export default function OverviewTab(props) {
         collapsedBelow={!isDesktop && !stepMode ? (
           <div role="button" tabIndex={0} aria-label="Open Quick Start" onClick={() => toggleSetup(true)}
             onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleSetup(true); } }}
-            style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "8px 0 10px", cursor: "pointer" }}>
-            {setupChips.map(c => (
-              <span key={c.k} style={{ fontSize: 12.5, fontWeight: 600, fontFamily: FONT, color: T.text, background: T.card, border: `1px solid ${T.separator}`, borderRadius: 9999, padding: "5px 10px", whiteSpace: "nowrap" }}>
-                {c.label && <span style={{ color: T.textTertiary, fontWeight: 500, marginRight: 4 }}>{c.label}</span>}{c.v}
+            /* One line on an iPhone (Christo 2026-12-01): one bar with hairline
+               dividers instead of five chips (chip edges alone cost ~85px), and
+               the place is the item that gives way (ellipsis) when space runs out. */
+            style={{ display: "flex", flexWrap: "nowrap", alignItems: "center", margin: "8px 0 10px", padding: "6px 3px", cursor: "pointer", minWidth: 0,
+              background: T.card, border: `1px solid ${T.separator}`, borderRadius: 9999, boxShadow: T.cardShadow }}>
+            {setupChips.map((c, i) => (
+              <span key={c.k} style={{ fontSize: 11, fontWeight: 600, fontFamily: FONT, color: T.text, padding: "0 4px", whiteSpace: "nowrap", lineHeight: "16px",
+                borderLeft: i ? `1px solid ${T.separator}` : "none",
+                flexShrink: c.k === "where" ? 1 : 0, minWidth: c.k === "where" ? 28 : undefined, overflow: "hidden", textOverflow: "ellipsis" }}>
+                {c.label && <span style={{ color: T.textTertiary, fontWeight: 500, marginRight: 3 }}>{c.label}</span>}{c.v}
               </span>
             ))}
           </div>
