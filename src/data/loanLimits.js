@@ -302,7 +302,7 @@ export function normalizeState(state) {
  * @param {string} county County / parish / borough / planning-region name. Case,
  *   punctuation and the area-type suffix are ignored. A trailing USPS state
  *   abbreviation is also accepted for disambiguation, matching the app's own
- *   COUNTY_AMI key style ("Orange FL", "Suffolk MA"); when present it wins over
+ *   old county style ("Orange FL", "Suffolk MA"); when present it wins over
  *   the `state` argument, since it was written specifically to disambiguate.
  * @param {number|string} units 1-4 (anything else is clamped to 1).
  * @returns {{conforming:number, highBalance:number, isHighCost:boolean,

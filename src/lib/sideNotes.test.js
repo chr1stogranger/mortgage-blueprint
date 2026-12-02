@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SIDE_NOTES_DEFAULTS, normalizeSideNotes, parseYmd, toYmd, addDays, daysBetween, escrowSchedule, supplementalEstimate, keyDates, inDays, pmiByDown, pmiDropOff } from "./sideNotes.js";
+import { SIDE_NOTES_DEFAULTS, SIDE_CARD_IDS, cardLayout, moveCard, normalizeSideNotes, parseYmd, toYmd, addDays, daysBetween, escrowSchedule, supplementalEstimate, keyDates, inDays, pmiByDown, pmiDropOff } from "./sideNotes.js";
 
 const cents = (n) => Math.round(n * 100) / 100;
 
@@ -10,7 +10,7 @@ describe("normalizeSideNotes", () => {
   });
   it("keeps good values and drops bad ones", () => {
     const n = normalizeSideNotes({ sellerTaxes: "5000", ratified: "2026-12-01", apprDays: 12, loanDays: -3, lockDate: "2026-02-31", lockDays: 45 });
-    expect(n).toEqual({ sellerTaxes: 5000, ratified: "2026-12-01", apprDays: 12, loanDays: 17, lockDate: "", lockDays: 45 });
+    expect(n).toEqual({ sellerTaxes: 5000, ratified: "2026-12-01", apprDays: 12, loanDays: 17, lockDate: "", lockDays: 45, sheet: {} });
   });
   it("treats an empty seller bill as not entered, and zero as zero", () => {
     expect(normalizeSideNotes({ sellerTaxes: "" }).sellerTaxes).toBe(null);
@@ -178,5 +178,49 @@ describe("keyDates", () => {
   });
   it("words the countdown", () => {
     expect([inDays(0), inDays(1), inDays(12)]).toEqual(["today", "tomorrow", "in 12 days"]);
+  });
+});
+
+describe("cardLayout", () => {
+  it("starts with Loan notes on top and nothing folded", () => {
+    expect(cardLayout(null)).toEqual({ order: [...SIDE_CARD_IDS], closed: [] });
+    expect(cardLayout(null).order[0]).toBe("notes");
+  });
+  it("keeps a saved order, dropping what it doesn't know and repeats", () => {
+    const l = cardLayout({ order: ["dates", "bogus", "notes", "dates", ...SIDE_CARD_IDS.filter((x) => x !== "dates" && x !== "notes")], closed: ["tax", "nope", "tax"] });
+    expect(l.order.slice(0, 2)).toEqual(["dates", "notes"]);
+    expect(l.order).toHaveLength(SIDE_CARD_IDS.length);
+    expect(l.closed).toEqual(["tax"]);
+  });
+  it("slots in a card the saved order has never seen", () => {
+    const l = cardLayout({ order: ["dates", "tax", "notes"] });
+    expect([...l.order].sort()).toEqual([...SIDE_CARD_IDS].sort());
+    expect(l.order.slice(0, 2)).toEqual(["dates", "assets"]);
+    expect(l.order.indexOf("escrow")).toBe(l.order.indexOf("tax") + 1);
+    expect(l.order.indexOf("calc")).toBeGreaterThan(l.order.indexOf("seller"));
+  });
+});
+
+describe("moveCard", () => {
+  const order = ["notes", "tax", "seller", "dates"];
+  it("moves one place up or down", () => {
+    expect(moveCard(order, "dates", -1)).toEqual(["notes", "tax", "dates", "seller"]);
+    expect(moveCard(order, "notes", 1)).toEqual(["tax", "notes", "seller", "dates"]);
+  });
+  it("stays put at either end", () => {
+    expect(moveCard(order, "notes", -1)).toBe(order);
+    expect(moveCard(order, "dates", 1)).toBe(order);
+  });
+  it("steps over a card that isn't on screen", () => {
+    const shown = ["notes", "tax", "dates"];
+    expect(moveCard(order, "dates", -1, shown)).toEqual(["notes", "dates", "tax", "seller"]);
+    expect(moveCard(order, "tax", 1, shown)).toEqual(["notes", "seller", "dates", "tax"]);
+  });
+});
+
+describe("normalizeSideNotes sheet", () => {
+  it("keeps the calculator's cells and drops junk", () => {
+    expect(normalizeSideNotes({ sheet: { A1: "5", Z9: "x", B2: "=A1*2" } }).sheet).toEqual({ A1: "5", B2: "=A1*2" });
+    expect(normalizeSideNotes({ sheet: "nope" }).sheet).toEqual({});
   });
 });

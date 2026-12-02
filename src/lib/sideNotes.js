@@ -5,6 +5,7 @@
 // escrowSchedule, so the two can't disagree.
 //
 // Dates are local calendar days, never through UTC (that lands a day early).
+import { normalizeSheet } from "./miniSheet.js";
 
 /** What a scenario stores under `sideNotes`. Everything else in the panel is
  *  read from figures the Blueprint already has. */
@@ -15,7 +16,42 @@ export const SIDE_NOTES_DEFAULTS = Object.freeze({
   loanDays: 17,      // loan contingency, days from ratified
   lockDate: "",      // rate locked on, "YYYY-MM-DD"
   lockDays: 30,      // lock period
+  sheet: Object.freeze({}), // the Calculator card's cells, { A1: "typed text" } (lib/miniSheet.js)
 });
+
+// ── The panel's cards: which, in what order, which are folded shut ──
+// A person's own arrangement, kept on the device (never in the scenario):
+// the loan officer moving Dates up must not move it on the borrower's screen.
+export const SIDE_CARD_IDS = Object.freeze(["notes", "tax", "escrow", "mi", "dates", "assets", "income", "ami", "seller", "calc"]);
+export const SIDE_CARDS_KEY = "bp_side_notes_cards";
+
+/** Whatever was saved (or nothing) → { order, closed } holding every card once. */
+export function cardLayout(saved) {
+  const s = saved && typeof saved === "object" ? saved : {};
+  const known = (list) => (Array.isArray(list) ? list : []).filter((id, i, a) => SIDE_CARD_IDS.includes(id) && a.indexOf(id) === i);
+  const order = known(s.order);
+  // A card added since the order was saved goes where it sits by default:
+  // after the nearest earlier card that the saved order has.
+  SIDE_CARD_IDS.forEach((id, i) => {
+    if (order.includes(id)) return;
+    const before = SIDE_CARD_IDS.slice(0, i).reverse().find((x) => order.includes(x));
+    order.splice(before ? order.indexOf(before) + 1 : 0, 0, id);
+  });
+  return { order, closed: known(s.closed) };
+}
+
+/** Move a card one place up (-1) or down (1) among the cards on screen. */
+export function moveCard(order, id, dir, shown = order) {
+  const seen = order.filter((x) => shown.includes(x));
+  const at = seen.indexOf(id);
+  const other = seen[at + (dir < 0 ? -1 : 1)];
+  if (at < 0 || !other) return order;
+  const next = [...order];
+  const i = next.indexOf(id), j = next.indexOf(other);
+  next.splice(i, 1);
+  next.splice(j, 0, id);
+  return next;
+}
 
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -49,6 +85,7 @@ export function normalizeSideNotes(v) {
     loanDays: dayCount(s.loanDays, SIDE_NOTES_DEFAULTS.loanDays),
     lockDate: parseYmd(s.lockDate) ? s.lockDate : "",
     lockDays: dayCount(s.lockDays, SIDE_NOTES_DEFAULTS.lockDays),
+    sheet: normalizeSheet(s.sheet),
   };
 }
 

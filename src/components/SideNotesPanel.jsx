@@ -1,15 +1,20 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon";
-import { toYmd, parseYmd, inDays } from "../lib/sideNotes.js";
+import { toYmd, parseYmd, inDays, SIDE_CARDS_KEY, cardLayout, moveCard } from "../lib/sideNotes.js";
 import { evalCalcLines, formatCalc } from "../lib/noteCalc.js";
+import { SHEET_COLS, evalSheet, sheetRows } from "../lib/miniSheet.js";
 
 // ── Side Notes — the docked right panel (Chris 2026-12-01) ──
 // The old spreadsheet's "Side Notes" column: reference cards that sit beside
 // the Blueprint instead of inside it: Property tax, Escrow account, Mortgage
 // insurance, Dates, Assets, Income, Area median income, Seller net (when a
-// home is being sold) and Loan notes.
+// home is being sold), Loan notes and a Calculator.
+//
+// Each card folds shut from its header and moves up or down with its arrows.
+// That arrangement is the person's own, kept on the device (lib/sideNotes.js
+// cardLayout); it never travels with the scenario or to a follower.
 //
 // Views, not copies. Every figure is one the Blueprint already calculates
 // (MortgageBlueprint hands them in as `tax`, `escrow`, `mi`, `dates`,
@@ -38,7 +43,8 @@ const fmtDay = (d) => (d ? d.toLocaleDateString("en-US", { weekday: "short", mon
 const fmtMonth = (d) => (d ? d.toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "");
 const yearsIn = (n) => { const y = Math.floor(n / 12), m = n % 12; return [y ? `${y} yr` : "", m ? `${m} mo` : ""].filter(Boolean).join(" "); };
 
-const CARDS = [["tax", "Taxes"], ["escrow", "Escrow"], ["mi", "PMI"], ["dates", "Dates"], ["assets", "Assets"], ["income", "Income"], ["ami", "AMI"], ["seller", "Seller"], ["notes", "Notes"]];
+const CHIP = { notes: "Notes", tax: "Taxes", escrow: "Escrow", mi: "PMI", dates: "Dates", assets: "Assets", income: "Income", ami: "AMI", seller: "Seller", calc: "Calc" };
+const readLayout = () => { try { return cardLayout(JSON.parse(localStorage.getItem(SIDE_CARDS_KEY) || "null")); } catch { return cardLayout(null); } };
 // How a row of income was averaged, in the Income tab's own words.
 const INCOME_METHOD = { override: "set by hand", YTD: "YTD", "1Y+": "1-yr avg", "2Y+": "2-yr avg", "1Y_YTD": "1-yr + YTD", "2Y_YTD": "2-yr + YTD", auto: "average" };
 
@@ -113,36 +119,117 @@ function QuickNote({ onAdd }) {
  );
 }
 function Card({ id, title, sub, jump, jumpLabel, tag, children }) {
- const { T, showShared } = useContext(Look);
- // tag: "private" marks a card only the loan officer has; otherwise the
- // loan officer's cards say the client sees them.
- const shared = tag ? tag === "shared" : showShared;
+ const { T, docked, closed, onFold, onMove, firstId, lastId } = useContext(Look);
+ // tag: Loan notes says who sees it ("private" / "shared"). Every other card
+ // is covered by the one line at the top of the panel.
+ const shut = closed.has(id);
+ const size = docked ? 26 : 34;
+ const tagStyle = { display: "inline-flex", alignItems: "center", gap: 4, fontFamily: MONO, fontSize: 9, letterSpacing: "0.12em", color: T.textSecondary, whiteSpace: "nowrap", flexShrink: 0 };
+ const round = { width: size, height: size, border: "none", borderRadius: 9999, display: "grid", placeItems: "center", padding: 0, flexShrink: 0 };
+ const mover = (dir, edge) => (
+  <button type="button" onClick={() => onMove(id, dir)} disabled={edge} aria-label={`Move ${title} ${dir < 0 ? "up" : "down"}`} title={dir < 0 ? "Move up" : "Move down"}
+   style={{ ...round, background: "transparent", color: T.textSecondary, opacity: edge ? 0.28 : 1, cursor: edge ? "default" : "pointer" }}>
+   <Icon name={dir < 0 ? "arrow-up" : "arrow-down"} size={14} />
+  </button>
+ );
  return (
   <section data-side-card={id} aria-label={title}
    style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, boxShadow: T.cardShadow, overflow: "hidden", flexShrink: 0 }}>
-   <div style={{ display: "flex", alignItems: "center", gap: 8, background: T.subHead, borderBottom: `1px solid ${T.subHeadBorder}`, padding: "8px 10px 8px 14px", minHeight: 40, boxSizing: "border-box" }}>
-    <div style={{ flex: 1, minWidth: 0, color: T.subHeadText, fontWeight: 700 }}>
-     {title}{sub ? <span style={{ fontWeight: 500, color: T.textSecondary }}> {sub}</span> : null}
-    </div>
-    {shared && (
-     <span title="The client sees this card on their Blueprint" style={{ display: "inline-flex", alignItems: "center", gap: 4, fontFamily: MONO, fontSize: 9, letterSpacing: "0.12em", color: T.textSecondary }}>
-      <Icon name="eye" size={12} />SHARED
+   <div style={{ display: "flex", alignItems: "center", gap: 4, background: T.subHead, borderBottom: shut ? "none" : `1px solid ${T.subHeadBorder}`, padding: "6px 8px 6px 8px", minHeight: 40, boxSizing: "border-box" }}>
+    <button type="button" onClick={() => onFold(id)} aria-expanded={!shut} title={shut ? "Show this card" : "Hide this card"}
+     style={{ flex: 1, minWidth: 0, minHeight: size, display: "flex", alignItems: "center", gap: 6, border: "none", background: "transparent", padding: "0 4px 0 2px", textAlign: "left", fontFamily: FONT, fontSize: 13, fontWeight: 700, color: T.subHeadText, cursor: "pointer" }}>
+     <Icon name={shut ? "chevron-right" : "chevron-down"} size={15} />
+     <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      {title}{sub ? <span style={{ fontWeight: 500, color: T.textSecondary }}> {sub}</span> : null}
+     </span>
+    </button>
+    {tag === "shared" && (
+     <span title="Visible to client is on in Notes, so the client sees this card too" style={tagStyle}>
+      <Icon name="eye" size={12} />CLIENT SEES THIS
      </span>
     )}
     {tag === "private" && (
-     <span title="Only you see this card. Turn on Visible to client in Notes to share it." style={{ display: "inline-flex", alignItems: "center", gap: 4, fontFamily: MONO, fontSize: 9, letterSpacing: "0.12em", color: T.textSecondary }}>
+     <span title="Only you see this card. Turn on Visible to client in Notes to share it." style={tagStyle}>
       <Icon name="lock" size={12} />ONLY YOU
      </span>
     )}
     {jump && (
      <button type="button" onClick={jump} aria-label={jumpLabel} title={jumpLabel}
-      style={{ width: 26, height: 26, border: "none", borderRadius: 9999, background: `${T.blue}1F`, color: T.blue, display: "grid", placeItems: "center", padding: 0, cursor: "pointer", flexShrink: 0 }}>
+      style={{ ...round, background: `${T.blue}1F`, color: T.blue, cursor: "pointer" }}>
       <Icon name="arrow-right" size={13} />
      </button>
     )}
+    {mover(-1, id === firstId)}
+    {mover(1, id === lastId)}
    </div>
-   {children}
+   {shut ? null : children}
   </section>
+ );
+}
+// ── Calculator: a three-column sheet (lib/miniSheet.js) ──
+// A cell shows its answer until it is clicked, then what was typed. The text
+// being typed lives here and is handed up when the cell is left, so a
+// keystroke never re-renders the Blueprint.
+function Sheet({ cells, vars, readOnly, onSet, onClear }) {
+ const { T } = useContext(Look);
+ const [edit, setEdit] = useState(null);   // { ref, text } while a cell has focus
+ const gridRef = useRef(null);
+ const results = useMemo(() => evalSheet(cells, vars), [cells, vars]);
+ const rows = sheetRows(cells);
+ const used = Object.keys(cells).length > 0;
+ const commit = (ref, text) => { const t = text.trim(); if ((cells[ref] || "") !== t) onSet(ref, t); };
+ const focusCell = (ref) => requestAnimationFrame(() => gridRef.current?.querySelector(`[data-cell="${ref}"]`)?.focus());
+ const line = `1px solid ${T.separator}`;
+ const head = { ...labelOf(T), fontSize: 9, textAlign: "center", padding: "3px 0", background: T.subFoot };
+ return (
+  <>
+   <div ref={gridRef} role="grid" aria-label="Calculator" style={{ display: "grid", gridTemplateColumns: `26px repeat(${SHEET_COLS.length}, minmax(0, 1fr))`, borderBottom: line }}>
+    <span style={{ ...head, borderBottom: line }} />
+    {SHEET_COLS.map((c) => <span key={c} style={{ ...head, borderLeft: line, borderBottom: line }}>{c}</span>)}
+    {Array.from({ length: rows }, (_, i) => i + 1).map((row) => (
+     <Fragment key={row}>
+      <span style={{ ...head, display: "grid", placeItems: "center", borderBottom: row === rows ? "none" : line }}>{row}</span>
+      {SHEET_COLS.map((col) => {
+       const ref = col + row;
+       const r = results[ref];
+       const mine = edit?.ref === ref;
+       const shownText = mine ? edit.text : !r ? "" : r.type === "text" ? cells[ref] : r.type === "error" ? "?" : formatCalc(r.value, r.kind);
+       const numeric = !mine && r && r.type !== "text";
+       return (
+        <input key={ref} data-cell={ref} type="text" aria-label={`Cell ${ref}`} readOnly={readOnly} autoComplete="off" spellCheck={false}
+         title={!mine && r?.type === "error" ? `Can't work this out: ${r.error}` : !mine && r?.type === "formula" ? cells[ref] : undefined}
+         value={shownText}
+         onFocus={(e) => { if (readOnly) return; setEdit({ ref, text: cells[ref] || "" }); const el = e.currentTarget; requestAnimationFrame(() => el.select()); }}
+         onChange={(e) => setEdit({ ref, text: e.target.value.slice(0, 200) })}
+         onBlur={() => { if (mine) { commit(ref, edit.text); setEdit(null); } }}
+         onKeyDown={(e) => {
+          if (readOnly) return;
+          if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); commit(ref, mine ? edit.text : cells[ref] || ""); if (row < 40) focusCell(col + (row + 1)); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); if (row > 1) focusCell(col + (row - 1)); }
+          else if (e.key === "Escape") { e.preventDefault(); setEdit(null); e.currentTarget.blur(); }
+         }}
+         style={{ width: "100%", minWidth: 0, height: 30, boxSizing: "border-box", border: "none", borderLeft: line, borderBottom: row === rows ? "none" : line, borderRadius: 0,
+          outline: mine ? `2px solid ${T.blue}` : "none", outlineOffset: -2, background: mine ? T.inputBg : "transparent", padding: "0 7px",
+          fontFamily: FONT, fontSize: 12.5, fontWeight: numeric && r.type === "formula" ? 700 : 500, textAlign: numeric ? "right" : "left",
+          color: !mine && r?.type === "error" ? T.orange : T.text }} />
+       );
+      })}
+     </Fragment>
+    ))}
+   </div>
+   <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 14px", fontSize: 12, color: T.textSecondary }}>
+    <span style={{ flex: 1, minWidth: 0 }}>
+     {readOnly ? "Bold figures are worked out from the other cells."
+      : <>Start a cell with = to do the math: <strong>=B1+B2</strong>, <strong>=B1*B3</strong>, <strong>=sum(B1:B5)</strong>.{vars && Object.keys(vars).length ? <> The loan's figures work by name: <strong>=price*20%</strong>.</> : null}</>}
+    </span>
+    {!readOnly && used && (
+     <button type="button" onClick={() => { if (window.confirm("Clear the calculator?")) onClear(); }}
+      style={{ minHeight: 28, border: `1px solid ${T.inputBorder}`, background: T.card, color: T.text, borderRadius: 9999, padding: "0 12px", fontFamily: FONT, fontSize: 12, fontWeight: 600, cursor: "pointer", flexShrink: 0 }}>
+      Clear
+     </button>
+    )}
+   </div>
+  </>
  );
 }
 
@@ -156,13 +243,35 @@ export default function SideNotesPanel({
  mi, assets, income, ami,
  seller = null,          // the home being sold, or null when there isn't one
  loanNotes = null,       // the Notes tab's page, or null when this person has none to see
+ sheet = null,           // the Calculator's cells, or null when this person has none to see
  onJump, onOpenRates, strip = null, onLocal, follow = null, Note,
 }) {
  const bodyRef = useRef(null);
  const chipsRef = useRef(null);
  const pickedRef = useRef(null);   // the chip last tapped, until the next scroll by hand
- const [active, setActive] = useState("tax");
  const [dragging, setDragging] = useState(false);
+
+ // ── My own arrangement: card order, and which are folded shut ──
+ const [layout, setLayout] = useState(readLayout);
+ useEffect(() => { try { localStorage.setItem(SIDE_CARDS_KEY, JSON.stringify(layout)); } catch { /* ignore */ } }, [layout]);
+ const has = { notes: !!loanNotes, seller: !!seller, calc: !!sheet };
+ const order = layout.order.filter((id) => has[id] !== false);
+ const closed = useMemo(() => new Set(layout.closed), [layout.closed]);
+ const [active, setActive] = useState(order[0]);
+ const onFold = (id) => setLayout((l) => ({ ...l, closed: l.closed.includes(id) ? l.closed.filter((x) => x !== id) : [...l.closed, id] }));
+ // A moved card stays under the pointer: its neighbours trade places around it.
+ const movedRef = useRef(null);
+ const onMove = (id, dir) => {
+  const card = bodyRef.current?.querySelector(`[data-side-card="${id}"]`);
+  movedRef.current = card ? { id, top: card.getBoundingClientRect().top } : null;
+  setLayout((l) => ({ ...l, order: moveCard(l.order, id, dir, order) }));
+ };
+ useLayoutEffect(() => {
+  const m = movedRef.current;
+  movedRef.current = null;
+  const card = m && bodyRef.current?.querySelector(`[data-side-card="${m.id}"]`);
+  if (card) bodyRef.current.scrollTop += card.getBoundingClientRect().top - m.top;
+ }, [layout.order]);
 
  // ── Where am I in the panel / follow the presenter ──
  const onLocalRef = useRef(onLocal);
@@ -239,7 +348,7 @@ export default function SideNotesPanel({
   ? { bg: T.card, text: T.text, sub: T.textTertiary, line: T.separator, chip: T.pillBg, chipText: T.textSecondary, on: T.cta || T.blue, onText: "#fff", btn: "transparent" }
   : { bg: "#0B2545", text: "#fff", sub: "rgba(255,255,255,0.72)", line: "rgba(255,255,255,0.14)", chip: "rgba(255,255,255,0.12)", chipText: "#fff", on: "#fff", onText: "#0B2545", btn: "rgba(255,255,255,0.1)" };
 
- const look = useMemo(() => ({ T, darkMode, showShared }), [T, darkMode, showShared]);
+ const look = { T, darkMode, docked, closed, onFold, onMove, firstId: order[0], lastId: order[order.length - 1] };
  const label = labelOf(T);
  const fieldStyle = fieldOf(T);
 
@@ -562,9 +671,11 @@ export default function SideNotesPanel({
  const amiCard = (
   <Card id="ami" title="Area median income" sub={ami.county ? `${ami.county} County` : ""} jump={onJump ? () => onJump("ami") : null} jumpLabel="Go to Income in the Blueprint">
    {ami.ami <= 0 ? (
-    <div style={pad}>{ami.county ? `No area median income on file for ${ami.county} County.` : "Pick the property's county to see its area median income."}</div>
+    <div style={pad}>{!ami.county ? "Pick the property's county to see its area median income."
+     : ami.split ? `${ami.county} County is split between two income areas, so the limit depends on the address. Look the address up in Fannie Mae's Area Median Income Lookup Tool.`
+     : `No area median income on file for ${ami.county} County.`}</div>
    ) : (<>
-    <Row l="Area median income" sub={ami.year ? `HUD ${ami.year}` : null}>{fmt0(ami.ami)}</Row>
+    <Row l="Area median income" sub={ami.year ? `FHFA ${ami.year}` : null}>{fmt0(ami.ami)}</Row>
     <Row l="80% of the median" sub="HomeReady limit" strong>{fmt0(ami.limit)}</Row>
     <Row l="Limit per month">{fmt0(ami.limit / 12)}</Row>
     <Row l="Qualifying income" sub={ami.income > 0 ? `${Math.round((ami.income / ami.ami) * 100)}% of the median` : null} last>
@@ -613,7 +724,20 @@ export default function SideNotesPanel({
    )}
   </Card>
  ) : null;
- const chips = CARDS.filter(([id]) => (id === "notes" ? !!loanNotes : id === "seller" ? !!seller : true));
+
+ // ── Calculator ──
+ const calcCard = sheet ? (
+  <Card id="calc" title="Calculator" sub="add, subtract, multiply, divide">
+   <Sheet cells={sheet.cells} vars={sheet.vars} readOnly={!sheet.onSet} onSet={sheet.onSet} onClear={sheet.onClear} />
+  </Card>
+ ) : null;
+ const cardOf = { notes: notesCard, tax: taxCard, escrow: escrowCard, mi: miCard, dates: datesCard, assets: assetsCard, income: incomeCard, ami: amiCard, seller: sellerCard, calc: calcCard };
+ const pickChip = (id) => {
+  pickedRef.current = id;
+  setActive(id);
+  if (closed.has(id)) onFold(id);
+  requestAnimationFrame(() => scrollToCard(id));
+ };
 
  const panel = (
   <aside aria-label="Side Notes" data-side-notes=""
@@ -637,11 +761,11 @@ export default function SideNotesPanel({
      </button>
     </div>
     <div ref={chipsRef} style={{ position: "relative", display: "flex", alignItems: "center", gap: 4, padding: "6px 12px 8px", borderTop: `1px solid ${H.line}`, overflowX: "auto", scrollbarWidth: "none" }}>
-     {chips.map(([id, name]) => (
-      <button key={id} type="button" onClick={() => { pickedRef.current = id; setActive(id); scrollToCard(id); }} aria-pressed={active === id}
+     {order.map((id) => (
+      <button key={id} type="button" onClick={() => pickChip(id)} aria-pressed={active === id}
        style={{ border: "none", borderRadius: 9999, padding: docked ? "5px 12px" : "8px 14px", fontFamily: FONT, fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", cursor: "pointer",
         flexShrink: 0, background: active === id ? H.on : H.chip, color: active === id ? H.onText : H.chipText }}>
-       {name}
+       {CHIP[id]}
       </button>
      ))}
     </div>
@@ -663,15 +787,13 @@ export default function SideNotesPanel({
     </div>
    )}
    <div ref={bodyRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", position: "relative", padding: "12px 14px calc(18px + env(safe-area-inset-bottom, 0px))", display: "flex", flexDirection: "column", gap: 12, pointerEvents: dragging ? "none" : "auto" }}>
-    {taxCard}
-    {escrowCard}
-    {miCard}
-    {datesCard}
-    {assetsCard}
-    {incomeCard}
-    {amiCard}
-    {sellerCard}
-    {notesCard}
+    {showShared && (
+     <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.textSecondary, padding: "0 2px", marginBottom: -4, flexShrink: 0 }}>
+      <Icon name="eye" size={13} />
+      <span>Your client sees these cards on their Blueprint too{loanNotes ? ". Loan notes says who sees it." : "."}</span>
+     </div>
+    )}
+    {order.map((id) => <Fragment key={id}>{cardOf[id]}</Fragment>)}
    </div>
   </aside>
  );
