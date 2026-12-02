@@ -504,8 +504,10 @@ export default function UnifiedHeader({
       right: rightInset,
       zIndex: 900,
       background: darkMode ? "rgba(5,5,5,0.92)" : navyBar ? HEADER_NAVY : "#FFFFFF",
-      backdropFilter: "blur(20px) saturate(180%)",
-      WebkitBackdropFilter: "blur(20px) saturate(180%)",
+      // iOS 26 Safari tints the status-bar strip from a solid fixed bar at the
+      // top; a backdrop filter makes it ignore the bar (strip went light over
+      // the navy). The navy bar is opaque anyway, so the blur bought nothing.
+      ...(navyBar && !darkMode ? {} : { backdropFilter: "blur(20px) saturate(180%)", WebkitBackdropFilter: "blur(20px) saturate(180%)" }),
       borderBottom: `1px solid ${T.separator}`,
       transition: "left 0.2s",
       fontFamily: FONT,

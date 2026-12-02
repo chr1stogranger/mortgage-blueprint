@@ -55,9 +55,12 @@ export default function MobileTabBar({ items, activeId, onSelect, T, maxWidth = 
     // above the bar (Chris 2026-11-21). Unmount sets it back to 0.
     <div ref={(el) => { try { document.documentElement.style.setProperty("--bp-tab-bar-top", el ? `${Math.max(0, Math.round(window.innerHeight - el.getBoundingClientRect().top))}px` : "0px"); } catch { /* no DOM */ } }} style={{
       position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 100,
-      background: T.sideBg || T.card, borderTop: `1px solid ${T.cardBorder}`,
-      backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)",
-      paddingBottom: "env(safe-area-inset-bottom, 0px)",
+      // Solid, no backdrop filter (2026-12-01): iOS 26 Safari tints the strip
+      // around its floating toolbar from a solid fixed bar at the bottom, and
+      // ignores a blurred one, which left a light band under the tabs. The
+      // home-indicator gap is trimmed to 60%: the full inset read as dead space.
+      background: T.card || T.sideBg, borderTop: `1px solid ${T.cardBorder}`,
+      paddingBottom: "calc(env(safe-area-inset-bottom, 0px) * 0.6)",
     }}>
       <div role="tablist" aria-label="Sections" style={{ display: "flex", maxWidth, margin: "0 auto", width: "100%" }}>
         {items.map((it) => {
