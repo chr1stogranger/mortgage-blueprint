@@ -445,6 +445,10 @@ export default function CalculatorContent(props) {
   // Legend rows for the donut — principal / interest / tax / insurance (+ MI when present)
   // The compact 5-pillar (3 on refi) qualification row. Desktop renders it in
   // the right column's row 2; phones render it right under the loan strip.
+  // The Overview hides it on a purchase (`hidePillarRow`, Chris 2026-12-02):
+  // the Pre-Qualified? section with the house sits right under Monthly Payment
+  // there, so the row only repeated it. The loan strip then spans both columns.
+  const hidePillarRow = !!props.hidePillarRow;
   const renderPillars = (compact) => {
     const rp = repayPillar(calc, { fmt, pct, loanType });
     const rpSub = rp.sub.replace(" / ", "/");
@@ -1272,7 +1276,7 @@ export default function CalculatorContent(props) {
    {/* — row 2: Loan Amount / LTV / Cash to Close. Shares grid row 2 with the
        5-pillar row on the right, so the two line up top and bottom no matter
        what either column does above or below. */}
-   <div style={isDesktop ? { gridColumn: 1, gridRow: 2, display: "flex", flexDirection: "column", justifyContent: "flex-end", minWidth: 0 } : { order: 2 }}>
+   <div style={isDesktop ? { gridColumn: hidePillarRow ? "1 / -1" : 1, gridRow: 2, display: "flex", flexDirection: "column", justifyContent: "flex-end", minWidth: 0 } : { order: 2 }}>
    {/* Overline mirrors "Qualification · N Pillars" on the right so both row-2
        cells have identical structure (overline + tiles) and identical height. */}
    {isDesktop && <div style={{ fontSize: 11, fontWeight: 700, color: T.blue, letterSpacing: "0.12em", textTransform: "uppercase", fontFamily: FONT, marginBottom: 8, paddingLeft: 2 }}>
@@ -1335,7 +1339,7 @@ export default function CalculatorContent(props) {
      </div>
     ))}
    </div>
-   {!isDesktop && renderPillars(true)}
+   {!isDesktop && !hidePillarRow && renderPillars(true)}
    {/* PricePoint home card (Christo 2026-10-01): a real for-sale home in this
        ZIP, right after the screenshot stack so it never crowds it. */}
    {!isDesktop && !isRefi && props.onOpenApp && !props.loanStructureOnly && (
@@ -2167,10 +2171,10 @@ export default function CalculatorContent(props) {
    {/* — row 2: the compact 5-pillar row. Shares grid row 2 with the 3-stat
        row on the left. 28px circles, click to jump to the matching Qualify
        section. */}
-   <div style={isDesktop ? { gridColumn: 2, gridRow: 2, display: "flex", flexDirection: "column", justifyContent: "flex-end", minWidth: 0 } : { order: 5 }}>
+   {!hidePillarRow && <div style={isDesktop ? { gridColumn: 2, gridRow: 2, display: "flex", flexDirection: "column", justifyContent: "flex-end", minWidth: 0 } : { order: 5 }}>
    {isDesktop && renderPillars(false)}
 
-   </div>{/* end row 2 (right) */}
+   </div>}{/* end row 2 (right) */}
 
    {/* — row 3: Cash To Close Summary, opposite Payment Breakdown. Also
        alignSelf:start, so the two summary cards top-align and neither one

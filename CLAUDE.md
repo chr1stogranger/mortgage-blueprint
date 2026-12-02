@@ -212,11 +212,20 @@
   Pointers and field outlines do not reach inside the panel yet.
 
 ## Qualifying sections on the Overview (2026-12-02)
-- Order follows how Chris walks a client through it: Costs → **Pre-Qualified?**
-  → Assets → Credit → Debts → REO → Income → **Debt-to-Income (DTI)** →
-  **What Can I Qualify For?** → Tax Savings. `QualifyContent` renders all three
-  through its `part` prop (`pillars` / `dti` / `afford`); no `part` is the
-  standalone Qualify tab, which stacks them.
+- Order on a purchase (Chris 2026-12-02, after a mockup and an LLM council):
+  Quick Start → Monthly Payment → **Pre-Qualified?** → Add to this Blueprint →
+  Costs → Assets → Credit → Debts → REO → Income → **Debt-to-Income (DTI)** →
+  **What Can I Qualify For?** → Tax Savings. The payment comes first, and the
+  house is the next thing after it: under Costs it sat about seven phone
+  screens down, and above the payment it pushed the payment off the first
+  screen. A refinance keeps Pre-Qualified? after Costs, where it heads the
+  Qualifying step. `QualifyContent` renders all three through its `part` prop
+  (`pillars` / `dti` / `afford`); no `part` is the standalone Qualify tab,
+  which stacks them. The sidebar's jump list (`OVERVIEW_SECTIONS`) must match.
+- Monthly Payment's small "Qualification" pillar row is hidden on a purchase
+  in the Overview (`hidePillarRow` on `CalculatorContent`): the section right
+  under it and the top bar already show the pillars. The loan strip spans both
+  columns there. A refinance and the standalone Calculator tab keep the row.
 - Pre-Qualified? holds only the five pillars and the house they build
   (`src/components/PillarHouse.jsx`, CSS under `.bp-house` in `index.css`):
   each cleared pillar adds a stage (foundation, framing, walls, roof) and only

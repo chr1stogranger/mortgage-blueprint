@@ -6864,8 +6864,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // 13) Credit & Debts       — DebtsContent
   // 14) REO                  — ReoContent (only if they own other property)
   // 15) Income               — IncomeContent
-  // 16) Qualify              — QualifyContent's DTI section (the pillars moved
-  //                            up after Costs 2026-12-02; the step stayed here)
+  // 16) Qualify              — QualifyContent's DTI section (the pillars sit
+  //                            right under Monthly Payment on a purchase since
+  //                            2026-12-02; the step stayed here)
   // 17) Tax Savings          — TaxContent
   // 18) Equity               — AmortContent
 
@@ -9779,12 +9780,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const OVERVIEW_SECTIONS = [
   { id: "overview-setup",         label: "Quick Start" },
   { id: "overview-payment",       label: "Monthly Payment" },
-  ...(!isRefi ? [{ id: "overview-modules", label: "Add Sections" }] : []),
+  // Purchase: Pre-Qualified? sits right under Monthly Payment. Refi: after Costs.
+  ...(!isRefi ? [{ id: "overview-qualification", label: "Pre-Qualified?" }, { id: "overview-modules", label: "Add Sections" }] : []),
   ...(isRefi && loanType !== "HELOC" ? [{ id: "overview-refi", label: "Refi Summary" }] : []),
   ...(isRefi && showRefi3 && loanType !== "HELOC" ? [{ id: "overview-refi3", label: "3-Point Test" }] : []),
   { id: "overview-costs",         label: isRefi ? "Refi Costs" : "Costs" },
   ...(showRateLadder ? [{ id: "overview-rateladder", label: "Rate & Points" }] : []),
-  { id: "overview-qualification", label: "Pre-Qualified?" },
+  ...(isRefi ? [{ id: "overview-qualification", label: "Pre-Qualified?" }] : []),
   { id: "overview-assets",        label: "Assets" },
   { id: "overview-credit",        label: "Credit" },
   { id: "overview-debts",         label: "Debts" },

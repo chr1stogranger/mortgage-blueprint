@@ -429,8 +429,9 @@ export default function QualifyContent(props) {
   const affordTerm = _propAffordTerm > 0 ? _propAffordTerm : term;
   const affordLoanType = _propAffordLoanType || loanType;
   // The Overview renders this three times, one section each (Chris
-  // 2026-12-02): "pillars" (Pre-Qualified?, right after Costs), "dti"
-  // (Debt-to-Income) and "afford" (What Can I Qualify For?). No `part` is the
+  // 2026-12-02): "pillars" (Pre-Qualified?: right under Monthly Payment on a
+  // purchase, after Costs on a refinance), "dti" (Debt-to-Income) and
+  // "afford" (What Can I Qualify For?). No `part` is the
   // standalone Qualify tab, which stacks all three.
   const show = (p) => !part || part === p;
 

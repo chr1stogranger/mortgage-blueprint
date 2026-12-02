@@ -214,6 +214,17 @@ export default function OverviewTab(props) {
   // clear the fixed UnifiedHeader. Re-applying the safe-area inset here
   // double-counted it and left a large white gap at the top of the Overview.
   // (Christo 2026-05-27.)
+  // Pre-Qualified?: the five pillars and the house they build, nothing else.
+  // A purchase shows it right under Monthly Payment (Chris 2026-12-02, LLM
+  // council): the payment first, then the house, so nobody has to scroll past
+  // Costs to see it. A refinance keeps it after Costs, where it heads the
+  // Qualifying step.
+  const preQualSection = (
+    <CollapsibleSection compact={!isDesktop} title="Pre-Qualified?" T={T} id="overview-qualification" heroStyle={true}>
+      <QualifyContent {...props} part="pillars" />
+    </CollapsibleSection>
+  );
+
   return (
     // A visible fallback: null left a blank page for ~5s on slow 3G while the
     // lazy sections loaded right after the consent modal (QA 2026-10-27).
@@ -341,11 +352,22 @@ export default function OverviewTab(props) {
           </button>
         ) : null}>
         {isDesktop && <CalculatorContent {...props} loanStructureOnly={true} />}
-        <CalculatorContent {...props} loanStructureInQuickStart={true} />
+        {/* A purchase drops the small pillar row: the full Pre-Qualified?
+            section is the next thing on the page, and the top bar carries the
+            count. A refinance keeps the row (its pillars sit a step away). */}
+        <CalculatorContent {...props} loanStructureInQuickStart={true} hidePillarRow={!isRefi} />
       </CollapsibleSection>}
 
+      {/* ═══════════════════════════════════════
+          PRE-QUALIFIED? (purchase): right under Monthly Payment.
+          ═══════════════════════════════════════ */}
+      {!isRefi && <>
+        <SectionDivider T={T} />
+        {preQualSection}
+      </>}
+
       {/* PricePoint home card, desktop placement (phones render it inside the
-          payment section, right under the qualification pillars). */}
+          payment section, right under the loan strip). */}
       {isDesktop && props.onOpenApp && !isRefi && (
         <PricePointTeaser T={T} zip={propertyZip} city={city} style={{ marginTop: 12 }} onPlay={() => props.onOpenApp("pricepoint", "live")} />
       )}
@@ -432,16 +454,15 @@ export default function OverviewTab(props) {
 
       {vis("more") && <>
       {/* ═══════════════════════════════════════
-          SECTION 4: PRE-QUALIFIED? Right after Costs (Chris 2026-12-02: "that's
-          how I go through it"), and only the pillars with the house they
-          build. The sections after it fill the pillars in; DTI and What Can I
-          Qualify For? are their own sections after Income. Heads the
-          Qualifying step in refi steps.
+          SECTION 4 (REFI): PRE-QUALIFIED? after Costs, heading the Qualifying
+          step. A purchase renders it right under Monthly Payment instead. The
+          sections after it fill the pillars in; DTI and What Can I Qualify
+          For? are their own sections after Income.
           ═══════════════════════════════════════ */}
-      {!stepMode && <SectionDivider T={T} />}
-      <CollapsibleSection compact={!isDesktop} title="Pre-Qualified?" T={T} id="overview-qualification" heroStyle={true}>
-        <QualifyContent {...props} part="pillars" />
-      </CollapsibleSection>
+      {isRefi && <>
+        {!stepMode && <SectionDivider T={T} />}
+        {preQualSection}
+      </>}
 
       {/* ═══════════════════════════════════════
           SECTION 5: ASSETS
