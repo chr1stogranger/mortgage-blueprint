@@ -91,6 +91,12 @@ export default function CcPicker({
     setNote("Saved as your default CC on this device");
   };
 
+  // One person can sit on the team under two addresses (two roles, two
+  // emails): show the address then, so the two chips can be told apart.
+  const nameCount = {};
+  for (const c of chips) if (c.name) nameCount[low(c.name)] = (nameCount[low(c.name)] || 0) + 1;
+  const chipText = (c) => (!c.name ? c.email : nameCount[low(c.name)] > 1 ? `${c.name} · ${c.email}` : c.name);
+
   const label = { display: "block", fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: T.textTertiary, marginBottom: 6 };
   const chip = (isOn) => ({
     display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontFamily: FONT, fontWeight: 600,
@@ -112,7 +118,7 @@ export default function CcPicker({
               <button key={c.email} type="button" aria-pressed={isOn} onClick={() => toggle(c.email)}
                 title={[c.label, c.name ? c.email : ""].filter(Boolean).join(" · ")} style={chip(isOn)}>
                 <Icon name={isOn ? "check" : "plus"} size={12} />
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name || c.email}</span>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{chipText(c)}</span>
               </button>
             );
           })}
