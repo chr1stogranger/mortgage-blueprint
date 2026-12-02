@@ -8,11 +8,12 @@ import { evalCalcLines, formatCalc } from "../lib/noteCalc.js";
 // ── Side Notes — the docked right panel (Chris 2026-12-01) ──
 // The old spreadsheet's "Side Notes" column: reference cards that sit beside
 // the Blueprint instead of inside it: Property tax, Escrow account, Mortgage
-// insurance, Dates, Assets and Loan notes.
+// insurance, Dates, Assets, Income, Area median income, Seller net (when a
+// home is being sold) and Loan notes.
 //
 // Views, not copies. Every figure is one the Blueprint already calculates
 // (MortgageBlueprint hands them in as `tax`, `escrow`, `mi`, `dates`,
-// `assets`); the only new inputs are the handful under the scenario's
+// `assets`, `income`, `ami`, `seller`); the only new inputs are the handful under the scenario's
 // `sideNotes` (lib/sideNotes.js), which save and sync like any other field.
 // Loan notes is a window onto the Notes tab's own page (components/NotesTab):
 // same storage, same "Visible to client" switch, so a borrower's panel has the
@@ -37,7 +38,9 @@ const fmtDay = (d) => (d ? d.toLocaleDateString("en-US", { weekday: "short", mon
 const fmtMonth = (d) => (d ? d.toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "");
 const yearsIn = (n) => { const y = Math.floor(n / 12), m = n % 12; return [y ? `${y} yr` : "", m ? `${m} mo` : ""].filter(Boolean).join(" "); };
 
-const CARDS = [["tax", "Taxes"], ["escrow", "Escrow"], ["mi", "PMI"], ["dates", "Dates"], ["assets", "Assets"], ["notes", "Notes"]];
+const CARDS = [["tax", "Taxes"], ["escrow", "Escrow"], ["mi", "PMI"], ["dates", "Dates"], ["assets", "Assets"], ["income", "Income"], ["ami", "AMI"], ["seller", "Seller"], ["notes", "Notes"]];
+// How a row of income was averaged, in the Income tab's own words.
+const INCOME_METHOD = { override: "set by hand", YTD: "YTD", "1Y+": "1-yr avg", "2Y+": "2-yr avg", "1Y_YTD": "1-yr + YTD", "2Y_YTD": "2-yr + YTD", auto: "average" };
 
 // ── Small pieces ──
 // Module-level on purpose: defined inside the panel they would be new
@@ -150,11 +153,14 @@ export default function SideNotesPanel({
  readOnly = false,       // a borrower reads; the loan officer (or the owner) edits
  showShared = false,     // the loan officer sees which cards the client sees
  fmt2, tax, escrow, dates, notes, setNote, setClosing,
- mi, assets,
+ mi, assets, income, ami,
+ seller = null,          // the home being sold, or null when there isn't one
  loanNotes = null,       // the Notes tab's page, or null when this person has none to see
  onJump, onOpenRates, strip = null, onLocal, follow = null, Note,
 }) {
  const bodyRef = useRef(null);
+ const chipsRef = useRef(null);
+ const pickedRef = useRef(null);   // the chip last tapped, until the next scroll by hand
  const [active, setActive] = useState("tax");
  const [dragging, setDragging] = useState(false);
 
@@ -173,15 +179,26 @@ export default function SideNotesPanel({
    const cur = cards.find((c) => c.offsetTop + c.offsetHeight > top + 8) || cards[cards.length - 1];
    if (!cur) return;
    const off = Math.max(0, Math.min(1, (top - cur.offsetTop) / Math.max(1, cur.offsetHeight)));
-   // The last card can't always reach the top: at the bottom, it's the one.
+   // The last cards can't always reach the top. At the bottom it's the
+   // chip just tapped, when its card is one of those in view; else the last.
    const atEnd = top > 0 && top + el.clientHeight >= el.scrollHeight - 4;
-   setActive((atEnd ? cards[cards.length - 1] : cur).dataset.sideCard);
+   const picked = atEnd && pickedRef.current ? cards.find((c) => c.dataset.sideCard === pickedRef.current && c.offsetTop >= cur.offsetTop) : null;
+   setActive((picked || (atEnd ? cards[cards.length - 1] : cur)).dataset.sideCard);
    onLocalRef.current?.({ card: cur.dataset.sideCard, off: Math.round(off * 1000) / 1000 });
   };
   const onScroll = () => { if (!t) t = setTimeout(report, 250); };
+  // Scrolling by hand lets go of the tapped chip.
+  const letGo = () => { pickedRef.current = null; };
   el.addEventListener("scroll", onScroll, { passive: true });
+  el.addEventListener("wheel", letGo, { passive: true });
+  el.addEventListener("touchmove", letGo, { passive: true });
   report();
-  return () => { el.removeEventListener("scroll", onScroll); if (t) clearTimeout(t); };
+  return () => {
+   el.removeEventListener("scroll", onScroll);
+   el.removeEventListener("wheel", letGo);
+   el.removeEventListener("touchmove", letGo);
+   if (t) clearTimeout(t);
+  };
  }, []); // eslint-disable-line react-hooks/exhaustive-deps
  const scrollToCard = (id, off = 0, smooth = true) => {
   const el = bodyRef.current;
@@ -192,6 +209,15 @@ export default function SideNotesPanel({
  useEffect(() => {
   if (follow?.card) scrollToCard(follow.card, follow.off || 0);
  }, [follow?.card, follow?.off]); // eslint-disable-line react-hooks/exhaustive-deps
+ // More chips than fit: keep the active one in sight.
+ useEffect(() => {
+  const row = chipsRef.current;
+  const chip = row?.querySelector('[aria-pressed="true"]');
+  if (!row || !chip) return;
+  const left = chip.offsetLeft - 12, right = chip.offsetLeft + chip.offsetWidth + 12;
+  if (left < row.scrollLeft) row.scrollTo({ left, behavior: "smooth" });
+  else if (right > row.scrollLeft + row.clientWidth) row.scrollTo({ left: right - row.clientWidth, behavior: "smooth" });
+ }, [active]);
 
  const startResize = (e) => {
   e.preventDefault();
@@ -499,7 +525,95 @@ export default function SideNotesPanel({
    {loanNotes.onAdd && loanNotes.status === "ready" && <QuickNote onAdd={loanNotes.onAdd} />}
   </Card>
  ) : null;
- const chips = CARDS.filter(([id]) => id !== "notes" || loanNotes);
+
+ // ── Income: what counts toward qualifying ──
+ const pct1 = (r) => `${Number((r * 100).toFixed(1))}%`;
+ const smallPrint = { padding: "8px 14px", fontSize: 12, color: T.textSecondary };
+ const hasIncome = income.monthly > 0 || income.rows.length > 0;
+ const incomeCard = (
+  <Card id="income" title="Income" sub="used to qualify" jump={onJump ? () => onJump("income") : null} jumpLabel="Go to Income in the Blueprint">
+   {!hasIncome ? (
+    <div style={pad}>No income entered yet. Add it under Income to see what counts toward qualifying.</div>
+   ) : (<>
+    {income.rows.map((r) => (
+     <Row key={r.id} l={r.source || r.payType || "Income"}
+      sub={[income.showWho ? r.who : "", r.source ? r.payType : "", INCOME_METHOD[r.method]].filter(Boolean).join(", ")}>
+      {fmt2(r.monthly)}
+     </Row>
+    ))}
+    {income.other > 0 && <Row l="Other income">{fmt2(income.other)}</Row>}
+    {income.rental > 0 && <Row l="Rental income" sub="the part that counts">{fmt2(income.rental)}</Row>}
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, padding: "8px 14px", background: T.subFoot, borderBottom: income.dti ? `1px solid ${T.separator}` : "none" }}>
+     <Stat k="Monthly" v={fmt2(income.monthly)} color={T.blue} />
+     <Stat k="Yearly" v={fmt0(income.monthly * 12)} />
+    </div>
+    {income.dti ? (<>
+     <Row l="Housing and debts" sub="each month">{fmt2(income.dti.payments)}</Row>
+     <Row l="Debt to income" sub={`limit ${pct1(income.dti.max)}`} last>
+      <span style={{ color: income.dti.ratio <= income.dti.max ? T.green : T.orange }}>{pct1(income.dti.ratio)}</span>
+     </Row>
+    </>) : income.qualNote ? <div style={{ ...smallPrint, borderTop: `1px solid ${T.separator}` }}>{income.qualNote}</div> : null}
+   </>)}
+  </Card>
+ );
+
+ // ── Area median income: the limit behind HomeReady's 3% down ──
+ const amiGap = ami.limit - ami.income;
+ const amiCard = (
+  <Card id="ami" title="Area median income" sub={ami.county ? `${ami.county} County` : ""} jump={onJump ? () => onJump("ami") : null} jumpLabel="Go to Income in the Blueprint">
+   {ami.ami <= 0 ? (
+    <div style={pad}>{ami.county ? `No area median income on file for ${ami.county} County.` : "Pick the property's county to see its area median income."}</div>
+   ) : (<>
+    <Row l="Area median income" sub={ami.year ? `HUD ${ami.year}` : null}>{fmt0(ami.ami)}</Row>
+    <Row l="80% of the median" sub="HomeReady limit" strong>{fmt0(ami.limit)}</Row>
+    <Row l="Limit per month">{fmt0(ami.limit / 12)}</Row>
+    <Row l="Qualifying income" sub={ami.income > 0 ? `${Math.round((ami.income / ami.ami) * 100)}% of the median` : null} last>
+     {ami.income > 0 ? fmt0(ami.income) : quiet("Not entered")}
+    </Row>
+    {ami.income > 0 && (
+     <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "9px 14px", background: T.subFoot, borderTop: `1px solid ${T.separator}`, fontWeight: 700 }}>
+      <span style={{ color: T.text }}>{amiGap >= 0 ? "Under the limit" : "Over the limit"}</span>
+      <span style={{ color: amiGap >= 0 ? T.green : T.orange }}>{`by ${fmt0(Math.abs(amiGap))}`}</span>
+     </div>
+    )}
+    <div style={{ ...smallPrint, borderTop: `1px solid ${T.separator}` }}>
+     {!ami.eligible ? `HomeReady's 3% down doesn't apply to this loan. ${ami.why || ""}`
+      : ami.path === "fthb" ? (ami.under ? "3% down is open two ways: as a first-time buyer, and through HomeReady." : "3% down is open as a first-time buyer, which has no income limit.")
+      : ami.path === "homeready" ? "3% down is open through HomeReady. Only income used to qualify counts toward the limit."
+      : ami.income > 0 ? "Over the limit and not a first-time buyer, so the minimum down payment is 5%. Only income used to qualify counts, so leaving out a bonus or RSUs can bring it under."
+      : "Enter income to see whether HomeReady's 3% down is open."}
+    </div>
+   </>)}
+  </Card>
+ );
+
+ // ── Seller net: only when a home is being sold ──
+ const minus = (v) => (v > 0 ? `−${fmt0(v)}` : fmt0(0));
+ const signed = (v) => (v < 0 ? `−${fmt0(-v)}` : fmt0(v));
+ const sellerCard = seller ? (
+  <Card id="seller" title="Seller net" sub="home being sold" jump={onJump ? () => onJump("seller") : null} jumpLabel="Go to Seller Net in the Blueprint">
+   <Row l="Sale price">{fmt0(seller.price)}</Row>
+   <Row l="Mortgage payoff">{minus(seller.payoff)}</Row>
+   <Row l="Commission" sub={`${seller.commissionPct}%`}>{minus(seller.commission)}</Row>
+   <Row l="Transfer tax">{minus(seller.transferTax)}</Row>
+   <Row l="Escrow and title">{minus(seller.escrowTitle)}</Row>
+   <Row l="Other fees">{minus(seller.other)}</Row>
+   {seller.credit > 0 && <Row l="Credit to the buyer">{minus(seller.credit)}</Row>}
+   {seller.proration !== 0 && <Row l="Tax proration">{signed(-seller.proration)}</Row>}
+   <Row l="Net proceeds" sub={seller.gainsTax > 0 ? "before tax" : null} strong>{signed(seller.net)}</Row>
+   {seller.gainsTax > 0 && <Row l="Capital gains tax" sub="estimate">{minus(seller.gainsTax)}</Row>}
+   <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, padding: "8px 14px", background: T.subFoot }}>
+    <Stat k="Selling costs" v={fmt0(seller.costs)} />
+    <Stat k={seller.netAfterTax >= 0 ? "You keep" : "Shortfall"} v={signed(seller.netAfterTax)} color={seller.netAfterTax >= 0 ? T.green : T.orange} />
+   </div>
+   {seller.toPurchase > 0 && (
+    <div style={{ ...smallPrint, borderTop: `1px solid ${T.separator}` }}>
+     Counted under Assets as {fmt0(seller.toPurchase)} toward closing.
+    </div>
+   )}
+  </Card>
+ ) : null;
+ const chips = CARDS.filter(([id]) => (id === "notes" ? !!loanNotes : id === "seller" ? !!seller : true));
 
  const panel = (
   <aside aria-label="Side Notes" data-side-notes=""
@@ -522,11 +636,11 @@ export default function SideNotesPanel({
       <Icon name="x" size={docked ? 15 : 18} />
      </button>
     </div>
-    <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "6px 12px 8px", borderTop: `1px solid ${H.line}`, overflowX: "auto" }}>
+    <div ref={chipsRef} style={{ position: "relative", display: "flex", alignItems: "center", gap: 4, padding: "6px 12px 8px", borderTop: `1px solid ${H.line}`, overflowX: "auto", scrollbarWidth: "none" }}>
      {chips.map(([id, name]) => (
-      <button key={id} type="button" onClick={() => { setActive(id); scrollToCard(id); }} aria-pressed={active === id}
+      <button key={id} type="button" onClick={() => { pickedRef.current = id; setActive(id); scrollToCard(id); }} aria-pressed={active === id}
        style={{ border: "none", borderRadius: 9999, padding: docked ? "5px 12px" : "8px 14px", fontFamily: FONT, fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", cursor: "pointer",
-        background: active === id ? H.on : H.chip, color: active === id ? H.onText : H.chipText }}>
+        flexShrink: 0, background: active === id ? H.on : H.chip, color: active === id ? H.onText : H.chipText }}>
        {name}
       </button>
      ))}
@@ -554,6 +668,9 @@ export default function SideNotesPanel({
     {miCard}
     {datesCard}
     {assetsCard}
+    {incomeCard}
+    {amiCard}
+    {sellerCard}
     {notesCard}
    </div>
   </aside>

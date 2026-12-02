@@ -213,6 +213,7 @@ function freshPlans(rawPlans, blank) {
  });
 }
 // HUD 2024 Area Median Income by county/MSA for California DPA eligibility
+const COUNTY_AMI_YEAR = 2024;
 const COUNTY_AMI = {"Alameda":168500,"Contra Costa":168500,"Marin":168500,"San Francisco":168500,"San Mateo":168500,"Santa Clara":181300,"Napa":117400,"Solano":115300,"Sonoma":117200,"Los Angeles":98200,"Orange":98200,"Sacramento":106300,"El Dorado":106300,"Placer":106300,"Yolo":106300,"Riverside":84500,"San Bernardino":84500,"San Diego":106900,"Fresno":71800,"Kern":64400,"San Joaquin":84100,"Stanislaus":76100,"Santa Cruz":137400,"Monterey":97100,"Ventura":105300,"Santa Barbara":103000,"San Luis Obispo":103400,"Tulare":60500,"New York":114400,"Kings":114400,"Queens":114400,"Bronx":114400,"Richmond":114400,"Nassau":148600,"Suffolk":148600,"Westchester":114400,"Cook":98000,"DuPage":98000,"Lake":98000,"Will":98000,"Kane":98000,"Harris":89600,"Dallas":90000,"Tarrant":90000,"Collin":90000,"Denton":90000,"Travis":110300,"Maricopa":82800,"Pima":72000,"King":134600,"Snohomish":134600,"Pierce":96600,"Miami-Dade":68300,"Broward":68300,"Palm Beach":68300,"Hillsborough":75500,"Pinellas":75500,"Orange FL":72200,"Duval":81100,"Denver":108800,"Arapahoe":108800,"Jefferson":108800,"Adams":108800,"Douglas":108800,"Boulder":116300,"Suffolk MA":140200,"Middlesex":140200,"Norfolk MA":140200,"Essex MA":140200,"Philadelphia":89600,"Montgomery PA":89600,"Delaware PA":89600,"Bucks":89600,"Fulton":90700,"DeKalb":90700,"Gwinnett":90700,"Cobb":90700,"Wayne":73400,"Oakland MI":73400,"Macomb":73400,"Cuyahoga":70800,"Franklin OH":79200,"Hamilton OH":78800,"Fairfax":148600,"Arlington":148600,"Loudoun":148600,"Prince William":148600,"Montgomery MD":148600,"Prince Georges":148600,"Baltimore County":104300,"Howard":104300,"Mecklenburg":84700,"Wake":84700,"Durham":84700,"Hennepin":107800,"Ramsey":107800,"Dakota":107800,"Multnomah":95500,"Washington OR":95500,"Clackamas":95500,"Clark":75800,"Davidson":82900,"Shelby":67100,"Marion":73700,"Hamilton IN":73700,"St. Louis County":78200,"Jackson MO":78200,"Milwaukee":80400,"Dane":95700,"District of Columbia":148600};
 // Transfer-tax tiers + lookups live in data/transferTax.js.
 const MAX_DTI = { Conventional: 0.50, FHA: 0.57, Jumbo: 0.43, VA: 0.60, USDA: 0.50, HELOC: HELOC_RULES.maxDti };
@@ -7393,10 +7394,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   incomes.forEach(i => {
    if (i.end && i.end !== "") previousEmployerKeys.add(`${i.borrower}::${i.source || ""}`);
   });
-  const totalIncomeFromEntries = incomes.reduce((s, i) => {
-   if (previousEmployerKeys.has(`${i.borrower}::${i.source || ""}`)) return s;
+  // One row's qualifying monthly income and the method behind it. The total
+  // below and the Side Notes Income card both read this, so they can't differ.
+  const incomeMonthlyOf = (i) => {
    // Underwriter monthly override (lock next to $/mo on the Income tab).
-   if (i.moOverride !== undefined && i.moOverride !== null && i.moOverride !== "") return s + (Number(i.moOverride) || 0);
+   if (i.moOverride !== undefined && i.moOverride !== null && i.moOverride !== "") return { monthly: Number(i.moOverride) || 0, method: "override" };
    const isVariable = VARIABLE_PAY_TYPES.includes(i.payType);
    const ytd = Number(i.ytd) || 0;
    const yr1 = Number(i.py1) || 0;
@@ -7404,8 +7406,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const fromAmount = toMonthly(Number(i.amount) || 0, i.frequency);
    const sel = i.selection || (isVariable ? "2Y+" : "Amount");
 
-   if (sel === "Amount") return s + fromAmount;
-   if (sel === "YTD") return s + (ytd > 0 ? (ytd * 12 / monthsElapsed) / 12 : 0);
+   if (sel === "Amount") return { monthly: fromAmount, method: "Amount" };
+   if (sel === "YTD") return { monthly: ytd > 0 ? (ytd * 12 / monthsElapsed) / 12 : 0, method: "YTD" };
    // Averaging methods come from the SAME engine the Income tab displays
    // (finance.js computeIncomeMethods), so qualifying income / DTI can never
    // drift from the per-row $/mo figures — including the Fannie/Freddie
@@ -7413,19 +7415,24 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const methods = computeIncomeMethods({
     ytd: i.ytd, py1: i.py1, py2: i.py2, monthsElapsed, lumpSum: isLumpSumIncome(i),
    });
-   if (sel in methods) return s + methods[sel] / 12;
+   if (sel in methods) return { monthly: methods[sel] / 12, method: sel };
    // Legacy fallback: conservative auto-pick for variable pay (lower of yr1 vs 2yr-avg)
    if (isVariable) {
     if (yr1 > 0 && yr2 > 0) {
      const avg2 = (yr1 + yr2) / 2;
-     return s + Math.min(yr1, avg2) / 12;
+     return { monthly: Math.min(yr1, avg2) / 12, method: "auto" };
     }
-    if (yr1 > 0) return s + yr1 / 12;
-    if (yr2 > 0) return s + yr2 / 12;
-    if (ytd > 0) return s + ytd / 12;
+    if (yr1 > 0) return { monthly: yr1 / 12, method: "auto" };
+    if (yr2 > 0) return { monthly: yr2 / 12, method: "auto" };
+    if (ytd > 0) return { monthly: ytd / 12, method: "auto" };
    }
-   return s + fromAmount;
-  }, 0);
+   return { monthly: fromAmount, method: "Amount" };
+  };
+  // Current employers only, in the order they were entered.
+  const incomeRows = incomes
+   .filter(i => !previousEmployerKeys.has(`${i.borrower}::${i.source || ""}`))
+   .map(i => ({ id: i.id, borrower: i.borrower, source: i.source || "", payType: i.payType || "", ...incomeMonthlyOf(i) }));
+  const totalIncomeFromEntries = incomeRows.reduce((s, r) => s + r.monthly, 0);
   const monthlyIncome = totalIncomeFromEntries + otherIncome + otherIncome2;
   // REO DTI: Investment properties use 75% rental netting; Primary/Second Home full PITIA counted as debt
   // Only debts linked to INVESTMENT REOs are excluded from normal debt count
@@ -8504,7 +8511,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   return {
    dp, baseLoan, loan, fhaUp, vaFundingFee, autoVAFF, vaFFRate, usdaFee, ltv, pi, ins, yearlyTax, monthlyTax, pmiRate, autoPmiRate, monthlyPMI, monthlyMIP, fhaMipRate, usdaMI, monthlyMI,
    taxRate, autoTaxRate, taxableValue, baseTax, yearlyFixedAssess, effectiveTaxRate, exemption,
-   housingPayment, displayPayment: finalDisplayPayment, escrowAmount, purchEscTax, purchEscIns, monthlyIncome, employmentMonthlyIncome: totalIncomeFromEntries, qualifyingIncome, reoPositiveIncome, reoNegativeDebt, reoPrimaryDebt, reoInvestmentNet, annualIncome, totalAssetValue: totalAssetValueAll, totalForClosing: totalForClosingAll, totalReserves, saleProceedsAsset,
+   housingPayment, displayPayment: finalDisplayPayment, escrowAmount, purchEscTax, purchEscIns, monthlyIncome, employmentMonthlyIncome: totalIncomeFromEntries, incomeRows, qualifyingIncome, reoPositiveIncome, reoNegativeDebt, reoPrimaryDebt, reoInvestmentNet, annualIncome, totalAssetValue: totalAssetValueAll, totalForClosing: totalForClosingAll, totalReserves, saleProceedsAsset,
    subjectRent75, investRentalOffset, multiUnitRentalIncome, effectiveHousingForDTI, isInvestment, isMultiUnitPrimary, isRentalPrimary, rentalUnits,
    qualifyingDebts, totalMonthlyDebts, reoLinkedDebtIds, payoffAtClosing, totalPayment: finalTotalPayment, addDebt, updateDebt, removeDebt,
    confLimit, highBalLimit, countyLimit, limitYear: LIMIT_YEAR, loanCategory, maxDTI, maxDTIDefault, maxDTIOverridden: maxDtiOverride != null, yourDTI: finalYourDTI,
@@ -8515,7 +8522,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    govCharges, sectionH, buyerCommAmt, hoaTransferActual, totalClosingCosts, dailyInt, prepaidInt, prepaidIns, insRenewalAtClose, insRenewalDays, insRenewalMonth, insDocCondition,
    refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiNewEscrowPortion, sellerProration, autoPrepaidDays,
    totalPrepaids, initialEscrow, escrowTaxMonths, escrowInsMonths, closeMonth, totalPrepaidExp, totalCredits, cashToClose, emdAmt, emdCredit,
-   reserveMonths, reservesReq, ficoMin, ficoCheck, dtiCheck: finalDtiCheck, cashCheck: cashCheckAll, resCheck, minDPpct, recDPpct, dpWarning, threePctPath, threePctEligible, homeReadyLimit, amiAnnual, qualifyingAnnual, homeReadyRelevant: threePctEligible && !firstTimeBuyer && loanType === "Conventional" && homeReadyLimit > 0,
+   reserveMonths, reservesReq, ficoMin, ficoCheck, dtiCheck: finalDtiCheck, cashCheck: cashCheckAll, resCheck, minDPpct, recDPpct, dpWarning, threePctPath, threePctEligible, homeReadyLimit, homeReadyIncomeOk, amiAnnual, qualifyingAnnual, homeReadyRelevant: threePctEligible && !firstTimeBuyer && loanType === "Conventional" && homeReadyLimit > 0,
    yearlyInc, qualYearlyInc, taxIncomeOverridden, fedStdDeduction, stStdDeduction, fedPropTax, saltCap, mortIntDeductLimit, totalMortInt, deductibleLoanPct, fedMortInt, fedItemized,
    stateMortInt, stateItemized, schedATax, schedAMortInt, fedTaxBefore, fedTaxAfter, fedSavings,
    stateTaxBefore, stateTaxAfter, stateSavings, totalTaxSavings, monthlyTaxSavings,
@@ -10028,6 +10035,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    lifeNote: miKind === "mip" ? (miLtv > 0.90 ? "FHA mortgage insurance stays for the life of the loan when the down payment is under 10%." : "With 10% or more down, FHA mortgage insurance comes off after 11 years.")
     : miKind === "usda" ? "The USDA annual fee stays for the life of the loan." : null,
   };
+  // Blank rows (no employer, no income) stay off the card.
+  const sideIncomeRows = (calc.incomeRows || []).filter(r => r.monthly > 0 || r.source)
+   .map(r => ({ ...r, who: String(borrowerNames[r.borrower] || "").trim() || `Borrower ${r.borrower}` }));
   sidePanelProps = {
    who: [!isBorrower ? clientName : "", isRefi ? "Refinance" : "Purchase"].filter(Boolean).join(" · ").toUpperCase(),
    isRefi, california, readOnly: sideReadOnly,
@@ -10056,6 +10066,40 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     total: calc.totalAssetValue || 0, forClosing: calc.totalForClosing || 0, reserves: calc.totalReserves || 0,
     need: calc.cashToClose || 0, reserveMonths: calc.reserveMonths || 0, reservesReq: calc.reservesReq || 0,
    },
+   // Income used to qualify: calc's own rows and totals, so the card adds
+   // up to the same qualifying income the DTI is run on.
+   income: {
+    rows: sideIncomeRows, showWho: new Set(sideIncomeRows.map(r => r.borrower)).size > 1,
+    other: Math.max(0, (calc.monthlyIncome || 0) - (calc.employmentMonthlyIncome || 0)),
+    rental: Math.max(0, (calc.qualifyingIncome || 0) - (calc.monthlyIncome || 0)),
+    monthly: calc.qualifyingIncome || 0,
+    dti: calc.qualMethod === "dti" && calc.qualifyingIncome > 0 && calc.yourDTI != null
+     ? { payments: calc.totalPayment || 0, ratio: calc.yourDTI, max: calc.maxDTI || 0 } : null,
+    qualNote: calc.qualMethod === "dscr" ? "This loan qualifies on the property's rent, not on income."
+     : calc.qualMethod === "assets" ? "This loan qualifies on assets, not on income." : null,
+   },
+   // Area median income and the 80% limit behind HomeReady's 3% down.
+   ami: {
+    county: propertyCounty || "", year: COUNTY_AMI_YEAR, ami: calc.amiAnnual || 0, limit: calc.homeReadyLimit || 0,
+    income: calc.qualifyingAnnual || 0, under: !!calc.homeReadyIncomeOk,
+    eligible: !!calc.threePctEligible && loanType === "Conventional", path: calc.threePctPath || null,
+    why: isRefi ? "It is for purchases, and this is a refinance."
+     : loanType !== "Conventional" ? "It is a conventional loan program."
+     : loanPurpose !== "Purchase Primary" ? "It is for a primary home."
+     : calc.loanCategory !== "Conforming" ? "It needs a loan within the standard conforming limit."
+     : calc.units !== 1 ? "It is for one-unit homes." : null,
+   },
+   // The home being sold. Only when there is one: same rule as the
+   // Overview's Seller Net section, so the jump always lands.
+   seller: hasSellProperty && sellPrice > 0 ? {
+    price: sellPrice, payoff: sellMortgagePayoff || 0,
+    commission: calc.sellCommAmt || 0, commissionPct: sellCommission,
+    transferTax: calc.sellTotalTT || 0, escrowTitle: (sellEscrow || 0) + (sellTitle || 0),
+    other: (sellOther || 0) + (calc.sellFixedFees || 0), credit: sellSellerCredit || 0, proration: sellProration || 0,
+    costs: calc.sellTotalCosts || 0, net: calc.sellNetProceeds || 0,
+    gainsTax: calc.sellTotalCapGainsTax || 0,
+    netAfterTax: calc.sellNetAfterTax || 0, toPurchase: calc.saleProceedsAsset || 0,
+   } : null,
    // The Notes tab's own page. A borrower has the card exactly when they
    // have the tab: "Visible to client" is on and there is something on it.
    loanNotes: showNotesTab ? {
@@ -10072,6 +10116,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     if (which === "tax") { setPropTaxExpanded(true); jumpToSection("overview-payment"); }
     else if (which === "mi") jumpToSection("overview-payment");
     else if (which === "assets") jumpToSection("overview-assets");
+    else if (which === "income" || which === "ami") jumpToSection("overview-income");
+    else if (which === "seller") jumpToSection("overview-seller");
     else jumpToSection("overview-costs");
    },
    onOpenRates: california && canFrameTaxSite() ? () => openTaxSitePanel() : null,
@@ -10087,7 +10133,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // panel is open. Desktop only; a phone opens it from the More sheet.
  const sideNotesButton = sideAllowed && isDesktop ? (
   <button type="button" onClick={toggleSideNotes} aria-pressed={sideShown}
-   title={sideShown ? "Hide Side Notes" : "Side Notes: property tax, escrow account and dates beside the Blueprint"}
+   title={sideShown ? "Hide Side Notes" : "Side Notes: taxes, escrow, PMI, dates, assets and income beside the Blueprint"}
    style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "6px 14px", borderRadius: 9999, fontSize: 12, fontWeight: 700, fontFamily: FONT, cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap",
     ...(navyChrome
      ? { background: sideShown ? "#fff" : "rgba(255,255,255,0.14)", color: sideShown ? "#0B2545" : "#fff", border: "1px solid rgba(255,255,255,0.85)" }
@@ -11012,7 +11058,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
          <Icon name="clipboard" size={18} color={T.textSecondary} />
          <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: "block", fontSize: 14, fontWeight: 600 }}>Side Notes</span>
-          <span style={{ display: "block", fontSize: 11.5, color: T.textTertiary }}>Property tax, escrow account and dates</span>
+          <span style={{ display: "block", fontSize: 11.5, color: T.textTertiary }}>Taxes, escrow, PMI, dates, assets and income</span>
          </span>
         </button>
        )}

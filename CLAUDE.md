@@ -159,7 +159,14 @@
   (first 12 payments), Mortgage insurance (PMI by down payment and when it
   comes off; FHA and USDA get their own rate and how long it stays), Dates
   (contract, lock, after closing), Assets (accounts, what covers closing and
-  reserves) and Loan notes.
+  reserves), Income (each current employer's qualifying monthly figure, the
+  total, DTI), Area median income (the 80% HomeReady limit against qualifying
+  income), Seller net (only while the scenario is selling a home, the same rule
+  as the Overview's Seller Net section) and Loan notes.
+- The Income card's rows are `calc.incomeRows`, built by the same
+  `incomeMonthlyOf` that sums qualifying income, so a row can never disagree
+  with the total. The AMI figures are HUD 2024 (`COUNTY_AMI_YEAR` beside the
+  table); the card says so.
 - **Loan notes is the Notes tab's page, not a second notes store.** The card
   reads `notesApi` (Ops storage, never `state_data`), its quick-add appends a
   text block to that page, and a borrower's panel has the card exactly when
