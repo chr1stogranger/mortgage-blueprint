@@ -386,12 +386,6 @@ export default function QualifyContent(props) {
       ? <>Every pillar is in place, so the house is a home. <span style={{ color: T.textTertiary }}>Based on the information you provided.</span></>
       : <>Each pillar you clear builds more of it. Still open: <strong style={{ color: T.text }}>{stillOpen.join(", ")}</strong>.</>}
     </div>
-    {pillarsDone && (isRefi || applyUrl) && (
-     <button type="button" onClick={() => isRefi ? setTab("refi") : window.open(applyUrl, "_blank")}
-      style={{ marginTop: 12, padding: "9px 20px", borderRadius: 9999, border: "none", background: T.cta || T.blue, color: "#fff", fontSize: 14, fontWeight: 700, fontFamily: FONT, cursor: "pointer" }}>
-      {isRefi ? "View Refi Summary →" : "Get Pre-Approved →"}
-     </button>
-    )}
    </div>
   );
 
