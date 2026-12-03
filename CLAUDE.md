@@ -370,7 +370,8 @@
 
 ## Insurance: the box is always monthly (Chris 2026-12-03)
 - People usually have the annual premium off the quote. The Insurance row in
-  Payment Breakdown has a quiet "Annual" link beside the label; it opens a
+  Payment Breakdown has a small blue "Annual" link beside the label (blue like Tax's
+  "How it's calculated", Chris 2026-12-03); it opens a
   line under the row (Annual premium, ÷ 12 = the monthly) in
   `CalculatorContent.jsx`. Typing the yearly figure there fills the box.
   Never show the annual figure in the box itself, and never make the box

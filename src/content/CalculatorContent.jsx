@@ -1750,8 +1750,8 @@ export default function CalculatorContent(props) {
            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setInsAnnualOpen((o) => !o); } }}
            title="Have the annual premium? Type it here and it is divided by 12."
            style={{ display: "inline-flex", alignItems: "center", gap: 3, cursor: "pointer", userSelect: "none", marginLeft: 2 }}>
-           <span style={{ fontSize: 11, fontWeight: 600, color: T.textTertiary, fontFamily: FONT }}>Annual</span>
-           <span style={{ fontSize: 10, color: T.textTertiary, lineHeight: 1, transform: `translateY(-1px) rotate(${insAnnualOpen ? 180 : 0}deg)`, transition: "transform 0.2s" }}>▾</span>
+           <span style={{ fontSize: 11, fontWeight: 600, color: T.blue, fontFamily: FONT }}>Annual</span>
+           <span style={{ fontSize: 10, color: T.blue, lineHeight: 1, transform: `translateY(-1px) rotate(${insAnnualOpen ? 180 : 0}deg)`, transition: "transform 0.2s" }}>▾</span>
           </span>
          )}
          {/* Assessed-estimate mode must be visible OUTSIDE the collapsed
