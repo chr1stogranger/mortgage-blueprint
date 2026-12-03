@@ -61,16 +61,40 @@ export function fmtRate(r) {
   return `${Math.round(n * 100) === n * 100 ? n.toFixed(2) : n.toFixed(3)}%`;
 }
 
-// What is saved with the scenario. A cleared adjustment saves nothing extra.
-export function adjFromState(s) {
-  const adj = clampAdj(s && s.rateAdj);
-  if (!adj) return { rateAdj: 0, rateAdjReason: "", rateAdjSetAt: "", rateAdjBy: "", rateAdjNmls: "" };
-  return {
-    rateAdj: adj,
-    rateAdjReason: typeof s.rateAdjReason === "string" ? s.rateAdjReason.slice(0, 60) : "",
-    rateAdjSetAt: typeof s.rateAdjSetAt === "string" ? s.rateAdjSetAt : "",
-    rateAdjBy: typeof s.rateAdjBy === "string" ? s.rateAdjBy.slice(0, 80) : "",
-    // Saved with it: a borrower's own device has no loan officer identity.
-    rateAdjNmls: s.rateAdjNmls != null ? String(s.rateAdjNmls).slice(0, 20) : "",
-  };
+// Adjustments are per product (Chris 2026-12-02): an investment-property
+// add-on is conventional pricing and means nothing on FHA, and a big down
+// payment helps conventional far more than FHA. So each loan type and term
+// keeps its own, and switching products picks up that product's (or none).
+export const adjKey = (loanType, term) => `${loanType || "Conventional"} ${Number(term) || 30}`;
+
+// FHA, VA and USDA don't lend on investment properties or second homes.
+export function reasonsFor(loanType) {
+  return ["FHA", "VA", "USDA"].includes(loanType)
+    ? RATE_ADJ_REASONS.filter(r => r !== "Investment property" && r !== "Second home")
+    : RATE_ADJ_REASONS;
+}
+
+const str = (v, n) => (v == null ? "" : String(v).slice(0, n));
+// One saved entry, cleaned up; null when there is no adjustment.
+export function cleanEntry(e) {
+  const adj = clampAdj(e && e.adj);
+  if (!adj) return null;
+  return { adj, reason: str(e.reason, 60), setAt: str(e.setAt, 10), by: str(e.by, 80), nmls: str(e.nmls, 20) };
+}
+
+// What a saved scenario carries: `rateAdjs` by product. A save from the first
+// version (one `rateAdj` for every product) becomes the adjustment of the
+// product it was saved on.
+export function adjsFromState(s) {
+  const out = {};
+  if (s && s.rateAdjs && typeof s.rateAdjs === "object") {
+    for (const [k, e] of Object.entries(s.rateAdjs)) { const c = cleanEntry(e); if (c) out[k] = c; }
+    return out;
+  }
+  const legacy = cleanEntry(s && { adj: s.rateAdj, reason: s.rateAdjReason, setAt: s.rateAdjSetAt, by: s.rateAdjBy, nmls: s.rateAdjNmls });
+  if (legacy) {
+    const lt = typeof s.loanType === "string" && s.loanType.startsWith("VA") ? "VA" : (s.loanType || "Conventional");
+    out[adjKey(lt, s.term)] = legacy;
+  }
+  return out;
 }

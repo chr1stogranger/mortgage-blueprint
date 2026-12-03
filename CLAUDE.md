@@ -308,13 +308,17 @@
   someone types one (`rateCustom`, saved per scenario). A product tile puts it
   back on the market; an "est." tile or 5/1 ARM is a custom rate. APR is a
   figure, never a field.
-- **One adjustment per Blueprint** (`rateAdj` etc., `src/lib/rateAdj.js`,
-  after the council in `council/council-report-2026-12-02-rate-spread.html`):
-  the loan officer adds or takes off up to 1.50% in 0.125 steps, with a
-  reason, from "Adjust" in the Today's rates line. It rides on top of the
-  market rate through loan-type changes; a typed rate still wins. Never an
-  account-wide grid of adjustments.
-- **The borrower always sees it** in plain words under the rate: today's
+- **One adjustment per product on a Blueprint** (`rateAdjs`, keyed by loan
+  type and term with `adjKey`, `src/lib/rateAdj.js`, after the council in
+  `council/council-report-2026-12-02-rate-spread.html`): the loan officer adds
+  or takes off up to 1.50% in 0.125 steps, with a reason, from "Adjust" in the
+  Today's rates line. Switching products picks up that product's own
+  adjustment, or none (Chris 2026-12-02: an investment-property add-on is
+  conventional pricing, not FHA). A typed rate still wins. Never an
+  account-wide grid of adjustments. FHA / VA / USDA offer no investment or
+  second-home reason.
+- **The borrower sees it only when there is one** (Chris 2026-12-02: no
+  adjustment, no notice), in plain words under the rate: today's
   average, "<LO>'s adjustment · reason", their estimated rate, NMLS, "An
   estimate, not a rate lock". Never hide an adjustment inside the rate.
   Only signed-in loan officers set it (`canAdjustRate`), never on a flyer.

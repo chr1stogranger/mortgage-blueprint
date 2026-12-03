@@ -1,7 +1,7 @@
 import { FONT, MONO } from "../lib/fonts.js";
 import { useWidth } from "../lib/useWidth.js";
 import { liveRateFor, isEstimatedRate } from "../lib/liveRates.js";
-import { withAdj, fmtAdj, fmtRate, clampAdj, RATE_ADJ_PICKS, RATE_ADJ_REASONS, RATE_ADJ_STEP, RATE_ADJ_MAX } from "../lib/rateAdj.js";
+import { withAdj, fmtAdj, fmtRate, clampAdj, RATE_ADJ_PICKS, reasonsFor, RATE_ADJ_STEP, RATE_ADJ_MAX } from "../lib/rateAdj.js";
 import React, { useState, useRef } from "react";
 import CashToCloseSummary from "../components/CashToCloseSummary";
 import NetPaymentLadder from "../components/NetPaymentLadder";
@@ -232,7 +232,7 @@ export default function CalculatorContent(props) {
   refiNewLoanAmtOverride, setRefiNewLoanAmtOverride,
   isPulse, markTouched,
   fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, rateCustom, applyMarketRate,
-  rateAdj = 0, rateAdjReason = "", rateAdjSetAt = "", setRateAdjustment, canAdjustRate = false, rateAdjLo = null,
+  rateAdj = 0, rateAdjReason = "", rateAdjSetAt = "", rateAdjs = null, setRateAdjustment, canAdjustRate = false, rateAdjLo = null,
   userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch,
   LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE,
   nonQm = null, setNonQm = null, setTab = null,
@@ -679,12 +679,18 @@ export default function CalculatorContent(props) {
   // the loan officer, shown to the borrower in plain words.
   const liveNow = liveRates ? liveRateFor(liveRates, loanType, term) : null;
   const adjOn = !!rateAdj && !rateCustom && liveNow != null && Math.abs(withAdj(liveNow, rateAdj) - Number(rate)) < 0.0005;
-  const productName = ({ FHA: "FHA 30yr", VA: "VA 30yr", Jumbo: "Jumbo 30yr" }[loanType]) || (term === 15 ? "15yr fixed" : "30yr fixed");
+  const productName = ({ FHA: "FHA 30yr", VA: "VA 30yr", Jumbo: "Jumbo 30yr", USDA: "USDA 30yr" }[loanType]) || (term === 15 ? "15yr fixed" : "30yr fixed");
+  // Adjustments are per product: tell the loan officer when this product has
+  // none but another one on this Blueprint does. The borrower never sees this.
+  const adjElsewhere = !rateAdj && rateAdjs && Object.keys(rateAdjs).length > 0;
+  const shortProduct = loanType === "Conventional" ? (term === 15 ? "15yr" : "conventional") : loanType;
   const loFirst = ((rateAdjLo && rateAdjLo.name) || "").trim().split(/\s+/)[0] || "";
   const [adjOpen, setAdjOpen] = useState(false);
   const [adjDraft, setAdjDraft] = useState(0);
   const [adjReasonDraft, setAdjReasonDraft] = useState("");
   const openAdj = () => { setAdjDraft(rateAdj || 0); setAdjReasonDraft(rateAdjReason || ""); setAdjOpen(true); };
+  // A product switch closes the panel: its draft belonged to the old product.
+  React.useEffect(() => { setAdjOpen(false); }, [loanType, term]);
   const linkBtn = { background: "none", border: "none", padding: 0, cursor: "pointer", color: T.blue, fontWeight: 600, fontSize: 12, fontFamily: FONT };
   // Whether the rate follows today's market (with the loan officer's
   // adjustment, if any), or a custom rate with a way back. Refinances and
@@ -698,7 +704,7 @@ export default function CalculatorContent(props) {
    return applied && !rateCustom
     ? (rateAdj
       ? <span><span style={{ fontWeight: 500, color: T.green }}>✓ Today's {fmtRate(live)} </span><span style={{ fontWeight: 600, color: rateAdj < 0 ? T.green : T.textSecondary }}>{fmtAdj(rateAdj)}</span>{rateAdjReason ? ` ${rateAdjReason.toLowerCase()}` : ""}{canAdj && <> · <button type="button" onClick={openAdj} style={linkBtn}>Edit</button></>}</span>
-      : <span><span style={{ fontWeight: 500, color: T.green }}>✓ Following today's rate</span>{canAdj && <> · <button type="button" onClick={openAdj} style={linkBtn}>Adjust</button></>}</span>)
+      : <span><span style={{ fontWeight: 500, color: T.green }}>✓ Following today's rate</span>{canAdj && <>{adjElsewhere ? ` · no ${shortProduct} adjustment` : ""} · <button type="button" onClick={openAdj} style={linkBtn}>Adjust</button></>}</span>)
     : rateCustom && live != null && applyMarketRate
      ? <span>Custom rate · <button type="button" onClick={() => applyMarketRate(live)} style={linkBtn}>Use {rateAdj ? fmtRate(target) : `today's ${live}%`}</button>{rateAdj ? ` (today's ${fmtRate(live)} ${fmtAdj(rateAdj)})` : ""}</span>
      : <span>{isDesktop ? "Click" : "Tap"} a rate to apply</span>;
@@ -722,7 +728,7 @@ export default function CalculatorContent(props) {
     <div role="dialog" aria-label="Adjust today's rate" style={{ marginTop: 4, marginBottom: 10, padding: "12px 14px", borderRadius: 12, border: `1px solid ${T.inputBorder}`, background: T.inputBg, fontFamily: FONT }}>
      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginBottom: 10 }}>
       <span style={{ fontSize: 13, fontWeight: 700, color: T.text }}>Adjust today's rate</span>
-      <span style={{ fontSize: 11, color: T.textTertiary }}>This Blueprint only · your client sees it</span>
+      <span style={{ fontSize: 11, color: T.textTertiary }}>{productName} on this Blueprint · your client sees it</span>
      </div>
      <div style={lab}>Adjustment</div>
      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: 12 }}>
@@ -735,7 +741,7 @@ export default function CalculatorContent(props) {
      </div>
      <div style={lab}>Why (your client sees this)</div>
      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-      {RATE_ADJ_REASONS.map(r => <button key={r} type="button" onClick={() => setAdjReasonDraft(adjReasonDraft === r ? "" : r)} style={pill(adjReasonDraft === r)}>{r}</button>)}
+      {reasonsFor(loanType).map(r => <button key={r} type="button" onClick={() => setAdjReasonDraft(adjReasonDraft === r ? "" : r)} style={pill(adjReasonDraft === r)}>{r}</button>)}
      </div>
      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
       <span style={{ fontSize: 13, color: T.textSecondary }}>{productName} {fmtRate(liveNow)} <span style={{ color: d < 0 ? T.green : T.textSecondary, fontWeight: 600 }}>{d ? fmtAdj(d) : "+0.00%"}</span> = <span style={{ fontWeight: 700, color: T.text }}>{fmtRate(withAdj(liveNow, d))}</span></span>
