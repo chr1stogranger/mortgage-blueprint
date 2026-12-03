@@ -11996,7 +11996,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    SKILL_PRESETS, showCompareHint, setShowCompareHint,
    /* Setup / core loan */
    salesPrice, setSalesPrice, downPct, setDownPct, downMode, setDownMode, loanLock, setLoanLock,
-   rate, setRate, term, setTerm, loanType, setLoanType, nonQm, setNonQm,
+   rate, setRate, rateCustom, applyMarketRate, term, setTerm, loanType, setLoanType, nonQm, setNonQm,
    propType, setPropType, propTypes: PROP_TYPES, PROP_TYPES, UNIT_COUNT,
    loanPurpose, setLoanPurpose, loanTypes: LOAN_TYPES, LOAN_TYPES,
    propertyState, setPropertyState, propertyCounty, setPropertyCounty, city, setCity, propertyZip, setPropertyZip,
