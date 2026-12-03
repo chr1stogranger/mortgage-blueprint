@@ -299,7 +299,7 @@ const nameKey = (raw) => {
   let s = String(raw || '').trim().toLowerCase();
   if (s.includes(',')) { const [last, ...rest] = s.split(',').map(x => x.trim()).filter(Boolean); s = `${rest.join(' ')} ${last || ''}`; }
   const words = s.replace(/[^a-z\s-]/g, ' ').split(/\s+/).filter(Boolean);
-  return words.length ? `${words[0]} ${words[words.length - 1]}` : '';
+  return words.length > 1 ? `${words[0]} ${words[words.length - 1]}` : (words[0] || '');
 };
 export function pickAriveUrl(res, borrower) {
   if (!borrower?.id) return '';
@@ -307,9 +307,16 @@ export function pickAriveUrl(res, borrower) {
   const byId = rows.find(r => String(r.bpClientId || '') === String(borrower.id));
   if (byId) return byId.ariveUrl;
   const key = nameKey(borrower.name || [borrower.first_name, borrower.last_name].filter(Boolean).join(' '));
-  if (!key || !key.includes(' ')) return '';
-  const byName = rows.find(r => !r.bpClientId && nameKey(r.borrower) === key);
-  return byName ? byName.ariveUrl : '';
+  if (!key) return '';
+  const free = rows.filter(r => !r.bpClientId);
+  if (key.includes(' ')) {
+    const byName = free.find(r => nameKey(r.borrower) === key);
+    return byName ? byName.ariveUrl : '';
+  }
+  // A client saved under a last name only ("Rivera"): the one file with
+  // that last name, never a guess between two.
+  const last = free.filter(r => nameKey(r.borrower).split(' ').pop() === key);
+  return last.length === 1 ? last[0].ariveUrl : '';
 }
 
 // Borrower sign-in is Supabase Auth (Google or a one-time email code), handled

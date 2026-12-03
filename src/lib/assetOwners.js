@@ -1,5 +1,5 @@
 // Whose name an asset account is in (Chris 2026-12-03, after a run-through
-// with Gina): the Owner menu lists the people on the loan by name, never
+// with Gina): the Owner menu lists the Team tab's borrowers by name, never
 // "Borrower" / "Co-Borrower". The stored values stay the old ones, so saved
 // files, the Arive prefill and the Fannie 3.4 import keep working:
 //   "Borrower" = borrower 1, "Co-Borrower" = borrower 2, "Borrower 3"... ,
@@ -24,16 +24,20 @@ export function firstLast(name) {
 }
 
 /**
- * The people on the loan, by borrower number: the names typed on the Income
- * tab, with the client's own name standing in for borrower 1 until one is.
+ * The people on the loan, by borrower number, from the Team tab's Borrowers
+ * (Chris 2026-12-03): borrower 1 is the client record, borrower 2 the Team
+ * tab's Co-Borrower. A name typed on the Income tab fills in only where the
+ * Team tab has none (and for a third or fourth borrower).
  */
-export function loanPeople({ borrowerNames = {}, numBorrowers = 1, clientName = "" } = {}) {
+export function loanPeople({ borrowerNames = {}, numBorrowers = 1, clientName = "", coBorrowerName = "" } = {}) {
   const typed = (n) => String(borrowerNames?.[n] || "").trim();
+  const team = { 1: firstLast(clientName), 2: String(coBorrowerName || "").trim() };
   let count = Math.max(1, Number(numBorrowers) || 1);
+  if (team[2]) count = Math.max(count, 2);
   for (const k of Object.keys(borrowerNames || {})) if (typed(Number(k))) count = Math.max(count, Number(k));
   const out = [];
   for (let n = 1; n <= count; n++) {
-    const name = typed(n) || (n === 1 ? firstLast(clientName) : "");
+    const name = team[n] || typed(n);
     out.push({ n, name: name || `Borrower ${n} (no name yet)`, named: !!name });
   }
   return out;

@@ -14,5 +14,9 @@ describe("pickAriveUrl", () => {
     expect(pickAriveUrl(res, { id: "b", name: "Jane Doe-Smith" })).toBe("u1");
     expect(pickAriveUrl(res, { id: "b", name: "Doe-Smith, Jane" })).toBe("u1");
   });
-  it("no match, no link", () => expect(pickAriveUrl(res, { id: "b", name: "Jane" })).toBe(""));
+  it("no match, no link", () => expect(pickAriveUrl(res, { id: "b", name: "Nobody" })).toBe(""));
+  it("a last name alone matches one file, never two", () => {
+    expect(pickAriveUrl({ leads: [{ borrower: "Sam Rivera", ariveUrl: "v1" }] }, { id: "b", name: "Rivera" })).toBe("v1");
+    expect(pickAriveUrl(res, { id: "b", name: "Doe-Smith" })).toBe("");
+  });
 });

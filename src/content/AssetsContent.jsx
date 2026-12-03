@@ -6,18 +6,26 @@ import { loanPeople, ownerOptions, assetFlags } from "../lib/assetOwners.js";
 
 export default function AssetsContent(props) {
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
-  if (import.meta.env.DEV) devCheckProps("AssetsContent", props, ["T", "isDesktop", "calc", "fmt", "assets", "addAsset", "updateAsset", "removeAsset", "Hero", "Card", "Progress", "Sec", "TextInp", "Inp", "Sel", "Note", "RESERVE_FACTORS", "ASSET_TYPES", "getReserveFactor", "loanType", "guideField", "isPulse", "markTouched", "GuidedNextButton", "ClusterContinue", "openMismoImport", "borrowerNames", "numBorrowers", "assetClientName"]);
+  if (import.meta.env.DEV) devCheckProps("AssetsContent", props, ["T", "isDesktop", "calc", "fmt", "assets", "addAsset", "updateAsset", "removeAsset", "Hero", "Card", "Progress", "Sec", "TextInp", "Inp", "Sel", "Note", "RESERVE_FACTORS", "ASSET_TYPES", "getReserveFactor", "loanType", "guideField", "isPulse", "markTouched", "GuidedNextButton", "ClusterContinue", "openMismoImport", "borrowerNames", "numBorrowers", "assetClientName", "teamCoBorrower", "setAllAssetsClosing"]);
   const {
   T, isDesktop, calc, fmt, assets, addAsset, updateAsset, removeAsset,
   Hero, Card, Progress, Sec, TextInp, Inp, Sel, Note,
   RESERVE_FACTORS, ASSET_TYPES, getReserveFactor, loanType,
   guideField, isPulse, markTouched, GuidedNextButton, ClusterContinue,
-  openMismoImport, borrowerNames, numBorrowers, assetClientName,
+  openMismoImport, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, setAllAssetsClosing,
 } = props;
 
   // The Owner menu names the people on the loan (Chris 2026-12-03).
-  const people = loanPeople({ borrowerNames, numBorrowers, clientName: assetClientName });
+  const people = loanPeople({ borrowerNames, numBorrowers, clientName: assetClientName, coBorrowerName: teamCoBorrower });
   const flags = assetFlags(assets);
+  // "Use all": the account's whole balance goes to closing.
+  const allClosing = assets.length > 0 && assets.every(a => a.closingAll);
+  const useAllBox = (checked, onChange, label = "Use all", title = "Put this account's whole balance toward closing") => (
+    <label title={title} style={{ display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer", fontSize: 11, fontWeight: 600, color: checked ? T.blue : T.textTertiary, fontFamily: FONT, letterSpacing: 0, textTransform: "none", whiteSpace: "nowrap" }}>
+      <input type="checkbox" checked={!!checked} onChange={e => onChange(e.target.checked)} style={{ margin: 0, accentColor: T.blue, width: 13, height: 13 }} />
+      {label}
+    </label>
+  );
   const [extraOpen, setExtraOpen] = React.useState({});
   // Trust name and people on the statement who aren't on the loan: a small
   // line under the row, open when either is set or the quiet link is used.
@@ -126,7 +134,9 @@ export default function AssetsContent(props) {
             <span>Owner</span>
             <span>Type</span>
             <span>Current Value</span>
-            <span>For Closing</span>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>For Closing
+              {assets.length > 1 && setAllAssetsClosing && useAllBox(allClosing, setAllAssetsClosing, "All", "Put every account's whole balance toward closing")}
+            </span>
             <span>Factor</span>
             <span>For Reserves</span>
             <span></span>
@@ -171,8 +181,9 @@ export default function AssetsContent(props) {
                   <div style={{ maxWidth: 128 }} onBlur={() => { if (aIdx === 0 && a.value > 0) markTouched && markTouched("asset-value"); }}>
                     <Inp value={a.value} onChange={v => updateAsset(a.id, "value", v)} sm />
                   </div>
-                  <div style={{ maxWidth: 128 }} onBlur={() => { if (aIdx === 0 && a.forClosing > 0) markTouched && markTouched("asset-closing"); }}>
+                  <div style={{ maxWidth: 128, display: "grid", gap: 3 }} onBlur={() => { if (aIdx === 0 && a.forClosing > 0) markTouched && markTouched("asset-closing"); }}>
                     <Inp value={a.forClosing} onChange={v => updateAsset(a.id, "forClosing", v)} sm />
+                    {useAllBox(a.closingAll, v => updateAsset(a.id, "closingAll", v))}
                   </div>
                   <div style={{ textAlign: "left", fontSize: 13, fontWeight: 600, fontFamily: FONT, color: isGift ? T.orange : T.text }}>
                     {factorPct}
@@ -262,6 +273,7 @@ export default function AssetsContent(props) {
                 </div>
                 <div onBlur={() => { if (aIdx === 0 && a.forClosing > 0) markTouched && markTouched("asset-closing"); }}>
                   <Inp label="Funds Used for Closing" value={a.forClosing} onChange={v => updateAsset(a.id, "forClosing", v)} sm tip="How much from this account you'll use for down payment and closing costs. Must be sourced and seasoned (in the account for 2+ months)." />
+                  <div style={{ margin: "-4px 0 8px" }}>{useAllBox(a.closingAll, v => updateAsset(a.id, "closingAll", v))}</div>
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", fontSize: 13 }}>
                   <span style={{ color: T.textSecondary }}>Reserves Factor</span>

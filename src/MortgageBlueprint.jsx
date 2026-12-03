@@ -6520,10 +6520,37 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Functional updates — same stale-closure class as the updateIncome bug
  // fixed 2026-09-23 (two calls in one tick: all but the last were dropped).
  const addAsset = () => setAssets(prev => [...prev, { id: Date.now(), bank: "", last4: "", owner: "", type: "Checking", value: 0, forClosing: 0 }]);
- const updateAsset = (id, f, v) => setAssets(prev => prev.map(a => a.id === id ? { ...a, [f]: v } : a));
+ // "Use all" (closingAll, Chris 2026-12-03): the whole balance goes to closing
+ // and follows the balance; typing a For Closing figure turns it off.
+ const updateAsset = (id, f, v) => setAssets(prev => prev.map(a => {
+  if (a.id !== id) return a;
+  if (f === "closingAll") return { ...a, closingAll: !!v, forClosing: v ? (a.value || 0) : a.forClosing };
+  if (f === "value" && a.closingAll) return { ...a, value: v, forClosing: v };
+  if (f === "forClosing") return { ...a, forClosing: v, closingAll: false };
+  return { ...a, [f]: v };
+ }));
+ const setAllAssetsClosing = (on) => setAssets(prev => prev.map(a => ({ ...a, closingAll: !!on, forClosing: on ? (a.value || 0) : a.forClosing })));
  const removeAsset = (id) => setAssets(prev => prev.filter(a => a.id !== id));
- // Borrower 1's name for the Assets Owner menu until one is typed on Income
- // (lib/assetOwners.js turns "Last, First" around).
+ // The Team tab's Co-Borrower (a Deal Team entry in Ops): the second name in
+ // the Assets Owner menu (Chris 2026-12-03). A borrower's share link carries
+ // the team; a loan officer's is read from Ops and kept current by the Team
+ // tab's save (bp-deal-team).
+ const coNameOf = (team) => String((Array.isArray(team) ? team : []).find(e => e?.role === "coborrower")?.name || "").trim();
+ const [teamCoBorrower, setTeamCoBorrower] = useState("");
+ useEffect(() => {
+  if (isBorrower) { setTeamCoBorrower(coNameOf(borrowerMode?.borrower?.deal_team)); return undefined; }
+  setTeamCoBorrower("");
+  if (!isCloud || !activeBorrower?.id) return undefined;
+  let live = true;
+  const id = activeBorrower.id;
+  fetchDealTeam(id, false).then(d => { if (live) setTeamCoBorrower(coNameOf(d?.deal_team)); }).catch(() => { /* none */ });
+  const onSave = (e) => { if (String(e.detail?.borrowerId) === String(id)) setTeamCoBorrower(coNameOf(e.detail?.team)); };
+  window.addEventListener("bp-deal-team", onSave);
+  return () => { live = false; window.removeEventListener("bp-deal-team", onSave); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [isCloud, isBorrower, activeBorrower?.id]);
+ // The Team tab's Borrower is the client record itself (lib/assetOwners.js
+ // turns "Last, First" around).
  const assetClientName = (() => {
   const b = activeBorrower;
   const f = b?.first_name || b?.firstName, l = b?.last_name || b?.lastName;
@@ -11676,7 +11703,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ INCOME ═══ */}
 {tab === "income" && <LockedSection locked={!!borrowerLocks.incomes} T={T} label="Income"><IncomeContent {...{T, isDesktop, calc, fmt, incomes, addIncome, updateIncome, removeIncome, removeBorrower, otherIncome, setOtherIncome, otherIncome2, setOtherIncome2, numBorrowers, setNumBorrowers, borrowerNames, setBorrowerNames, otherIncomeByBorrower, setOtherIncomeByBorrower, otherIncomeItems, setOtherIncomeItems, Hero, Card, Sec, TextInp, Inp, Sel, Note, Progress, VARIABLE_PAY_TYPES, PAY_TYPES, loanType, isPulse, GuidedNextButton, ClusterContinue, isBorrower, assets, term, nonQm, isRefi}} /></LockedSection>}
 {/* ═══ ASSETS ═══ */}
-{tab === "assets" && <LockedSection locked={!!borrowerLocks.assets} T={T} label="Assets"><AssetsContent {...{T, isDesktop, calc, fmt, assets, addAsset, updateAsset, removeAsset, openMismoImport, borrowerNames, numBorrowers, assetClientName, Hero, Card, Progress, Sec, TextInp, Inp, Sel, Note, RESERVE_FACTORS, ASSET_TYPES, getReserveFactor, loanType, guideField, isPulse, GuidedNextButton, ClusterContinue}} /></LockedSection>}
+{tab === "assets" && <LockedSection locked={!!borrowerLocks.assets} T={T} label="Assets"><AssetsContent {...{T, isDesktop, calc, fmt, assets, addAsset, updateAsset, removeAsset, openMismoImport, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, setAllAssetsClosing, Hero, Card, Progress, Sec, TextInp, Inp, Sel, Note, RESERVE_FACTORS, ASSET_TYPES, getReserveFactor, loanType, guideField, isPulse, GuidedNextButton, ClusterContinue}} /></LockedSection>}
 {/* ═══ DEBTS ═══ */}
 {tab === "debts" && <LockedSection locked={!!borrowerLocks.debts} T={T} label="Credit & Debts"><DebtsContent {...{T, isDesktop, calc, fmt, creditReport, setCreditReport, canEditCredit: !isBorrower, creditScore, setCreditScore: setCreditScoreUi, loanType, borrowerNames, debts, debtFree, setDebtFree, openMismoImport, ownsProperties, setOwnsProperties, reos, setReos, syncDebtBalance, syncDebtPayment, guideTouched, markTouched, isPulse, Hero, Card, Sec, TextInp, Inp, Sel, Note, Progress, DEBT_TYPES, PAYOFF_OPTIONS, GuidedNextButton, ClusterContinue}} /></LockedSection>}
 {/* ═══ REO (Real Estate Owned) ═══ */}
@@ -12105,7 +12132,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    VARIABLE_PAY_TYPES, PAY_TYPES,
    subjectRentalIncome, setSubjectRentalIncome,
    /* Assets */
-   assets, addAsset, updateAsset, removeAsset, assetClientName,
+   assets, addAsset, updateAsset, removeAsset, assetClientName, teamCoBorrower, setAllAssetsClosing,
    ASSET_TYPES, RESERVE_FACTORS, getReserveFactor,
    /* Amortization */
    payExtra, setPayExtra, extraPayment, setExtraPayment: setExtraPaymentByUser,

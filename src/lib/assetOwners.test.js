@@ -4,7 +4,11 @@ import { loanPeople, ownerOptions, ownerLabel, assetFlags, firstLast, ownerSlot 
 describe("asset owners", () => {
   it("names borrower 1 from the client until one is typed", () => {
     expect(loanPeople({ clientName: "Doe-Smith, Jane" })).toEqual([{ n: 1, name: "Jane Doe-Smith", named: true }]);
-    expect(loanPeople({ borrowerNames: { 1: "Jane" }, clientName: "X, Y" })[0].name).toBe("Jane");
+    expect(loanPeople({ borrowerNames: { 1: "Jane" } })[0].name).toBe("Jane");
+  });
+  it("takes the Team tab's borrowers over the Income tab", () => {
+    const p = loanPeople({ clientName: "Doe, John", coBorrowerName: "Jane Doe", borrowerNames: { 1: "Johnny", 2: "J" } });
+    expect(p.map((x) => x.name)).toEqual(["John Doe", "Jane Doe"]);
   });
   it("lists every named borrower and a joint option", () => {
     const people = loanPeople({ borrowerNames: { 1: "John Doe", 2: "Jane Doe" }, numBorrowers: 2 });

@@ -227,7 +227,11 @@ export default function TeamContent({
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       saveDealTeam(borrowerId, nextTeam, nextCoEmail)
-        .then(() => setSaveState("saved"))
+        .then(() => {
+          setSaveState("saved");
+          // The Assets Owner menu names the co-borrower from here.
+          try { window.dispatchEvent(new CustomEvent("bp-deal-team", { detail: { borrowerId, team: nextTeam } })); } catch { /* old browser */ }
+        })
         .catch(() => setSaveState("error"));
     }, 700);
   }, [isBorrower, borrowerId]);
