@@ -319,6 +319,20 @@
   estimate, not a rate lock". Never hide an adjustment inside the rate.
   Only signed-in loan officers set it (`canAdjustRate`), never on a flyer.
 
+## Rate card: two panels on a desktop purchase (Chris 2026-12-02)
+- Picked from side-by-side mockups (`.claude/mockups/rate-card-options.html`).
+  Left, a tinted panel (`T.subFoot`): YOUR RATE as a large field (`Inp lg`),
+  then what it is made of (today's rate and the adjustment when one is on,
+  APR as a figure) and, at the foot, Following today's rate / Adjust, Custom
+  rate / Use today's, or for a borrower the loan officer's name, NMLS and "An
+  estimate, not a rate lock". Right, today's rates as a 3 x 2 grid.
+- One function, `rateTwoPanel` in `CalculatorContent.jsx`. It goes by the
+  card's measured width (`useWidth`): the rate panel is 40% of the card
+  (220 to 290px), a tile reads "30yr fixed ... 7.45%" on one line only when the
+  grid has 480px, and under 560px of card the panels stack. Tile rates always
+  show two decimals (`fmtRate`).
+- Refinances and phones keep the old Rate / APR row and chips.
+
 ## Income rows: one engine (2026-12-02)
 - What an income row counts for is decided once, in `src/lib/finance.js`
   (`incomeRowMonthly`, `incomeMethodOf`, `qualifyingIncomeMonthly`). The Income
