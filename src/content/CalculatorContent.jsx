@@ -799,7 +799,7 @@ export default function CalculatorContent(props) {
     : borrowerAdj
      ? <span style={{ fontSize: 11, lineHeight: 1.4 }}>{[rateAdjLo && rateAdjLo.name, rateAdjLo && rateAdjLo.nmls ? `NMLS #${rateAdjLo.nmls}` : ""].filter(Boolean).join(" · ")}{rateAdjLo && rateAdjLo.name ? " · " : ""}An estimate, not a rate lock.{rateAdjSetAt ? ` Set ${new Date(rateAdjSetAt + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}.` : ""}</span>
      : applied && !rateCustom
-      ? <><span style={{ fontWeight: 500, color: T.green }}>✓ {rateAdj ? "Today's rate, adjusted" : "Following today's rate"}</span>{canAdj && <button type="button" onClick={openAdj} style={link}>{rateAdj ? "Edit" : "Adjust"}</button>}</>
+      ? <><span style={{ fontWeight: 500, color: T.green }}>✓ {rateAdj ? "Today's rate, adjusted" : "Following today's rate"}{canAdj && adjElsewhere && <span style={{ color: T.textTertiary, fontWeight: 400 }}> · no {shortProduct} adjustment</span>}</span>{canAdj && <button type="button" onClick={openAdj} style={link}>{rateAdj ? "Edit" : "Adjust"}</button>}</>
       : rateCustom && live != null && applyMarketRate
        ? <><span>Custom rate</span><button type="button" onClick={() => applyMarketRate(live)} style={link}>Use {rateAdj ? fmtRate(target) : `today's ${fmtRate(live)}`}</button></>
        : <span>Click a rate to apply</span>;
