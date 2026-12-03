@@ -296,6 +296,18 @@
   it. The Qualifying Income and Back-End DTI cards that sat under it repeated
   the Debt-to-Income section and are gone (Chris 2026-12-02): don't bring them
   back.
+- **Employer rows show what the employer is made of (Chris 2026-12-02, picked
+  from side-by-side mockups).** A closed row (`EmployerGroup`) reads: the name
+  at 20px with Current / Previous and the tenure under it, then each kind of
+  pay with its monthly figure and how it is counted (`countedAs`: paystub,
+  2-yr + YTD, "declining · 2026 only" in orange), then the employer total and
+  a chevron larger than the averaging rows' own. The layout goes by the
+  section's measured width (`useWidth`), not the window: under 820px the row
+  stacks, name and total first, the parts under them. "+ Add employer" is a
+  quiet link row like "+ Other income", never the full-width dashed bar. The
+  Total Monthly Income figure is 36px with a mix bar beside it (pay types at
+  current employers, other income, rental income), drawn only when there is
+  more than one piece; on the Plaid band the pieces are steps of white.
 
 ## Departing home on the REO tab (2026-12-02)
 - **Rented, it nets rent like an investment property.** A Departing row with

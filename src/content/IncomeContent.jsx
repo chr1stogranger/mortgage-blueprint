@@ -197,17 +197,68 @@ function groupHasValue(components) {
     (Number(c.py2) || 0) > 0 || (Number(c.ytd) || 0) > 0);
 }
 
-// MONO uppercase micro-chip — the sanctioned mono use (method chips like
-// "2-YR AVG", "PREV"). T.pillBg ground, pill radius.
-function MicroChip({ T, color, children }) {
-  return (
-    <span style={{
-      fontFamily: MONO, fontSize: 9, fontWeight: 600,
-      letterSpacing: "0.06em", textTransform: "uppercase",
-      color: color || T.textSecondary, background: T.pillBg,
-      borderRadius: 9999, padding: "2px 8px", whiteSpace: "nowrap",
-    }}>{children}</span>
-  );
+const isoToDate = (iso) => {
+  const [y, m, d] = String(iso || "").split("-").map(Number);
+  return y ? new Date(y, (m || 1) - 1, d || 1) : null;
+};
+
+/** "Oct 29, 2016" from a YYYY-MM-DD date. */
+const longDate = (iso) => {
+  const d = isoToDate(iso);
+  return d ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+};
+
+/** "10.1 yr" from a start date to an end date (today when blank); "" when it can't be worked out. */
+function tenureLabel(start, end) {
+  const sd = isoToDate(start), ed = end ? isoToDate(end) : new Date();
+  if (!sd || !ed || ed < sd) return "";
+  const yrs = (ed - sd) / (365.25 * 864e5);
+  return yrs >= 1 ? `${yrs.toFixed(1)} yr` : `${Math.max(1, Math.round(yrs * 12))} mo`;
+}
+
+/**
+ * How one row is counted, as the short line under its figure on the employer's
+ * summary row: where a fixed figure comes from, or which averaging method the
+ * engine is using. `warn` marks declining income.
+ */
+function countedAs(inc) {
+  if (moOverrideOf(inc) !== null) return { text: "set by hand" };
+  const method = incomeMethodOf(inc);
+  if (method === "Amount") {
+    const by = (VERIFIED_BY_OPTIONS.find(v => v.value && v.value === inc.verifiedBy) || {}).label;
+    if (by) return { text: by === "W-2" || by === "VOE" ? by : by.toLowerCase() };
+    return { text: isVariablePay(inc.payType) ? "stated amount" : "current pay" };
+  }
+  if (method === "YTD") return { text: "year to date" };
+  const label = (SELECTION_METHODS.find(m => m.value === method) || {}).label || method;
+  const decline = declineOf(inc);
+  if (!decline) return { text: label };
+  const thisYear = new Date().getFullYear();
+  if (decline.kind === "ytd") {
+    const ytdYear = inc.ytdThru ? Number(String(inc.ytdThru).slice(0, 4)) || thisYear : thisYear;
+    return { text: `declining · ${ytdYear} only`, warn: true };
+  }
+  // Last year below the year before: the 2-year methods count as their 1-year twin.
+  const py1Year = inc.py1Year || (thisYear - 1);
+  if (method === "2Y+") return { text: `declining · ${py1Year} only`, warn: true };
+  if (method === "2Y_YTD") return { text: "declining · 1-yr + YTD", warn: true };
+  return { text: `declining · ${label}`, warn: true };
+}
+
+/** Width of an element, kept current. 0 until measured (and in a hidden tab). */
+function useWidth() {
+  const ref = useRef(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    setWidth(Math.round(el.getBoundingClientRect().width));
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver((entries) => setWidth(Math.round(entries[0].contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width];
 }
 
 // ─── Variable-pay averaging panel (the 2nd-level chevron expand) ─────
@@ -792,8 +843,12 @@ function EmployerGroup({
   source, components, borrowerNum, isExpanded, onToggleExpand,
   componentExpandState, toggleComponentExpand,
   updateIncome, addIncome, removeIncome, onSourceRename,
-  monthsElapsed, T, fmt, ACCENT, isDesktop = true, isBorrower = false, Note,
+  monthsElapsed, T, fmt, ACCENT, isDesktop = true, isBorrower = false, Note, rowW = 0,
 }) {
+  // Layout goes by the room the row really has (the Ops side panel and the
+  // split-view pane are narrow on a desktop). Unmeasured: fall back to the
+  // breakpoint.
+  const wide = rowW > 0 ? rowW >= 820 : isDesktop;
   // Local edit state for the source field. Committing on every keystroke
   // would re-key the group (because grouping is by source), destroy the
   // input, and lose focus — so the user could only type one character
@@ -839,116 +894,138 @@ function EmployerGroup({
   const firstStart = components.find(c => c.start)?.start || "";
   // Most recent paystub date, one per employer (kept on every row).
   const paystubThru = components.find(c => c.ytdThru)?.ytdThru || "";
-  const subtitle = firstStart ? `Since ${firstStart}` : `${components.length} component${components.length === 1 ? "" : "s"}`;
+  const tenure = tenureLabel(firstStart, endDate);
+  const partCount = `${components.length} component${components.length === 1 ? "" : "s"}`;
+  // Opened header: "Since Oct 29, 2016 · 10.1 yr", or both dates for a previous employer.
+  const sinceLine = !firstStart ? partCount
+    : isPrevious && endDate ? `${longDate(firstStart)} to ${longDate(endDate)}${tenure ? ` · ${tenure}` : ""}`
+    : `Since ${longDate(firstStart)}${tenure ? ` · ${tenure}` : ""}`;
 
-  // ── B4 summary metadata (collapsed row) ─────────────────────────
-  // Pay-type chips: unique plain-English labels, capped at 3 + "+N".
-  const payLabels = [...new Set(components.map(c => payTypeLabel(c.payType).label))];
-  const chipLabels = payLabels.slice(0, 3);
-  const chipOverflow = payLabels.length - chipLabels.length;
-  // Method chip: the averaging method driving the variable income.
-  // One variable component → its method short ("2-YR AVG"); several
-  // with different methods → "MIXED"; all-fixed group → no chip.
-  const varSelections = [...new Set(
-    components
-      .filter(c => payTypeLabel(c.payType).variable)
-      .map(c => incomeMethodOf(c))
-      .filter(m => m !== "Amount"),
-  )];
-  const methodShort = varSelections.length === 0 ? null
-    : varSelections.length > 1 ? "MIXED"
-    : (SELECTION_METHODS.find(m => m.value === varSelections[0]) || {}).short || varSelections[0];
-  // Declining-income flag for the summary row (orange dot + label —
-  // full explanatory banner lives in the expanded VariableCalcPanel).
-  const hasDeclining = components.some(c =>
-    payTypeLabel(c.payType).variable && !!declineOf(c));
+  const nameSize = wide ? 20 : 18;
+  const totalSize = wide ? 20 : 17;
 
+  // Bigger than the averaging rows' own chevrons (Chris 2026-12-02): this one
+  // opens the whole employer.
   const chevron = (
-    <span style={{
-      color: T.textSecondary, fontSize: 18, flexShrink: 0,
+    <span aria-hidden="true" style={{
+      color: T.textSecondary, flexShrink: 0,
       display: "flex", alignItems: "center", justifyContent: "center",
-      width: 28, height: 28,
+      width: 36, height: 36,
       transition: "transform 0.2s",
       transform: `rotate(${isExpanded ? 0 : -90}deg)`,
-    }}>▾</span>
+    }}>
+      {/* Drawn, not the ▾ glyph: the glyph stays about 8px wide at any sane font size. */}
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M4.5 8.5h15L12 17.5z" /></svg>
+    </span>
+  );
+
+  // Current / Previous as a read-only chip on the closed row; the opened
+  // header carries the button that changes it.
+  const statusChip = (
+    <span style={{
+      background: isPrevious ? `${T.textTertiary}14` : `${T.green}12`,
+      color: isPrevious ? T.textSecondary : T.green,
+      border: `1px solid ${isPrevious ? T.separator : T.green + "55"}`,
+      fontSize: 10, fontWeight: 600, fontFamily: FONT, letterSpacing: 0.3,
+      padding: "3px 9px", borderRadius: 9999, whiteSpace: "nowrap", flexShrink: 0,
+    }}>{isPrevious ? "Previous" : "Current ✓"}</span>
+  );
+
+  const nameBlock = (
+    <div style={{ minWidth: 0 }}>
+      <div style={{
+        fontSize: nameSize, fontWeight: 700, fontFamily: FONT, lineHeight: 1.15,
+        color: source ? T.text : T.textTertiary, letterSpacing: "-0.02em",
+        whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+      }}>{source || "Unnamed employer"}</div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+        {statusChip}
+        {tenure && <span style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, whiteSpace: "nowrap" }}>{tenure}</span>}
+      </div>
+    </div>
+  );
+
+  const totalBlock = (
+    <div style={{ textAlign: "right", flexShrink: 0 }}>
+      <div style={{ whiteSpace: "nowrap" }}>
+        <span style={{ fontFamily: FONT, fontWeight: 700, fontSize: totalSize, color: T.text, letterSpacing: "-0.02em" }}>
+          {fmt(totalMo)}
+        </span>
+        <span style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginLeft: 2 }}>/mo</span>
+      </div>
+      {isPrevious && (
+        <div style={{ fontSize: 11, color: T.textTertiary, fontFamily: FONT, marginTop: 2 }}>history only</div>
+      )}
+    </div>
+  );
+
+  // What the employer is made of: each kind of pay, its monthly figure and how
+  // it is counted. Four across with room, three on a tighter row, two on a phone.
+  const partCols = wide ? (rowW >= 1040 || rowW === 0 ? 4 : 3) : (rowW >= 520 ? 3 : 2);
+  const partsBlock = (
+    <div style={{ display: "grid", gridTemplateColumns: `repeat(${partCols}, minmax(0, 1fr))`, rowGap: 10, columnGap: wide ? 0 : 14, minWidth: 0 }}>
+      {components.map((c) => {
+        const how = countedAs(c);
+        return (
+          <div key={c.id} style={{
+            minWidth: 0,
+            borderLeft: `${wide ? 1 : 2}px solid ${T.separator}`,
+            padding: wide ? "2px 14px" : "1px 0 1px 10px",
+          }}>
+            <div style={{
+              fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase",
+              color: T.textTertiary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+            }}>{payTypeLabel(c.payType).label}</div>
+            <div style={{ fontFamily: FONT, fontSize: 15, fontWeight: 600, color: T.text, marginTop: 3, whiteSpace: "nowrap" }}>
+              {fmt(computeMoIncome(c))}<span style={{ fontSize: 11, fontWeight: 400, color: T.textTertiary, marginLeft: 2 }}>/mo</span>
+            </div>
+            <div style={{
+              fontFamily: FONT, fontSize: 11, marginTop: 1,
+              color: how.warn ? T.orange : T.textTertiary, fontWeight: how.warn ? 600 : 400,
+              whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+            }}>{how.text}</div>
+          </div>
+        );
+      })}
+    </div>
   );
 
   return (
-    <div style={{ background: T.card, opacity: isPrevious && !isExpanded ? 0.55 : 1 }}>
+    <div style={{ background: T.card, opacity: isPrevious && !isExpanded ? 0.58 : 1 }}>
       {!isExpanded ? (
-        /* ── Collapsed summary row (B4): name · pay-type chips ·
-              $/mo (tabular) · method chip · chevron. Tap to expand. ── */
-        <div onClick={onToggleExpand}
-          style={{
-            display: "flex", alignItems: "center", gap: 10,
-            padding: "12px 14px", cursor: "pointer",
+        /* ── Closed row (Chris 2026-12-02, picked from side-by-side mockups):
+              the name leads, the middle of the row shows what the employer is
+              made of, the total and a larger chevron sit on the right. A row
+              without the room stacks: name and total, then the parts. ── */
+        wide ? (
+          <div onClick={onToggleExpand} style={{
+            display: "grid", gridTemplateColumns: "minmax(190px, 1fr) minmax(0, 2.6fr) minmax(140px, 0.8fr) 36px",
+            gap: 20, alignItems: "center", padding: "14px 12px 14px 16px", cursor: "pointer",
           }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-              <span style={{
-                fontSize: 14, fontWeight: 600, fontFamily: FONT,
-                color: source ? T.text : T.textTertiary,
-                letterSpacing: "-0.01em",
-                whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-              }}>{source || "Unnamed employer"}</span>
-              {isPrevious && <MicroChip T={T}>Prev</MicroChip>}
-            </div>
-            <div style={{
-              display: "flex", alignItems: "center", gap: 6,
-              marginTop: 4, flexWrap: "wrap",
-            }}>
-              {chipLabels.map(label => (
-                <span key={label} style={{
-                  fontSize: 10, color: T.textSecondary, fontFamily: FONT,
-                  background: T.pillBg, borderRadius: 9999, padding: "2px 8px",
-                  whiteSpace: "nowrap",
-                }}>{label}</span>
-              ))}
-              {chipOverflow > 0 && (
-                <span style={{ fontSize: 10, color: T.textTertiary, fontFamily: FONT }}>+{chipOverflow}</span>
-              )}
-              {components.length > 1 && (
-                <span style={{ fontSize: 10, color: T.textTertiary, fontFamily: FONT }}>
-                  {components.length} components
-                </span>
-              )}
-              {hasDeclining && (
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  <span style={{
-                    width: 6, height: 6, borderRadius: 9999,
-                    background: T.orange, display: "inline-block", flexShrink: 0,
-                  }} />
-                  <span style={{ fontSize: 10, color: T.orange, fontFamily: FONT, fontWeight: 500 }}>
-                    Declining income
-                  </span>
-                </span>
-              )}
-            </div>
+            {nameBlock}
+            {partsBlock}
+            {totalBlock}
+            {chevron}
           </div>
-          <div style={{ textAlign: "right", flexShrink: 0 }}>
-            <div style={{ whiteSpace: "nowrap" }}>
-              <span style={{ fontFamily: FONT, fontWeight: 600, fontSize: 14, color: T.text }}>
-                {fmt(totalMo)}
-              </span>
-              <span style={{ fontSize: 11, color: T.textTertiary, fontFamily: FONT, marginLeft: 2 }}>/mo</span>
+        ) : (
+          <div onClick={onToggleExpand} style={{ padding: "12px 8px 14px 14px", cursor: "pointer" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>{nameBlock}</div>
+              {totalBlock}
+              {chevron}
             </div>
-            {methodShort && (
-              <div style={{ marginTop: 3 }}>
-                <MicroChip T={T}>{methodShort}</MicroChip>
-              </div>
-            )}
+            <div style={{ marginTop: 12, paddingRight: 6 }}>{partsBlock}</div>
           </div>
-          {chevron}
-        </div>
+        )
       ) : (
-      /* ── Expanded header — one centered line: editable name ·
-            Current/Previous pill · $/mo · chevron. Subtitle sits
-            underneath, indented to line up with the name text
-            (Christo 2026-09-23: the three used to sit at different
-            heights on mobile). ── */
+      /* ── Opened header — one centered line: editable name ·
+            Current/Previous pill · since · $/mo · chevron. Without the
+            room, the since line drops underneath, indented to line up with
+            the name text (Christo 2026-09-23: the three used to sit at
+            different heights on mobile). ── */
       <div onClick={onToggleExpand}
         style={{
-          padding: "12px 14px", cursor: "pointer",
+          padding: wide ? "10px 12px 10px 10px" : "10px 8px 10px 8px", cursor: "pointer",
           borderBottom: `1px solid ${T.separator}`,
         }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
@@ -973,10 +1050,10 @@ function EmployerGroup({
               onKeyDown={(e) => { if (e.key === "Enter") { commitSource(); e.target.blur(); } }}
               onClick={(e) => e.stopPropagation()}
               style={{
-                fontSize: 15, fontWeight: 600, color: T.text,
+                fontSize: nameSize, fontWeight: 700, color: T.text,
                 fontFamily: FONT, border: "none", outline: "none",
                 background: "transparent", padding: 0, width: "auto",
-                letterSpacing: "-0.01em", minWidth: 0, maxWidth: "100%",
+                letterSpacing: "-0.02em", minWidth: 0, maxWidth: "100%",
               }}
             />
             {!draftSource && (
@@ -1002,21 +1079,25 @@ function EmployerGroup({
             }}>
             {isPrevious ? "Previous" : "Current ✓"}
           </button>
+          {wide && (
+            <span style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+              {sinceLine}
+            </span>
+          )}
           <div style={{ flex: 1 }} />
           <div style={{ textAlign: "right", flexShrink: 0, whiteSpace: "nowrap" }}>
-            <span style={{ fontFamily: FONT, fontWeight: 600, fontSize: 14, color: T.text }}>
+            <span style={{ fontFamily: FONT, fontWeight: 700, fontSize: totalSize, color: T.text, letterSpacing: "-0.02em" }}>
               {fmt(totalMo)}
             </span>
-            <span style={{ fontSize: 11, color: T.textTertiary, fontFamily: FONT, marginLeft: 2 }}>/mo</span>
+            <span style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginLeft: 2 }}>/mo</span>
           </div>
           {chevron}
         </div>
-        <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 2, fontFamily: FONT, paddingLeft: 7 }}>
-          {subtitle}
-          {isPrevious && endDate && (
-            <span style={{ marginLeft: 6, color: T.textTertiary }}>· ended {endDate}</span>
-          )}
-        </div>
+        {!wide && (
+          <div style={{ fontSize: 12, color: T.textTertiary, marginTop: 2, fontFamily: FONT, paddingLeft: 7 }}>
+            {sinceLine}
+          </div>
+        )}
       </div>
       )}
 
@@ -1524,6 +1605,9 @@ export default function IncomeContent(props) {
   // and the DTI math live in the Debt-to-Income section, not here.
   const qualifyingIncome = calc.qualifyingIncome || 0;
   const isFHA = loanType === "FHA";
+  // The room the section really has: the employer rows and the total card lay
+  // themselves out by it, not by the window.
+  const [sectionRef, sectionW] = useWidth();
 
   // Total qualifying $/mo across all groups. Mirrors the parent calc layer
   // (MortgageBlueprint.jsx → totalIncomeFromEntries) which excludes every
@@ -1620,7 +1704,7 @@ export default function IncomeContent(props) {
     {/* marginBottom gives the .pulse-next indigo glow room to breathe — the
         Total Monthly Income card below used to sit flush against this box and
         paint over the bottom of the glow ring, clipping it. (Christo 2026-05-27.) */}
-    <div data-field="income-section" className={isPulse && isPulse("income-section")} style={{ marginTop: 20, marginBottom: 16, borderRadius: 14, transition: "all 0.3s" }}>
+    <div ref={sectionRef} data-field="income-section" className={isPulse && isPulse("income-section")} style={{ marginTop: 20, marginBottom: 16, borderRadius: 14, transition: "all 0.3s" }}>
      {incomes.some(i => i.amount > 0 || i.py1 > 0) && ClusterContinue && <ClusterContinue stepId="income-section" />}
       {borrowerList.map((n) => {
         if (isBorrowerEmpty(n)) return null;
@@ -1776,25 +1860,25 @@ export default function IncomeContent(props) {
                     });
                   }}
                   monthsElapsed={monthsElapsed}
-                  T={T} fmt={fmt} ACCENT={accent} isDesktop={isDesktop}
+                  T={T} fmt={fmt} ACCENT={accent} isDesktop={isDesktop} rowW={sectionW}
                 />
               </div>
             ))}
 
-            {/* + Add Employer — full-width light-blue dashed bar
-                consistent with '+ Add Debt' / '+ Add Property' in
-                Debts / REO. */}
+            {/* + Add employer — a quiet link row, the same as "+ Other
+                income" under it (Chris 2026-12-02: the full-width dashed
+                bar was too big once an employer is on the page). */}
             {groups.length > 0 && (
-              <div style={{ padding: "12px 16px 12px", borderTop: `1px solid ${T.separator}` }}>
-                <button onClick={() => addIncome(n, "")} style={{
-                  display: "block", width: "100%", padding: 12,
-                  borderRadius: 10,
-                  background: `${ACCENT}10`,
-                  border: `1px dashed ${ACCENT}44`,
-                  color: ACCENT, fontSize: 13, fontWeight: 600,
-                  cursor: "pointer", fontFamily: FONT,
-                  textAlign: "center",
-                }}>+ Add Employer</button>
+              <div style={{ borderTop: `1px solid ${T.separator}`, padding: "10px 16px", display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+                <button type="button" onClick={() => addIncome(n, "")} style={{
+                  background: "none", border: "none", padding: 0, cursor: "pointer",
+                  color: ACCENT, fontSize: 13, fontWeight: 600, fontFamily: FONT,
+                }}>+ Add employer</button>
+                {(sectionW > 0 ? sectionW >= 520 : isDesktop) && (
+                  <span style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT }}>
+                    a second job, or a previous employer for the two-year history
+                  </span>
+                )}
               </div>
             )}
 
@@ -1838,21 +1922,77 @@ export default function IncomeContent(props) {
       if (previousEmployers > 0) parts.push(`${previousEmployers} previous ${previousEmployers === 1 ? "employer" : "employers"}, history only`);
       if (renderedBorrowerCount > 1) parts.push(`${renderedBorrowerCount} borrowers`);
       const labelStyle = { fontSize: 11, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", color: T.textTertiary, fontWeight: 700 };
+
+      // Where the total comes from, as one bar: each kind of pay at the
+      // current employers (the engine's own row figures), other income, and
+      // whatever rental income the engine adds on top. Drawn only when there
+      // is more than one piece: a single salary has no mix to show.
+      const byType = new Map();
+      employerGroups.forEach((g) => {
+        if (g.components.some(c => c.end && c.end !== "")) return; // previous employer: history only
+        g.components.forEach((c) => {
+          const mo = computeMoIncome(c);
+          if (mo > 0) {
+            const label = payTypeLabel(c.payType).label;
+            byType.set(label, (byType.get(label) || 0) + mo);
+          }
+        });
+      });
+      let mix = [...byType].map(([label, amount]) => ({ label, amount })).sort((a, b) => b.amount - a.amount);
+      const otherMoAll = (Number(otherIncome) || 0) + (Number(otherIncome2) || 0);
+      if (otherMoAll > 0) mix.push({ label: "Other income", amount: otherMoAll });
+      const rentalMo = qualifyingIncome - totalEmploymentMo - otherMoAll;
+      if (rentalMo > 1) mix.push({ label: "Rental income", amount: rentalMo });
+      if (mix.length > 5) {
+        const rest = mix.slice(4).reduce((s, m) => s + m.amount, 0);
+        mix = [...mix.slice(0, 4), { label: "Everything else", amount: rest }];
+      }
+      const mixTotal = mix.reduce((s, m) => s + m.amount, 0);
+      const showMix = mix.length > 1 && mixTotal > 0;
+      // On the Plaid band the pieces are steps of white; on a white card they
+      // are the palette's own colors.
+      const mixColors = T.plaid
+        ? ["#fff", "rgba(255,255,255,0.62)", "rgba(255,255,255,0.38)", "rgba(255,255,255,0.24)", "rgba(255,255,255,0.14)"]
+        : [T.blue, T.orange, T.cyan, T.green, T.purple || T.textTertiary];
+      const wideTotal = sectionW > 0 ? sectionW >= 720 : isDesktop;
+
       return (
         <div>
-          <Card plaid pad={16}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+          <Card plaid pad={wideTotal ? 20 : 16}>
+            <div style={{
+              display: "grid", alignItems: "center",
+              gridTemplateColumns: wideTotal && showMix ? "auto minmax(0, 1fr)" : "minmax(0, 1fr)",
+              gap: wideTotal ? 40 : 14,
+            }}>
               <div>
                 <div style={{ ...labelStyle, color: T.sumLab }}>Total Monthly Income</div>
                 {/* Amber total — uniform across Income / Assets / Debts / REO summary heroes. */}
-                <div style={{ fontSize: 22, fontWeight: 800, fontFamily: FONT, color: T.sumNum, letterSpacing: "-0.02em", marginTop: 2 }}>
-                  {fmt(qualifyingIncome)}<span style={{ fontSize: 13, color: T.sumLab, fontWeight: 600 }}>/mo qualifying</span>
+                <div style={{ fontSize: wideTotal ? 36 : 30, fontWeight: 800, fontFamily: FONT, color: T.sumNum, letterSpacing: "-0.03em", lineHeight: 1.05, marginTop: 2, whiteSpace: "nowrap" }}>
+                  {fmt(qualifyingIncome)}<span style={{ fontSize: 14, color: T.sumLab, fontWeight: 600, letterSpacing: 0 }}>/mo qualifying</span>
                 </div>
-                <div style={{ fontSize: 11, color: T.sumLab, marginTop: 2 }}>{parts.join(" · ")}</div>
+                <div style={{ fontSize: 12, color: T.sumLab, marginTop: 4 }}>{parts.join(" · ")}</div>
+                {isFHA && (
+                  <div style={{ display: "inline-block", marginTop: 8, background: T.plaid ? "rgba(255,255,255,0.16)" : `${T.orange}10`, border: `1px solid ${T.plaid ? "rgba(255,255,255,0.4)" : T.orange + "33"}`, borderRadius: 9999, padding: "4px 10px", fontSize: 10, fontWeight: 700, color: T.sumNum, fontFamily: FONT, letterSpacing: 0.5, textTransform: "uppercase" }}>
+                    FHA caps: front 47% / back 56.99%
+                  </div>
+                )}
               </div>
-              {isFHA && (
-                <div style={{ background: T.plaid ? "rgba(255,255,255,0.16)" : `${T.orange}10`, border: `1px solid ${T.plaid ? "rgba(255,255,255,0.4)" : T.orange + "33"}`, borderRadius: 9999, padding: "4px 10px", fontSize: 10, fontWeight: 700, color: T.sumNum, fontFamily: FONT, letterSpacing: 0.5, textTransform: "uppercase" }}>
-                  FHA caps: front 47% / back 56.99%
+              {showMix && (
+                <div style={{ minWidth: 0 }}>
+                  <div role="img" aria-label={`Income mix: ${mix.map(m => `${m.label} ${Math.round((m.amount / mixTotal) * 100)}%`).join(", ")}`}
+                    style={{ display: "flex", gap: 2, height: 12, borderRadius: 9999, overflow: "hidden", background: T.plaid ? "rgba(255,255,255,0.14)" : T.ringTrack }}>
+                    {mix.map((m, i) => (
+                      <span key={m.label} style={{ display: "block", height: "100%", width: `${(m.amount / mixTotal) * 100}%`, background: mixColors[i % mixColors.length] }} />
+                    ))}
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", columnGap: 22, rowGap: 4, marginTop: 8, fontSize: 12, fontFamily: FONT, color: T.plaid ? T.sumLab : T.textSecondary }}>
+                    {mix.map((m, i) => (
+                      <span key={m.label} style={{ whiteSpace: "nowrap" }}>
+                        <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, marginRight: 6, background: mixColors[i % mixColors.length] }} />
+                        {m.label} <strong style={{ fontWeight: 600, color: T.plaid ? T.sumNum : T.text }}>{fmt(m.amount)}</strong> · {Math.round((m.amount / mixTotal) * 100)}%
+                      </span>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
