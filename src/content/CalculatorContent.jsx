@@ -857,9 +857,13 @@ export default function CalculatorContent(props) {
         const label = (<>Loan Amount{salesPrice > 0 && <span style={{ marginLeft: 4, fontWeight: 700, color: T.text }}>· {pct(calc.ltv, 0)} LTV</span>}</>);
         const labelStyle = { display: "flex", alignItems: "center", fontSize: 13, fontWeight: 500, color: T.textSecondary, fontFamily: FONT, whiteSpace: "nowrap" };
         const figure = (
-         <div style={{ display: "flex", alignItems: "baseline", gap: 8, minWidth: 0, whiteSpace: "nowrap", flexDirection: loanThree ? "row" : "row-reverse" }}>
-          <span style={{ fontSize: 21, fontWeight: 700, color: T.text, fontFamily: FONT, letterSpacing: "-0.02em" }}>{salesPrice > 0 ? fmt(calc.loan) : "--"}</span>
-          {tag && <span style={{ fontSize: 11.5, fontWeight: 600, color: tag.c || T.textTertiary, fontFamily: FONT, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{tag.t}</span>}
+         // Three across there is no room beside the figure ("High Balance" was
+         // cut to "High Bal…" at 1440px), so the tag hangs under it without
+         // moving it off the inputs' line. On the one-line layout it sits
+         // before the figure.
+         <div style={{ position: "relative", display: "flex", alignItems: "baseline", gap: 8, minWidth: 0, whiteSpace: "nowrap", flexDirection: "row-reverse" }}>
+          <span style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.1, color: T.text, fontFamily: FONT, letterSpacing: "-0.02em" }}>{salesPrice > 0 ? fmt(calc.loan) : "--"}</span>
+          {tag && <span style={{ fontSize: 11.5, fontWeight: 600, lineHeight: 1.2, color: tag.c || T.textTertiary, fontFamily: FONT, ...(loanThree ? { position: "absolute", top: "100%", left: 0, marginTop: 1 } : null) }}>{tag.t}</span>}
          </div>
         );
         return loanThree ? (
