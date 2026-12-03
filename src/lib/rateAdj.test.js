@@ -26,7 +26,7 @@ describe("rate adjustment", () => {
   it("reads a saved scenario", () => {
     expect(adjFromState({}).rateAdj).toBe(0);
     expect(adjFromState({ rateAdj: 0.5, rateAdjReason: "Investment property", rateAdjBy: "Chris" }))
-      .toEqual({ rateAdj: 0.5, rateAdjReason: "Investment property", rateAdjSetAt: "", rateAdjBy: "Chris" });
+      .toEqual({ rateAdj: 0.5, rateAdjReason: "Investment property", rateAdjSetAt: "", rateAdjBy: "Chris", rateAdjNmls: "" });
     expect(adjFromState({ rateAdj: 0, rateAdjReason: "x" }).rateAdjReason).toBe("");
   });
 });

@@ -64,11 +64,13 @@ export function fmtRate(r) {
 // What is saved with the scenario. A cleared adjustment saves nothing extra.
 export function adjFromState(s) {
   const adj = clampAdj(s && s.rateAdj);
-  if (!adj) return { rateAdj: 0, rateAdjReason: "", rateAdjSetAt: "", rateAdjBy: "" };
+  if (!adj) return { rateAdj: 0, rateAdjReason: "", rateAdjSetAt: "", rateAdjBy: "", rateAdjNmls: "" };
   return {
     rateAdj: adj,
     rateAdjReason: typeof s.rateAdjReason === "string" ? s.rateAdjReason.slice(0, 60) : "",
     rateAdjSetAt: typeof s.rateAdjSetAt === "string" ? s.rateAdjSetAt : "",
     rateAdjBy: typeof s.rateAdjBy === "string" ? s.rateAdjBy.slice(0, 80) : "",
+    // Saved with it: a borrower's own device has no loan officer identity.
+    rateAdjNmls: s.rateAdjNmls != null ? String(s.rateAdjNmls).slice(0, 20) : "",
   };
 }
