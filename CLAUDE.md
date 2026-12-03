@@ -260,6 +260,26 @@
   What Can I Qualify For? is purchase only and carries pre-qualified vs
   pre-approved. The guided walk's "Qualify" step anchors on the DTI section.
 
+## PricePoint in Blueprint: a line under the price (Chris 2026-12-02)
+- The "Guess this home" card (`PricePointTeaser`, a for-sale home in the ZIP)
+  is gone from the Overview, phone and desktop, after a council
+  (`council/council-report-2026-12-02-pricepoint-banner.html`): it sat in the
+  payment numbers on a phone, showed up in the loan officer's screen share, and
+  put a competing listing in front of a realtor's client.
+- In its place, `PricePointPriceCheck` is one quiet line under Purchase Price
+  on a purchase: "Homes near $1.5M have been selling in Rockridge. Guess what
+  they went for". It counts recent **sold** homes (same ZIP, ±20% of the price,
+  12 months, the market's own city) from `/api/sold-comps`, the pool the Sold
+  game plays, and shows only with 3 or more. Never a for-sale listing, and no
+  count in the copy (the game loads more once open, so a number would disagree).
+- Who sees it is `priceCheckOk` in MortgageBlueprint.jsx: borrowers and visitors
+  only. Never the loan officer, never while a loan officer is presenting, never
+  on a flyer Blueprint, never embedded. Closing it hides it for that ZIP for
+  good (`bp_pp_pricecheck_off`, on the device).
+- The tap opens PricePoint's Sold picker through `openApp("pricepoint", "free",
+  { zip, price })` → PricePoint's `soldPreset`: the ZIP's market, its
+  neighborhood checked, the Sold price range set to ±20%. Play is one tap.
+
 ## Income rows: one engine (2026-12-02)
 - What an income row counts for is decided once, in `src/lib/finance.js`
   (`incomeRowMonthly`, `incomeMethodOf`, `qualifyingIncomeMonthly`). The Income

@@ -4,7 +4,6 @@ import RefiSteps from "./components/RefiSteps.jsx";
 import { REFI_STEPS, REFI_STEP_KEYS } from "./lib/refiSteps.js";
 import React, { useState, useEffect, useRef, Suspense } from "react";
 import { STATE_ABBR } from "./citiesData.js";
-import PricePointTeaser from "./components/PricePointTeaser.jsx";
 import Icon from "./Icon";
 import LockedSection from "./components/LockedSection";
 import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, AmortContent, SellContent, RentVsBuyContent, InvestContent, CostsContent, CalculatorContent, QualifyContent, TaxContent, Prop19Content, RateLadderContent, VaResidualContent } from "./content/index.js";
@@ -366,11 +365,6 @@ export default function OverviewTab(props) {
         {preQualSection}
       </>}
 
-      {/* PricePoint home card, desktop placement (phones render it inside the
-          payment section, right under the loan strip). */}
-      {isDesktop && props.onOpenApp && !isRefi && (
-        <PricePointTeaser T={T} zip={propertyZip} city={city} style={{ marginTop: 12 }} onPlay={() => props.onOpenApp("pricepoint", "live")} />
-      )}
 
       {/* ═══════════════════════════════════════
           ADD TO THIS BLUEPRINT — the Modules toggles, moved out of Quick

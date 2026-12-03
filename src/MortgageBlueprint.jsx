@@ -1808,8 +1808,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // all open apps through here. ppSeen drops the tab's red dot after the first
  // visit (device-local).
  const [ppSeen, setPpSeen] = useState(() => { try { return localStorage.getItem("bp_pp_seen") === "1"; } catch { return false; } });
- const openApp = (mode, ppTab) => {
+ // ppSoldPreset: the price line under Purchase Price opens Sold set to its
+ // ZIP's neighborhood and a range around the typed price ({ zip, price, key }).
+ const [ppSoldPreset, setPpSoldPreset] = useState(null);
+ const openApp = (mode, ppTab, preset) => {
   if (mode === "pricepoint") { setPpSeen(true); try { localStorage.setItem("bp_pp_seen", "1"); } catch {} }
+  if (mode === "pricepoint" && preset) setPpSoldPreset({ ...preset, key: Date.now() });
   setMobileMenuOpen(false);
   setAppMode(mode);
   if (mode === "pricepoint" && ppTab) setTimeout(() => triggerPPTab(ppTab), 0);
@@ -11909,6 +11913,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    /* Core */
    T, isDesktop, darkMode, calc, fmt, fmt2, pct, paySegs, changedFields, loanNumber,
    onOpenApp: openApp, ppSeen,
+   /* The price line's recent sales (PricePointPriceCheck): borrowers and
+      visitors only. Never the loan officer, never while a loan officer is
+      presenting, never on a flyer Blueprint, never embedded (council
+      2026-12-02). */
+   priceCheckOk: !(isCloud && !isBorrower) && !presenterAny && !listing && !listingToken && !EMBED,
    setTab, isCloud, auth, isBorrower,
    shareLabel: (() => { const f = isCloud && !isBorrower ? (activeBorrower?.name || "").trim().split(/\s+/)[0] : ""; return f ? `Send to ${f}` : "Share"; })(),
    /* Scenario */
@@ -12937,6 +12946,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      onBackToBlueprint={() => setAppMode("blueprint")}
      onOpenMarkets={() => setAppMode("markets")}
      homeZip={propertyZip}
+     soldPreset={ppSoldPreset}
     />
     </Suspense>
     </div>

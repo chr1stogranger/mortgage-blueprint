@@ -342,3 +342,16 @@ const PP_ZIPS = new Set(LAUNCH_MARKETS.flatMap(m => m.zips));
 
 /** True when the ZIP falls inside a PricePoint launch market. */
 export const isPricePointZip = (zip) => PP_ZIPS.has(String(zip || "").slice(0, 5));
+
+/** The launch market a ZIP belongs to, or null. */
+export const marketForZip = (zip) => {
+  const z = String(zip || "").slice(0, 5);
+  return LAUNCH_MARKETS.find(m => m.zips.includes(z)) || null;
+};
+
+/** The picker neighborhood a ZIP maps to ("Rockridge" for 94618), or null. */
+export const hoodForZip = (zip) => {
+  const z = String(zip || "").slice(0, 5);
+  const m = marketForZip(z);
+  return m?.neighborhoods.find(h => h.zip === z)?.name || null;
+};

@@ -1333,7 +1333,7 @@ const onKeyActivate = (fn) => (e) => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(e); }
 };
 
-export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlotId = null, navyBar = false, onRunNumbers, onBackToBlueprint, onOpenMarkets, realtorPartner, appMode, setAppMode, sidebarTab, sidebarTabKey, onTabChange, homeZip }) {
+export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlotId = null, navyBar = false, onRunNumbers, onBackToBlueprint, onOpenMarkets, realtorPartner, appMode, setAppMode, sidebarTab, sidebarTabKey, onTabChange, homeZip, soldPreset }) {
   // Run migration BEFORE any useState initializers read localStorage
   const [needsFreshFetch] = useState(() => migrateLocalStorage());
 
@@ -2456,6 +2456,32 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
     hasFetchedRef.current = true;
     fetchListings(launchMarket.name); // intentionally not awaited
   };
+
+  // ── Sold preset from Blueprint's price line (council 2026-12-02) ──
+  // { zip, price, key }: switch to the ZIP's market, select its neighborhood
+  // and set the Sold price range to ±20% of the typed price, then the "free"
+  // tab Blueprint sends along lands on the Sold picker with all of it showing
+  // (Play is one tap; the counts beside each neighborhood are real). The
+  // For Sale "near you" boot is cancelled so it can't pull the view back.
+  useEffect(() => {
+    if (!soldPreset?.key) return;
+    const z = String(soldPreset.zip || "");
+    const lm = LAUNCH_MARKETS.find(m => m.zips.includes(z));
+    if (!lm) return;
+    startNearbyRef.current = false;
+    setHomeBooting(false);
+    const p = Number(soldPreset.price) || 0;
+    if (p > 0) {
+      const lo = Math.round(p * 0.8 / 10000) * 10000, hi = Math.round(p * 1.2 / 10000) * 10000;
+      setSoldFilters(f => ({ ...f, priceMode: "list", priceMin: lo, priceMax: hi }));
+      setSoldPriceText({ min: fmtShortMoney(lo), max: fmtShortMoney(hi) });
+    }
+    const hood = lm.neighborhoods.find(h => h.zip && (h.zip === z || HOOD_ZIP_GROUPS[h.name.toLowerCase()]?.has(z)));
+    setFpHoodSel(hood ? [hood.name] : []);
+    // selectMarket starts the For Sale boot when coming from onboarding.
+    if (market?.id !== lm.id) { selectMarket(lm); startNearbyRef.current = false; setHomeBooting(false); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [soldPreset?.key]);
 
   // ── Legacy: Set Market from text input (backward compat) ──
   const handleSetMarket = async () => {

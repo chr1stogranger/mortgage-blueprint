@@ -3,7 +3,7 @@ import { liveRateFor, isEstimatedRate } from "../lib/liveRates.js";
 import React, { useState, useRef } from "react";
 import CashToCloseSummary from "../components/CashToCloseSummary";
 import NetPaymentLadder from "../components/NetPaymentLadder";
-import PricePointTeaser from "../components/PricePointTeaser.jsx";
+import PricePointPriceCheck from "../components/PricePointPriceCheck.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { refiStructureTargets, activeRefiStructure } from "../lib/refiStructures.js";
 import { NV_CITY_TAX_RATES } from "../citiesData.js";
@@ -895,6 +895,13 @@ export default function CalculatorContent(props) {
         );
        })()}
       </div>
+      {/* Recent sales near this price, from PricePoint (council 2026-12-02:
+          a quiet line under the price replaced the "Guess this home" card).
+          The shell decides who may see it (priceCheckOk). */}
+      {props.priceCheckOk && props.onOpenApp && !props.loanStructureOnly && (
+       <PricePointPriceCheck T={T} zip={propertyZip} city={city} price={salesPrice} style={{ marginTop: 8 }}
+        onPlay={(preset) => props.onOpenApp("pricepoint", "free", preset)} />
+      )}
       </>)}
      </Card>
     </div>
@@ -1403,11 +1410,6 @@ export default function CalculatorContent(props) {
     ))}
    </div>
    {!isDesktop && !hidePillarRow && renderPillars(true)}
-   {/* PricePoint home card (Christo 2026-10-01): a real for-sale home in this
-       ZIP, right after the screenshot stack so it never crowds it. */}
-   {!isDesktop && !isRefi && props.onOpenApp && !props.loanStructureOnly && (
-    <PricePointTeaser T={T} zip={propertyZip} city={city} style={{ marginBottom: 8 }} onPlay={() => props.onOpenApp("pricepoint", "live")} />
-   )}
    </div>}{/* end row 2 (left) */}
 
    {/* — row 3: Payment Breakdown. alignSelf:start so the Advanced ladder (and
