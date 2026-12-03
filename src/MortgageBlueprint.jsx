@@ -9925,6 +9925,23 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   window.addEventListener("scroll", spy, { passive: true });
   return () => window.removeEventListener("scroll", spy);
  }, [isDesktop, appMode, tab, skillLevel, overviewSectionKey]);
+ // Keep the lit "Jump to" row visible when the sidebar is taller than the
+ // window: scroll only the sidebar's own scroller, never the page.
+ React.useEffect(() => {
+  if (!isDesktop || tab !== "overview") return;
+  const row = document.querySelector('.bp-sidebar-item[aria-current="location"]');
+  if (!row) return;
+  let box = row.parentElement;
+  while (box && box !== document.body) {
+   const oy = getComputedStyle(box).overflowY;
+   if ((oy === "auto" || oy === "scroll") && box.scrollHeight > box.clientHeight) break;
+   box = box.parentElement;
+  }
+  if (!box || box === document.body) return;
+  const r = row.getBoundingClientRect(), b = box.getBoundingClientRect();
+  if (r.top < b.top + 8) box.scrollTop -= (b.top + 8 - r.top);
+  else if (r.bottom > b.bottom - 8) box.scrollTop += (r.bottom - b.bottom + 8);
+ }, [currentSectionId, isDesktop, tab]);
  // Android hardware back (Capacitor): close open mobile chrome first, then
  // fall back to Overview, then let the app exit. iOS never fires this.
  React.useEffect(() => {
