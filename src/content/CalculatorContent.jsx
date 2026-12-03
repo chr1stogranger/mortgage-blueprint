@@ -1,5 +1,6 @@
 import { FONT } from "../lib/fonts.js";
 import { liveRateFor, isEstimatedRate } from "../lib/liveRates.js";
+import { withAdj, fmtAdj, fmtRate, clampAdj, RATE_ADJ_PICKS, RATE_ADJ_REASONS, RATE_ADJ_STEP, RATE_ADJ_MAX } from "../lib/rateAdj.js";
 import React, { useState, useRef } from "react";
 import CashToCloseSummary from "../components/CashToCloseSummary";
 import NetPaymentLadder from "../components/NetPaymentLadder";
@@ -228,6 +229,7 @@ export default function CalculatorContent(props) {
   refiNewLoanAmtOverride, setRefiNewLoanAmtOverride,
   isPulse, markTouched,
   fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, rateCustom, applyMarketRate,
+  rateAdj = 0, rateAdjReason = "", rateAdjSetAt = "", setRateAdjustment, canAdjustRate = false, rateAdjLo = null,
   userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch,
   LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE,
   nonQm = null, setNonQm = null, setTab = null,
@@ -611,9 +613,11 @@ export default function CalculatorContent(props) {
   // A product tile puts the rate back on today's market rate (Chris
   // 2026-12-02), so it then follows Loan Type and Term. The 5/1 ARM tile has
   // no product to follow, so its rate is a custom one.
-  const pickTile = (label, r, onPick) => {
+  // An "est." tile is not a published rate, so it is a custom rate and never
+  // carries the loan officer's adjustment.
+  const pickTile = (label, r, onPick, est) => {
    const prod = TILE_PRODUCT[label];
-   if (prod && applyMarketRate) applyMarketRate(r); else setRate(r);
+   if (prod && applyMarketRate && !est) applyMarketRate(r); else setRate(r);
    if (prod) {
     if (!prod.types.includes(loanType)) { const t = prod.types[0]; setLoanType(t); userLoanTypeRef.current = t; setAutoJumboSwitch(false); }
     if (term !== prod.term) setTerm(prod.term);
@@ -633,7 +637,9 @@ export default function CalculatorContent(props) {
    // only reads as active once its rate is actually the scenario rate.
    // A tile only reads as active while its rate IS the scenario rate (QA
    // 2026-10-27: a cleared or hand-typed rate kept the chip lit).
-   return { ...t, isActive: matchesType && Math.abs(Number(t.r) - Number(rate)) < 0.0005 };
+   // With the loan officer's adjustment the tile is lit at market + adjustment.
+   const near = (x) => Math.abs(Number(x) - Number(rate)) < 0.0005;
+   return { ...t, isActive: matchesType && (near(t.r) || (!t.est && !rateCustom && rateAdj !== 0 && near(withAdj(t.r, rateAdj)))) };
   });
   // "2026-10-09" → "Oct 9".
   const ratesWhen = () => {
@@ -645,9 +651,10 @@ export default function CalculatorContent(props) {
      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, marginBottom: 4 }}>
       {rateTileData().map(({ label, r, est, isActive }, i) => {
        return (
-        <div key={i} role="button" tabIndex={0} aria-pressed={isActive} onClick={() => pickTile(label, r, onPick)} onKeyDown={onKeyActivate(() => pickTile(label, r, onPick))} style={{ background: isActive ? `${T.blue}20` : T.inputBg, border: isActive ? `1px solid ${T.blue}55` : `1px solid transparent`, borderRadius: 10, padding: isDesktop ? "8px 10px" : "4px 6px", cursor: "pointer", textAlign: "center", transition: "all 0.2s" }}>
+        <div key={i} role="button" tabIndex={0} aria-pressed={isActive} onClick={() => pickTile(label, r, onPick, est)} onKeyDown={onKeyActivate(() => pickTile(label, r, onPick, est))} style={{ background: isActive ? `${T.blue}20` : T.inputBg, border: isActive ? `1px solid ${T.blue}55` : `1px solid transparent`, borderRadius: 10, padding: isDesktop ? "8px 10px" : "4px 6px", cursor: "pointer", textAlign: "center", transition: "all 0.2s" }}>
          <div style={{ fontSize: 10, color: T.textTertiary, fontWeight: 600, marginBottom: 2 }}>{label}{est && <span title="Estimated off the 30yr — not a published rate" style={{ fontWeight: 500 }}> est.</span>}</div>
          <div style={{ fontSize: isDesktop ? 15 : 13, fontWeight: 700, color: isActive ? T.blue : T.text, fontFamily: FONT }}>{r}%</div>
+         {isActive && adjOn && <div style={{ fontSize: 10, fontWeight: 600, color: T.blue, fontFamily: FONT }}>you: {fmtRate(rate)}</div>}
         </div>
        );
       })}
@@ -664,17 +671,85 @@ export default function CalculatorContent(props) {
    fetchRates({ apply: false });
    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDesktop]);
+  // The loan officer's adjustment to today's rate (src/lib/rateAdj.js, Chris
+  // 2026-12-02 after the rate-spread council). One per Blueprint, set here by
+  // the loan officer, shown to the borrower in plain words.
+  const liveNow = liveRates ? liveRateFor(liveRates, loanType, term) : null;
+  const adjOn = !!rateAdj && !rateCustom && liveNow != null && Math.abs(withAdj(liveNow, rateAdj) - Number(rate)) < 0.0005;
+  const productName = ({ FHA: "FHA 30yr", VA: "VA 30yr", Jumbo: "Jumbo 30yr" }[loanType]) || (term === 15 ? "15yr fixed" : "30yr fixed");
+  const loFirst = ((rateAdjLo && rateAdjLo.name) || "").trim().split(/\s+/)[0] || "";
+  const [adjOpen, setAdjOpen] = useState(false);
+  const [adjDraft, setAdjDraft] = useState(0);
+  const [adjReasonDraft, setAdjReasonDraft] = useState("");
+  const openAdj = () => { setAdjDraft(rateAdj || 0); setAdjReasonDraft(rateAdjReason || ""); setAdjOpen(true); };
+  const linkBtn = { background: "none", border: "none", padding: 0, cursor: "pointer", color: T.blue, fontWeight: 600, fontSize: 12, fontFamily: FONT };
   const ratesHeader = (mb) => {
-   const live = liveRates && liveRateFor(liveRates, loanType, term);
-   const applied = live != null && Math.abs(live - Number(rate)) < 0.0005;
+   const live = liveNow;
+   const target = live != null ? withAdj(live, rateAdj) : null;
+   const applied = target != null && Math.abs(target - Number(rate)) < 0.0005;
+   const canAdj = canAdjustRate && setRateAdjustment && live != null && !isRefi;
    return (
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, fontSize: 12, fontFamily: FONT, color: T.textTertiary, marginBottom: mb }}>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8, fontSize: 12, fontFamily: FONT, color: T.textTertiary, marginBottom: mb }}>
      <span title={liveRates?.source ? `Source: ${liveRates.source}` : undefined}><span style={{ fontWeight: 600, color: T.textSecondary }}>Today's rates</span>{liveRates ? ` · ${ratesWhen()}` : ""}</span>
      {liveRates && (applied && !rateCustom
-      ? <span style={{ fontWeight: 500, color: T.green }}>✓ Following today's rate</span>
+      ? (rateAdj
+        ? <span><span style={{ fontWeight: 500, color: T.green }}>✓ Today's {fmtRate(live)} </span><span style={{ fontWeight: 600, color: rateAdj < 0 ? T.green : T.textSecondary }}>{fmtAdj(rateAdj)}</span>{rateAdjReason ? ` ${rateAdjReason.toLowerCase()}` : ""}{canAdj && <> · <button type="button" onClick={openAdj} style={linkBtn}>Edit</button></>}</span>
+        : <span><span style={{ fontWeight: 500, color: T.green }}>✓ Following today's rate</span>{canAdj && <> · <button type="button" onClick={openAdj} style={linkBtn}>Adjust</button></>}</span>)
       : rateCustom && live != null && applyMarketRate
-       ? <span>Custom rate · <button type="button" onClick={() => applyMarketRate(live)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: T.blue, fontWeight: 600, fontSize: 12, fontFamily: FONT }}>Use today's {live}%</button></span>
+       ? <span>Custom rate · <button type="button" onClick={() => applyMarketRate(live)} style={linkBtn}>Use {rateAdj ? fmtRate(target) : `today's ${live}%`}</button>{rateAdj ? ` (today's ${fmtRate(live)} ${fmtAdj(rateAdj)})` : ""}</span>
        : <span>{isDesktop ? "Click" : "Tap"} a rate to apply</span>)}
+    </div>
+   );
+  };
+  // The loan officer's panel: quick picks, a 0.125 stepper, why, a preview.
+  const adjPanel = () => {
+   if (!adjOpen || !canAdjustRate || liveNow == null || isRefi) return null;
+   const d = clampAdj(adjDraft);
+   const pill = (on) => ({ padding: "5px 11px", borderRadius: 9999, border: `1px solid ${on ? T.blue : T.inputBorder}`, background: on ? `${T.blue}14` : T.card, color: on ? T.blue : T.textSecondary, fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: FONT });
+   const stepBtn = { width: 28, height: 28, borderRadius: 9999, border: `1px solid ${T.inputBorder}`, background: T.card, color: T.text, fontSize: 15, fontWeight: 600, cursor: "pointer", lineHeight: 1, fontFamily: FONT };
+   const lab = { fontSize: 11, fontWeight: 600, color: T.textTertiary, marginBottom: 6 };
+   return (
+    <div role="dialog" aria-label="Adjust today's rate" style={{ marginTop: 4, marginBottom: 10, padding: "12px 14px", borderRadius: 12, border: `1px solid ${T.inputBorder}`, background: T.inputBg, fontFamily: FONT }}>
+     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginBottom: 10 }}>
+      <span style={{ fontSize: 13, fontWeight: 700, color: T.text }}>Adjust today's rate</span>
+      <span style={{ fontSize: 11, color: T.textTertiary }}>This Blueprint only · your client sees it</span>
+     </div>
+     <div style={lab}>Adjustment</div>
+     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: 12 }}>
+      {RATE_ADJ_PICKS.map(v => <button key={v} type="button" onClick={() => setAdjDraft(v)} style={pill(d === v)}>{fmtAdj(v)}</button>)}
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 6, marginLeft: 6 }}>
+       <button type="button" aria-label="Lower by 0.125" disabled={d <= -RATE_ADJ_MAX} onClick={() => setAdjDraft(clampAdj(d - RATE_ADJ_STEP))} style={stepBtn}>{"−"}</button>
+       <span style={{ minWidth: 58, textAlign: "center", fontSize: 14, fontWeight: 700, color: d < 0 ? T.green : T.text }}>{d ? fmtAdj(d) : "0.00%"}</span>
+       <button type="button" aria-label="Raise by 0.125" disabled={d >= RATE_ADJ_MAX} onClick={() => setAdjDraft(clampAdj(d + RATE_ADJ_STEP))} style={stepBtn}>+</button>
+      </span>
+     </div>
+     <div style={lab}>Why (your client sees this)</div>
+     <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
+      {RATE_ADJ_REASONS.map(r => <button key={r} type="button" onClick={() => setAdjReasonDraft(adjReasonDraft === r ? "" : r)} style={pill(adjReasonDraft === r)}>{r}</button>)}
+     </div>
+     <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+      <span style={{ fontSize: 13, color: T.textSecondary }}>{productName} {fmtRate(liveNow)} <span style={{ color: d < 0 ? T.green : T.textSecondary, fontWeight: 600 }}>{d ? fmtAdj(d) : "+0.00%"}</span> = <span style={{ fontWeight: 700, color: T.text }}>{fmtRate(withAdj(liveNow, d))}</span></span>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
+       {!!rateAdj && <button type="button" onClick={() => { setRateAdjustment(0); setAdjOpen(false); }} style={{ ...linkBtn, color: T.red }}>Remove</button>}
+       <button type="button" onClick={() => setAdjOpen(false)} style={{ ...linkBtn, color: T.textSecondary }}>Cancel</button>
+       <button type="button" onClick={() => { setRateAdjustment(d, adjReasonDraft); setAdjOpen(false); }} style={{ padding: "7px 16px", borderRadius: 9999, border: "none", background: T.cta || T.blue, color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Apply</button>
+      </span>
+     </div>
+    </div>
+   );
+  };
+  // What the borrower sees: where their rate comes from, in plain words.
+  const adjBreakdown = () => {
+   if (canAdjustRate || !adjOn || isRefi) return null;
+   const row = { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, fontSize: 12.5, color: T.textSecondary, padding: "3px 0" };
+   return (
+    <div aria-label="How your rate is set" style={{ marginTop: isDesktop ? 12 : 2, marginBottom: isDesktop ? 0 : 8, padding: "10px 12px", borderRadius: 10, border: `1px solid ${T.inputBorder}`, background: T.inputBg, fontFamily: FONT }}>
+     <div style={row}><span>Today's average · {productName}</span><span>{fmtRate(liveNow)}</span></div>
+     <div style={row}><span>{loFirst ? `${loFirst}'s adjustment` : "Loan officer's adjustment"}{rateAdjReason ? ` · ${rateAdjReason.toLowerCase()}` : ""}</span><span style={{ fontWeight: 600, color: rateAdj < 0 ? T.green : T.text }}>{fmtAdj(rateAdj)}</span></div>
+     <div style={{ ...row, borderTop: `1px solid ${T.inputBorder}`, marginTop: 4, paddingTop: 7, color: T.text, fontWeight: 700, fontSize: 13.5 }}><span>Your estimated rate</span><span>{fmtRate(rate)}</span></div>
+     <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 6, lineHeight: 1.4 }}>
+      {[rateAdjLo && rateAdjLo.name, rateAdjLo && rateAdjLo.nmls ? `NMLS #${rateAdjLo.nmls}` : ""].filter(Boolean).join(" · ")}{rateAdjLo && rateAdjLo.name ? " · " : ""}An estimate, not a rate lock.{rateAdjSetAt ? ` Set ${new Date(rateAdjSetAt + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}.` : ""}
+     </div>
     </div>
    );
   };
@@ -689,14 +764,16 @@ export default function CalculatorContent(props) {
    <div data-field="get-rates" className={isPulse && isPulse("get-rates")} style={{ marginTop: 14, borderRadius: 10, containerType: "inline-size" }}>
     <style>{`.bp-rate-strip { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); } @container (min-width: 400px) { .bp-rate-strip { grid-template-columns: repeat(6, minmax(0, 1fr)); } }`}</style>
     {ratesHeader(7)}
+    {adjPanel()}
     {ratesBody(tiles => (
      <div className="bp-rate-strip">
       {tiles.map(({ label, r, est, isActive }) => (
-       <button key={label} type="button" aria-pressed={isActive} onClick={() => { markTouched && markTouched("get-rates"); pickTile(label, r); }}
+       <button key={label} type="button" aria-pressed={isActive} onClick={() => { markTouched && markTouched("get-rates"); pickTile(label, r, null, est); }}
         title={est ? "Estimated off the 30yr, not a published rate" : `Use the ${label} rate`}
         style={{ minWidth: 0, background: isActive ? `${T.blue}14` : T.inputBg, border: `1px solid ${isActive ? `${T.blue}55` : T.inputBorder}`, borderRadius: 10, padding: "6px 2px 7px", cursor: "pointer", textAlign: "center", fontFamily: FONT }}>
         <div style={{ fontSize: 10.5, fontWeight: 600, color: T.textTertiary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}{est ? " est." : ""}</div>
         <div style={{ fontSize: 14, fontWeight: 700, color: isActive ? T.blue : T.text, marginTop: 1 }}>{r}%</div>
+        {isActive && adjOn && <div style={{ fontSize: 10, fontWeight: 600, color: T.blue, marginTop: 1, whiteSpace: "nowrap" }}>you: {fmtRate(rate)}</div>}
        </button>
       ))}
      </div>
@@ -1047,7 +1124,7 @@ export default function CalculatorContent(props) {
      action: <button type="button" title="Back to Conventional" onClick={() => {
        // Bring today's conventional rate back with it, if Jumbo's was in use.
        const j = liveRateFor(liveRates, "Jumbo", term), c = liveRateFor(liveRates, "Conventional", term);
-       if (j != null && c != null && Math.abs(Number(rate) - j) < 0.0005) setRate(c);
+       if (j != null && c != null && Math.abs(Number(rate) - withAdj(j, rateAdj)) < 0.0005) { if (applyMarketRate) applyMarketRate(c); else setRate(c); }
        setLoanType("Conventional"); userLoanTypeRef.current = "Conventional"; setAutoJumboSwitch(false); }}
        style={{ flexShrink: 0, background: "none", border: "none", padding: "2px 4px", color: T.blue, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Undo</button> },
    // "Keep Conventional" on an over-limit loan used to clear every warning
@@ -2236,6 +2313,7 @@ export default function CalculatorContent(props) {
      <div style={{ fontSize: 11, color: T.orange, fontWeight: 600, marginTop: -6, marginBottom: 8 }}>New rate is {rate > refiCurrentRate ? "higher than" : "same as"} current ({refiCurrentRate}%)</div>
     )}
 
+    {adjBreakdown()}
     {isDesktop && desktopRates}
 
     {/* Live Rates fetch button — full-width pill */}
@@ -2251,6 +2329,10 @@ export default function CalculatorContent(props) {
     </div>{/* end get-rates anchor */}
     {ratesError && <div style={{ fontSize: 11, color: T.red, marginBottom: 10, wordBreak: "break-all", lineHeight: 1.4, padding: 10, background: T.errorBg, borderRadius: 8 }}>{ratesError}</div>}
 
+    {/* Phones get the status line only when there is something to do with
+        it: the loan officer's Adjust, or the way back from a custom rate. */}
+    {liveRates && (canAdjustRate || rateCustom) && ratesHeader(6)}
+    {adjPanel()}
     {liveRates && rateTiles()}
     </>)}
    </Card>

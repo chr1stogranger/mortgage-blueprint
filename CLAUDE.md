@@ -280,6 +280,22 @@
   { zip, price })` → PricePoint's `soldPreset`: the ZIP's market, its
   neighborhood checked, the Sold price range set to ±20%. Play is one tap.
 
+## Rate: follows the market, plus the loan officer's adjustment (2026-12-02)
+- The rate follows today's published rate for the loan type and term until
+  someone types one (`rateCustom`, saved per scenario). A product tile puts it
+  back on the market; an "est." tile or 5/1 ARM is a custom rate. APR is a
+  figure, never a field.
+- **One adjustment per Blueprint** (`rateAdj` etc., `src/lib/rateAdj.js`,
+  after the council in `council/council-report-2026-12-02-rate-spread.html`):
+  the loan officer adds or takes off up to 1.50% in 0.125 steps, with a
+  reason, from "Adjust" in the Today's rates line. It rides on top of the
+  market rate through loan-type changes; a typed rate still wins. Never an
+  account-wide grid of adjustments.
+- **The borrower always sees it** in plain words under the rate: today's
+  average, "<LO>'s adjustment · reason", their estimated rate, NMLS, "An
+  estimate, not a rate lock". Never hide an adjustment inside the rate.
+  Only signed-in loan officers set it (`canAdjustRate`), never on a flyer.
+
 ## Income rows: one engine (2026-12-02)
 - What an income row counts for is decided once, in `src/lib/finance.js`
   (`incomeRowMonthly`, `incomeMethodOf`, `qualifyingIncomeMonthly`). The Income
