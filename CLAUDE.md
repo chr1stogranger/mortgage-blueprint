@@ -466,6 +466,42 @@
   sale price or not. The REO card only picks the home; it never draws the
   sheet itself (it once did, so the sheet showed twice).
 
+## Fix & Flip loan type (Chris 2026-12-03, Phase 1)
+- **A loan type next to DSCR**, purchase-investment only (picking it sets
+  Investment, with no +1% bump: the rate is always the lender's quote, typed
+  in, and has no market series). The math is one pure file,
+  `src/lib/flip.js` (`flipSizing`, `flipInterest`, `flipCash`, `flipExit`,
+  `flipPillar`), pinned in `flip.test.js` to Park Place's 45 Cerritos term
+  sheet to the cent. Proposal and lender research:
+  `.claude/mockups/fix-and-flip-proposal.html`.
+- **Sizing:** the loan is the lowest of % of cost (purchase + rehab, 80%),
+  % of ARV (70%, 65% in a court-foreclosure state) and % of the as-is value
+  (the lower of price and as-is, 90%) + rehab. The rehab is held back for
+  draws; the rest funds at closing. Down = price − that advance. In the
+  engine `baseLoan` is the advance and `loan` adds the holdback (the FHA
+  financed-fee pattern), so cash to close needs nothing new. An effect keeps
+  `downPct` in step, and Down / Loan Amount are read-only once it sizes.
+- **No made-up deal figures:** no rehab budget or ARV, no sizing. The limit
+  percents, 6 months of interest, 10% contingency and 6% selling costs are
+  common market terms, each editable on the card.
+- **Payment** is interest-only on the whole loan from closing (Dutch
+  interest), no MI, no escrow; APR reads the note rate. Term is in months
+  (`flip.months`; `term` is left alone).
+- **Qualifying:** `qualMethod === "flip"`, the Leverage pillar (`Lev` in the
+  bar, LTC in the top bar) through `repayPillar`; FICO 660; reserves = months
+  of interest + contingency. Income, What Can I Qualify For?, Tax Savings,
+  Rate & Points, Equity and Rent vs Buy are hidden, and the jump list follows.
+- **The workup** (`src/components/FlipWorkup.jsx`): the deal, the three limits
+  as bars, closing vs draws, cash needed against assets on file, profit on a
+  sale at the ARV. It is the Side Notes card `flip` (second, under Loan
+  notes; Escrow, PMI, Income and AMI step aside) and, where there is no Side
+  Notes (phones, the Ops panel), the Overview section in DTI's place. Stored
+  on the scenario as `flip` (`normalizeFlip`). A borrower reads it.
+- Phase 2 (lender presets, draw schedule and drawn-only interest, the
+  ground-up / stalled-construction warning, line-item budget, lender email)
+  and Phase 3 (hold → DSCR refinance, cross-collateral, rehab refinance, deal
+  PDF) are in the proposal.
+
 ## Changes tab: the borrower change log, loan team only (Chris 2026-12-03)
 - "Only, only, only loan officers" and their team. A sidebar tab
   (`src/components/ChangesTab.jsx`) listing every edit made through the

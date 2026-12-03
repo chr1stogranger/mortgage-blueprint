@@ -22,7 +22,8 @@ export const SIDE_NOTES_DEFAULTS = Object.freeze({
 // ── The panel's cards: which, in what order, which are folded shut ──
 // A person's own arrangement, kept on the device (never in the scenario):
 // the loan officer moving Dates up must not move it on the borrower's screen.
-export const SIDE_CARD_IDS = Object.freeze(["notes", "tax", "escrow", "mi", "dates", "assets", "income", "ami", "seller", "calc"]);
+// "flip" (the Fix & Flip workup) shows only on a Fix & Flip loan, second under Loan notes.
+export const SIDE_CARD_IDS = Object.freeze(["notes", "flip", "tax", "escrow", "mi", "dates", "assets", "income", "ami", "seller", "calc"]);
 export const SIDE_CARDS_KEY = "bp_side_notes_cards";
 
 /** Whatever was saved (or nothing) → { order, closed } holding every card once. */

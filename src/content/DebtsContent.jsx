@@ -578,7 +578,10 @@ export default function DebtsContent(props) {
           <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "1fr 1fr" : "1fr", gap: 12, marginBottom: 12 }}>
             <Card pastel pad={16} style={{ marginBottom: 0 }}>
               <div style={{ ...labelStyle, marginBottom: 8 }}>Back-End DTI</div>
-              {income > 0 && dti != null ? (<>
+              {calc.qualMethod === "flip" ? (
+                // Fix & Flip is sized on the deal (lib/flip.js): no DTI test.
+                <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>A Fix & Flip loan doesn't use DTI. It is sized on the deal: cost, after-repair value and the as-is limit.</div>
+              ) : income > 0 && dti != null ? (<>
                 <div style={kv}><span style={{ color: T.textSecondary }}>Housing + debts</span><span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(totalPayment)}/mo</span></div>
                 <div style={kv}><span style={{ color: T.textSecondary }}>Max at {(maxDti * 100).toFixed(0)}% of {fmt(income)} income</span><span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(income * maxDti)}/mo</span></div>
                 <div style={totRow}>

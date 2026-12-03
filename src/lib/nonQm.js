@@ -10,6 +10,7 @@
 // where the sheet is silent the program says so in `notes` instead of guessing.
 // When a lender updates its guide, edit AQ_PROGRAMS — nothing else.
 
+import { flipPillar } from "./flip.js";
 import { calcPI } from "./finance.js";
 
 // ── Product defaults ────────────────────────────────────────────────────────
@@ -440,6 +441,8 @@ export function computeStandaloneLine({ homeValue, firstBalance, maxCltv = HELOC
 // test, so the label, figure and explanation all come from here.
 export function repayPillar(calc, { fmt, pct, loanType }) {
   const ok = calc.dtiCheck === "Good!" ? true : calc.dtiCheck === "—" ? null : false;
+  // Fix & Flip qualifies on the deal: the loan inside every limit (lib/flip.js).
+  if (calc.qualMethod === "flip") return flipPillar(calc.flip ? calc.flip.sizing : null, { fmt });
   if (calc.qualMethod === "dscr" && calc.dscr) {
     const d = calc.dscr;
     return {

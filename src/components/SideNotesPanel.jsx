@@ -5,6 +5,7 @@ import Icon from "../Icon";
 import { toYmd, parseYmd, inDays, SIDE_CARDS_KEY, cardLayout, moveCard } from "../lib/sideNotes.js";
 import { evalCalcLines, formatCalc } from "../lib/noteCalc.js";
 import { SHEET_COLS, evalSheet, sheetRows } from "../lib/miniSheet.js";
+import FlipWorkup from "./FlipWorkup.jsx";
 
 // ── Side Notes — the docked right panel (Chris 2026-12-01) ──
 // The old spreadsheet's "Side Notes" column: reference cards that sit beside
@@ -43,7 +44,7 @@ const fmtDay = (d) => (d ? d.toLocaleDateString("en-US", { weekday: "short", mon
 const fmtMonth = (d) => (d ? d.toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "");
 const yearsIn = (n) => { const y = Math.floor(n / 12), m = n % 12; return [y ? `${y} yr` : "", m ? `${m} mo` : ""].filter(Boolean).join(" "); };
 
-const CHIP = { notes: "Notes", tax: "Taxes", escrow: "Escrow", mi: "PMI", dates: "Dates", assets: "Assets", income: "Income", ami: "AMI", seller: "Seller", calc: "Calc" };
+const CHIP = { notes: "Notes", flip: "Flip", tax: "Taxes", escrow: "Escrow", mi: "PMI", dates: "Dates", assets: "Assets", income: "Income", ami: "AMI", seller: "Seller", calc: "Calc" };
 const readLayout = () => { try { return cardLayout(JSON.parse(localStorage.getItem(SIDE_CARDS_KEY) || "null")); } catch { return cardLayout(null); } };
 // How a row of income was averaged, in the Income tab's own words.
 const INCOME_METHOD = { override: "set by hand", YTD: "YTD", "1Y+": "1-yr avg", "2Y+": "2-yr avg", "1Y_YTD": "1-yr + YTD", "2Y_YTD": "2-yr + YTD", auto: "average" };
@@ -251,6 +252,7 @@ export default function SideNotesPanel({
  seller = null,          // the home being sold, or null when there isn't one
  loanNotes = null,       // the Notes tab's page, or null when this person has none to see
  sheet = null,           // the Calculator's cells, or null when this person has none to see
+ flip = null,            // the Fix & Flip workup (components/FlipWorkup.jsx), only on a Fix & Flip loan
  onJump, onOpenRates, strip = null, onLocal, follow = null, Note,
 }) {
  const bodyRef = useRef(null);
@@ -261,7 +263,9 @@ export default function SideNotesPanel({
  // ── My own arrangement: card order, and which are folded shut ──
  const [layout, setLayout] = useState(readLayout);
  useEffect(() => { try { localStorage.setItem(SIDE_CARDS_KEY, JSON.stringify(layout)); } catch { /* ignore */ } }, [layout]);
- const has = { notes: !!loanNotes, seller: !!seller, calc: !!sheet };
+ // A Fix & Flip loan has no escrow, mortgage insurance or income to qualify
+ // on: its workup takes their place.
+ const has = { notes: !!loanNotes, seller: !!seller, calc: !!sheet, flip: !!flip, escrow: !flip, mi: !flip, income: !flip, ami: !flip };
  const order = layout.order.filter((id) => has[id] !== false);
  const closed = useMemo(() => new Set(layout.closed), [layout.closed]);
  const [active, setActive] = useState(order[0]);
@@ -744,13 +748,20 @@ export default function SideNotesPanel({
   </Card>
  ) : null;
 
+ // ── Fix & Flip workup ──
+ const flipCard = flip ? (
+  <Card id="flip" title="Fix & Flip workup" sub={flip.sub || ""} jump={onJump ? () => onJump("flip") : null} jumpLabel="Go to the Fix & Flip section in the Blueprint">
+   <FlipWorkup T={T} {...flip} />
+  </Card>
+ ) : null;
+
  // ── Calculator ──
  const calcCard = sheet ? (
   <Card id="calc" title="Calculator" sub="add, subtract, multiply, divide">
    <Sheet cells={sheet.cells} vars={sheet.vars} readOnly={!sheet.onSet} onSet={sheet.onSet} onClear={sheet.onClear} />
   </Card>
  ) : null;
- const cardOf = { notes: notesCard, tax: taxCard, escrow: escrowCard, mi: miCard, dates: datesCard, assets: assetsCard, income: incomeCard, ami: amiCard, seller: sellerCard, calc: calcCard };
+ const cardOf = { notes: notesCard, flip: flipCard, tax: taxCard, escrow: escrowCard, mi: miCard, dates: datesCard, assets: assetsCard, income: incomeCard, ami: amiCard, seller: sellerCard, calc: calcCard };
  const pickChip = (id) => {
   pickedRef.current = id;
   setActive(id);

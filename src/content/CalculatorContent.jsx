@@ -19,6 +19,7 @@ import { miRemoval, miKindOf } from "../lib/miRemoval.js";
 import { pmiDropOff } from "../lib/sideNotes.js";
 import { downPctForLoan, unevenPct } from "../lib/loanLock.js";
 import { repayPillar, HELOC_RULES } from "../lib/nonQm.js";
+import { FLIP, isFlip } from "../lib/flip.js";
 import { DscrPanel, AssetQualifierInputs, HelocPanel } from "../components/NonQmPanels.jsx";
 
 
@@ -253,7 +254,7 @@ export default function CalculatorContent(props) {
   rateAdj = 0, rateAdjReason = "", rateAdjSetAt = "", rateAdjs = null, setRateAdjustment, canAdjustRate = false, rateAdjLo = null,
   userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch,
   LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE,
-  nonQm = null, setNonQm = null, setTab = null,
+  nonQm = null, setNonQm = null, setTab = null, flip = null, setFlip = null,
   getHighBalLimit, UNIT_COUNT,
   propType, setPropType, PROP_TYPES,
   subjectRentalIncome, setSubjectRentalIncome,
@@ -1050,9 +1051,9 @@ export default function CalculatorContent(props) {
            {downMode === "pct" ? (
             // Phones: the dollar amount rides in the box ("15 % · $150K") so the
             // label row stays short and the price box can be the wider one.
-            <Inp value={downPct} onChange={setDownPct} prefix="" suffix="%" step={0.01} max={100} req ariaLabel="Down payment percent" />
+            <Inp value={downPct} onChange={setDownPct} prefix="" suffix="%" step={0.01} max={100} req readOnly={!!calc.flip?.sizing} ariaLabel="Down payment percent" />
            ) : (
-            <Inp value={Math.round(salesPrice * downPct / 100)} onChange={v => { const p = salesPrice > 0 ? (v / salesPrice) * 100 : 0; setDownPct(Math.round(p * 1e6) / 1e6); }} prefix="$" step={1000} max={salesPrice} req ariaLabel="Down payment dollars" />
+            <Inp value={Math.round(salesPrice * downPct / 100)} onChange={v => { const p = salesPrice > 0 ? (v / salesPrice) * 100 : 0; setDownPct(Math.round(p * 1e6) / 1e6); }} prefix="$" step={1000} max={salesPrice} req readOnly={!!calc.flip?.sizing} ariaLabel="Down payment dollars" />
            )}
            {/* Subtitle: shows the inverse format directly under the input
                (desktop; phones carry it in the label). */}
@@ -1072,9 +1073,12 @@ export default function CalculatorContent(props) {
            the box is only for what isn't the plain case: a missing county, a
            financed fee, or a loan above conforming. */}
        {stripHidden && (() => {
-        const base = Math.round(calc.baseLoan || 0);
+        // Fix & Flip: the deal sizes the loan (lib/flip.js), so the box shows
+        // the whole loan, read-only, with what funds at closing under it.
+        const flipS = calc.flip?.sizing || null;
+        const base = Math.round((flipS ? calc.loan : calc.baseLoan) || 0);
         // 1st + HELOC: the first lien is set by its LTV pick, not typed here.
-        const fixedFirst = loanType === "HELOC";
+        const fixedFirst = loanType === "HELOC" || isFlip(loanType);
         const locked = Number(loanLock) > 0 && !fixedFirst;
         const canLock = !!setLoanLock && !fixedFirst && salesPrice > 0 && base > 0;
         // role="switch" so the view-only guard swallows it like any other toggle.
@@ -1099,14 +1103,17 @@ export default function CalculatorContent(props) {
         };
         // Price under the locked loan: zero down is as far as it goes.
         const short = locked && salesPrice > 0 && loanLock - salesPrice >= 1;
+        const kfmt = (v) => (v >= 1e6 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`);
         const tag = !(salesPrice > 0) ? null
+         : flipS ? { t: `${kfmt(flipS.advance)} at closing · ${kfmt(flipS.holdback)} draws` }
+         : isFlip(loanType) ? { t: "add rehab + ARV", c: T.orange }
          : short ? { t: `locked at ${fmt(loanLock)}`, c: T.orange }
          : calc.countyLimit?.assumedCeiling ? { t: "set county", c: T.orange }
          : calc.fhaUp > 0 ? { t: `${fmt(calc.loan)} with UFMIP` }
          : calc.vaFundingFee > 0 ? { t: `${fmt(calc.loan)} with VA fee` }
          : fixedFirst ? { t: "first lien" }
          : calc.loanCategory && calc.loanCategory !== "Conforming" ? { t: calc.loanCategory } : null;
-        const label = (<>Loan Amount{salesPrice > 0 && <span style={{ marginLeft: 4, fontWeight: 700, color: T.text }}>· {pct(calc.ltv, 0)} LTV</span>}</>);
+        const label = (<>Loan Amount{salesPrice > 0 && <span style={{ marginLeft: 4, fontWeight: 700, color: T.text }}>· {flipS ? `${pct(flipS.ltc, 0)} LTC` : `${pct(calc.ltv, 0)} LTV`}</span>}</>);
         const labelStyle = { display: "flex", alignItems: "center", fontSize: 13, fontWeight: 500, color: T.textSecondary, fontFamily: FONT, whiteSpace: "nowrap" };
         const tagStyle = { fontSize: 11.5, fontWeight: 600, lineHeight: "14px", color: (tag && tag.c) || T.textTertiary, fontFamily: FONT, whiteSpace: "nowrap" };
         const box = <Inp value={base} onChange={setLoanAmt} prefix="$" step={1000} max={salesPrice > 0 ? salesPrice : 0} readOnly={fixedFirst || !(salesPrice > 0)} rightSlot={lockBtn} ariaLabel="Loan amount" />;
@@ -1228,10 +1235,16 @@ export default function CalculatorContent(props) {
       setRate(prev => Math.round((prev + 1.0) * 1000) / 1000);
       setLoanPurpose("Purchase Investment");
      }
-    }} options={isRefi && loanType !== "DSCR" ? LOAN_TYPES.filter(t => t !== "DSCR") : LOAN_TYPES} req sm={!isDesktop} />
+     // Fix & Flip is an investment purchase too. No +1% bump: its rate is
+     // always the lender's quote, typed in.
+     if (v === FLIP && !isRefi && loanPurpose !== "Purchase Investment") setLoanPurpose("Purchase Investment");
+    }} options={isRefi ? LOAN_TYPES.filter(t => (t !== "DSCR" || loanType === "DSCR") && (t !== FLIP || loanType === FLIP)) : LOAN_TYPES} req sm={!isDesktop} />
     </div>
     <div data-field="calc-term" className={isPulse && isPulse("calc-term")} onChange={() => markTouched && markTouched("calc-term-done")}>
-     <Sel label="Term" value={term} onChange={v => setTerm(parseInt(v))} options={[30, 25, 20, 15, 10, ...Array.from({length: 26}, (_, i) => 30 - i).filter(y => ![30, 25, 20, 15, 10].includes(y))].map(y => ({value: y, label: `${y} Year${y === 1 ? "" : "s"}`}))} req sm={!isDesktop} />
+     {isFlip(loanType) && flip && setFlip ? (
+      // Fix & Flip runs in months, interest-only (lib/flip.js).
+      <Sel label="Term" value={flip.months} onChange={v => setFlip({ months: parseInt(v) })} options={[6, 9, 12, 13, 18, 24].map(m => ({ value: m, label: `${m} Months` }))} req sm={!isDesktop} />
+     ) : <Sel label="Term" value={term} onChange={v => setTerm(parseInt(v))} options={[30, 25, 20, 15, 10, ...Array.from({length: 26}, (_, i) => 30 - i).filter(y => ![30, 25, 20, 15, 10].includes(y))].map(y => ({value: y, label: `${y} Year${y === 1 ? "" : "s"}`}))} req sm={!isDesktop} />}
     </div>
    </div>
   </>);
@@ -1277,13 +1290,26 @@ export default function CalculatorContent(props) {
      body: "Refi occupancy is primary-only here, and DSCR needs a rental. Price it as a purchase-style DSCR or switch loan type.",
      action: <button type="button" onClick={() => { setLoanType("Conventional"); userLoanTypeRef.current = "Conventional"; }}
        style={{ flexShrink: 0, background: "none", border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "4px 10px", color: T.blue, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Conventional</button> },
+   { key: "flip-occupancy", show: !isRefi && isFlip(loanType) && loanPurpose !== "Purchase Investment", color: T.red,
+     title: "Fix & Flip is for investment properties",
+     body: "It is a business-purpose loan for a home bought to renovate and sell.",
+     action: <button type="button" onClick={() => setLoanPurpose("Purchase Investment")}
+       style={{ flexShrink: 0, background: "none", border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "4px 10px", color: T.blue, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Make it Investment</button> },
+   { key: "flip-refi", show: isRefi && isFlip(loanType), color: T.red,
+     title: "Fix & Flip is modeled as a purchase",
+     body: "A rehab refinance on a project already underway comes later. Switch to a purchase or another loan type.",
+     action: <button type="button" onClick={() => { setLoanType("Conventional"); userLoanTypeRef.current = "Conventional"; }}
+       style={{ flexShrink: 0, background: "none", border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "4px 10px", color: T.blue, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Conventional</button> },
+   { key: "flip-rate", show: !isRefi && isFlip(loanType), color: T.blue,
+     title: "Fix & Flip rate: enter your lender's quote",
+     body: calc.flip?.sizing ? "Interest-only, usually 10–13%. Points go in Costs." : "Interest-only, usually 10–13%. Add the rehab budget and after-repair value in the Fix & Flip workup to size the loan." },
    { key: "nonqm-rate", show: loanType === "DSCR" || loanType === "Asset Qualifier", color: T.blue,
      title: `${loanType} rate: enter your lender's quote`,
      body: "Non-QM pricing isn't in the live rate feed. It usually runs 1.00–1.50% above conventional." },
    { key: "heloc-rate", show: loanType === "HELOC" && !!calc.heloc && calc.heloc.rateEstimated && (calc.heloc.standalone || (calc.heloc.split && calc.heloc.split.heloc > 0)), color: T.orange,
      title: `HELOC rate is an estimate (${calc.heloc ? calc.heloc.rate.toFixed(3) : ""}%)`,
      body: "First-lien rate + 1.25% until you enter the HELOC quote below." },
-   { key: "investment", show: loanPurpose === "Purchase Investment", color: T.orange,
+   { key: "investment", show: loanPurpose === "Purchase Investment" && !isFlip(loanType), color: T.orange,
      title: "Investment property · +1.000% added to the rate",
      body: "Typical range 0.750–1.250%. Change the rate if your lender quotes differently." },
    { key: "three-pct", show: !isRefi && loanType === "Conventional" && !calc.threePctPath && downPct >= 3 && downPct < 5, color: T.orange,
@@ -1291,7 +1317,7 @@ export default function CalculatorContent(props) {
      body: `Conforming primary purchase, plus FTHB or income ≤ 80% of area median${calc.homeReadyLimit > 0 ? ` (${fmt(calc.homeReadyLimit)}/yr here)` : ""}. Or go to 5%.` },
    { key: "escrow-off", show: (!escTax || !escIns) && loanType !== "FHA" && loanType !== "VA", color: T.orange,
      title: `${!escTax && !escIns ? "Escrow off" : !escTax ? "Taxes not escrowed" : "Insurance not escrowed"} · ${fmt(excludedEscrowAmt)}/mo ${!escTax && !escIns ? "tax + ins" : !escTax ? "tax" : "insurance"}`,
-     body: "Paid separately · still counted in DTI" },
+     body: isFlip(loanType) ? "Fix & Flip lenders don't escrow · paid separately" : "Paid separately · still counted in DTI" },
    { key: "escrow-required", show: loanType === "FHA" || loanType === "VA", color: T.blue,
      title: `${loanType} loans require escrow`,
      body: "Tax and insurance are always impounded; the escrow switch is locked." },
@@ -1489,7 +1515,7 @@ export default function CalculatorContent(props) {
          <span style={{ fontSize: roomyDonut ? 14.5 : 13, fontWeight: 700, color: T.text, fontFamily: FONT }}>{(helocAlone ? calc.heloc.rate : (Number(rate) || 0)).toFixed(3)}%</span>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 6, fontSize: isDesktop ? (roomyDonut ? 12.5 : 11.5) : 10.5, color: T.textTertiary, fontFamily: FONT, marginTop: isDesktop ? 2 : 1 }}>
-         <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{helocAlone ? `HELOC · variable${calc.heloc.rateEstimated ? " · est." : ""}` : `${term}-yr · ${loanType === "Conventional" ? "Conv." : loanType}`}</span>
+         <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{helocAlone ? `HELOC · variable${calc.heloc.rateEstimated ? " · est." : ""}` : isFlip(loanType) && flip ? `${flip.months}-mo interest-only · ${loanType}` : `${term}-yr · ${loanType === "Conventional" ? "Conv." : loanType}`}</span>
          {calc.apr > 0 && !helocAlone && <span style={{ whiteSpace: "nowrap" }}>APR {calc.apr.toFixed(2)}%</span>}
         </div>
        </div>
@@ -2262,7 +2288,7 @@ export default function CalculatorContent(props) {
         + {[!escTax && !escIns ? "Tax & Insurance" : !escTax ? "Tax" : !escIns ? "Insurance" : null, hoa > 0 ? "HOA" : null].filter(Boolean).join(" & ")} you pay yourself
        </div>
        <div style={{ fontSize: 11, color: T.textSecondary, fontFamily: FONT, marginTop: 2, lineHeight: 1.4 }}>
-        {[!escTax ? `${fmt(dispTax)} tax` : null, !escIns ? `${fmt(dispIns)} ins` : null, hoa > 0 ? `${fmt(hoa)} HOA` : null].filter(Boolean).join(" + ")} = {fmt(excludedEscrowAmt + (hoa || 0))}/mo · still counted in DTI
+        {[!escTax ? `${fmt(dispTax)} tax` : null, !escIns ? `${fmt(dispIns)} ins` : null, hoa > 0 ? `${fmt(hoa)} HOA` : null].filter(Boolean).join(" + ")} = {fmt(excludedEscrowAmt + (hoa || 0))}/mo{isFlip(loanType) ? " · paid separately" : " · still counted in DTI"}
        </div>
       </div>
       <div style={{ textAlign: "right", flexShrink: 0 }}>

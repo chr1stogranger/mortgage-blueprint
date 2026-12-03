@@ -6,6 +6,7 @@ import React, { useState, useEffect, useRef, Suspense } from "react";
 import { STATE_ABBR } from "./citiesData.js";
 import Icon from "./Icon";
 import LockedSection from "./components/LockedSection";
+import FlipWorkup from "./components/FlipWorkup.jsx";
 import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, AmortContent, SellContent, RentVsBuyContent, InvestContent, CostsContent, CalculatorContent, QualifyContent, TaxContent, Prop19Content, RateLadderContent, VaResidualContent } from "./content/index.js";
 
 
@@ -102,7 +103,10 @@ export default function OverviewTab(props) {
   const isGuided = skillLevel === "guided";
   // The DTI section is named for the test the loan qualifies on.
   const qualMethod = props.calc?.qualMethod;
-  const qualTitle = qualMethod === "dscr" ? "DSCR" : qualMethod === "assets" ? "Asset Qualifier" : "Debt-to-Income (DTI)";
+  // Fix & Flip qualifies on the deal: no income, max price, tax savings or
+  // 30-year equity to show, and its workup sits where DTI would.
+  const flipLoan = qualMethod === "flip";
+  const qualTitle = flipLoan ? "Fix & Flip" : qualMethod === "dscr" ? "DSCR" : qualMethod === "assets" ? "Asset Qualifier" : "Debt-to-Income (DTI)";
 
   // ── Refi steps (Refi Hunter Phase 3, Christo 2026-10-31) ──
   // A refi opens as four steps (Current loan · New loan · Costs · Review &
@@ -425,7 +429,7 @@ export default function OverviewTab(props) {
       {/* ═══════════════════════════════════════
           RATE & POINTS BREAKEVEN (module, 2026-09-11)
           ═══════════════════════════════════════ */}
-      {showRateLadder && vis("costs") && (
+      {showRateLadder && vis("costs") && !flipLoan && (
         <>
           <SectionDivider T={T} />
           <CollapsibleSection compact={!isDesktop} title="Rate & Points Breakeven" T={T} id="overview-rateladder" heroStyle={true} subtitle="Buy the rate down, take a credit, or stay at par">
@@ -509,10 +513,12 @@ export default function OverviewTab(props) {
           SECTION 7: INCOME — sits after Debts/REO so the guided pulse
           flows straight down (assets → debts → REO → income)
           ═══════════════════════════════════════ */}
+      {!flipLoan && <>
       <SectionDivider T={T} />
       <CollapsibleSection compact={!isDesktop} title="Income" T={T} id="overview-income" heroStyle={true}>
         <LockedSection locked={!!borrowerLocks?.incomes} T={T} label="Income"><IncomeContent {...props} /></LockedSection>
       </CollapsibleSection>
+      </>}
 
       {/* ═══════════════════════════════════════
           VA RESIDUAL INCOME (VA loans, module on — 2026-09-13)
@@ -531,15 +537,35 @@ export default function OverviewTab(props) {
           Qualifier loans show the test they qualify on instead.
           ═══════════════════════════════════════ */}
       <SectionDivider T={T} />
-      <CollapsibleSection compact={!isDesktop} title={qualTitle} T={T} id="overview-dti" heroStyle={true}>
-        <QualifyContent {...props} part="dti" />
+      <CollapsibleSection compact={!isDesktop} title={qualTitle} T={T} id="overview-dti" heroStyle={true}
+        subtitle={flipLoan && isDesktop ? "Sized on the deal: cost, after-repair value and the as-is limit" : null}>
+        {!flipLoan ? <QualifyContent {...props} part="dti" />
+          : props.flipInSide ? (
+            // Desktop: the workup lives in Side Notes, beside the numbers.
+            <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "14px 16px", fontFamily: FONT }}>
+              <div style={{ flex: 1, minWidth: 220, fontSize: 13.5, color: T.textSecondary, lineHeight: 1.45 }}>
+                {props.calc.flip?.sizing
+                  ? <><strong style={{ color: T.text }}>{`$${Math.round(props.calc.flip.sizing.loan).toLocaleString("en-US")} loan`}</strong>{`, $${Math.round(props.calc.flip.sizing.advance).toLocaleString("en-US")} at closing and $${Math.round(props.calc.flip.sizing.holdback).toLocaleString("en-US")} in rehab draws. `}The full workup (limits, cash needed, profit on a sale) is in Side Notes.</>
+                  : "Enter the rehab budget and after-repair value in the Fix & Flip workup, in Side Notes, to size the loan."}
+              </div>
+              <button type="button" onClick={props.openSideNotes}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 9999, border: "none", background: T.cta || T.blue, color: "#fff", fontFamily: FONT, fontSize: 13, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
+                <Icon name="clipboard" size={13} />Open the workup
+              </button>
+            </div>
+          ) : (
+            <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, overflow: "hidden" }}>
+              <FlipWorkup T={T} flipCalc={props.calc.flip} flip={props.flip} setFlip={props.flipReadOnly ? null : props.setFlip} readOnly={!!props.flipReadOnly}
+                price={salesPrice} rate={props.rate} cashToClose={props.calc.cashToClose || 0} assetsOnFile={props.calc.totalAssetValue || 0} propertyState={propertyState} />
+            </div>
+          )}
       </CollapsibleSection>
 
       {/* ═══════════════════════════════════════
           WHAT CAN I QUALIFY FOR? Purchase only: the max-price solver, beside
           pre-qualified vs pre-approved.
           ═══════════════════════════════════════ */}
-      {!isRefi && (
+      {!isRefi && !flipLoan && (
         <>
           <SectionDivider T={T} />
           <CollapsibleSection compact={!isDesktop} title="What Can I Qualify For?" T={T} id="overview-afford" heroStyle={true} subtitle={isDesktop ? "Your max purchase price: cash to close, max DTI, loan limits and minimum down" : null}>
@@ -552,7 +578,7 @@ export default function OverviewTab(props) {
           SECTION 9: TAX SAVINGS — purchase only. On a refi they already own
           the home; the interest-deduction pitch isn't the story (Christo 7.24).
           ═══════════════════════════════════════ */}
-      {!isRefi && (
+      {!isRefi && !flipLoan && (
         <>
           <SectionDivider T={T} />
           <CollapsibleSection compact={!isDesktop} title="Tax Savings" T={T} id="overview-tax" heroStyle={true}>
@@ -564,15 +590,17 @@ export default function OverviewTab(props) {
       {/* ═══════════════════════════════════════
           SECTION 10: EQUITY (Amortization)
           ═══════════════════════════════════════ */}
+      {!flipLoan && <>
       <SectionDivider T={T} />
       <CollapsibleSection compact={!isDesktop} title="Equity" T={T} id="overview-equity" heroStyle={true}>
         <AmortContent {...props} />
       </CollapsibleSection>
+      </>}
 
       {/* ═══════════════════════════════════════
           SECTION 11: RENT VS BUY (conditional)
           ═══════════════════════════════════════ */}
-      {showRentVsBuy && !isRefi && (
+      {showRentVsBuy && !isRefi && !flipLoan && (
         <>
           <SectionDivider T={T} />
           <CollapsibleSection compact={!isDesktop} title="Rent vs Buy" T={T} id="overview-rentvbuy" heroStyle={true}>

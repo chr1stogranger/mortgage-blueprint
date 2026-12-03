@@ -301,7 +301,7 @@ export default function UnifiedHeader({
       const pillars = [
         { ok: st(calc.ficoCheck), label: "FICO", value: (creditScore > 0 ? `${creditScore} / ${calc.ficoMin || 620}+` : "—"), note: "Middle credit score vs the program minimum." },
         { ok: (dpOk ? true : (calc.dpWarning == null ? null : false)), label: "Down", value: `${(downPct || 0).toFixed(0)}% / ${calc.minDPpct || 0}%+`, note: "Down payment vs the minimum required." },
-        (() => { const rp = repayPillar(calc, { fmt, pct, loanType }); return { ok: st(calc.dtiCheck), label: rp.label, value: rp.sub, note: calc.qualMethod === "dscr" ? "Rent ÷ the full housing payment vs the 1.00 minimum." : calc.qualMethod === "assets" ? "Asset programs that approve this file." : "Monthly debts ÷ income vs the max allowed." }; })(),
+        (() => { const rp = repayPillar(calc, { fmt, pct, loanType }); return { ok: st(calc.dtiCheck), label: rp.label, value: rp.sub, note: calc.qualMethod === "flip" ? "The loan vs the lowest of its cost, after-repair value and as-is limits." : calc.qualMethod === "dscr" ? "Rent ÷ the full housing payment vs the 1.00 minimum." : calc.qualMethod === "assets" ? "Asset programs that approve this file." : "Monthly debts ÷ income vs the max allowed." }; })(),
         { ok: st(calc.cashCheck), label: "Cash", value: (calc.totalForClosing > 0 ? fmt(calc.totalForClosing) : "—"), note: "Cash on hand vs cash needed to close." },
         { ok: st(calc.resCheck), label: "Reserves", value: (calc.totalReserves > 0 ? fmt(calc.totalReserves) : "—"), note: "Post-closing reserves vs required." },
       ];
@@ -338,7 +338,7 @@ export default function UnifiedHeader({
   const purchasePillars = [
     { label: "FICO", color: gpc(calc.ficoCheck) },
     { label: "Down", color: dpOk ? T.green : (calc.dpWarning === "—" || calc.dpWarning === null) ? T.ringTrack : T.red },
-    { label: calc.qualMethod === "dscr" ? "DSCR" : calc.qualMethod === "assets" ? "Assets" : "DTI", color: gpc(calc.dtiCheck) },
+    { label: calc.qualMethod === "flip" ? "Lev" : calc.qualMethod === "dscr" ? "DSCR" : calc.qualMethod === "assets" ? "Assets" : "DTI", color: gpc(calc.dtiCheck) },
     { label: "Cash", color: gpc(calc.cashCheck) },
     { label: "Res", color: gpc(calc.resCheck) },
   ];
@@ -500,7 +500,8 @@ export default function UnifiedHeader({
   // Under 880px the three big figures round ("$640K") so six cells never
   // touch; the payment stays exact, and the dropdowns have the rest.
   const fmtBig = (v) => (isDesktop && barW < 880 ? fmt(v) : fmtBar(v));
-  const loanSub = barW < 1200 || noPrice ? null : (<>
+  // Fix & Flip: the loan includes the rehab draws, so the line says what funds at closing.
+  const loanSub = barW < 1200 || noPrice ? null : calc.flip?.sizing ? `${fmtBar(calc.flip.sizing.advance)} at closing` : (<>
     {pct(calc.ltv, 0)} LTV
     {barW < 1560 ? null : calc.countyLimit?.assumedCeiling
       ? <span style={{ color: T.orange }}> · set county</span>
@@ -524,7 +525,9 @@ export default function UnifiedHeader({
     {isDesktop && <Stat label={roomy ? "Loan Amount" : "Loan"} value={orDash(fmtBig(calc.loan))} sub={loanSub} statKey="loan" />}
     <Stat label={isDesktop ? (barW >= 760 ? "Cash to Close" : "To Close") : "Cash Close"} short="To Close" value={orDash(fmtBig(calc.cashToClose))} statKey="cashclose" />
     <Stat label={barW >= 1200 ? "Monthly Payment" : "Payment"} value={orDash(fmtBar(allInPayment))} statKey="payment" />
-    {calc.qualMethod === "dscr" ? (
+    {calc.qualMethod === "flip" ? (
+      calc.flip && calc.flip.sizing && <Stat label="LTC" value={pct(calc.flip.sizing.ltc, 0)} sub={isDesktop && barW < 760 ? null : `${pct(calc.flip.sizing.arvLtv, 0)} ARV`} color={calc.flip.sizing.overMax ? T.red : T.text} statKey="qualbadge" />
+    ) : calc.qualMethod === "dscr" ? (
       calc.dscr && calc.dscr.ratio !== null && <Stat label="DSCR" value={calc.dscr.ratio.toFixed(2)} color={calc.dscr.pass ? T.text : T.red} statKey="qualbadge" />
     ) : calc.qualMethod === "assets" ? (
       calc.aqSummary && calc.aqSummary.anyData && <Stat label="Programs" value={`${calc.aqSummary.passCount}/${calc.aqSummary.total}`} color={calc.aqSummary.passCount > 0 ? T.text : T.red} statKey="qualbadge" />
