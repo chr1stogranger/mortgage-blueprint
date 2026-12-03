@@ -524,6 +524,9 @@ export default function CalculatorContent(props) {
   // Desktop payment card gets the bigger legend/gaps only when it's wide
   // enough; a narrow desktop window falls back to the phone sizes.
   const roomyDonut = isDesktop && donutSlotW >= 440;
+  // The Price / Down card is as wide as the donut slot (the columns are equal),
+  // so the same measurement says whether Loan Amount fits as a third column.
+  const loanThree = stripHidden && (donutSlotW || 520) >= 510;
   // Desktop ring size. It takes the height the right column gives the card
   // and all the width the legend doesn't need (Chris 2026-11-21: a fixed 46%
   // of the width left a small ring floating in a tall card). Without a
@@ -766,7 +769,11 @@ export default function CalculatorContent(props) {
       </>) : (<>
       {/* Even split on phones (Christo 2026-10-01): dollar-mode down payments
           need the room too. minmax(0, …) keeps content from skewing it. */}
-      <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "1fr 1fr" : "minmax(0, 1fr) minmax(0, 1fr)", gap: isDesktop ? 12 : 10, alignItems: "start" }}>
+      {/* Three across where the Loan Summary strip is gone (`stripHidden`):
+          price, down, and the loan they make. A card too narrow for three
+          (`loanThree`, off the measured column) keeps the two boxes side by
+          side and puts the loan on one line under them. */}
+      <div style={{ display: "grid", gridTemplateColumns: loanThree ? "repeat(3, minmax(0, 1fr))" : isDesktop ? "1fr 1fr" : "minmax(0, 1fr) minmax(0, 1fr)", gap: isDesktop ? 12 : 10, alignItems: "start" }}>
        <div>
         {/* Custom label row mirrors the Down field's label row exactly
             (height: 22, label on left) so the two input fields below
@@ -836,6 +843,38 @@ export default function CalculatorContent(props) {
          );
         })()}
        </>)}
+       {/* Loan Amount, read-only (Chris 2026-12-02): the result of the two
+           boxes beside it, at their size but with no box, so it reads as an
+           answer and not a field. The label carries the LTV the way Down
+           carries its dollars. The tag is only for what isn't the plain case:
+           a missing county, a financed fee, or a loan above conforming. */}
+       {stripHidden && (() => {
+        const tag = !(salesPrice > 0) ? null
+         : calc.countyLimit?.assumedCeiling ? { t: "set county", c: T.orange }
+         : calc.fhaUp > 0 ? { t: "incl. UFMIP" }
+         : calc.vaFundingFee > 0 ? { t: "incl. VA fee" }
+         : calc.loanCategory && calc.loanCategory !== "Conforming" ? { t: calc.loanCategory } : null;
+        const label = (<>Loan Amount{salesPrice > 0 && <span style={{ marginLeft: 4, fontWeight: 700, color: T.text }}>· {pct(calc.ltv, 0)} LTV</span>}</>);
+        const labelStyle = { display: "flex", alignItems: "center", fontSize: 13, fontWeight: 500, color: T.textSecondary, fontFamily: FONT, whiteSpace: "nowrap" };
+        const figure = (
+         <div style={{ display: "flex", alignItems: "baseline", gap: 8, minWidth: 0, whiteSpace: "nowrap", flexDirection: loanThree ? "row" : "row-reverse" }}>
+          <span style={{ fontSize: 21, fontWeight: 700, color: T.text, fontFamily: FONT, letterSpacing: "-0.02em" }}>{salesPrice > 0 ? fmt(calc.loan) : "--"}</span>
+          {tag && <span style={{ fontSize: 11.5, fontWeight: 600, color: tag.c || T.textTertiary, fontFamily: FONT, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{tag.t}</span>}
+         </div>
+        );
+        return loanThree ? (
+         <div data-field="calc-loan-amount" style={{ minWidth: 0 }}>
+          <div style={{ ...labelStyle, marginBottom: 6, height: 22 }}>{label}</div>
+          {/* 50px = the input box beside it, so the figure centers on the same line. */}
+          <div style={{ display: "flex", alignItems: "center", minHeight: 50 }}>{figure}</div>
+         </div>
+        ) : (
+         <div data-field="calc-loan-amount" style={{ gridColumn: "1 / -1", minWidth: 0, display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, borderTop: `1px solid ${T.separator}`, paddingTop: 10 }}>
+          <div style={labelStyle}>{label}</div>
+          {figure}
+         </div>
+        );
+       })()}
       </div>
       </>)}
      </Card>
