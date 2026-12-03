@@ -1,0 +1,399 @@
+// California home insurance map (/home-insurance/california/), served as
+// /seo/ins-map.js (an ES module, copied as-is by scripts/seo-data-pages.mjs).
+//
+// The page is pre-rendered for one ZIP (render.js calls formatIns() from this
+// file, so the first paint and the live readout are the same words). In the
+// browser this file makes the ZIP search live and draws the map:
+//   - figures: /seo/ca-home-insurance.json (model.js insData; one row per ZIP,
+//     from the Department of Insurance's ZIP report, src/data/caHomeInsurance.js)
+//   - geometry: /seo/ins-map-geo.json (build-ins-map.mjs), already projected to
+//     map units (100 m, y down), so this file draws SVG and handles the pointer.
+// The verdict for each ZIP is worked out in model.js by src/lib/homeInsurance.js,
+// the same rule the app uses, and arrives in the data: nothing here re-decides it.
+
+// A row of the data: [county, avg, homes, coverage, per1k, hiPct, nonRenewed, firstAvg, verdict]
+const COL = { county: 0, avg: 1, homes: 2, cov: 3, per1k: 4, hi: 5, nr: 6, first: 7, verdict: 8 };
+export const VERDICT_KEYS = ["easy", "shop", "hard"];
+
+export const MODES = [
+  { id: "avg", chip: "Average premium", title: "Average premium", col: COL.avg, breaks: [1200, 1600, 2200, 3000], fmt: (v) => `$${v.toLocaleString("en-US")}` },
+  { id: "hi", chip: "Wildfire risk", title: "Homes insurers rate high risk", col: COL.hi, breaks: [1, 10, 25, 50], fmt: (v) => `${v}%` },
+  { id: "nr", chip: "Non-renewals", title: "Policies not renewed", col: COL.nr, breaks: [7, 9, 12, 16], fmt: (v) => `${Number(v).toFixed(1).replace(/\.0$/, "")}%` },
+];
+const FIRE = [
+  { cls: 1, label: "Moderate" },
+  { cls: 2, label: "High" },
+  { cls: 3, label: "Very High" },
+];
+const MAX_K = 120;
+const DRAG_PX = 5;
+
+const usd = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+const countyLabel = (c) => (c === "San Francisco" ? "San Francisco" : `${c} County`);
+
+/**
+ * Display strings for one ZIP (pre-render and live readout share them).
+ * @param {string} zip
+ * @param {Array} r  a data row (see COL)
+ * @param {{ year: number, nrYear: number, since: number, stateAvg: number, stateNr: number, verdicts: object }} meta
+ */
+export function formatIns(zip, r, meta) {
+  const v = meta.verdicts[VERDICT_KEYS[r[COL.verdict]]];
+  const trend = r[COL.first] > 0 ? Math.round((r[COL.avg] / r[COL.first] - 1) * 100) : null;
+  const vsState = Math.round((r[COL.avg] / meta.stateAvg - 1) * 100);
+  return {
+    zip,
+    where: `ZIP ${zip}, ${countyLabel(r[COL.county])}`,
+    avg: usd(r[COL.avg]),
+    monthly: usd(r[COL.avg] / 12),
+    vsState: vsState === 0 ? "the California average" : `${Math.abs(vsState)}% ${vsState > 0 ? "above" : "below"} the California average`,
+    homes: Number(r[COL.homes]).toLocaleString("en-US"),
+    coverage: r[COL.cov] ? usd(r[COL.cov]) : "n/a",
+    per1k: r[COL.per1k] ? `$${Number(r[COL.per1k]).toFixed(2)}` : "n/a",
+    trend: trend == null ? "n/a" : `${trend >= 0 ? "+" : "−"}${Math.abs(trend)}%`,
+    hi: `${r[COL.hi]}%`,
+    nr: r[COL.nr] == null ? "n/a" : `${Number(r[COL.nr]).toFixed(1)}%`,
+    nrState: `${meta.stateNr}% statewide`,
+    verdict: v.label,
+    verdictKey: VERDICT_KEYS[r[COL.verdict]],
+    verdictText: v.text,
+  };
+}
+
+export const bucketOf = (v, breaks) => {
+  let i = 0;
+  while (i < breaks.length && v >= breaks[i]) i++;
+  return i;
+};
+
+const h = (tag, cls, text) => {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text != null) el.textContent = text;
+  return el;
+};
+
+// ── the ZIP search and readout ──
+function initForm(form, data, onPick) {
+  const input = form.querySelector("[name=zip]");
+  const list = form.querySelector("[data-ziplist]");
+  const hint = form.querySelector("[data-ziphint]");
+  const zips = Object.keys(data.zips).sort();
+  let opts = [], active = -1;
+
+  const show = (zip) => {
+    const r = data.zips[zip];
+    if (!r) return;
+    const out = formatIns(zip, r, data);
+    for (const el of form.querySelectorAll("[data-out]")) el.textContent = out[el.dataset.out] ?? "";
+    form.querySelector("[data-verdict]")?.setAttribute("data-level", out.verdictKey);
+    input.value = zip;
+    if (hint) hint.textContent = countyLabel(r[COL.county]);
+  };
+
+  const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); active = -1; };
+  const pick = (zip, from) => { close(); show(zip); onPick?.(zip, from); };
+  const render = () => {
+    list.replaceChildren();
+    if (!opts.length) { list.append(h("li", "none", "No California ZIP with figures matches that.")); }
+    opts.forEach((zip, i) => {
+      const r = data.zips[zip];
+      const li = h("li");
+      li.id = `ins-opt-${zip}`;
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", i === active ? "true" : "false");
+      li.append(document.createTextNode(zip), h("span", "sub", countyLabel(r[COL.county])), h("span", "pct", `${usd(r[COL.avg])}/yr`));
+      li.addEventListener("mousedown", (e) => { e.preventDefault(); pick(zip, "search"); });
+      list.append(li);
+    });
+    if (active >= 0) input.setAttribute("aria-activedescendant", `ins-opt-${opts[active]}`);
+    else input.removeAttribute("aria-activedescendant");
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  };
+  input.addEventListener("input", () => {
+    const q = input.value.trim().toLowerCase();
+    if (!q) { close(); return; }
+    opts = /^\d/.test(q)
+      ? zips.filter((z) => z.startsWith(q.replace(/\D/g, "")))
+      : zips.filter((z) => data.zips[z][COL.county].toLowerCase().startsWith(q.replace(/\s*county$/, "")));
+    opts = opts.slice(0, 60);
+    active = opts.length ? 0 : -1;
+    render();
+    if (/^\d{5}$/.test(q) && data.zips[q]) { show(q); onPick?.(q, "search"); }
+  });
+  input.addEventListener("keydown", (e) => {
+    if (list.hidden) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!opts.length) return;
+      active = (active + (e.key === "ArrowDown" ? 1 : -1) + opts.length) % opts.length;
+      render();
+      list.children[active]?.scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (opts[active]) pick(opts[active], "search");
+    } else if (e.key === "Escape") close();
+  });
+  input.addEventListener("focus", () => input.select());
+  input.addEventListener("blur", () => setTimeout(close, 120));
+  form.addEventListener("submit", (e) => { e.preventDefault(); if (opts[active]) pick(opts[active], "search"); });
+  return { show };
+}
+
+// ── the map ──
+async function initMap(el, data, { onPick }) {
+  const res = await fetch(el.dataset.src);
+  if (!res.ok) throw new Error(`ins map: ${res.status}`);
+  const geo = await res.json();
+  el.hidden = false;
+
+  let mode = MODES[0];
+  let fireOn = false;
+  let selected = null;
+
+  const chips = h("div", "m-chips");
+  const frame = h("div", "m-frame");
+  const legend = h("div", "m-legend");
+  el.append(chips, frame, legend);
+  el.setAttribute("role", "group");
+  el.setAttribute("aria-label", "Map of California ZIP codes shaded by home insurance figures. The ZIP search reaches the same figures by keyboard.");
+
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  svg.innerHTML =
+    `<path class="m-base" d="${geo.land || ""}"/>` +
+    `<g class="m-zips">${geo.zips.map((z) => `<path data-z="${z.z}" d="${z.d}"/>`).join("")}</g>` +
+    `<g class="m-fire" hidden>${FIRE.map((f) => `<path class="f${f.cls}" d="${(geo.fire[f.cls] || []).join("")}"/>`).join("")}</g>` +
+    `<path class="m-hover"/><path class="m-sel"/><g class="m-labels"></g>`;
+  const [zipG, fireG, hoverP, selP, labelsG] = [".m-zips", ".m-fire", ".m-hover", ".m-sel", ".m-labels"].map((s) => svg.querySelector(s));
+  const pathOf = new Map([...zipG.children].map((p) => [p.dataset.z, p]));
+  const tip = h("div", "m-tip");
+  tip.hidden = true;
+  const zoomBar = h("div", "m-zoom");
+  const zoomBtn = (text, label, f) => {
+    const b = h("button", null, text);
+    b.type = "button";
+    b.setAttribute("aria-label", label);
+    b.addEventListener("click", () => zoomAt(view.x, view.y, view.k * f));
+    return b;
+  };
+  zoomBar.append(zoomBtn("+", "Zoom in", 2), zoomBtn("−", "Zoom out", 0.5));
+  frame.append(svg, tip, zoomBar);
+
+  // Chips: what the shading shows, and the CAL FIRE zones on top.
+  const modeBtns = MODES.map((m) => {
+    const b = h("button", "m-chip", m.chip);
+    b.type = "button";
+    b.addEventListener("click", () => { mode = m; fireOn = false; paint(); });
+    chips.append(b);
+    return b;
+  });
+  const fireBtn = h("button", "m-chip m-firechip", "CAL FIRE zones");
+  fireBtn.type = "button";
+  fireBtn.addEventListener("click", () => { fireOn = !fireOn; paint(); });
+  chips.append(fireBtn);
+
+  function paint() {
+    modeBtns.forEach((b, i) => b.setAttribute("aria-pressed", !fireOn && MODES[i] === mode ? "true" : "false"));
+    fireBtn.setAttribute("aria-pressed", fireOn ? "true" : "false");
+    fireG.toggleAttribute("hidden", !fireOn); // SVG elements have no .hidden property
+    el.classList.toggle("fire-on", fireOn); // fades the ZIP shading so the zone colors read true
+    for (const [z, p] of pathOf) {
+      const r = data.zips[z];
+      const v = r ? r[mode.col] : null;
+      p.setAttribute("class", v == null ? "nd" : `q${bucketOf(v, mode.breaks)}`);
+    }
+    if (fireOn) {
+      // The zones on plain land: the ZIP shading would mix with their colors.
+      legend.replaceChildren(h("span", "m-legend-title", "CAL FIRE hazard zone"));
+      for (const f of FIRE) {
+        const item = h("span", "m-key");
+        item.append(h("i", `f${f.cls}`), document.createTextNode(f.label));
+        legend.append(item);
+      }
+      return;
+    }
+    legend.replaceChildren(h("span", "m-legend-title", mode.title));
+    const b = mode.breaks;
+    [...b, null].forEach((x, i) => {
+      const text = i === 0 ? `under ${mode.fmt(x)}` : x == null ? `${mode.fmt(b[i - 1])}+` : `${mode.fmt(b[i - 1])} to ${mode.fmt(x)}`;
+      const item = h("span", "m-key");
+      item.append(h("i", `q${i}`), document.createTextNode(text));
+      legend.append(item);
+    });
+    const nd = h("span", "m-key");
+    nd.append(h("i", "nd"), document.createTextNode("too few homes to report"));
+    legend.append(nd);
+  }
+
+  // ── view: center (x, y) in map units, zoom k (1 = whole state fits) ──
+  const view = { x: geo.width / 2, y: geo.height / 2, k: 1 };
+  let vpW = 1, vpH = 1;
+  const fitScale = () => Math.min(vpW / geo.width, vpH / geo.height) * 0.94;
+  const scale = () => fitScale() * view.k; // screen px per map unit
+  function apply() {
+    const s = scale();
+    const w = vpW / s, hh = vpH / s;
+    svg.setAttribute("viewBox", `${view.x - w / 2} ${view.y - hh / 2} ${w} ${hh}`);
+    // Like the tax and loan-limit maps: the whole state lets the page scroll past it.
+    svg.style.touchAction = view.k > 1.02 ? "none" : "pan-y";
+    drawLabels(s);
+  }
+  const clampK = (k) => Math.max(1, Math.min(MAX_K, k));
+  function clampView() {
+    view.k = clampK(view.k);
+    view.x = Math.max(0, Math.min(geo.width, view.x));
+    view.y = Math.max(0, Math.min(geo.height, view.y));
+  }
+  function zoomAt(x, y, k, about = null) {
+    // about: a map point to keep under the same screen spot (wheel / pinch).
+    const k2 = clampK(k);
+    if (about) {
+      const f = view.k / k2;
+      view.x = about[0] + (view.x - about[0]) * f;
+      view.y = about[1] + (view.y - about[1]) * f;
+    } else { view.x = x; view.y = y; }
+    view.k = k2;
+    clampView();
+    apply();
+  }
+  function frameBox(b, pad = 1.6) {
+    const s0 = fitScale();
+    const k = Math.min(vpW / ((b.width || 1) * pad), vpH / ((b.height || 1) * pad)) / s0;
+    view.x = b.x + b.width / 2; view.y = b.y + b.height / 2; view.k = clampK(Math.min(k, 40));
+    clampView();
+    apply();
+  }
+
+  function drawLabels(s) {
+    const px = 12 / s;
+    const keep = geo.cities.filter((c) => c.rank === 1 || (c.rank === 2 && view.k >= 2.2) || (c.rank === 3 && view.k >= 4.5));
+    labelsG.innerHTML = keep.map((c) => `<text x="${c.x}" y="${c.y}" font-size="${px}" stroke-width="${3 / s}">${c.name}</text>`).join("");
+  }
+
+  const ro = new ResizeObserver(() => {
+    const r = frame.getBoundingClientRect();
+    if (r.width < 10 || r.height < 10) return;
+    vpW = r.width; vpH = r.height;
+    apply();
+  });
+  ro.observe(frame);
+  { const r = frame.getBoundingClientRect(); if (r.width >= 10 && r.height >= 10) { vpW = r.width; vpH = r.height; } }
+
+  // ── pointer: drag to pan, wheel / pinch to zoom, tap to pick ──
+  const toMap = (cx, cy) => {
+    const r = svg.getBoundingClientRect();
+    const s = scale();
+    return [view.x + (cx - r.left - r.width / 2) / s, view.y + (cy - r.top - r.height / 2) / s];
+  };
+  const ptrs = new Map();
+  let drag = null, pinch = null, moved = false;
+  svg.classList.add("can-pan");
+  svg.addEventListener("pointerdown", (e) => {
+    svg.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    moved = false;
+    if (ptrs.size === 1) drag = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
+    if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), k: view.k, mid: toMap((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) };
+      drag = null;
+    }
+  });
+  svg.addEventListener("pointermove", (e) => {
+    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch && ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      moved = true;
+      zoomAt(0, 0, pinch.k * (d / pinch.d), pinch.mid);
+      return;
+    }
+    if (drag) {
+      const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+      if (!moved && Math.hypot(dx, dy) < DRAG_PX) return;
+      moved = true;
+      tip.hidden = true;
+      const s = scale();
+      view.x = drag.vx - dx / s; view.y = drag.vy - dy / s;
+      clampView();
+      apply();
+      return;
+    }
+    if (e.pointerType === "mouse") hoverAt(e);
+  });
+  const end = (e) => {
+    const wasTap = !moved && ptrs.size === 1 && drag;
+    ptrs.delete(e.pointerId);
+    if (ptrs.size < 2) pinch = null;
+    if (!ptrs.size) drag = null;
+    if (wasTap && e.type === "pointerup") {
+      const z = zipAt(e.clientX, e.clientY);
+      if (z && data.zips[z]) { select(z); onPick(z); }
+    }
+  };
+  svg.addEventListener("pointerup", end);
+  svg.addEventListener("pointercancel", end);
+  svg.addEventListener("pointerleave", () => { hoverP.setAttribute("d", ""); tip.hidden = true; });
+  svg.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025));
+    zoomAt(0, 0, view.k * f, toMap(e.clientX, e.clientY));
+  }, { passive: false });
+  svg.addEventListener("dblclick", (e) => zoomAt(0, 0, view.k * 2, toMap(e.clientX, e.clientY)));
+
+  function zipAt(cx, cy) {
+    // Pointer capture retargets events to the svg, so ask the document.
+    const t = document.elementFromPoint(cx, cy);
+    return t?.closest?.(".m-zips path")?.dataset.z || null;
+  }
+  function hoverAt(e) {
+    const z = zipAt(e.clientX, e.clientY);
+    if (!z) { hoverP.setAttribute("d", ""); tip.hidden = true; return; }
+    hoverP.setAttribute("d", pathOf.get(z).getAttribute("d"));
+    const r = data.zips[z];
+    tip.replaceChildren(h("strong", null, r ? `${z}, ${countyLabel(r[COL.county])}` : z),
+      h("span", "m-tip-rate", r ? (r[mode.col] == null ? "n/a" : `${mode.fmt(r[mode.col])}${mode.id === "avg" ? " a year" : ""}`) : "Too few homes to report"));
+    if (r && mode.id !== "avg") tip.append(h("span", null, `Average premium ${usd(r[COL.avg])}`));
+    tip.hidden = false;
+    const fr = frame.getBoundingClientRect();
+    const x = e.clientX - fr.left, y = e.clientY - fr.top;
+    tip.style.left = `${Math.min(x + 14, fr.width - tip.offsetWidth - 8)}px`;
+    tip.style.top = `${Math.max(8, y - tip.offsetHeight - 12)}px`;
+  }
+
+  function select(z, { frame: doFrame = false } = {}) {
+    selected = z;
+    const p = pathOf.get(z);
+    selP.setAttribute("d", p ? p.getAttribute("d") : "");
+    // A picked ZIP fills about a tenth of the map; the opening view shows its region.
+    if (p && doFrame) frameBox(p.getBBox(), doFrame === "region" ? 28 : 9);
+  }
+
+  paint();
+  return { select };
+}
+
+/** Wires one [data-inscalc] form: the search, and the map when the page has one. */
+export async function initInsurance(form) {
+  const res = await fetch(form.dataset.src);
+  if (!res.ok) throw new Error(`ins data: ${res.status}`);
+  const data = await res.json();
+  let map = null;
+  const panel = initForm(form, data, (zip) => map?.select(zip, { frame: true }));
+  const el = form.querySelector("[data-insmap]");
+  if (el) {
+    map = await initMap(el, data, { onPick: (zip) => panel.show(zip) });
+    const start = form.querySelector("[name=zip]")?.value;
+    if (start && data.zips[start]) map.select(start, { frame: "region" });
+  }
+}
+
+if (typeof document !== "undefined") {
+  for (const form of document.querySelectorAll("[data-inscalc]")) {
+    initInsurance(form).catch((e) => console.warn(e));
+  }
+}

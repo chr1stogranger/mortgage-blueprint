@@ -652,3 +652,33 @@ describe("visit analytics", () => {
     expect(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8")).toContain("we use Vercel Web Analytics");
   });
 });
+
+describe("California home insurance page", () => {
+  const p = byPath.get("/home-insurance/california/");
+  it("is one page, pre-rendered for the Oakland hills ZIP", () => {
+    expect(site.pages.filter((x) => x.path.startsWith("/home-insurance/"))).toHaveLength(1);
+    const html = renderPage(p, { fontHref: "/fonts/fonts.css" });
+    expect(html).toContain('value="94611"');
+    expect(html).toContain('<strong data-out="avg">$3,163</strong>');
+    expect(html).toContain('data-level="hard"');
+    expect(html).toContain('src="/seo/ins-map.js"');
+    expect(html).toContain('class="taxhub inshub"');
+    expect(html.match(/POWERED BY REALSTACK/g)).toHaveLength(1);
+    expect(html).not.toMatch(/Focus Mortgage/);
+  });
+  it("ships every ZIP with the app's verdict", () => {
+    const d = site.insData;
+    expect(Object.keys(d.zips)).toHaveLength(1575);
+    // [county, avg, homes, coverage, per1k, hiPct, nonRenewed, firstAvg, verdict]
+    expect(d.zips["94611"]).toEqual(["Alameda", 3163, expect.any(Number), expect.any(Number), 2.72, 29, 8.4, 2100, 2]);
+    expect(d.zips["90001"][8]).toBe(0);
+    expect(Object.keys(d.verdicts)).toEqual(["easy", "shop", "hard"]);
+  });
+  it("the geometry covers the ZIPs with figures", () => {
+    const geo = JSON.parse(readFileSync(new URL("./ins-map-geo.json", import.meta.url), "utf8"));
+    const drawn = new Set(geo.zips.map((z) => z.z));
+    const missing = Object.keys(site.insData.zips).filter((z) => !drawn.has(z));
+    expect(missing.length).toBeLessThan(10);
+    expect(geo.fire[3].length).toBeGreaterThan(100);
+  });
+});

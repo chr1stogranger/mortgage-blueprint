@@ -11,6 +11,7 @@ import { FONT, MONO } from "../../src/lib/fonts.js";
 import { ORIGIN, FOOTER_TEXT } from "./model.js";
 import { computeTax, formatTax, fixedEstimate, EXEMPTION_NAMES, VET_INCOME_LIMIT } from "./tax-calc.client.js";
 import { computeLoan, formatLoan, unitLabel } from "./ll-calc.client.js";
+import { formatIns } from "./ins-map.client.js";
 
 export const CSS_PATH = "/seo/seo.css";
 export const TAX_CALC_JS = "/seo/tax-calc.js";
@@ -21,6 +22,9 @@ export const LL_CALC_JS = "/seo/ll-calc.js";
 export const LL_DATA_JSON = "/seo/loan-limits.json";
 export const LL_MAP_JS = "/seo/ll-map.js";
 export const LL_MAP_JSON = "/seo/ll-map-geo.json";
+export const INS_MAP_JS = "/seo/ins-map.js";
+export const INS_DATA_JSON = "/seo/ca-home-insurance.json";
+export const INS_MAP_JSON = "/seo/ins-map-geo.json";
 const OG_IMAGE = `${ORIGIN}/og-image.png?v=3`;
 // Plaid link-preview cards from scripts/og/build-seo-og.mjs (1200x630).
 const OG_TAX = `${ORIGIN}/og-ca-tax.png`;
@@ -177,6 +181,47 @@ ${band("jumbo", "Jumbo")}
 </form>`;
 }
 
+// The home insurance page's first screen: a ZIP lookup on the left (pre-rendered
+// for one ZIP) and the ZIP map on the right. ins-map.client.js makes both live.
+function insCalc(page, b, crumbs) {
+  const out = formatIns(b.zip, b.row, b.meta);
+  const live = (key, tag = "span") => `<${tag} data-out="${key}">${esc(out[key])}</${tag}>`;
+  return `<form class="hub-stage" data-inscalc data-src="${INS_DATA_JSON}" action="#" aria-label="Home insurance by ZIP code">
+<div class="hub-calc">
+<div>
+${page.breadcrumbs.length > 2 ? `<nav aria-label="Breadcrumb" class="crumbs"><ol>${crumbs}</ol></nav>\n` : ""}<h1>${esc(page.h1)}</h1>
+<p class="hub-intro">${esc(page.intro ?? page.lead)}</p>
+</div>
+<div class="hub-sheet">
+<div class="hub-pick">
+<label for="ins-zip"><span>ZIP code</span> <em data-ziphint>${esc(out.where.replace(/^ZIP \d+, /, ""))}</em></label>
+<div class="combo">
+<span class="hub-box"><svg class="glass" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="7" cy="7" r="4.75" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.6 10.6 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="ins-zip" name="zip" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ins-zip-list" autocomplete="off" inputmode="search" spellcheck="false" placeholder="ZIP code or county" value="${esc(b.zip)}" /></span>
+<ul id="ins-zip-list" class="city-list" role="listbox" aria-label="Matching ZIP codes" data-ziplist hidden></ul>
+</div>
+</div>
+<div class="hub-answer">
+<div class="hub-stats">
+<div class="hub-stat"><span class="k">Average premium, ${esc(String(b.meta.year))}</span>${live("avg", "strong")}<span class="s">${live("monthly")} a month · ${live("vsState")}</span></div>
+<div class="hub-stat"><span class="k">Not renewed, ${esc(String(b.meta.nrYear))}</span>${live("nr", "strong")}<span class="s">${live("nrState")}</span></div>
+</div>
+<div class="hub-receipt">
+<div><i aria-hidden="true"></i><span>Insured homes</span>${live("homes", "b")}</div>
+<div><i aria-hidden="true"></i><span>Average dwelling coverage</span>${live("coverage", "b")}</div>
+<div><i aria-hidden="true"></i><span>Cost per $1,000 of coverage</span>${live("per1k", "b")}</div>
+<div><i aria-hidden="true"></i><span>Change since ${esc(String(b.meta.since))}</span>${live("trend", "b")}</div>
+<div class="t"><i aria-hidden="true"></i><span>Homes insurers rate high wildfire risk</span>${live("hi", "b")}</div>
+</div>
+</div>
+<div class="ins-verdict" data-verdict data-level="${esc(out.verdictKey)}"><strong>${live("verdict")}</strong><p>${live("verdictText")} The fire zone at the address can make it harder: check it on <a href="https://osfm.fire.ca.gov/fhsz" rel="noopener">CAL FIRE's map</a>, or type the address into Mortgage Blueprint.</p></div>
+</div>
+<a class="pill hub-bill" href="/">See the fire zone and insurance for an address in Mortgage Blueprint</a>
+<p class="hub-note">California Department of Insurance figures for homeowners policies, ${esc(String(b.meta.since))} to ${esc(String(b.meta.year))}. Averages, not a quote for any one home.</p>
+</div>
+<div class="hub-map"><div class="taxmap insmap" data-insmap data-src="${INS_MAP_JSON}" hidden></div></div>
+</form>`;
+}
+
 // Everything under that first screen, using the full page width.
 function hubMore(sections) {
   const out = [];
@@ -220,11 +265,11 @@ export function renderPage(page, { fontHref }) {
     const last = i === page.breadcrumbs.length - 1;
     return `<li>${last ? `<span aria-current="page">${esc(b.name)}</span>` : `<a href="${esc(b.path)}">${esc(b.name)}</a>`}</li>`;
   }).join("");
-  const hub = page.layout === "taxhub" || page.layout === "llhub";
+  const hub = page.layout === "taxhub" || page.layout === "llhub" || page.layout === "inshub";
   const hubBlock = hub ? page.sections[0].blocks[0] : null;
   const main = hub
     ? `<main>
-${hubBlock.type === "llcalc" ? llCalc(page, hubBlock, crumbs) : hubCalc(page, hubBlock, crumbs)}
+${hubBlock.type === "llcalc" ? llCalc(page, hubBlock, crumbs) : hubBlock.type === "inscalc" ? insCalc(page, hubBlock, crumbs) : hubCalc(page, hubBlock, crumbs)}
 <div class="wrap hub-more">
 ${page.intro ? `<p class="lead hub-lead">${esc(page.lead)}</p>\n` : ""}${hubMore(page.sections.slice(1))}
 </div>
@@ -265,12 +310,12 @@ ${hub ? '<meta name="theme-color" content="#e8f2f9" />' : `<meta name="theme-col
 <link rel="stylesheet" href="${CSS_PATH}" />
 <script defer src="/va.js"></script>
 ${page.jsonLd.map((o) => `<script type="application/ld+json">${jsonLd(o)}</script>`).join("\n")}
-${page.sections.some((x) => x.blocks.some((b) => b.type === "taxcalc")) ? `<script type="module" src="${TAX_CALC_JS}"></script>\n` : ""}${page.sections.some((x) => x.blocks.some((b) => b.type === "llcalc")) ? `<script type="module" src="${LL_CALC_JS}"></script>\n` : ""}</head>
-<body${hub ? ` class="taxhub${page.layout === "llhub" ? " llhub" : ""}"` : ""}>
+${page.sections.some((x) => x.blocks.some((b) => b.type === "taxcalc")) ? `<script type="module" src="${TAX_CALC_JS}"></script>\n` : ""}${page.sections.some((x) => x.blocks.some((b) => b.type === "llcalc")) ? `<script type="module" src="${LL_CALC_JS}"></script>\n` : ""}${page.sections.some((x) => x.blocks.some((b) => b.type === "inscalc")) ? `<script type="module" src="${INS_MAP_JS}"></script>\n` : ""}</head>
+<body${hub ? ` class="taxhub${page.layout === "llhub" ? " llhub" : page.layout === "inshub" ? " inshub" : ""}"` : ""}>
 <header class="site">
 <div class="wrap bar">
 ${hub ? '<a class="hub-brand" href="/"><span class="wordmark">Mortgage Blueprint</span><span class="badge">POWERED BY REALSTACK</span></a>' : '<a class="wordmark" href="/">Mortgage Blueprint</a>'}
-<nav aria-label="Site"><a href="/loan-limits/">Loan limits</a><a href="/property-tax/california/">CA property tax</a><a href="/">Open the app</a></nav>
+<nav aria-label="Site"><a href="/loan-limits/">Loan limits</a><a href="/property-tax/california/">CA property tax</a><a href="/home-insurance/california/">CA home insurance</a><a href="/">Open the app</a></nav>
 </div>
 </header>
 ${main}
@@ -548,6 +593,27 @@ footer.site p { color: var(--text3); }
 .m-inset { fill: rgba(255, 255, 255, 0.35); stroke: rgba(11, 37, 69, 0.22); stroke-width: 1px; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; pointer-events: none; }
 .m-counties path { stroke: rgba(11, 37, 69, 0.2); stroke-width: 0.5px; vector-effect: non-scaling-stroke; cursor: pointer; }
 .m-states { fill: none; stroke: rgba(11, 37, 69, 0.6); stroke-width: 1.25px; vector-effect: non-scaling-stroke; pointer-events: none; stroke-linejoin: round; }
+/* Home insurance map (inshub): ZIPs shaded by the chosen figure, CAL FIRE zones laid over them. */
+.m-base { fill: #f4f8fa; stroke: rgba(11, 37, 69, 0.3); stroke-width: 0.75px; vector-effect: non-scaling-stroke; pointer-events: none; }
+.m-zips path { stroke: rgba(255, 255, 255, 0.75); stroke-width: 0.4px; vector-effect: non-scaling-stroke; cursor: pointer; }
+.m-frame .m-zips path.nd, .m-key i.nd { fill: #e8eef2; background: #e8eef2; }
+.m-fire[hidden] { display: none; }
+.m-fire path { pointer-events: none; }
+.insmap.fire-on .m-zips path { fill: #f4f8fa; stroke: rgba(11, 37, 69, 0.12); }
+.m-frame .f1, .m-key .f1 { fill: #f4c34f; background: #f4c34f; }
+.m-frame .f2, .m-key .f2 { fill: #ec7a2c; background: #ec7a2c; }
+.m-frame .f3, .m-key .f3 { fill: #c8302b; background: #c8302b; }
+.m-fire { opacity: 0.85; }
+.inshub .m-legend { width: 196px; }
+.inshub .m-firechip[aria-pressed="true"] { border-color: #c2362f; background: #c2362f; }
+.ins-verdict { margin: 0 8px 8px; padding: 10px 14px; border-radius: 12px; background: #e2f7f3; font-size: 13px; line-height: 1.4; color: #33465e; }
+.ins-verdict strong { display: block; margin-bottom: 2px; font-size: 14px; color: #08766b; }
+.ins-verdict p { margin: 0; }
+.ins-verdict a { color: inherit; }
+.ins-verdict[data-level="shop"] { background: #fff3d6; }
+.ins-verdict[data-level="shop"] strong { color: #a15c00; }
+.ins-verdict[data-level="hard"] { background: #fde5e2; }
+.ins-verdict[data-level="hard"] strong { color: #b3261e; }
 @media (min-width: 1081px) and (min-height: 980px) {
   .hub-fields { gap: 14px; padding: 16px 16px 15px; }
   .hub-fd .hub-box { height: 48px; }

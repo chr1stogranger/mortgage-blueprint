@@ -27,6 +27,8 @@ import { CA_TAX_BILL_LOOKUP } from "../../src/data/caTaxBillLookup.js";
 import { STATE_PROPERTY_TAX_RATES } from "../../src/data/propertyTax.js";
 import { LICENSED_STATES_TEXT, isLicensedState } from "../../src/data/licensing.js";
 import { CA_FIXED_ASSESSMENT_DEFAULT, CA_FIXED_ASSESSMENT_CITIES } from "../../src/data/caFixedAssessments.js";
+import { allInsuranceZips, INS_SOURCE, INS_LAST_YEAR, INS_NR_YEAR, INS_STATE_AVG, INS_STATE_NR, INS_YEARS } from "../../src/data/caHomeInsurance.js";
+import { insuranceVerdict, highRiskPct } from "../../src/lib/homeInsurance.js";
 import { slugify, caCityTaxPath, caCountyTaxPath, CA_TAX_HUB_PATH } from "../../src/lib/seoPaths.js";
 
 export const ORIGIN = "https://blueprint.realstack.app";
@@ -169,6 +171,8 @@ const llPath = (c) => (hasCountyPage(c) ? countyPath(c) : `${statePath(c.state)}
 const DUE_DATES = "California secured property tax is billed in two installments: the first is due November 1 and late after December 10; the second is due February 1 and late after April 10. A 10% penalty applies to a late installment.";
 const LL_HUB = "/loan-limits/";
 const TAX_HUB = CA_TAX_HUB_PATH;
+export const INS_HUB = "/home-insurance/california/";
+const INS_DEFAULT_ZIP = "94611"; // Oakland hills: the 1991 fire, a Very High zone next door
 
 // ── content blocks (render.js turns these into HTML) ──
 // Inline text is an array of segments: a string or { href, text }.
@@ -780,5 +784,87 @@ export function buildSite({ now, limitSource }) {
       return [c.fips, c.name, c.st, c.slug, hasCountyPage(c) ? 1 : 0, same ? 0 : c.limits];
     })),
   };
-  return { pages, sitemap: pages.map((pg) => ({ loc: pg.url, lastmod: now })), taxData, llData };
+
+  // ── California home insurance (one page: ZIP lookup + map) ──
+  // Rows for /seo/ca-home-insurance.json and the pre-rendered readout:
+  // [county, avg, homes, coverage, per1k, hiPct, nonRenewed, firstAvg, verdict 0 easy / 1 shop / 2 hard].
+  // The verdict is homeInsurance.js's, with no fire zone (the page has no address).
+  const VKEYS = ["easy", "shop", "hard"];
+  const insZips = allInsuranceZips();
+  const firstYear = INS_YEARS[0];
+  const insRow = (z) => [z.county, z.avg, z.homes, z.coverage, z.per1k, highRiskPct(z), z.nonRenewed, z.byYear[firstYear] || 0, VKEYS.indexOf(insuranceVerdict(null, z).level)];
+  const verdictTexts = Object.fromEntries([[0, [99, 1, 0, 0, 0]], [1, [80, 8, 0, 12, 0]], [2, [0, 0, 0, 30, 0]]].map(([i, risk]) => {
+    const v = insuranceVerdict(null, { risk });
+    if (v.level !== VKEYS[i]) throw new Error("seo-data: insurance verdict samples out of step");
+    return [v.level, { label: v.label, text: v.text }];
+  }));
+  const insData = {
+    year: INS_LAST_YEAR, nrYear: INS_NR_YEAR, since: firstYear, stateAvg: INS_STATE_AVG, stateNr: INS_STATE_NR,
+    verdicts: verdictTexts,
+    zips: Object.fromEntries(insZips.map((z) => [z.zip, insRow(z)])),
+  };
+  if (!insData.zips[INS_DEFAULT_ZIP]) throw new Error(`seo-data: ${INS_DEFAULT_ZIP} missing from the insurance data`);
+  const insCounties = new Map();
+  for (const z of insZips) {
+    const c = insCounties.get(z.county) || { n: 0, homes: 0, prem: 0, hiHomes: 0, lo: Infinity, hi: -Infinity };
+    c.n++; c.homes += z.homes; c.prem += z.avg * z.homes; c.hiHomes += (highRiskPct(z) / 100) * z.homes;
+    c.lo = Math.min(c.lo, z.avg); c.hi = Math.max(c.hi, z.avg);
+    insCounties.set(z.county, c);
+  }
+  const byAvg = [...insZips].sort((a, b) => b.avg - a.avg);
+  const byNr = insZips.filter((z) => z.nonRenewed != null).sort((a, b) => b.nonRenewed - a.nonRenewed);
+  const zipTable = (list, caption, head3, val) => ({
+    type: "table", caption, head: ["ZIP", "County", head3], num: [false, false, true],
+    rows: list.map((z) => ({ cells: [z.zip, countyLabel(z.county), val(z)] })),
+  });
+  const insSource = p(
+    "Sources: the California Department of Insurance's ",
+    link(INS_SOURCE, `residential insurance data by ZIP code (${firstYear} to ${INS_LAST_YEAR})`),
+    ", which insurers report under Insurance Code section 929, and CAL FIRE's ",
+    link("https://osfm.fire.ca.gov/fhsz", "Fire Hazard Severity Zones"),
+    ". The average premium is what insurers earned on homeowners policies (HO-3 and similar) in the ZIP, divided by the policies in force for the year. ZIPs with fewer than 50 insured homes are left out. Map boundaries are the U.S. Census Bureau's 2020 ZIP Code Tabulation Areas.",
+  );
+  pages.push(page({
+    now,
+    path: INS_HUB,
+    titleCore: "California Home Insurance Costs by ZIP Code",
+    shareTitle: "California Home Insurance Map",
+    description: `What homes in each California ZIP paid for homeowners insurance in ${INS_LAST_YEAR}, wildfire risk, non-renewals and CAL FIRE hazard zones, on one map.`,
+    layout: "inshub",
+    h1: "California Home Insurance by ZIP Code",
+    intro: "Enter a ZIP and see what homes there paid for insurance, how many policies weren't renewed, and how hard it may be to insure.",
+    lead: `Homeowners insurance in California averaged ${money(INS_STATE_AVG)} a year in ${INS_LAST_YEAR}, by the Department of Insurance's figures, and ${INS_STATE_NR}% of policies were not renewed. Both run far higher in the hills and forests CAL FIRE rates High or Very High fire hazard.`,
+    breadcrumbs: crumbs({ name: "California home insurance", path: INS_HUB }),
+    sections: [
+      { heading: "Home insurance by ZIP", blocks: [{ type: "inscalc", zip: INS_DEFAULT_ZIP, row: insData.zips[INS_DEFAULT_ZIP], meta: insData }] },
+      {
+        heading: "Reading the map",
+        cards: ["Average premium", "Wildfire risk", "Non-renewals", "Fire hazard zones", "When no one will write it"],
+        blocks: [
+          p(`What homeowners policies in the ZIP cost on average in ${INS_LAST_YEAR}. A bigger or pricier home pays more, so the cost per $1,000 of dwelling coverage is the fairer way to compare.`),
+          p("The share of the ZIP's insured homes that insurers' own wildfire models score high or extreme risk. Insurers price and decide whether to write a home from scores like these."),
+          p(`The share of policies the insurer chose not to renew in ${INS_NR_YEAR}. A high number means insurers are pulling back and new buyers will have fewer companies to choose from.`),
+          p("CAL FIRE's Moderate, High and Very High Fire Hazard Severity Zones. A home in a Very High zone is usually the hardest to insure, and it adds disclosures and defensible-space rules at sale."),
+          p("If no insurer will write a home, the California FAIR Plan is the insurer of last resort. It covers fire only, so a separate \"difference in conditions\" policy covers the rest. Together they usually cost more and cover less."),
+        ],
+      },
+      { heading: "Highest averages", grid: true, blocks: [zipTable(byAvg.slice(0, 10), `The 10 California ZIP codes with the highest average homeowners premium, ${INS_LAST_YEAR}`, `Average, ${INS_LAST_YEAR}`, (z) => money(z.avg))] },
+      { heading: "Most non-renewals", grid: true, blocks: [zipTable(byNr.slice(0, 10), `The 10 California ZIP codes with the most policies not renewed, ${INS_NR_YEAR}`, `Not renewed, ${INS_NR_YEAR}`, (z) => `${z.nonRenewed.toFixed(1)}%`)] },
+      {
+        heading: "By county",
+        grid: true,
+        blocks: [{
+          type: "table",
+          caption: `Average homeowners premium by California county, ${INS_LAST_YEAR}`,
+          head: ["County", "ZIPs", "Average", "ZIP range", "High risk homes"],
+          num: [false, true, true, true, true],
+          rows: [...insCounties.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([county, c]) => ({
+            cells: [countyLabel(county), String(c.n), money(Math.round(c.prem / c.homes)), c.n > 1 ? `${money(c.lo)} to ${money(c.hi)}` : money(c.lo), `${Math.round((c.hiHomes / c.homes) * 100)}%`],
+          })),
+        }],
+      },
+      { heading: "Where these figures come from", blocks: [insSource, p("A quote for a particular home depends on its age, roof, construction, coverage, deductible and claims history. Use these figures to see what to expect and when to start shopping, not as a quote.")] },
+    ],
+  }));
+  return { pages, sitemap: pages.map((pg) => ({ loc: pg.url, lastmod: now })), taxData, llData, insData };
 }
