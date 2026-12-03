@@ -501,6 +501,15 @@ export default function SideNotesPanel({
      </div>
     </>)}
     {mi.lifeNote && <div style={{ padding: "8px 14px", fontSize: 12, color: T.textSecondary, borderTop: `1px solid ${T.separator}` }}>{mi.lifeNote}</div>}
+    {mi.removal && (<>
+     <div style={{ borderTop: `1px solid ${T.cardBorder}` }}><Group>{mi.kind === "pmi" ? "The removal rules" : "How it comes off"}</Group></div>
+     {mi.removal.rules.map((r, k) => (
+      <div key={k} style={{ padding: "6px 14px", borderTop: k ? `1px solid ${T.separator}` : "none" }}>
+       <div style={{ fontSize: 12, fontWeight: 700, color: T.text }}>{r.head}</div>
+       <div style={{ fontSize: 11.5, color: T.textSecondary, lineHeight: 1.45, marginTop: 1 }}>{r.body}</div>
+      </div>
+     ))}
+    </>)}
    </>)}
   </Card>
  );

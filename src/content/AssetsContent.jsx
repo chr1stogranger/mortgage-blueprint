@@ -2,24 +2,51 @@ import { FONT } from "../lib/fonts.js";
 import React from "react";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import AddLinkRow from "../components/AddLinkRow.jsx";
-
-
-const OWNER_OPTIONS = [
-  { value: "Borrower", label: "Borrower" },
-  { value: "Co-Borrower", label: "Co-Borrower" },
-  { value: "Joint", label: "Joint" },
-];
+import { loanPeople, ownerOptions, assetFlags } from "../lib/assetOwners.js";
 
 export default function AssetsContent(props) {
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
-  if (import.meta.env.DEV) devCheckProps("AssetsContent", props, ["T", "isDesktop", "calc", "fmt", "assets", "addAsset", "updateAsset", "removeAsset", "Hero", "Card", "Progress", "Sec", "TextInp", "Inp", "Sel", "Note", "RESERVE_FACTORS", "ASSET_TYPES", "getReserveFactor", "loanType", "guideField", "isPulse", "markTouched", "GuidedNextButton", "ClusterContinue", "openMismoImport"]);
+  if (import.meta.env.DEV) devCheckProps("AssetsContent", props, ["T", "isDesktop", "calc", "fmt", "assets", "addAsset", "updateAsset", "removeAsset", "Hero", "Card", "Progress", "Sec", "TextInp", "Inp", "Sel", "Note", "RESERVE_FACTORS", "ASSET_TYPES", "getReserveFactor", "loanType", "guideField", "isPulse", "markTouched", "GuidedNextButton", "ClusterContinue", "openMismoImport", "borrowerNames", "numBorrowers", "assetClientName"]);
   const {
   T, isDesktop, calc, fmt, assets, addAsset, updateAsset, removeAsset,
   Hero, Card, Progress, Sec, TextInp, Inp, Sel, Note,
   RESERVE_FACTORS, ASSET_TYPES, getReserveFactor, loanType,
   guideField, isPulse, markTouched, GuidedNextButton, ClusterContinue,
-  openMismoImport,
+  openMismoImport, borrowerNames, numBorrowers, assetClientName,
 } = props;
+
+  // The Owner menu names the people on the loan (Chris 2026-12-03).
+  const people = loanPeople({ borrowerNames, numBorrowers, clientName: assetClientName });
+  const flags = assetFlags(assets);
+  const [extraOpen, setExtraOpen] = React.useState({});
+  // Trust name and people on the statement who aren't on the loan: a small
+  // line under the row, open when either is set or the quiet link is used.
+  const extrasShown = (a) => a.owner === "Trust" || !!String(a.otherHolders || "").trim() || !!extraOpen[a.id];
+  const tinyLink = { background: "none", border: "none", padding: 0, cursor: "pointer", color: T.textTertiary, fontSize: 11, fontWeight: 500, fontFamily: FONT, textAlign: "left" };
+  const extrasLine = (a) => {
+    const plain = { background: T.inputBg, border: `1px solid ${T.inputBorder}`, borderRadius: 8, padding: "5px 9px", fontSize: 12.5, color: T.text, fontFamily: FONT, outline: "none", minWidth: 0, boxSizing: "border-box" };
+    const others = String(a.otherHolders || "").trim();
+    return (
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 14px", fontSize: 11.5, color: T.textSecondary, fontFamily: FONT }}>
+        {a.owner === "Trust" && (
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, flex: "1 1 220px", minWidth: 0 }}>
+            <span style={{ whiteSpace: "nowrap" }}>Trust name</span>
+            <input value={a.trustName || ""} onChange={e => updateAsset(a.id, "trustName", e.target.value)} placeholder="e.g. Doe Family Trust" aria-label="Trust name" style={{ ...plain, flex: 1 }} />
+          </label>
+        )}
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, flex: "1 1 260px", minWidth: 0 }}>
+          <span style={{ whiteSpace: "nowrap", color: others ? T.orange : T.textSecondary, fontWeight: others ? 600 : 500 }}>Also on the statement, not on the loan</span>
+          <input value={a.otherHolders || ""} onChange={e => updateAsset(a.id, "otherHolders", e.target.value)} placeholder="Name(s), or leave blank" aria-label="People on the statement who are not on the loan"
+            style={{ ...plain, flex: 1, borderColor: others ? `${T.orange}88` : T.inputBorder }} />
+        </label>
+      </div>
+    );
+  };
+  const extrasToggle = (a) => !extrasShown(a) && (
+    <button type="button" onClick={() => setExtraOpen(o => ({ ...o, [a.id]: true }))} style={tinyLink} title="Someone on the statement who isn't on the loan">
+      + not on loan
+    </button>
+  );
 
   // Fannie 3.4 (MISMO XML) import — LO-only; null for borrowers / read-only.
   const importLink = openMismoImport ? (
@@ -134,8 +161,9 @@ export default function AssetsContent(props) {
                   <div style={{ maxWidth: 200 }}>
                     <TextInp value={a.bank} onChange={v => updateAsset(a.id, "bank", v)} sm placeholder="e.g. Chase" />
                   </div>
-                  <div style={{ maxWidth: 120 }}>
-                    <Sel value={a.owner || ""} onChange={v => updateAsset(a.id, "owner", v)} options={[{ value: "", label: "—" }, ...OWNER_OPTIONS]} sm />
+                  <div style={{ maxWidth: 170, minWidth: 0, display: "grid", gap: 3 }}>
+                    <Sel value={a.owner || ""} onChange={v => updateAsset(a.id, "owner", v)} options={ownerOptions(people, a.owner || "")} sm />
+                    {extrasToggle(a)}
                   </div>
                   <div style={{ maxWidth: 130 }}>
                     <Sel value={a.type} onChange={v => updateAsset(a.id, "type", v)} options={ASSET_TYPES.map(t => ({ value: t, label: t }))} sm />
@@ -153,6 +181,7 @@ export default function AssetsContent(props) {
                     {fmt(reserveAmt)}
                   </div>
                   <button onClick={() => removeAsset(a.id)} aria-label="Remove" style={{ background: "none", border: "none", color: T.textTertiary, fontSize: 16, cursor: "pointer", padding: 4, borderRadius: 4, lineHeight: 1 }}>×</button>
+                  {extrasShown(a) && <div style={{ gridColumn: "1 / -1", marginTop: -2 }}>{extrasLine(a)}</div>}
                 </div>
               );
             })}
@@ -225,7 +254,8 @@ export default function AssetsContent(props) {
                   <button onClick={() => removeAsset(a.id)} style={{ background: "none", border: "none", color: T.red, fontSize: 13, cursor: "pointer" }}>Remove</button>
                 </div>
                 <TextInp label="Bank / Institution" value={a.bank} onChange={v => updateAsset(a.id, "bank", v)} sm />
-                <Sel label="Owner" value={a.owner || ""} onChange={v => updateAsset(a.id, "owner", v)} options={[{ value: "", label: "—" }, ...OWNER_OPTIONS]} sm tip="Whose name the account is in. Joint = both borrowers." />
+                <Sel label="Owner" value={a.owner || ""} onChange={v => updateAsset(a.id, "owner", v)} options={ownerOptions(people, a.owner || "")} sm tip="Whose name the account is in." />
+                <div style={{ margin: "-4px 0 10px" }}>{extrasShown(a) ? extrasLine(a) : extrasToggle(a)}</div>
                 <Sel label="Account Type" value={a.type} onChange={v => updateAsset(a.id, "type", v)} options={ASSET_TYPES.map(t => ({ value: t, label: t }))} sm req tip="Where the funds are held. Different account types have different liquidity factors for reserve calculations on Jumbo loans." />
                 <div onBlur={() => { if (aIdx === 0 && a.value > 0) markTouched && markTouched("asset-value"); }}>
                   <Inp label="Current Value" value={a.value} onChange={v => updateAsset(a.id, "value", v)} sm req />
@@ -339,6 +369,16 @@ export default function AssetsContent(props) {
           </Card>
         </div>
 
+        {flags.length > 0 && (
+          <Note color={T.orange}>
+            {flags.map((f, i) => (
+              <div key={f.id} style={i > 0 ? { marginTop: 6 } : undefined}>
+                {f.trust && <><strong>{f.bank}</strong> is held in {f.trustName || "a trust (name not entered)"}: the lender will want the trust documents showing the borrower can draw on it. </>}
+                {f.others && <><strong>{f.bank}</strong> also lists {f.others}, who is not on the loan. Expect an access letter from them; asset-qualifier and asset-depletion programs may count only the borrower's share.</>}
+              </div>
+            ))}
+          </Note>
+        )}
         <Note color={T.blue}>
           {loanType === "Jumbo"
             ? "Jumbo: Reserves factor varies by account type. Checking/Saving 100%, Stocks/Bonds 70%, Retirement 60%, Gift 0%."

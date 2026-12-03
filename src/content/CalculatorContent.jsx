@@ -15,6 +15,8 @@ import { CA_CITY_TAX_INFO } from "../data/caTaxRates.js";
 import { CA_FIXED_ASSESSMENT_CITIES } from "../data/caFixedAssessments.js";
 import { CA_TAX_BILL_LOOKUP } from "../data/caTaxBillLookup.js";
 import { getPMIRate } from "../lib/finance.js";
+import { miRemoval, miKindOf } from "../lib/miRemoval.js";
+import { pmiDropOff } from "../lib/sideNotes.js";
 import { downPctForLoan, unevenPct } from "../lib/loanLock.js";
 import { repayPillar, HELOC_RULES } from "../lib/nonQm.js";
 import { DscrPanel, AssetQualifierInputs, HelocPanel } from "../components/NonQmPanels.jsx";
@@ -399,6 +401,22 @@ export default function CalculatorContent(props) {
     : "Mello-Roos, bonds, parcel taxes. Check your county tax bill.";
   const taxDisplayRate = taxBaseRateOverride > 0 ? taxBaseRateOverride : taxAutoRate * 100;
 
+  // How the mortgage insurance comes off (lib/miRemoval.js), with dates on a
+  // conventional loan from the regular payment schedule.
+  const miOff = miRemoval({ kind: miKindOf(loanType), ltv: isRefi ? (calc.refiNewLTV || 0) : (calc.ltv || 0), termYears: term });
+  const miOffDates = (() => {
+    if (!miOff || loanType !== "Conventional") return null;
+    const L = isRefi ? (calc.refiNewLoanAmt || 0) : (calc.baseLoan || calc.loan || 0);
+    const l = isRefi ? (calc.refiNewLTV || 0) : (calc.ltv || 0);
+    const d = l > 0 ? pmiDropOff({ loan: L, annualRate: rate, termYears: term, value: L / l, firstPayment: calc.firstPayDate || null }) : null;
+    if (!d) return null;
+    const when = (x) => x.date ? x.date.toLocaleDateString("en-US", { month: "short", year: "numeric" }) : `year ${Math.ceil(x.n / 12)}`;
+    const out = [];
+    if (d.at80) out.push(["Ask at 80%", when(d.at80)]);
+    if (d.at78) out.push(["Ends at 78%", when(d.at78)]);
+    return out.length ? out : null;
+  })();
+
   // Helper values used by the inline PMI breakdown
   const miLabel = loanType === "FHA" ? "Mortgage Insurance Premium (MIP)"
                 : loanType === "VA"  ? "VA Funding Fee"
@@ -434,6 +452,7 @@ export default function CalculatorContent(props) {
   const helocAlone = !!(calc.heloc && calc.heloc.standalone);
   // Insurance row: the "Annual" link opens a line to type the yearly premium.
   const [insAnnualOpen, setInsAnnualOpen] = useState(false);
+  const [miOffOpen, setMiOffOpen] = useState(false);
   // Refi insurance comes from refiAnnualIns (the current policy carries over).
   const setInsYear = (yr) => (isRefi && setRefiAnnualIns ? setRefiAnnualIns(yr) : setAnnualIns(yr));
   const dispPI = helocAlone ? (calc.refiEffPI || 0) : isRefi ? (calc.refiNewPi || 0) : (calc.pi || 0);
@@ -1675,7 +1694,7 @@ export default function CalculatorContent(props) {
       // into the box (Chris 2026-12-03).
       { label: "Insurance", value: dispIns, color: T.green,  editable: !helocAlone, onChange: (v) => setInsYear(Math.max(0, v) * 12), excluded: !escIns, annual: !helocAlone }]),
       ...(dispMI > 0 ? [
-       { label: loanType === "FHA" ? "MIP" : "PMI", value: dispMI, color: T.red, jumpTo: "pmi" },
+       { label: loanType === "FHA" ? "MIP" : "PMI", value: dispMI, color: T.red, jumpTo: "pmi", miOff: dispMI > 0 && !!miOff },
       ] : []),
       ...(helocPmt > 0 ? [{ label: "HELOC (interest-only)", value: helocPmt, color: T.pink }] : []),
       // HOA: always render so it's discoverable as editable (was previously hidden when 0)
@@ -1717,6 +1736,15 @@ export default function CalculatorContent(props) {
            }}>▾</span>
           </span>
          )}
+         {row.miOff && (
+          <span onClick={() => setMiOffOpen((o) => !o)} role="button" tabIndex={0}
+           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setMiOffOpen((o) => !o); } }}
+           title={miOff.summary}
+           style={{ display: "inline-flex", alignItems: "center", gap: 3, cursor: "pointer", userSelect: "none", marginLeft: 2 }}>
+           <span style={{ fontSize: 11, fontWeight: 600, color: T.textTertiary, fontFamily: FONT, whiteSpace: "nowrap" }}>When it comes off</span>
+           <span style={{ fontSize: 10, color: T.textTertiary, lineHeight: 1, transform: `translateY(-1px) rotate(${miOffOpen ? 180 : 0}deg)`, transition: "transform 0.2s" }}>▾</span>
+          </span>
+         )}
          {row.annual && (
           <span onClick={() => setInsAnnualOpen((o) => !o)} role="button" tabIndex={0}
            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setInsAnnualOpen((o) => !o); } }}
@@ -1743,6 +1771,24 @@ export default function CalculatorContent(props) {
          )
         }
        </div>
+
+       {row.miOff && miOffOpen && (
+        <div style={{ marginLeft: 14, padding: "2px 0 6px" }}>
+         <div style={{ background: T.bg, borderRadius: 12, padding: "10px 12px", fontFamily: FONT }}>
+          {miOffDates && (
+           <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", fontSize: 12, color: T.text, fontWeight: 600, paddingBottom: 8, marginBottom: 6, borderBottom: `1px solid ${T.separator}` }}>
+            {miOffDates.map(([k, v]) => <span key={k}>{k}: <span style={{ color: T.blue }}>{v}</span></span>)}
+           </div>
+          )}
+          {miOff.rules.map((r, k) => (
+           <div key={k} style={{ padding: "5px 0", borderTop: k ? `1px solid ${T.separator}` : "none" }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: T.text }}>{r.head}</div>
+            <div style={{ fontSize: 11.5, color: T.textSecondary, lineHeight: 1.45, marginTop: 1 }}>{r.body}</div>
+           </div>
+          ))}
+         </div>
+        </div>
+       )}
 
        {row.annual && insAnnualOpen && (
         <div style={{ marginLeft: 14, padding: "0 0 4px" }}>

@@ -339,6 +339,35 @@
   show two decimals (`fmtRate`).
 - Refinances and phones keep the old Rate / APR row and chips.
 
+## Run-through with Gina (Chris 2026-12-03)
+- **Asset owners are names, never "Borrower" / "Co-Borrower".** The Owner
+  menu lists the people on the loan by name (`src/lib/assetOwners.js`:
+  Income-tab names, the client's own name for borrower 1 until one is typed),
+  "Joint: John & Jane" and "A trust". Stored values stay `Borrower` /
+  `Co-Borrower` / `Borrower N` / `Joint` / `Trust` so imports keep working.
+  A trust takes `trustName`; people on the statement who are not on the loan
+  go in `otherHolders` (a quiet "+ not on loan" link). Either one puts an
+  orange Note under the Assets summary (access letter; asset-qualifier
+  programs may count only the borrower's share; trust documents).
+- **Credit report says hard or soft pull** (`creditReport.pull`, kept by
+  `cleanReport`): a two-way switch on the card and in its editor.
+- **Averaged pay opens its years panel.** Picking Bonus (or any averaged pay)
+  on a row with nothing entered opens the panel; until a year is typed the
+  Amount cell reads "Enter years" and the method chip opens the panel too.
+  Gina's bonus row in a client's file was saved with every year at
+  $0: the only way in had been the small arrow.
+- **Mortgage insurance removal rules** live in `src/lib/miRemoval.js` (one
+  source): conventional (78% on its own, ask at 80%, new value after 2 / 5
+  years at 75% / 80%, the midpoint), FHA (life of loan under 10% down, 11
+  years at 10%+, refinance out, upfront MIP credit within 3 years, pre-June
+  2013 loans) and USDA. Payment Breakdown's PMI row has a quiet "When it comes
+  off" link (conventional adds the 80% / 78% dates); the Side Notes card lists
+  the same rules.
+- **The header name's Arive link** (`pickAriveUrl` in `src/api.js`) matches the
+  client by Ops' client id, else by first + last name in any order; two files
+  for one person open the one furthest along instead of no link at all. A
+  failed lookup retries once.
+
 ## Insurance: the box is always monthly (Chris 2026-12-03)
 - People usually have the annual premium off the quote. The Insurance row in
   Payment Breakdown has a quiet "Annual" link beside the label; it opens a

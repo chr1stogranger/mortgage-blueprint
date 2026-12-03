@@ -545,6 +545,10 @@ function ComponentRow({
       ? (availableMethodsFor(inc.payType, inc.frequency).includes(inc.selection) ? inc.selection : defaultIncomeMethod(inc.payType, inc.frequency))
       : "Amount";
     if (want !== inc.selection) updateIncome(inc.id, "selection", want);
+    // Switched to averaged pay with nothing entered yet: open the years panel,
+    // the only place its figures go (Gina 2026-12-03 couldn't find it behind
+    // the arrow and the row's "computed" cell).
+    if (isVar && !isExpanded && !groupHasValue([inc])) onToggleExpand();
   }, [inc.payType]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Year-span suffix for the method chip — e.g. "· '24–'25" for a
@@ -666,18 +670,19 @@ function ComponentRow({
   );
 
   // Active method + year span as a compact amber chip (variable only).
+  // A tap opens the years panel, where the figures are typed.
   const methodChipEl = (
-    <span style={{
+    <button type="button" onClick={(e) => { e.stopPropagation(); onToggleExpand(); }} style={{
       fontSize: 11, color: T.orange, fontFamily: FONT, fontWeight: 500,
       padding: "9px 12px", background: `${T.orange}08`,
-      border: `1px solid ${T.orange}33`, borderRadius: 9999,
+      border: `1px solid ${T.orange}33`, borderRadius: 9999, cursor: "pointer",
       whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
       textAlign: "center", minWidth: 0, boxSizing: "border-box",
-    }} title={`${methodLabel}${yearSpan}`}>
+    }} title={`${methodLabel}${yearSpan}: ${isExpanded ? "hide" : "enter or change"} the years`}>
       {/* Phone column is ~100px — show the method alone; the year span
           stays on desktop and in the tooltip / averaging panel. */}
       {methodLabel}{isDesktop ? (yearSpan.replace(" · ", " · ").trim() || "") : ""}
-    </span>
+    </button>
   );
 
   // Amount — non-variable uses an editable pill; variable shows
@@ -799,9 +804,16 @@ function ComponentRow({
             <span style={{ color: T.textTertiary, fontSize: 12, padding: "0 6px" }}>—</span>
           )}
           {isVar && !stated ? (
-            <span style={{ color: T.textTertiary, fontSize: 11, fontStyle: "italic", padding: "0 6px" }}>
-              computed
-            </span>
+            groupHasValue([inc]) ? (
+              <span style={{ color: T.textTertiary, fontSize: 11, fontStyle: "italic", padding: "0 6px" }}>
+                computed
+              </span>
+            ) : (
+              <button type="button" onClick={(e) => { e.stopPropagation(); if (!isExpanded) onToggleExpand(); }}
+                style={{ background: "none", border: "none", padding: "0 6px", cursor: "pointer", color: T.orange, fontSize: 12, fontWeight: 600, fontFamily: FONT, textAlign: "left" }}>
+                Enter years
+              </button>
+            )
           ) : amountEl()}
           {freqEl()}
           {verifiedEl()}

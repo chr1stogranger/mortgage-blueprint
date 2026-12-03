@@ -31,7 +31,7 @@ export default function CreditReportCard({ T, isDesktop, Sec, Card, creditReport
     const v = r?.[b.key] || {};
     return [b.key, { fico: v.fico ? String(v.fico) : "", vantage: v.vantage ? String(v.vantage) : "", pulled: v.pulled || "" }];
   }));
-  const startEdit = () => setDraft({ b: blank(report), co: report?.co ? blank(report.co) : null });
+  const startEdit = () => setDraft({ b: blank(report), co: report?.co ? blank(report.co) : null, pull: report?.pull || "" });
   const patch = (who, key, field, value) => setDraft((d) => {
     const next = { ...d, [who]: { ...d[who], [key]: { ...d[who][key], [field]: value } } };
     // A tri-merge is one pull: the first date entered fills the blanks.
@@ -47,7 +47,7 @@ export default function CreditReportCard({ T, isDesktop, Sec, Card, creditReport
   });
   const toNums = (r) => Object.fromEntries(BUREAUS.map((b) => [b.key, { fico: parseInt(r[b.key].fico, 10) || 0, vantage: parseInt(r[b.key].vantage, 10) || 0, pulled: r[b.key].pulled }]));
   const save = () => {
-    const clean = cleanReport({ ...toNums(draft.b), ...(draft.co ? { co: toNums(draft.co) } : {}) });
+    const clean = cleanReport({ ...toNums(draft.b), pull: draft.pull, ...(draft.co ? { co: toNums(draft.co) } : {}) });
     setCreditReport(clean);
     const q = loanQualifyingScore(clean);
     if (q.score > 0) setCreditScore(q.score);
@@ -58,6 +58,21 @@ export default function CreditReportCard({ T, isDesktop, Sec, Card, creditReport
   const sub = { fontSize: 10.5, color: T.textTertiary, fontFamily: FONT, fontWeight: 500 };
   const pill = (primary) => ({ display: "inline-flex", alignItems: "center", gap: 6, borderRadius: 9999, padding: "8px 16px", fontSize: 13, fontWeight: 600, fontFamily: FONT, cursor: "pointer", border: primary ? "none" : `1px solid ${T.inputBorder}`, background: primary ? (T.cta || T.blue) : "transparent", color: primary ? "#fff" : T.text });
   const input = { width: "100%", minWidth: 0, boxSizing: "border-box", background: T.inputBg, border: `1px solid ${T.inputBorder}`, borderRadius: 10, padding: "8px 6px", color: T.text, fontSize: 16, fontWeight: 600, fontFamily: FONT, outline: "none", textAlign: "center", fontVariantNumeric: "tabular-nums" };
+
+  // Hard or soft pull: a two-way switch. A soft pull is fine for a
+  // pre-qualification; underwriting needs a hard pull.
+  const pullSwitch = (value, onPick, disabled) => (
+    <div role="radiogroup" aria-label="Credit pull type" style={{ display: "inline-flex", border: `1px solid ${T.inputBorder}`, borderRadius: 9999, padding: 2, gap: 2 }}>
+      {[["hard", "Hard pull"], ["soft", "Soft pull"]].map(([k, l]) => {
+        const on = value === k;
+        return (
+          <button key={k} type="button" role="radio" aria-checked={on} disabled={disabled} onClick={() => onPick(on ? "" : k)}
+            style={{ border: "none", borderRadius: 9999, padding: "4px 11px", fontSize: 12, fontWeight: 600, fontFamily: FONT, cursor: disabled ? "default" : "pointer",
+              background: on ? T.blue : "transparent", color: on ? "#fff" : T.textSecondary }}>{l}</button>
+        );
+      })}
+    </div>
+  );
 
   // ── Empty: one line and a way in ──
   if (!report && !editing) {
@@ -87,6 +102,10 @@ export default function CreditReportCard({ T, isDesktop, Sec, Card, creditReport
     return (
       <Sec title="Credit Report">
         <Card>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+            {pullSwitch(draft.pull, (v) => setDraft((d) => ({ ...d, pull: v })), false)}
+            <span style={sub}>{draft.pull === "soft" ? "Good for pre-qualifying; underwriting needs a hard pull." : draft.pull === "hard" ? "Shows as an inquiry on the borrower's credit." : "Was this a hard or a soft pull?"}</span>
+          </div>
           {shown.map((p, i) => (
             <div key={p.id} style={i > 0 ? { marginTop: 16, paddingTop: 14, borderTop: `1px solid ${T.separator}` } : undefined}>
               {draft.co && (
@@ -147,8 +166,11 @@ export default function CreditReportCard({ T, isDesktop, Sec, Card, creditReport
     <Sec title="Credit Report">
       <Card>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          {(canEdit || report.pull) && pullSwitch(report.pull || "", (v) => setCreditReport({ ...report, pull: v || undefined }), !canEdit)}
           <div style={{ fontSize: 13, color: T.textSecondary, fontFamily: FONT }}>
             {!dates ? "No pull date entered" : dates.sameDay ? `Pulled ${fmtLong(dates.oldest)}` : `Pulled ${fmtLong(dates.oldest)} to ${fmtLong(dates.newest)}`}
+          </div>
           </div>
           {status && (
             <div style={{ display: "inline-flex", alignItems: "center", gap: 5, background: `${status.color}18`, color: status.color, borderRadius: 9999, padding: "4px 11px", fontSize: 12, fontWeight: 700, fontFamily: FONT, whiteSpace: "nowrap" }}>

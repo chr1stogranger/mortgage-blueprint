@@ -286,12 +286,30 @@ export async function fetchAriveUrlFor(borrower) {
     promise.catch(() => { if (_myPipelineCache?.promise === promise) _myPipelineCache = null; });
   }
   const res = await _myPipelineCache.promise;
+  return pickAriveUrl(res, borrower);
+}
+
+// Which Arive file a client's name opens (Chris 2026-12-03: the link had gone
+// quiet). Rows tied to this client by Ops first; otherwise the same person by
+// name, matched on first and last name whatever the order ("Doe-Smith,
+// Jane"), case, punctuation or a middle name. Two files for one person no
+// longer mean no link: the one furthest along wins (Ops sends live loans
+// first, then leads, each in stage order). '' when nothing matches.
+const nameKey = (raw) => {
+  let s = String(raw || '').trim().toLowerCase();
+  if (s.includes(',')) { const [last, ...rest] = s.split(',').map(x => x.trim()).filter(Boolean); s = `${rest.join(' ')} ${last || ''}`; }
+  const words = s.replace(/[^a-z\s-]/g, ' ').split(/\s+/).filter(Boolean);
+  return words.length ? `${words[0]} ${words[words.length - 1]}` : '';
+};
+export function pickAriveUrl(res, borrower) {
+  if (!borrower?.id) return '';
   const rows = [...(res?.loans || []), ...(Array.isArray(res?.leads) ? res.leads : [])].filter(r => r?.ariveUrl);
   const byId = rows.find(r => String(r.bpClientId || '') === String(borrower.id));
   if (byId) return byId.ariveUrl;
-  const name = String(borrower.name || '').trim().toLowerCase();
-  const byName = name ? rows.filter(r => !r.bpClientId && String(r.borrower || '').trim().toLowerCase() === name) : [];
-  return byName.length === 1 ? byName[0].ariveUrl : '';
+  const key = nameKey(borrower.name || [borrower.first_name, borrower.last_name].filter(Boolean).join(' '));
+  if (!key || !key.includes(' ')) return '';
+  const byName = rows.find(r => !r.bpClientId && nameKey(r.borrower) === key);
+  return byName ? byName.ariveUrl : '';
 }
 
 // Borrower sign-in is Supabase Auth (Google or a one-time email code), handled

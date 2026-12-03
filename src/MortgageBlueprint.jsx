@@ -86,6 +86,7 @@ const LoPipelinePanel = lazyWithRetry(() => import("./components/LoPipelinePanel
 const IncomeSheet = lazyWithRetry(() => import("./IncomeSheet"));
 const DebtsSheet = lazyWithRetry(() => import("./DebtsSheet"));
 const AssetsSheet = lazyWithRetry(() => import("./AssetsSheet"));
+import { miRemoval } from "./lib/miRemoval.js";
 import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, AmortContent, SellContent, RentVsBuyContent, InvestContent, CostsContent, CalculatorContent, QualifyContent, TaxContent, Prop19Content, TeamContent, CompareContent } from "./content/index.js";
 import MyHomeTab from "./components/MyHomeTab";
 import LoanTimelineTab, { LoanTimelineChip, readLiveLoan } from "./components/LoanTimelineTab";
@@ -1690,8 +1691,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   setClientAriveUrl('');
   if (!isCloud || isBorrower || !activeBorrower?.id) return undefined;
   let live = true;
-  fetchAriveUrlFor(activeBorrower).then(u => { if (live) setClientAriveUrl(u || ''); }).catch(() => { /* no link */ });
-  return () => { live = false; };
+  let retry = null;
+  // A failed lookup (Ops session still warming up on a fresh load) tries
+  // again once, so the name doesn't stay plain text until a client switch.
+  const look = (again) => fetchAriveUrlFor(activeBorrower)
+   .then(u => { if (live) setClientAriveUrl(u || ''); })
+   .catch(() => { if (live && again) retry = setTimeout(() => look(false), 4000); });
+  look(true);
+  return () => { live = false; clearTimeout(retry); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [isCloud, isBorrower, activeBorrower?.id]);
  // Switched to a client without a live loan while on the tab: go home.
@@ -6515,6 +6522,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const addAsset = () => setAssets(prev => [...prev, { id: Date.now(), bank: "", last4: "", owner: "", type: "Checking", value: 0, forClosing: 0 }]);
  const updateAsset = (id, f, v) => setAssets(prev => prev.map(a => a.id === id ? { ...a, [f]: v } : a));
  const removeAsset = (id) => setAssets(prev => prev.filter(a => a.id !== id));
+ // Borrower 1's name for the Assets Owner menu until one is typed on Income
+ // (lib/assetOwners.js turns "Last, First" around).
+ const assetClientName = (() => {
+  const b = activeBorrower;
+  const f = b?.first_name || b?.firstName, l = b?.last_name || b?.lastName;
+  if (f || l) return [f, l].filter(Boolean).join(" ");
+  return String(b?.name || borrowerName || "").trim();
+ })();
  // ── Security: Privacy mode sync ──
  PRIVACY = privacyMode;
  // ── Security: Load consent + PIN from storage ──
@@ -10091,6 +10106,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    byDown: miKind === "pmi" && !isRefi && !pmiCustom ? pmiByDown({ price: salesPrice, rateFor: (l) => pmiChart(l) || getPMIRate(l, creditScore) }) : null,
    // The row this loan sits in. Under 3% down there isn't one.
    curDown: miLtv > 0.9701 ? null : { 97: 3, 95: 5, 90: 10, 85: 15 }[miBucket(miLtv)],
+   removal: miKind !== "none" ? miRemoval({ kind: miKind, ltv: miLtv, termYears: term }) : null,
    drop: miKind === "pmi" ? pmiDropOff({ loan: miLoan, annualRate: rate, termYears: term, value: miValue, firstPayment: calc.firstPayDate || null }) : null,
    lifeNote: miKind === "mip" ? (miLtv > 0.90 ? "FHA mortgage insurance stays for the life of the loan when the down payment is under 10%." : "With 10% or more down, FHA mortgage insurance comes off after 11 years.")
     : miKind === "usda" ? "The USDA annual fee stays for the life of the loan." : null,
@@ -11660,7 +11676,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ INCOME ═══ */}
 {tab === "income" && <LockedSection locked={!!borrowerLocks.incomes} T={T} label="Income"><IncomeContent {...{T, isDesktop, calc, fmt, incomes, addIncome, updateIncome, removeIncome, removeBorrower, otherIncome, setOtherIncome, otherIncome2, setOtherIncome2, numBorrowers, setNumBorrowers, borrowerNames, setBorrowerNames, otherIncomeByBorrower, setOtherIncomeByBorrower, otherIncomeItems, setOtherIncomeItems, Hero, Card, Sec, TextInp, Inp, Sel, Note, Progress, VARIABLE_PAY_TYPES, PAY_TYPES, loanType, isPulse, GuidedNextButton, ClusterContinue, isBorrower, assets, term, nonQm, isRefi}} /></LockedSection>}
 {/* ═══ ASSETS ═══ */}
-{tab === "assets" && <LockedSection locked={!!borrowerLocks.assets} T={T} label="Assets"><AssetsContent {...{T, isDesktop, calc, fmt, assets, addAsset, updateAsset, removeAsset, openMismoImport, Hero, Card, Progress, Sec, TextInp, Inp, Sel, Note, RESERVE_FACTORS, ASSET_TYPES, getReserveFactor, loanType, guideField, isPulse, GuidedNextButton, ClusterContinue}} /></LockedSection>}
+{tab === "assets" && <LockedSection locked={!!borrowerLocks.assets} T={T} label="Assets"><AssetsContent {...{T, isDesktop, calc, fmt, assets, addAsset, updateAsset, removeAsset, openMismoImport, borrowerNames, numBorrowers, assetClientName, Hero, Card, Progress, Sec, TextInp, Inp, Sel, Note, RESERVE_FACTORS, ASSET_TYPES, getReserveFactor, loanType, guideField, isPulse, GuidedNextButton, ClusterContinue}} /></LockedSection>}
 {/* ═══ DEBTS ═══ */}
 {tab === "debts" && <LockedSection locked={!!borrowerLocks.debts} T={T} label="Credit & Debts"><DebtsContent {...{T, isDesktop, calc, fmt, creditReport, setCreditReport, canEditCredit: !isBorrower, creditScore, setCreditScore: setCreditScoreUi, loanType, borrowerNames, debts, debtFree, setDebtFree, openMismoImport, ownsProperties, setOwnsProperties, reos, setReos, syncDebtBalance, syncDebtPayment, guideTouched, markTouched, isPulse, Hero, Card, Sec, TextInp, Inp, Sel, Note, Progress, DEBT_TYPES, PAYOFF_OPTIONS, GuidedNextButton, ClusterContinue}} /></LockedSection>}
 {/* ═══ REO (Real Estate Owned) ═══ */}
@@ -12089,7 +12105,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    VARIABLE_PAY_TYPES, PAY_TYPES,
    subjectRentalIncome, setSubjectRentalIncome,
    /* Assets */
-   assets, addAsset, updateAsset, removeAsset,
+   assets, addAsset, updateAsset, removeAsset, assetClientName,
    ASSET_TYPES, RESERVE_FACTORS, getReserveFactor,
    /* Amortization */
    payExtra, setPayExtra, extraPayment, setExtraPayment: setExtraPaymentByUser,

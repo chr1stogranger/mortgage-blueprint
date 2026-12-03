@@ -87,7 +87,9 @@ export function cleanReport(report) {
   const b = cleanOne(report);
   const co = report?.co ? cleanOne(report.co) : { any: false };
   if (!b.any && !co.any) return null;
-  return co.any ? { ...b.out, co: co.out } : b.out;
+  // Hard or soft pull (Chris 2026-12-03): one answer for the whole report.
+  const pull = report?.pull === "hard" || report?.pull === "soft" ? { pull: report.pull } : {};
+  return co.any ? { ...b.out, ...pull, co: co.out } : { ...b.out, ...pull };
 }
 
 const anyVantage = (r) => BUREAUS.some((b) => validScore(Number(r?.[b.key]?.vantage)));
