@@ -226,7 +226,7 @@ export default function CalculatorContent(props) {
   refiPurpose, refiCashOut,
   refiNewLoanAmtOverride, setRefiNewLoanAmtOverride,
   isPulse, markTouched,
-  fetchRates, ratesLoading, ratesError, liveRates, fredApiKey,
+  fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, rateCustom, applyMarketRate,
   userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch,
   LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE,
   nonQm = null, setNonQm = null, setTab = null,
@@ -607,9 +607,12 @@ export default function CalculatorContent(props) {
    VA: { types: ["VA"], term: 30 },
    Jumbo: { types: ["Jumbo"], term: 30 },
   };
+  // A product tile puts the rate back on today's market rate (Chris
+  // 2026-12-02), so it then follows Loan Type and Term. The 5/1 ARM tile has
+  // no product to follow, so its rate is a custom one.
   const pickTile = (label, r, onPick) => {
-   setRate(r);
    const prod = TILE_PRODUCT[label];
+   if (prod && applyMarketRate) applyMarketRate(r); else setRate(r);
    if (prod) {
     if (!prod.types.includes(loanType)) { const t = prod.types[0]; setLoanType(t); userLoanTypeRef.current = t; setAutoJumboSwitch(false); }
     if (term !== prod.term) setTerm(prod.term);
@@ -666,9 +669,11 @@ export default function CalculatorContent(props) {
    return (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, fontSize: 12, fontFamily: FONT, color: T.textTertiary, marginBottom: mb }}>
      <span title={liveRates?.source ? `Source: ${liveRates.source}` : undefined}><span style={{ fontWeight: 600, color: T.textSecondary }}>Today's rates</span>{liveRates ? ` · ${ratesWhen()}` : ""}</span>
-     {liveRates && (applied
-      ? <span style={{ fontWeight: 500, color: T.green }}>✓ Applied</span>
-      : <span>{isDesktop ? "Click" : "Tap"} a rate to apply</span>)}
+     {liveRates && (applied && !rateCustom
+      ? <span style={{ fontWeight: 500, color: T.green }}>✓ Following today's rate</span>
+      : rateCustom && live != null && applyMarketRate
+       ? <span>Custom rate · <button type="button" onClick={() => applyMarketRate(live)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: T.blue, fontWeight: 600, fontSize: 12, fontFamily: FONT }}>Use today's {live}%</button></span>
+       : <span>{isDesktop ? "Click" : "Tap"} a rate to apply</span>)}
     </div>
    );
   };
@@ -2193,9 +2198,12 @@ export default function CalculatorContent(props) {
         <span style={{ fontSize: 13, fontWeight: 500, color: T.textSecondary, fontFamily: FONT }}>APR</span>
         <InfoTip text={`APR (${calc.apr.toFixed(3)}%) reflects the true cost of borrowing including fees. Finance charges: ${fmt(calc.aprFinanceCharges)} (origination ${fmt(underwritingFee + processingFee)}, points ${fmt(calc.pointsCost)}${calc.fhaUp > 0 ? ", UFMIP " + fmt(calc.fhaUp) : ""}${calc.vaFundingFee > 0 ? ", VA FF " + fmt(calc.vaFundingFee) : ""}).`} />
        </div>
-       {/* Same box as the Rate field so the two pills sit level — phones
-           since 2026-10-01, desktop since 2026-10-12. */}
-       <Inp value={calc.apr.toFixed(3)} onChange={() => {}} readOnly prefix="" suffix="%" sm />
+       {/* A calculated figure, not a field (Chris 2026-12-02): no input box,
+           same height as the Rate box so the two sit level. */}
+       <div aria-label="APR, calculated" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 40, padding: "0 2px", fontFamily: FONT }}>
+        <span style={{ fontSize: 17, fontWeight: 600, color: T.text }}>{calc.apr.toFixed(3)}%</span>
+        <span style={{ fontSize: 11, color: T.textTertiary }}>with fees</span>
+       </div>
        {/* The "30-yr · Conventional" line that sat here is gone (Christo
            2026-10-13): the highlighted rate chip and the payment card's rate
            row already say it. */}
