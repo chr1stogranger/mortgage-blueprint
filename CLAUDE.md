@@ -454,6 +454,23 @@
   sale price or not. The REO card only picks the home; it never draws the
   sheet itself (it once did, so the sheet showed twice).
 
+## Changes tab: the borrower change log, loan team only (Chris 2026-12-03)
+- "Only, only, only loan officers" and their team. A sidebar tab
+  (`src/components/ChangesTab.jsx`) listing every edit made through the
+  client's share link across all their scenarios: who (verified sign-in
+  email), when, and each field's value before and after, grouped by day and
+  by sitting. Filters by scenario and person. Lines come from
+  `src/lib/changeLog.js` (labels, $ / %, rows added / removed / edited in
+  Assets, Debts, Income); switches the app flips itself are left off screen.
+- Data: Ops `collab?resource=sync` writes `scenario_changes` on every
+  borrower save; the tab reads `collab?resource=client-changes` (team roster
+  + workspace). Ops drops the LO profile stamps (`companyName` etc.) and logs
+  a team member editing through the link as `lo`, so it is borrower-side only.
+- **Never for a borrower:** the tab exists only for `canSeeChanges` (signed-in
+  LO, not borrower mode or Preview as client), a follower is never pulled onto
+  it (`LO_ONLY_TABS`), the version-history hook is off for borrowers, and
+  migration 029 removed the borrower read/insert policies on the table.
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;

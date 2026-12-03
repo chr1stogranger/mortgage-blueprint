@@ -239,6 +239,12 @@ export async function fetchScenarioChanges(scenarioId, limit = 100) {
   return authFetch(`/api/collab?resource=changes&scenario_id=${scenarioId}&limit=${limit}`);
 }
 
+// Everything the borrower side changed on one client, all scenarios (loan
+// team only: Ops checks the roster and the workspace).
+export async function fetchClientChanges(borrowerId, limit = 500) {
+  return authFetch(`/api/collab?resource=client-changes&borrower_id=${encodeURIComponent(borrowerId)}&limit=${limit}`);
+}
+
 export async function createScenarioChange(data) {
   return authFetch('/api/collab?resource=changes', { method: 'POST', body: data });
 }

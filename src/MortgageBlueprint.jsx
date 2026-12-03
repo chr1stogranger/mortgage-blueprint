@@ -83,6 +83,7 @@ const OverviewTab = lazyWithRetry(() => import("./OverviewTab"));
 const BottomSheet = lazyWithRetry(() => import("./BottomSheet"));
 const VersionHistorySheet = lazyWithRetry(() => import("./components/VersionHistorySheet.jsx"));
 const LoPipelinePanel = lazyWithRetry(() => import("./components/LoPipelinePanel"));
+const ChangesTab = lazyWithRetry(() => import("./components/ChangesTab"));
 const IncomeSheet = lazyWithRetry(() => import("./IncomeSheet"));
 const DebtsSheet = lazyWithRetry(() => import("./DebtsSheet"));
 const AssetsSheet = lazyWithRetry(() => import("./AssetsSheet"));
@@ -1178,15 +1179,17 @@ function WorkspaceHost({ T, isDesktop, sidebarW, incomes, debts, otherIncome, re
 // for MobileTabBar on every keystroke) ═══
 // Core destinations that stay PINNED above the section index. These are real
 // tab switches (not in-page scrolls), in the order Christo specified.
-const CORE_TAB_KEYS = ["overview", "timeline", "myhome", "refi", "refi3", "compare", "workspace", "learn", "team", "notes", "pipeline", "summary", "settings"];
+const CORE_TAB_KEYS = ["overview", "timeline", "myhome", "refi", "refi3", "compare", "workspace", "learn", "team", "notes", "pipeline", "summary", "changes", "settings"];
 // ═══ MOBILE BOTTOM TAB BAR (2026-09-06) ═══
 // Five fixed slots, identical for every user and flow (no reflow, no dead
 // buttons). Everything else in TABS lives behind "More". Shared with the
 // desktop drawer's icon map so the More sheet and sidebar agree.
-const NAV_ICONS = { overview: "home", timeline: "activity", myhome: "key", setup: "clipboard", calc: "calculator", costs: "dollar", income: "banknote", debts: "credit-card", assets: "landmark", qualify: "check", tax: "bar-chart", amort: "trending-up", invest: "grid", rentvbuy: "scale", learn: "graduation-cap", workspace: "grid", compare: "bar-chart", team: "users", notes: "edit", pipeline: "activity", summary: "share", settings: "settings", reo: "home", sell: "dollar", refi: "refresh-cw", refi3: "target", prop19: "landmark" };
+const NAV_ICONS = { overview: "home", timeline: "activity", myhome: "key", setup: "clipboard", calc: "calculator", costs: "dollar", income: "banknote", debts: "credit-card", assets: "landmark", qualify: "check", tax: "bar-chart", amort: "trending-up", invest: "grid", rentvbuy: "scale", learn: "graduation-cap", workspace: "grid", compare: "bar-chart", team: "users", notes: "edit", pipeline: "activity", summary: "share", changes: "clock", settings: "settings", reo: "home", sell: "dollar", refi: "refresh-cw", refi3: "target", prop19: "landmark" };
 // PricePoint takes the raised middle slot (Christo 2026-10-01); Learn moves
 // into the More sheet (moreSheetTabs picks up anything not on the bar).
 const BAR_TAB_KEYS = ["overview", "compare", "summary"];
+// Tabs a borrower must never be pulled onto by following the loan officer.
+const LO_ONLY_TABS = new Set(["pipeline", "changes"]);
 const MOBILE_BAR_ITEMS = [
  { id: "overview",   label: "Overview",   icon: "home" },
  { id: "compare",    label: "Compare",    icon: "bar-chart" },
@@ -1423,7 +1426,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const versionHistoryHook = useVersionHistory({
   scenarioId: activeScenarioId,
   userType: isBorrower ? 'borrower' : 'lo',
-  enabled: isCloud && !!activeScenarioId,
+  // The change log is the loan team's: a borrower never loads or subscribes.
+  enabled: isCloud && !isBorrower && !!activeScenarioId,
   onRevert: (fields) => {
    if (loadStateRef.current) loadStateRef.current(fields);
    sync.scheduleSync();
@@ -1703,6 +1707,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  }, [isCloud, isBorrower, activeBorrower?.id]);
  // Switched to a client without a live loan while on the tab: go home.
  useEffect(() => { if (tab === "timeline" && !liveLoan) setTab("overview"); }, [tab, liveLoan]);
+ // The borrower change log (Changes tab): a signed-in loan officer or their
+ // team on a client file. Never in borrower mode or "Preview as client".
+ const canSeeChanges = isCloud && !isBorrower && !!activeBorrower?.id;
+ useEffect(() => { if (tab === "changes" && !canSeeChanges) setTab("overview"); }, [tab, canSeeChanges]);
  // Tab switches get a history entry (state only, URL unchanged) so browser
  // Back returns to the previous tab instead of leaving the app (QA
  // 2026-10-27). Native keeps its own Android back handling below.
@@ -3359,7 +3367,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   let t = u.tab;
   if (t === "workspace" && !isDesktop) t = "overview";
   // Per-person / LO-only screens aren't worth following into
-  const followable = t && t !== "settings" && !(isBorrower && t === "pipeline");
+  const followable = t && t !== "settings" && !(isBorrower && LO_ONLY_TABS.has(t));
   if (followable && t !== tab) setTab(t);
   if (!u.field) return;
   let tries = 0;
@@ -3474,7 +3482,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (!otherScenario && u.scenario_id && u.scenario_id !== activeScenarioId) return;   // a scenario I can't follow into
   let t = u.tab;
   if (t === "workspace" && !isDesktop) t = "overview";
-  const moveTab = !!t && t !== "settings" && t !== "pipeline" && t !== tab;
+  const moveTab = !!t && t !== "settings" && !LO_ONLY_TABS.has(t) && t !== tab;
   if (moveTab) { loTabJustMovedRef.current = Date.now(); setTab(t); }
   if (u.page_scroll) setTimeout(() => scrollToPageAnchor(u.page_scroll), otherScenario ? 600 : moveTab ? 250 : 0);
   if (u.tax_panel) { setTaxPanelOpen(true); setRefiPreviewOpen(false); }
@@ -3549,7 +3557,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (prev === null || prev === loTab) return;
   let t = loTab;
   if (t === "workspace" && !isDesktop) t = "overview";
-  if (t === "settings" || t === "pipeline" || t === tab) return;
+  if (t === "settings" || LO_ONLY_TABS.has(t) || t === tab) return;
   loTabJustMovedRef.current = Date.now();
   setTab(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -9885,6 +9893,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // Gated on a live LO session AND not borrower mode: borrowers must never
   // see this tab (the render block re-checks the same gate).
   ...(isCloud && !isBorrower ? [["pipeline","Pipeline"]] : []),
+  // Changes — what the borrower side changed, who and when (Chris
+  // 2026-12-03). Loan officer and their team ONLY: never in borrower mode,
+  // never followed into (LO_ONLY_TABS), and Ops refuses anyone off the
+  // team roster.
+  ...(canSeeChanges ? [["changes","Changes"]] : []),
   // Settings is now visible to borrowers too (2026-05-12, per Christo: "i want
   // them all to have the same view"). Multi-client BorrowerPicker remains
   // broker-only via the gate inside UnifiedHeader.jsx line 337.
@@ -11719,6 +11732,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ DEAL TEAM ═══ */}
 {tab === "myhome" && homeReportLink && <MyHomeTab T={T} url={homeReportLink} />}
 {tab === "notes" && showNotesTab && <NotesTab T={T} isDesktop={isDesktop} isBorrower={isBorrower} clientName={activeBorrower?.name || ""} scenarioId={activeScenarioId} notesApi={notesApi} vars={noteVars} />}
+{tab === "changes" && canSeeChanges && (
+ <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: T.textTertiary, fontFamily: FONT, fontSize: 13 }}>Loading changes...</div>}>
+  <ChangesTab T={T} isDesktop={isDesktop} borrowerId={activeBorrower.id} clientName={activeBorrower?.name || ""} Sec={Sec} Note={Note} />
+ </Suspense>
+)}
 {tab === "timeline" && liveLoan && <LoanTimelineTab {...{T, isDesktop, isBorrower, liveLoan, Sec, Note}} clientName={activeBorrower?.name || ""} />}
 {tab === "team" && <TeamContent {...{T, isDesktop, isBorrower, isCloud, isRefi, activeBorrower, borrowerMode, auth, Hero, Card, Sec, Note, TextInp, onRenameClient: handleRenameClient}} />}
 {/* ═══ MY PIPELINE (LO only — per-LO Ops/Arive loans, B5) ═══ */}
