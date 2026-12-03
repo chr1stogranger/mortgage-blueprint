@@ -23,7 +23,9 @@ import { DscrPanel, AssetQualifierInputs, HelocPanel } from "../components/NonQm
 // Inline-editable numeric value for Payment Breakdown rows (Insurance, HOA).
 // Renders as a subtle dashed indigo chip at rest; becomes a focused input on tap.
 // Stores comma-formatted display string while editing, commits the parsed number on blur.
-function InlineEditValue({ value, onChange, T }) {
+// `onUnit` (Insurance) turns the "/mo" into a button that flips the field
+// between the monthly figure and the annual premium (Chris 2026-12-03).
+function InlineEditValue({ value, onChange, T, unit = "mo", onUnit, note }) {
   const [focused, setFocused] = useState(false);
   const [editStr, setEditStr] = useState(null);
   const inputRef = useRef(null);
@@ -84,7 +86,18 @@ function InlineEditValue({ value, onChange, T }) {
           letterSpacing: "-0.01em",
         }}
       />
-      <span style={{ fontSize: 11, color: T.textTertiary, fontFamily: FONT }}>/mo</span>
+      {onUnit ? (
+        <button
+          type="button"
+          onClick={onUnit}
+          aria-label={unit === "yr" ? "Show insurance per month" : "Show insurance per year"}
+          title={unit === "yr" ? "Showing the annual premium. Tap for monthly." : "Showing monthly. Tap to enter the annual premium."}
+          style={{ background: T.pillBg, border: `1px solid ${T.separator}`, borderRadius: 9999, padding: "2px 8px", minWidth: 34, color: T.blue, fontSize: 11, fontWeight: 600, fontFamily: FONT, cursor: "pointer", lineHeight: 1.4 }}
+        >/{unit}</button>
+      ) : (
+        <span style={{ fontSize: 11, color: T.textTertiary, fontFamily: FONT }}>/mo</span>
+      )}
+      {note && <span style={{ fontSize: 11, color: T.textTertiary, fontFamily: FONT, whiteSpace: "nowrap", order: -1, marginRight: 2 }}>{note}</span>}
     </div>
   );
 }
@@ -432,6 +445,9 @@ export default function CalculatorContent(props) {
   // A standalone HELOC keeps the current first, so its rows are the CURRENT
   // loan's, with the HELOC payment as one more line (helocPmt below).
   const helocAlone = !!(calc.heloc && calc.heloc.standalone);
+  // Insurance row unit: monthly, or the annual premium (bp_ins_unit).
+  const [insYr, setInsYr] = useState(() => { try { return localStorage.getItem("bp_ins_unit") === "yr"; } catch { return false; } });
+  const toggleInsUnit = () => setInsYr((y) => { try { localStorage.setItem("bp_ins_unit", y ? "mo" : "yr"); } catch { /* private mode */ } return !y; });
   const dispPI = helocAlone ? (calc.refiEffPI || 0) : isRefi ? (calc.refiNewPi || 0) : (calc.pi || 0);
   const dispPrin = helocAlone ? (calc.refiCurPrinThisMonth || 0) : isRefi ? (calc.refiNewPrinThisMonth || 0) : (calc.monthlyPrinReduction || 0);
   const dispTax = helocAlone ? (calc.refiCurMonthlyTax || 0) : isRefi ? (calc.refiNewMonthlyTax || 0) : (calc.monthlyTax || 0);
@@ -1666,7 +1682,10 @@ export default function CalculatorContent(props) {
       { label: "Tax",       value: dispTax, color: T.orange, jumpTo: "tax", excluded: !escTax },
       // Refi insurance comes from refiAnnualIns (the current policy carries
       // over), so the inline edit writes back to that field there.
-      { label: "Insurance", value: dispIns, color: T.green,  editable: !helocAlone, onChange: (v) => (isRefi && setRefiAnnualIns ? setRefiAnnualIns(Math.max(0, v) * 12) : setAnnualIns(Math.max(0, v) * 12)), excluded: !escIns }]),
+      // The unit button flips the field to the annual premium, the figure on
+      // the insurance quote. The pick is the person's own, kept on the device.
+      { label: "Insurance", value: insYr ? Math.round(dispIns * 12 * 100) / 100 : dispIns, color: T.green,  editable: !helocAlone, onChange: (v) => { const yr = Math.max(0, v) * (insYr ? 1 : 12); return isRefi && setRefiAnnualIns ? setRefiAnnualIns(yr) : setAnnualIns(yr); }, excluded: !escIns,
+        unit: insYr ? "yr" : "mo", onUnit: toggleInsUnit, note: insYr && dispIns > 0 ? `${fmt(dispIns)}/mo` : null }]),
       ...(dispMI > 0 ? [
        { label: loanType === "FHA" ? "MIP" : "PMI", value: dispMI, color: T.red, jumpTo: "pmi" },
       ] : []),
@@ -1718,7 +1737,7 @@ export default function CalculatorContent(props) {
          )}
         </div>
         {row.editable
-         ? <InlineEditValue value={row.value} onChange={row.onChange} T={T} />
+         ? <InlineEditValue key={row.unit || "mo"} value={row.value} onChange={row.onChange} T={T} unit={row.unit} onUnit={row.onUnit} note={row.note} />
          : (
           <div style={{ display: "inline-flex", alignItems: "baseline", gap: 3 }}>
            <span style={{ fontSize: 14, fontWeight: 600, color: row.excluded ? T.textTertiary : T.text, fontFamily: FONT }}>{fmt(row.value)}</span>
