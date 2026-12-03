@@ -536,6 +536,8 @@ const SELF_EMPLOYED_PAY = new Set(["Sch-C", "1120-S", "1065", "Self-Emp", "Self-
 /** Pay that is averaged from history instead of amount × frequency. */
 const VARIABLE_PAY = new Set(["Overtime", "Bonus", "Commission", "RSU", "Tips", "Other", ...SELF_EMPLOYED_PAY]);
 export const isVariablePay = (payType) => VARIABLE_PAY.has(payType);
+/** Pay earned through the year: always averaged with the year to date (Chris 2026-12-02). An annual bonus is the exception, handled first. */
+const YTD_ONLY_PAY = new Set(["Overtime", "Bonus", "Commission", "RSU", "Tips"]);
 export const isSelfEmployedPay = (payType) => SELF_EMPLOYED_PAY.has(payType);
 
 /**
@@ -546,14 +548,16 @@ export const isSelfEmployedPay = (payType) => SELF_EMPLOYED_PAY.has(payType);
  *     (lumpSumPaid)
  *   Bonus, paid more than once a year → 1-yr + YTD or 2-yr + YTD, so this
  *     year is always in the figure
+ *   Commission, stock vesting, tips → 1-yr + YTD or 2-yr + YTD, the same
+ *     reason: a plain average of past years leaves this year out
  *   Self-employment → 1-yr or 2-yr average (tax returns only)
- *   everything else → all four
+ *   "Other" → all four
  * A bonus with no frequency saved is read as once a year (isLumpSumIncome).
  */
 export function incomeMethodsFor(payType, frequency) {
  if (SELF_EMPLOYED_PAY.has(payType)) return ["1Y+", "2Y+"];
  if (payType === "Bonus" && (frequency || "Annual") === "Annual") return ["1Y+", "2Y+"];
- if (payType === "Overtime" || payType === "Bonus") return ["1Y_YTD", "2Y_YTD"];
+ if (YTD_ONLY_PAY.has(payType)) return ["1Y_YTD", "2Y_YTD"];
  return ["1Y+", "2Y+", "1Y_YTD", "2Y_YTD"];
 }
 

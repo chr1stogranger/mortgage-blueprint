@@ -291,8 +291,8 @@
   frequency)`): overtime is 1-yr + YTD or 2-yr + YTD only; a bonus paid once a
   year (frequency Annual) is a 1-yr or 2-yr average only, and a bonus paid more
   often than that is 1-yr + YTD or 2-yr + YTD only, so this year is always in
-  the figure; self-employment is 1-yr or 2-yr off tax returns; the rest get
-  all four. A saved pick the pay type no longer allows is read as its twin
+  the figure, and so are commission, stock vesting and tips; self-employment
+  is 1-yr or 2-yr off tax returns; only "Other" gets all four. A saved pick the pay type no longer allows is read as its twin
   (same span of years), never rewritten on load. Declining income always goes
   off the most recent year (`incomeDecline`).
 - **An annual bonus averages the most recent years it was paid (Chris

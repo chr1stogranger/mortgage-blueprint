@@ -36,7 +36,9 @@ describe("averaging methods by pay type", () => {
     // always in the figure: the two year-to-date methods only.
     for (const f of ["Bi-Annual", "Quarterly", "Monthly", "Bi-Weekly"]) expect(incomeMethodsFor("Bonus", f)).toEqual(["1Y_YTD", "2Y_YTD"]);
     expect(incomeMethodsFor("Sch-C")).toEqual(["1Y+", "2Y+"]);
-    expect(incomeMethodsFor("Commission")).toHaveLength(4);
+    // Commission, stock vesting and tips are earned through the year too.
+    for (const t of ["Commission", "RSU", "Tips"]) expect(incomeMethodsFor(t)).toEqual(["1Y_YTD", "2Y_YTD"]);
+    expect(incomeMethodsFor("Other")).toHaveLength(4);
   });
 
   it("a saved pick the pay type no longer allows keeps its span of years", () => {
@@ -52,7 +54,9 @@ describe("averaging methods by pay type", () => {
     expect(incomeMethodOf(row({ payType: "Overtime", py1: 1, selection: "1Y+" }))).toBe("1Y_YTD");
     expect(incomeMethodOf(row({ payType: "Overtime", py1: 1 }))).toBe("1Y_YTD");
     expect(incomeMethodOf(row({ payType: "Bonus", frequency: "Annual", py1: 1 }))).toBe("2Y+");
-    expect(incomeMethodOf(row({ payType: "Commission", py1: 1, selection: "2Y+" }))).toBe("2Y+");
+    expect(incomeMethodOf(row({ payType: "Commission", py1: 1, selection: "2Y+" }))).toBe("2Y_YTD");
+    expect(incomeMethodOf(row({ payType: "RSU", py1: 1, selection: "1Y+" }))).toBe("1Y_YTD");
+    expect(incomeMethodOf(row({ payType: "Other", py1: 1, selection: "2Y+" }))).toBe("2Y+");
   });
 
   it("an imported variable row counts as stated until a year is entered", () => {
