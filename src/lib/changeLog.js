@@ -28,7 +28,7 @@ const LABELS = {
 };
 
 // Words that read better spelled out when a key has no label of its own.
-const WORDS = { refi: "refi", cur: "current", ins: "insurance", pmt: "payment", amt: "amount", pct: "%", emd: "earnest money", hoa: "HOA", dti: "DTI", arm: "ARM", mi: "MI", pmi: "PMI", va: "VA", fha: "FHA", ltv: "LTV", reo: "REO", ytd: "YTD" };
+const WORDS = { refi: "refi", cur: "current", ins: "insurance", pmt: "payment", amt: "amount", pct: "%", emd: "earnest money", hoa: "HOA", dti: "DTI", arm: "ARM", mi: "MI", pmi: "PMI", va: "VA", fha: "FHA", ltv: "LTV", reo: "REO", ytd: "YTD", heloc: "HELOC", qm: "QM", aq: "AQ", dscr: "DSCR", fico: "FICO", ltv: "LTV", cltv: "CLTV" };
 
 /** "refiCurEscrowIns" → "Refi current escrow insurance". */
 export function fieldLabel(key) {

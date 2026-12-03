@@ -70,7 +70,7 @@ export default function ChangesTab({ T, isDesktop, borrowerId, clientName, Sec, 
   let lastDay = "";
   return (
     <div data-changes-tab style={{ maxWidth: 1080, margin: "0 auto", fontFamily: FONT }}>
-      <Sec title={clientName ? `Changes by ${clientName}'s side` : "Borrower changes"} hero action="Refresh" onAction={load}>
+      <Sec title="Borrower changes" hero action="Refresh" onAction={load}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "2px 2px 12px" }}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6, ...micro, color: T.textSecondary }}>
             <Icon name="lock" size={12} color={T.textSecondary} /> Only you and your team see this
