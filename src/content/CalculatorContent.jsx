@@ -1235,9 +1235,19 @@ export default function CalculatorContent(props) {
       setRate(prev => Math.round((prev + 1.0) * 1000) / 1000);
       setLoanPurpose("Purchase Investment");
      }
-     // Fix & Flip is an investment purchase too. No +1% bump: its rate is
-     // always the lender's quote, typed in.
-     if (v === FLIP && !isRefi && loanPurpose !== "Purchase Investment") setLoanPurpose("Purchase Investment");
+     // Fix & Flip is an investment purchase too. No +1% bump: there is no
+     // market series for it, so the rate starts at a standard 10% (Chris
+     // 2026-12-03) until the lender's quote is typed in.
+     if (v === FLIP && !isRefi) {
+      if (loanPurpose !== "Purchase Investment") setLoanPurpose("Purchase Investment");
+      if (loanType !== FLIP) setRate(10);
+     }
+     // Leaving Fix & Flip: its 10% (or the lender's quote) means nothing for
+     // the new product, so go back to today's rate for it.
+     if (loanType === FLIP && v !== FLIP && applyMarketRate) {
+      const m = liveRates ? liveRateFor(liveRates, v, term) : null;
+      applyMarketRate(m || 0); // 0: back on the market; the auto-apply lands it once rates load
+     }
     }} options={isRefi ? LOAN_TYPES.filter(t => (t !== "DSCR" || loanType === "DSCR") && (t !== FLIP || loanType === FLIP)) : LOAN_TYPES} req sm={!isDesktop} />
     </div>
     <div data-field="calc-term" className={isPulse && isPulse("calc-term")} onChange={() => markTouched && markTouched("calc-term-done")}>

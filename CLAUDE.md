@@ -468,8 +468,9 @@
 
 ## Fix & Flip loan type (Chris 2026-12-03, Phase 1)
 - **A loan type next to DSCR**, purchase-investment only (picking it sets
-  Investment, with no +1% bump: the rate is always the lender's quote, typed
-  in, and has no market series). The math is one pure file,
+  Investment, with no +1% bump. There is no market series, so the rate
+  starts at a standard 10% (Chris 2026-12-03) until the lender's quote is
+  typed in; leaving Fix & Flip puts the rate back on today's market). The math is one pure file,
   `src/lib/flip.js` (`flipSizing`, `flipInterest`, `flipCash`, `flipExit`,
   `flipPillar`), pinned in `flip.test.js` to Park Place's 45 Cerritos term
   sheet to the cent. Proposal and lender research:
