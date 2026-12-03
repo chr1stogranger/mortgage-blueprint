@@ -2,6 +2,7 @@ import { FONT } from "../lib/fonts.js";
 import React, { useState } from "react";
 import CreditReportCard from "../components/CreditReportCard.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
+import AddLinkRow from "../components/AddLinkRow.jsx";
 
 
 const BORROWER_OPTIONS = ["Joint", "Borrower 1", "Borrower 2"];
@@ -338,12 +339,6 @@ export default function DebtsContent(props) {
     </button>
   ) : null;
 
-  const addButton = (
-    <button onClick={onAdd} style={{ width: "100%", padding: 12, marginTop: 10, background: `${T.blue}10`, border: `1px dashed ${T.blue}44`, borderRadius: 10, color: T.blue, fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: FONT }}>
-      + Add Debt
-    </button>
-  );
-
   const emptyState = (
     <div style={{ padding: "20px 0", textAlign: "center" }}>
       <button onClick={onAdd} style={{ background: "none", border: `2px dashed ${T.separator}`, color: T.blue, fontSize: 14, fontWeight: 600, cursor: "pointer", padding: "16px 24px", borderRadius: 12, fontFamily: FONT }}>
@@ -503,7 +498,6 @@ export default function DebtsContent(props) {
               <span></span>
             </div>
           )}
-          {debts.length > 0 && <>{addButton}{importLink}</>}
         </>) : (<>
           {/* ─── MOBILE: one tile per debt (mirrors Assets' card-per-account) ─── */}
           {debts.length === 0 ? emptyState : debts.map((d) => (
@@ -538,9 +532,13 @@ export default function DebtsContent(props) {
               <span style={{ fontFamily: FONT, color: T.orange }}>{fmt(countedInDti)}/mo in DTI</span>
             </div>
           )}
-          {debts.length > 0 && <>{addButton}{importLink}</>}
         </>)}
       </div>
+      {/* A quiet link row like Income's "+ Add employer" (Chris 2026-12-02):
+          debts get added now and then, so no full-width bar. */}
+      {!debtFree && debts.length > 0 && (
+        <AddLinkRow T={T} onClick={onAdd} label="Add debt" hint="a card, car, student loan or other monthly payment" wide={isDesktop} onImport={openMismoImport} />
+      )}
     </div>
 
     <HouseholdRateCard T={T} isDesktop={isDesktop} fmt={fmt} info={calc.householdRate} Card={Card} />

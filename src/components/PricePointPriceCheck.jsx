@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { apiUrl } from "../apiBase.js";
 import Icon from "../Icon.jsx";
 import { marketForZip, hoodForZip } from "../lib/ppMarkets.js";
+import { logUiEvent } from "../lib/uiEvent.js";
 
 /**
  * PricePointPriceCheck: one quiet line under Purchase Price that points to
@@ -21,6 +22,8 @@ import { marketForZip, hoodForZip } from "../lib/ppMarkets.js";
  *   presenting, never on a flyer Blueprint.
  * - Shown only when at least MIN_SALES real sales match (no pretend UI).
  *   Closing it hides it for that ZIP for good, on this device.
+ * - Counted (api/ui-event.js, event "pp_price_check"): shown once per ZIP per
+ *   page load, every tap, every dismissal. Counts only, no ZIP or identity.
  *
  * Data: /api/sold-comps for the ZIP's launch market, the same Supabase sold
  * pool PricePoint's Sold game plays (about 1s, no listing-API call), and the
@@ -34,6 +37,10 @@ const RECENT_MONTHS = 12;   // PricePoint's own Sold window
 const CACHE_KEY = (marketId) => `bp_pp_sold_${marketId}`;
 const OFF_KEY = "bp_pp_pricecheck_off";
 
+// ZIPs already counted as "shown" in this page load, so re-renders and price
+// edits don't count it again.
+const shownZips = new Set();
+
 const readOff = () => { try { const v = JSON.parse(localStorage.getItem(OFF_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
 
 function readCache(marketId) {
@@ -46,7 +53,7 @@ function readCache(marketId) {
 
 const shortMoney = (n) => n >= 1e6 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 2).replace(/\.?0+$/, "")}M` : `$${Math.round(n / 1000)}K`;
 
-export default function PricePointPriceCheck({ T, zip, city, price, onPlay, style }) {
+export default function PricePointPriceCheck({ T, zip, city, price, onPlay, audience, style }) {
   const z = String(zip || "").slice(0, 5);
   const market = /^\d{5}$/.test(z) ? marketForZip(z) : null;
   const marketId = market?.id || null;
@@ -88,10 +95,20 @@ export default function PricePointPriceCheck({ T, zip, city, price, onPlay, styl
       && (!l.soldDate || new Date(l.soldDate) >= cutoff)).length;
   }, [sold, price, z]);
 
-  if (!market || hidden || count < MIN_SALES) return null;
+  const visible = !!market && !hidden && count >= MIN_SALES;
+  const track = (action) => logUiEvent("pp_price_check", action, { market: marketId, audience: typeof audience === "string" ? audience : undefined });
+  useEffect(() => {
+    if (!visible || shownZips.has(z)) return;
+    shownZips.add(z);
+    track("shown");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, z]);
+
+  if (!visible) return null;
 
   const where = hoodForZip(z) || city || z;
   const hide = () => {
+    track("dismiss");
     const next = [...new Set([...readOff(), z])];
     try { localStorage.setItem(OFF_KEY, JSON.stringify(next)); } catch { /* ignore */ }
     setOff(next);
@@ -100,7 +117,7 @@ export default function PricePointPriceCheck({ T, zip, city, price, onPlay, styl
   return (
     <div data-field="pp-price-check" style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, fontFamily: FONT, fontSize: 12.5, lineHeight: 1.35, color: T.textSecondary, ...style }}>
       <Icon name="target" size={14} style={{ color: T.textTertiary, flexShrink: 0 }} />
-      <button type="button" onClick={() => onPlay({ zip: z, price })}
+      <button type="button" onClick={() => { track("tap"); onPlay({ zip: z, price }); }}
         style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", padding: "4px 0", margin: 0, cursor: "pointer", fontFamily: FONT, fontSize: 12.5, color: T.textSecondary }}>
         {/* No count in the copy: the game loads more of the pool once open,
             so any number here would disagree with the one it shows. */}

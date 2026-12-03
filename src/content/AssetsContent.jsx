@@ -1,6 +1,7 @@
 import { FONT } from "../lib/fonts.js";
 import React from "react";
 import { devCheckProps } from "../lib/devPropCheck.js";
+import AddLinkRow from "../components/AddLinkRow.jsx";
 
 
 const OWNER_OPTIONS = [
@@ -201,16 +202,12 @@ export default function AssetsContent(props) {
             </div>
           )}
 
-          {/* Add row button */}
-          {(assets.length > 0 || saleProceeds > 0) && (
-            <div style={{ paddingTop: 10 }}>
-              <button onClick={onAdd} style={{ width: "100%", padding: 12, background: `${T.blue}10`, border: `1px dashed ${T.blue}44`, borderRadius: 10, color: T.blue, fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: FONT }}>
-                + Add Asset Account
-              </button>
-              {importLink}
-            </div>
-          )}
         </div>
+        {/* A quiet link row like Income's "+ Add employer" (Chris 2026-12-02):
+            accounts get added now and then, so no full-width bar. */}
+        {(assets.length > 0 || saleProceeds > 0) && (
+          <AddLinkRow T={T} onClick={onAdd} label="Add account" hint="checking, savings, retirement, a gift…" onImport={openMismoImport} />
+        )}
       </div>
     ) : (
       /* ─── MOBILE: card-per-account (preserve previous responsive UX) ─── */
@@ -276,9 +273,7 @@ export default function AssetsContent(props) {
             </Card>
           </div>
         )}
-        {assets.length > 0 && (
-          <button onClick={onAdd} style={{ width: "100%", padding: 14, background: `${T.blue}15`, border: `1px dashed ${T.blue}44`, borderRadius: 12, color: T.blue, fontWeight: 600, fontSize: 14, cursor: "pointer", fontFamily: FONT, marginTop: 10 }}>+ Add Another Account</button>
-        )}
+        {/* The section header's "+ Add" covers more accounts (Chris 2026-12-02). */}
         {assets.length > 0 && importLink}
       </Sec>
     )}

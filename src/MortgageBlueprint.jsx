@@ -11999,7 +11999,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       visitors only. Never the loan officer, never while a loan officer is
       presenting, never on a flyer Blueprint, never embedded (council
       2026-12-02). */
-   priceCheckOk: !(isCloud && !isBorrower) && !presenterAny && !listing && !listingToken && !EMBED,
+   // false, or who is looking ("borrower" / "visitor"), which the line's
+   // tap counts carry (api/ui-event.js).
+   priceCheckOk: (!(isCloud && !isBorrower) && !presenterAny && !listing && !listingToken && !EMBED) && (isBorrower ? "borrower" : "visitor"),
    setTab, isCloud, auth, isBorrower,
    shareLabel: (() => { const f = isCloud && !isBorrower ? (activeBorrower?.name || "").trim().split(/\s+/)[0] : ""; return f ? `Send to ${f}` : "Share"; })(),
    /* Scenario */

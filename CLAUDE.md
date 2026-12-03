@@ -279,6 +279,19 @@
 - The tap opens PricePoint's Sold picker through `openApp("pricepoint", "free",
   { zip, price })` → PricePoint's `soldPreset`: the ZIP's market, its
   neighborhood checked, the Sold price range set to ±20%. Play is one tap.
+- **Counted (2026-12-02):** shown (once per ZIP per page load), tap and
+  dismiss go to `public.ui_events` (event `pp_price_check`) through
+  `api/ui-event.js` / `src/lib/uiEvent.js`, with device, borrower or visitor,
+  and the market. Counts only: no ZIP, IP or identity. Table is
+  `migrations/028_ui_events.sql` (pasted by hand). New events must be added to
+  the endpoint's allowlist.
+
+## Add rows are quiet links (Chris 2026-12-02)
+- Once a table has a row, adding another is a link row at the foot of the
+  card ("+ Add account" / "+ Add debt" with a short hint, `AddLinkRow`), the
+  same as Income's "+ Add employer" and "+ Other income". Never the
+  full-width dashed bar. The empty table keeps its big button. The Fannie Mae
+  3.4 import link (loan officers) sits on the right of that row.
 
 ## Rate: follows the market, plus the loan officer's adjustment (2026-12-02)
 - The rate follows today's published rate for the loan type and term until
