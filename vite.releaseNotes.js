@@ -22,6 +22,18 @@ function readCommits() {
   return { head, commits }
 }
 
+// The version.json production is serving now (Vercel builds only), or null.
+async function livePriorVersion() {
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  if (!host) return null
+  try {
+    const res = await fetch(`https://${host}/version.json?_=${Date.now()}`, { signal: AbortSignal.timeout(5000) })
+    if (!res.ok) return null
+    const v = await res.json()
+    return Array.isArray(v.shas) && Array.isArray(v.notes) ? v : null
+  } catch { return null }
+}
+
 export default function releaseNotesPlugin() {
   let info = null
   const load = () => (info ||= readCommits())
@@ -31,9 +43,18 @@ export default function releaseNotesPlugin() {
       const sha = command === 'build' ? load().head : ''
       return { define: { __BUILD_SHA__: JSON.stringify(sha) } }
     },
-    generateBundle() {
+    async generateBundle() {
       const { head, commits } = load()
       const version = { sha: head, builtAt: new Date().toISOString(), shas: commits.map(c => c.sha), notes: notesFromCommits(commits) }
+      // Vercel clones only the last few commits, so carry the live version.json's
+      // history forward: the list keeps WINDOW commits whatever the clone depth.
+      const prior = await livePriorVersion()
+      if (prior) {
+        const have = new Set(version.shas)
+        for (const sha of prior.shas) { if (version.shas.length >= WINDOW) break; if (!have.has(sha)) { version.shas.push(sha); have.add(sha) } }
+        const keep = new Set(version.shas), noted = new Set(version.notes.map(n => n.sha))
+        for (const n of prior.notes) if (keep.has(n.sha) && !noted.has(n.sha)) version.notes.push(n)
+      }
       this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify(version) })
     },
   }
