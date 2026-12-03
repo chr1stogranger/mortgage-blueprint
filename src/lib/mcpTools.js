@@ -151,6 +151,7 @@ export function estimateMaxHomePrice(a) {
 
   const jumboLine = `Above ${money(confLimit)} this becomes a jumbo loan: 20% down, 43% DTI.`;
   const cap = r.limitedBy === "jumbo" ? `Capped by the ${money(confLimit)} loan limit, not income. ${jumboLine}`
+    : r.jumboDownShort ? `Capped at the ${money(confLimit)} loan limit: a bigger loan is jumbo, and its 20% down plus closing costs needs more than ${money(a.cash_available)}.`
     : r.limitedBy === "cash" ? `Capped by cash to close: a higher price needs more than ${money(a.cash_available)} for the ${prog.minDPpct}% minimum down plus closing costs on ${prog.type}.`
     : `Capped by the ${prog.maxDTI}% max DTI for ${prog.type}.`;
   const lines = [

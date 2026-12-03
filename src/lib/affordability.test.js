@@ -132,6 +132,19 @@ describe("solveMaxPrice — cash to close, min down (Christo 2026-11-29)", () =>
     expect(r.maxPrice).toBeLessThanOrEqual(30000 / 0.08);
     expect(r.maxPrice).toBeGreaterThan(30000 / 0.08 - 2000);
   });
+  it("at the loan limit with cash to spare, it is Jumbo's 20% down that is out of reach", () => {
+    // Chris's file 2026-12-02: $1,558,000 with 17.7% down, loan $342 under the limit.
+    const r = solveMaxPrice({ ...conv, monthlyIncome: 26500, monthlyDebts: 0, confLimit: 1283100, effTaxRate: 0.0107, insMonthly: 260, cashAvailable: 297000, closingCostPct: 0.014, minDownPct: 5 });
+    expect(r.limitedBy).toBe("cash");
+    expect(r.jumboDownShort).toBe(true);
+    expect(r.isJumbo).toBe(false);
+    expect(r.loan).toBeLessThanOrEqual(1283100);
+    expect(r.dpPct).toBeGreaterThan(5);
+  });
+  it("plain cash-bound is not a Jumbo story", () => {
+    const r = solveMaxPrice({ ...conv, monthlyIncome: 40000, cashAvailable: 30000, closingCostPct: 0.03 });
+    expect(r.jumboDownShort).toBe(false);
+  });
   it("a 3% first-time-buyer minimum stretches the same cash further", () => {
     const five = solveMaxPrice({ ...conv, monthlyIncome: 40000, cashAvailable: 30000 });
     const three = solveMaxPrice({ ...conv, monthlyIncome: 40000, cashAvailable: 30000, minDownPct: 3 });

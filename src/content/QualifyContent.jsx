@@ -8,6 +8,7 @@ import { solveMaxPrice, solveScenarioPrice, maxDtiOverrideFor, MAX_DTI_EDITABLE_
 import { repayPillar, HELOC_RULES } from "../lib/nonQm.js";
 import { DscrPanel, AssetProgramTable } from "../components/NonQmPanels.jsx";
 import PillarHouse from "../components/PillarHouse.jsx";
+import { useWidth } from "../lib/useWidth.js";
 import { AMI_YEAR } from "../data/countyAmi.js";
 // Area median income is its own card beside the Debt to Income Summary (Chris
 // 2026-12-02), not a column inside it. Figures come from the engine
@@ -418,6 +419,305 @@ function DebtToIncomeSummary({
   );
 }
 
+// ─────────────────────────────────────────────────────────────────
+// What Can I Qualify For? (Chris 2026-12-02: "the sides are uneven").
+// It was a tall stack of four cards beside one short card. Now every row
+// spans the section and splits evenly inside itself:
+//   1. the headline band: the max price, why it stops there, the four figures
+//      behind it and Apply to Calculator;
+//   2. two cards of equal height: What sets your max | Quick scenarios;
+//   3. Pre-Qualified vs Pre-Approved, the two halves side by side.
+// Columns go by the section's measured width, not the window, so the Ops side
+// panel and split view stack when they are narrow.
+// ─────────────────────────────────────────────────────────────────
+function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, rate, term, propType, getHighBalLimit,
+  affordIncome, affordDebts, affordDown, affordRate, affordTerm, affordLoanType, maxDtiOverrides,
+  confirmAffordApply, setConfirmAffordApply, setSalesPrice, setDownPct, setRate, setTerm, setLoanType,
+  userLoanTypeRef, setAutoJumboSwitch, setTab, setLoanLock, Card, Note, pillarsDone, applyUrl }) {
+  const [ref, w] = useWidth();
+  const wide = isDesktop && (w === 0 || w >= 760);
+  const gap = wide ? 20 : 12;
+  const card = { background: T.card, borderRadius: 16, boxShadow: T.cardShadow, overflow: "hidden", minWidth: 0, display: "flex", flexDirection: "column" };
+  const cardHead = (title, sub) => (
+   <div style={{ background: T.subHead, borderBottom: `1px solid ${T.subHeadBorder}`, padding: "12px 20px", display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+    <div style={{ fontSize: 11, fontWeight: 700, color: T.subHeadText, letterSpacing: "0.12em", textTransform: "uppercase", fontFamily: FONT, whiteSpace: "nowrap" }}>{title}</div>
+    {sub && wide && <div style={{ fontSize: 11.5, color: T.textTertiary, fontFamily: FONT, textAlign: "right" }}>{sub}</div>}
+   </div>
+  );
+  // How much of a limit the max price uses: a full bar is a limit that binds.
+  const meter = (v, on) => {
+   const pctW = Math.max(0, Math.min(1, Number(v) || 0)) * 100;
+   return (
+    <div style={{ height: 4, borderRadius: 9999, background: T.separator, overflow: "hidden", marginTop: 9 }}>
+     <div style={{ width: `${pctW > 0 ? Math.max(2, pctW) : 0}%`, height: "100%", borderRadius: 9999, background: on ? T.blue : `${T.blue}59`, transition: "width 0.4s" }} />
+    </div>
+   );
+  };
+
+  // The solver prices one DTI-qualified loan. DSCR, Asset Qualifier and a
+  // 1st + HELOC qualify differently, so it stays out rather than mislead.
+  const dtiLoan = calc.qualMethod === "dti" && loanType !== "HELOC";
+  const body = !dtiLoan ? (
+   <Note color={T.blue} title="What Can I Qualify For? works on DTI loans" style={{ marginTop: 0 }}>
+    {calc.qualMethod === "dscr" ? "DSCR qualifies on the property's rent. Raise the rent or lower the loan to move the ratio."
+     : calc.qualMethod === "assets" ? "Asset Qualifier qualifies on your accounts. The program table shows how much room each lender leaves."
+     : "A 1st + HELOC splits the loan in two. Switch to Conventional to solve for a max price."}
+   </Note>
+  ) : (() => {
+   const confLimit = getHighBalLimit(propType);
+   // Price the escrow the way the calculator does (Christo 2026-09-24): the
+   // flat 1.25% tax + 0.35% insurance guesses priced $1.648M at $10,086/mo
+   // while the calculator said $10,461. Tax scales with price at this
+   // scenario's effective rate; insurance and HOA carry over as entered.
+   const effTaxRate = salesPrice > 0 && calc.monthlyTax > 0 ? (calc.monthlyTax * 12) / salesPrice : 0.0125;
+   const insMo = calc.ins > 0 ? calc.ins : null;
+   const hoaMo = Math.max(0, (calc.housingPayment || 0) - (calc.pi || 0) - (calc.monthlyTax || 0) - (calc.ins || 0) - (calc.monthlyMI || 0));
+   // Solver math lives in lib/affordability.js (shared with the MCP server).
+   // Closing costs + prepaids come out of the cash before the down payment
+   // (Christo 2026-11-29). Priced off this scenario: everything in cash to
+   // close except the down payment, as a share of price, plus debts paid off
+   // at escrow as a fixed amount. No price yet → 3%.
+   const ccFixed = Math.max(0, calc.payoffAtClosing || 0);
+   const ccNonDown = (calc.cashToClose || 0) - (calc.dp || 0) - ccFixed;
+   const closingCostPct = salesPrice > 0 && calc.cashToClose > 0 ? Math.max(0, ccNonDown) / salesPrice : 0.03;
+   // The scenario's own minimum down (3% first-time buyer Conventional, etc.).
+   const minDownPct = ["Conventional", "FHA", "VA", "Jumbo"].includes(affordLoanType) && affordLoanType === loanType && calc.minDPpct != null ? calc.minDPpct : null;
+   const affordInputs = { monthlyIncome: affordIncome, monthlyDebts: affordDebts, cashAvailable: affordDown, rate: affordRate, termYears: affordTerm, loanType: affordLoanType, confLimit, effTaxRate, insMonthly: insMo, hoaMonthly: hoaMo, maxDtiPct: maxDtiOverrideFor(maxDtiOverrides, affordLoanType), closingCostPct, closingCostFixed: ccFixed, minDownPct };
+   const solved = solveMaxPrice(affordInputs);
+   // No income entered: point to the Income tab (same card style as the
+   // "Add income to see DTI" prompt) instead of the debts-exceed warning.
+   if (!solved.ok && solved.reason === "no-income") return (
+    <div onClick={() => setTab("income")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer" }}>
+     <Note color={T.orange} title="Add income to see what you qualify for" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Income tab</Note>
+    </div>
+   );
+   if (!solved.ok && solved.reason === "debts-exceed") return <Card style={{ marginBottom: 0 }}><div style={{ textAlign: "center", padding: 20, color: T.red, fontWeight: 600 }}>Your debts exceed your target DTI at this income level. Reduce debts or increase income.</div></Card>;
+   if (!solved.ok && !(affordDown > 0)) return (
+    <div onClick={() => setTab("assets")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer" }}>
+     <Note color={T.orange} title="Add cash for closing to see what you qualify for" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Assets tab</Note>
+    </div>
+   );
+   if (!solved.ok) return <Card style={{ marginBottom: 0 }}><div style={{ textAlign: "center", padding: 20, color: T.red, fontWeight: 600 }}>{fmt(affordDown)} for closing doesn't cover the minimum down payment plus closing costs at any workable price.</div></Card>;
+   const { maxPrice, dp: actualDP, loan: loanAmt, total: totalPmt, dpPct, dti: actualDTI, program: finalProg, isJumbo: hitsJumbo, limitedBy, jumboDownShort, maxConfPrice, closing: closingAtMax, maxPmt } = solved;
+   const shownMaxDti = finalProg.maxDTI.toFixed(finalProg.maxDTI % 1 ? 2 : 0);
+   const minDownAmt = maxPrice * finalProg.minDPpct / 100;
+   // The four limits on the max, the ones that bind flagged, each with how
+   // much of it this price uses. At the loan limit with cash to spare
+   // (jumboDownShort) it is the limit and the cash that bind, not the
+   // program's minimum down: the next loan up is Jumbo and needs 20%.
+   const limits = [
+    { key: "cash", label: "Cash to close", value: fmt(affordDown),
+      sub: `${fmt(closingAtMax)} closing costs + ${fmt(actualDP)} down`, binds: limitedBy === "cash",
+      // Every spare dollar goes down, so "cash used" is always all of it. The
+      // bar shows what this price needs at the least: closing costs + minimum down.
+      used: limitedBy === "cash" ? 1 : affordDown > 0 ? (closingAtMax + minDownAmt) / affordDown : 0 },
+    { key: "dti", label: "Max DTI", value: `${shownMaxDti}%`,
+      sub: `Up to ${fmt(maxPmt)}/mo for housing · this price ${fmt(totalPmt)}/mo`, binds: limitedBy === "dti",
+      used: finalProg.maxDTI > 0 ? (actualDTI * 100) / finalProg.maxDTI : 0 },
+    { key: "limit", label: "Loan limit", value: fmt(confLimit),
+      sub: hitsJumbo ? `${fmt(loanAmt)} loan is Jumbo (over the ${affordLoanType} limit)` : jumboDownShort ? `${fmt(loanAmt)} loan · above this is Jumbo, 20% down` : `${fmt(loanAmt)} loan · above this is Jumbo`,
+      binds: limitedBy === "jumbo" || !!jumboDownShort,
+      used: confLimit > 0 ? loanAmt / confLimit : 0 },
+    { key: "down", label: "Minimum down", value: `${finalProg.minDPpct}%`,
+      sub: `${fmt(minDownAmt)} at this price${finalProg.type !== affordLoanType ? ` (${finalProg.type})` : ""}`, binds: limitedBy === "cash" && !jumboDownShort,
+      used: actualDP > 0 ? minDownAmt / actualDP : 0 },
+   ];
+   // An LO's cap replaces any row above it, so "Stretch (50%)" can't outrun a 45% AUS finding.
+   const scenarioRows = (() => {
+    const rows = [
+     { label: "Conservative", dti: 36 },
+     { label: "Standard", dti: 43 },
+     { label: "Stretch", dti: 50 },
+    ];
+    const cap = affordInputs.maxDtiPct;
+    if (!cap || cap >= 50) return rows;
+    return [...rows.filter(r => r.dti < cap), { label: "Your max", dti: cap }];
+   })().map(sc => ({ ...sc, q: solveScenarioPrice(affordInputs, sc.dti) })).filter(sc => sc.q);
+   const topScenario = Math.max(1, ...scenarioRows.map(sc => sc.q.price));
+   const applyMax = () => {
+    // A locked loan would pull the down payment back to itself.
+    if (setLoanLock) setLoanLock(null);
+    setSalesPrice(maxPrice); setDownPct(Math.round(dpPct)); setRate(affordRate); setTerm(affordTerm);
+    const effType = hitsJumbo ? "Jumbo" : affordLoanType;
+    setLoanType(effType); userLoanTypeRef.current = effType; setAutoJumboSwitch(false); setConfirmAffordApply(false); setTab("calc");
+   };
+   const stats = [
+    { label: "Down payment", value: fmt(actualDP), sub: `${dpPct.toFixed(1)}% down` },
+    { label: "Loan amount", value: fmt(loanAmt), sub: hitsJumbo ? "Jumbo" : finalProg.type },
+    { label: "Monthly payment", value: fmt(totalPmt), sub: `max ${fmt(maxPmt)}` },
+    { label: "DTI", value: `${(actualDTI * 100).toFixed(1)}%`, sub: `max ${shownMaxDti}%` },
+   ];
+   const applyBtn = (
+    <button onClick={() => setConfirmAffordApply(!confirmAffordApply)}
+     style={{ background: "#fff", color: "#0B2545", border: "none", borderRadius: 9999, padding: "12px 22px", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: FONT, whiteSpace: "nowrap", width: wide ? "auto" : "100%", boxShadow: "0 2px 10px rgba(11,37,69,0.18)" }}>
+     Apply to Calculator →
+    </button>
+   );
+   const applyNote = <div style={{ fontSize: 11.5, color: "rgba(255,255,255,0.75)", lineHeight: 1.4, textAlign: wide ? "right" : "center" }}>Sets price, down payment, rate and term</div>;
+   return (<>
+    {/* 1. The headline band. Solid blue, white type (Christo 2026-09-23:
+        "mega pop"): navy on a colored background, the Plaid band under Plaid. */}
+    <div style={{ background: blueFill(T, `linear-gradient(135deg, ${T.blue}, ${T.accentDeep})`), ...(T.plaid && !T.onColor && T.band.backgroundSize ? { backgroundSize: T.band.backgroundSize } : null), borderRadius: 20, color: "#fff", padding: wide ? "26px 30px 22px" : "20px 18px 18px", boxShadow: `0 10px 30px ${T.onColor ? "rgba(11,37,69,0.35)" : `${T.blue}40`}` }}>
+     <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 24 }}>
+      <div style={{ minWidth: 0, flex: 1, textAlign: wide ? "left" : "center" }}>
+       <div style={{ fontFamily: MONO, fontSize: 11, fontWeight: 600, letterSpacing: "0.16em", textTransform: "uppercase", color: "rgba(255,255,255,0.78)" }}>You qualify up to</div>
+       <div style={{ fontSize: wide ? (w >= 1000 || w === 0 ? 64 : 52) : 42, fontWeight: 800, fontFamily: FONT, letterSpacing: "-0.035em", lineHeight: 1.05, margin: wide ? "6px 0 10px" : "6px 0 8px" }}>{fmt(maxPrice)}</div>
+       <div style={{ fontSize: 13.5, color: "rgba(255,255,255,0.92)", lineHeight: 1.5, maxWidth: 580, margin: wide ? 0 : "0 auto" }}>
+        {limitedBy === "jumbo" ? <>Capped by the <b>{fmt(confLimit)}</b> high-balance loan limit, not DTI. A bigger loan is Jumbo: 20% down and a 43% max DTI, which this income doesn't clear.</>
+         : jumboDownShort ? <>Capped at the <b>{fmt(confLimit)}</b> loan limit. A bigger loan is Jumbo, and its 20% down plus closing costs needs more than the {fmt(affordDown)} available.</>
+         : limitedBy === "cash" ? <>Capped by cash to close: a higher price needs more than {fmt(affordDown)} for the {finalProg.minDPpct}% minimum down plus closing costs.</>
+         : <>Capped by the {shownMaxDti}% max DTI for {finalProg.type}.</>}
+       </div>
+       {hitsJumbo && (
+        <div style={{ marginTop: 12, padding: "8px 14px", background: "rgba(255,255,255,0.16)", border: "1px solid rgba(255,255,255,0.25)", borderRadius: 10, display: "inline-block", textAlign: "left" }}>
+         <div style={{ fontSize: 12, fontWeight: 700, color: "#fff" }}>Jumbo Loan Territory</div>
+         <div style={{ fontSize: 11, color: "rgba(255,255,255,0.85)", marginTop: 2 }}>Loan exceeds {fmt(confLimit)} high-balance limit: requires 20% down + 43% max DTI</div>
+        </div>
+       )}
+      </div>
+      {wide && <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8, paddingTop: 4 }}>{applyBtn}{applyNote}</div>}
+     </div>
+     <div style={{ marginTop: wide ? 22 : 16, paddingTop: wide ? 18 : 14, borderTop: "1px solid rgba(255,255,255,0.22)", display: "grid", gridTemplateColumns: wide ? "repeat(4, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))", gap: wide ? 0 : "14px 16px" }}>
+      {stats.map((st, i) => (
+       <div key={st.label} style={{ minWidth: 0, ...(wide && i > 0 ? { borderLeft: "1px solid rgba(255,255,255,0.18)", paddingLeft: 22 } : null) }}>
+        <div style={{ fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: "rgba(255,255,255,0.72)" }}>{st.label}</div>
+        <div style={{ fontSize: wide ? 22 : 18, fontWeight: 700, fontFamily: FONT, letterSpacing: "-0.01em", marginTop: 3 }}>{st.value}</div>
+        <div style={{ fontSize: 12, color: "rgba(255,255,255,0.78)", marginTop: 1 }}>{st.sub}</div>
+       </div>
+      ))}
+     </div>
+     {!wide && <div style={{ marginTop: 16, display: "grid", gap: 8 }}>{applyBtn}{applyNote}</div>}
+    </div>
+
+    {confirmAffordApply && (
+     <div style={{ ...card, marginTop: 12, padding: wide ? "16px 20px" : 16, display: "block" }}>
+      <div style={{ fontSize: 13, fontWeight: 600, color: T.orange, marginBottom: 10 }}>This will overwrite your current calculator inputs:</div>
+      <div style={{ display: "grid", gridTemplateColumns: wide ? "repeat(5, minmax(0, 1fr))" : "1fr", gap: wide ? 16 : 6, background: T.pillBg, borderRadius: 10, padding: "12px 14px", fontSize: 12, lineHeight: 1.5, color: T.textSecondary }}>
+       {[
+        ["Purchase Price", fmt(salesPrice), fmt(maxPrice)],
+        ["Down Payment", `${downPct}%`, `${Math.round(dpPct)}%`],
+        ["Rate", `${rate}%`, `${affordRate}%`],
+        ["Term", `${term}yr`, `${affordTerm}yr`],
+        ["Loan Type", loanType, hitsJumbo ? "Jumbo" : affordLoanType],
+       ].map(([k, from, to]) => (
+        <div key={k} style={{ minWidth: 0 }}>
+         <div style={{ color: T.textTertiary }}>{k}</div>
+         <div>{from} → <strong style={{ color: k === "Loan Type" && hitsJumbo ? T.orange : T.text }}>{to}</strong>{k === "Loan Type" && hitsJumbo ? <span style={{ fontSize: 10, color: T.orange }}> (auto-switched)</span> : null}</div>
+        </div>
+       ))}
+      </div>
+      <div style={{ display: "flex", gap: 10, justifyContent: wide ? "flex-end" : "center", marginTop: 12 }}>
+       <button onClick={() => setConfirmAffordApply(false)}
+        style={{ background: T.pillBg, color: T.textSecondary, border: `1px solid ${T.separator}`, borderRadius: 9999, padding: "10px 20px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Cancel</button>
+       <button onClick={applyMax}
+        style={{ background: T.green, color: "#FFF", border: "none", borderRadius: 9999, padding: "10px 20px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Confirm & Apply</button>
+      </div>
+     </div>
+    )}
+
+    {hitsJumbo && maxConfPrice > 0 && (
+     <div style={{ ...card, marginTop: 12, padding: "14px 20px", flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+      <div style={{ minWidth: 0 }}>
+       <div style={{ fontSize: 13, fontWeight: 600, color: T.blue }}>Max Before Jumbo</div>
+       <div style={{ fontSize: 12, color: T.textTertiary }}>Stay under {fmt(confLimit)} high-balance limit · {affordLoanType} guidelines</div>
+      </div>
+      <div style={{ fontSize: 20, fontWeight: 700, color: T.blue, fontFamily: FONT, flexShrink: 0 }}>{fmt(maxConfPrice)}</div>
+     </div>
+    )}
+
+    {/* 2. Two cards, one height. The three scenario rows share the height of
+        the four limits, so the card bottoms line up. */}
+    <div style={{ display: "grid", gridTemplateColumns: wide ? "minmax(0, 1fr) minmax(0, 1fr)" : "minmax(0, 1fr)", gap, marginTop: gap, alignItems: "stretch" }}>
+     <div style={card}>
+      {cardHead("What sets your max", "A full bar is a limit this price reaches")}
+      <div style={{ padding: "4px 20px 8px", flex: 1, display: "flex", flexDirection: "column" }}>
+       {limits.map((l, i) => (
+        <div key={l.key} style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", padding: "13px 0", borderBottom: i < limits.length - 1 ? `1px solid ${T.separator}` : "none" }}>
+         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <div style={{ minWidth: 0 }}>
+           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{l.label}</span>
+            {l.binds && <span style={{ fontFamily: MONO, fontSize: 9.5, fontWeight: 600, color: T.cta || T.blue, border: `1px solid ${T.cta || T.blue}`, borderRadius: 9999, padding: "2px 8px", textTransform: "uppercase", letterSpacing: "0.1em", whiteSpace: "nowrap" }}>Sets your max</span>}
+           </div>
+           <div style={{ fontSize: 12, color: T.textTertiary, marginTop: 2 }}>{l.sub}</div>
+          </div>
+          <div style={{ fontSize: 18, fontWeight: 700, color: T.text, fontFamily: FONT, flexShrink: 0 }}>{l.value}</div>
+         </div>
+         {meter(l.used, l.binds)}
+        </div>
+       ))}
+      </div>
+     </div>
+     <div style={card}>
+      {cardHead("Quick scenarios", "The same file at each DTI ceiling")}
+      <div style={{ padding: "4px 20px 8px", flex: 1, display: "flex", flexDirection: "column" }}>
+       {scenarioRows.map((sc, si) => {
+        const { price: qPrice, payment: qResult, maxHousing: mhp } = sc.q;
+        return (
+         <div key={sc.dti} style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", padding: "13px 0", borderBottom: si < scenarioRows.length - 1 ? `1px solid ${T.separator}` : "none" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+           <div style={{ minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+             <span style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{sc.label}</span>
+             <span style={{ fontSize: 12, fontWeight: 600, color: T.textSecondary }}>{sc.dti}% DTI</span>
+            </div>
+            <div style={{ fontSize: 12, color: T.textTertiary, marginTop: 2 }}>Max housing {fmt(mhp)}/mo · payment {fmt(qResult.total)}/mo{qResult.isJumbo ? " · Jumbo" : ""}</div>
+           </div>
+           <div style={{ fontSize: 20, fontWeight: 700, color: T.text, fontFamily: FONT, flexShrink: 0 }}>{fmt(qPrice)}</div>
+          </div>
+          {meter(qPrice / topScenario, qPrice === maxPrice)}
+         </div>
+        );
+       })}
+      </div>
+     </div>
+    </div>
+   </>);
+  })();
+
+  return (
+   <div ref={ref} style={{ marginTop: 4 }}>
+    {body}
+    {/* 3. Pre-Qualified vs Pre-Approved: what the number above is, and the next step. */}
+    <div style={{ ...card, marginTop: gap, padding: wide ? "20px 24px 22px" : 18, display: "block" }}>
+     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 20 }}>
+      <div style={{ minWidth: 0 }}>
+       <div style={{ fontSize: 17, fontWeight: 800, color: T.text, fontFamily: FONT, letterSpacing: "-0.01em" }}>Pre-Qualified vs Pre-Approved</div>
+       <div style={{ fontSize: 13, color: T.textSecondary, marginTop: 3 }}>{pillarsDone ? "You're pre-qualified. Here is what pre-approval adds." : "Understanding the difference between the two."}</div>
+      </div>
+      {applyUrl && wide && (
+       <div style={{ flexShrink: 0, textAlign: "right" }}>
+        <button onClick={() => window.open(applyUrl, "_blank")} style={{ background: T.cta || T.blue, color: "#fff", border: "none", borderRadius: 9999, padding: "12px 24px", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: FONT, whiteSpace: "nowrap" }}>Get Pre-Approved →</button>
+        <div style={{ fontSize: 11.5, color: T.textTertiary, marginTop: 6 }}>Complete my application to lock in your approval</div>
+       </div>
+      )}
+     </div>
+     <div style={{ marginTop: 16, display: "grid", gridTemplateColumns: wide ? "minmax(0, 1fr) minmax(0, 1fr)" : "minmax(0, 1fr)", gap: wide ? 28 : 14 }}>
+      <div style={{ borderLeft: `3px solid ${T.orange}`, paddingLeft: 14 }}>
+       <div style={{ fontSize: 14, fontWeight: 700, color: T.orange, marginBottom: 3 }}>Pre-Qualified</div>
+       <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.55 }}>Based on what you <strong style={{ color: T.text }}>tell</strong> the lender: income, assets, and debts as self-reported. A good starting point, but not verified.</div>
+      </div>
+      <div style={{ borderLeft: `3px solid ${T.green}`, paddingLeft: 14 }}>
+       <div style={{ fontSize: 14, fontWeight: 700, color: T.green, marginBottom: 3 }}>Pre-Approved</div>
+       <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.55 }}>Based on what you <strong style={{ color: T.text }}>show</strong> the lender: verified paystubs, bank statements, tax returns, and credit pull. Sellers take this seriously.</div>
+      </div>
+     </div>
+     {applyUrl && !wide && (
+      <div style={{ marginTop: 16, textAlign: "center" }}>
+       <button onClick={() => window.open(applyUrl, "_blank")} style={{ background: T.cta || T.blue, color: "#fff", border: "none", borderRadius: 9999, padding: "13px 24px", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: FONT, width: "100%" }}>Get Pre-Approved →</button>
+       <div style={{ fontSize: 11.5, color: T.textTertiary, marginTop: 6 }}>Complete my application to lock in your approval</div>
+      </div>
+     )}
+    </div>
+    {dtiLoan && calc.qualifyingIncome > 0 && (
+     <div style={{ fontSize: 12, color: T.textTertiary, padding: "0 2px", marginTop: 12, fontFamily: FONT }}>
+      Auto-filled from your calculator: income, debts, cash for closing, rate, term and loan type. Closing costs scale with price at this scenario's rate.
+     </div>
+    )}
+   </div>
+  );
+}
+
 export default function QualifyContent(props) {
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
   if (import.meta.env.DEV) devCheckProps("QualifyContent", props, ["T", "maxDtiOverrides", "setMaxDtiOverrides", "canEditMaxDti", "isDesktop", "calc", "fmt", "pct", "isRefi", "loanType", "firstTimeBuyer", "downPct", "setDownPct", "creditScore", "setCreditScore", "refiPurpose", "refiLtvCheck", "allGood", "someGood", "refiPillarCount", "purchPillarCount", "setTab", "handlePillarClick", "isPulse", "isTabUnlocked", "markTouched", "affordIncome", "affordDebts", "affordDown", "affordTerm", "affordRate", "affordLoanType", "affordTargetDTI", "setAffordTargetDTI", "debts", "debtFree", "salesPrice", "setSalesPrice", "rate", "setRate", "term", "setTerm", "setLoanType", "userLoanTypeRef", "setAutoJumboSwitch", "confirmAffordApply", "setConfirmAffordApply", "getHighBalLimit", "propType", "StopLight", "Card", "Sec", "Inp", "Note", "Progress", "Hero", "MRow", "GuidedNextButton"]);
@@ -545,7 +845,7 @@ export default function QualifyContent(props) {
   </div>
  )}
 
- {/* ── WHAT CAN I QUALIFY FOR? (purchase only), beside pre-qualified vs pre-approved ── */}
+ {/* ── WHAT CAN I QUALIFY FOR? (purchase only) ── */}
  {show("afford") && !isRefi && (<>
  {!part && (<>
   <div style={{ height: 2, background: `linear-gradient(90deg, transparent, ${T.blue}40, transparent)`, margin: "20px 0 8px" }} />
@@ -553,209 +853,10 @@ export default function QualifyContent(props) {
    <Hero value="What Can I Qualify For?" label="Your max purchase price: cash to close, max DTI, loan limits and minimum down" color={T.blue} />
   </div>
  </>)}
- <div style={isDesktop ? { display: "flex", gap: 24, alignItems: "flex-start", marginTop: 4 } : {}}>
- <div style={isDesktop ? { flex: "1.35 1 0", minWidth: 0 } : {}}>
- {/* The solver prices one DTI-qualified loan. DSCR, Asset Qualifier and a
-     1st + HELOC qualify differently, so it stays out rather than mislead. */}
- {(calc.qualMethod !== "dti" || loanType === "HELOC") && (
-  <Note color={T.blue} title="What Can I Qualify For? works on DTI loans" style={{ marginTop: 0 }}>
-   {calc.qualMethod === "dscr" ? "DSCR qualifies on the property's rent. Raise the rent or lower the loan to move the ratio."
-    : calc.qualMethod === "assets" ? "Asset Qualifier qualifies on your accounts. The program table shows how much room each lender leaves."
-    : "A 1st + HELOC splits the loan in two. Switch to Conventional to solve for a max price."}
-  </Note>
- )}
- {calc.qualMethod === "dti" && loanType !== "HELOC" && <>
- {calc.qualifyingIncome > 0 && (
-  <div style={{ fontSize: 12, color: T.textTertiary, padding: "0 2px", marginBottom: 12, fontFamily: FONT }}>
-   Auto-filled from your calculator: income, debts, cash for closing, rate, term and loan type. Closing costs scale with price at this scenario's rate.
-  </div>
- )}
- {(() => {
-  const confLimit = getHighBalLimit(propType);
-  // Price the escrow the way the calculator does (Christo 2026-09-24): the
-  // flat 1.25% tax + 0.35% insurance guesses priced $1.648M at $10,086/mo
-  // while the calculator said $10,461. Tax scales with price at this
-  // scenario's effective rate; insurance and HOA carry over as entered.
-  const effTaxRate = salesPrice > 0 && calc.monthlyTax > 0 ? (calc.monthlyTax * 12) / salesPrice : 0.0125;
-  const insMo = calc.ins > 0 ? calc.ins : null;
-  const hoaMo = Math.max(0, (calc.housingPayment || 0) - (calc.pi || 0) - (calc.monthlyTax || 0) - (calc.ins || 0) - (calc.monthlyMI || 0));
-  // Solver math lives in lib/affordability.js (shared with the MCP server).
-  // Closing costs + prepaids come out of the cash before the down payment
-  // (Christo 2026-11-29). Priced off this scenario: everything in cash to
-  // close except the down payment, as a share of price, plus debts paid off
-  // at escrow as a fixed amount. No price yet → 3%.
-  const ccFixed = Math.max(0, calc.payoffAtClosing || 0);
-  const ccNonDown = (calc.cashToClose || 0) - (calc.dp || 0) - ccFixed;
-  const closingCostPct = salesPrice > 0 && calc.cashToClose > 0 ? Math.max(0, ccNonDown) / salesPrice : 0.03;
-  // The scenario's own minimum down (3% first-time buyer Conventional, etc.).
-  const minDownPct = ["Conventional", "FHA", "VA", "Jumbo"].includes(affordLoanType) && affordLoanType === loanType && calc.minDPpct != null ? calc.minDPpct : null;
-  const affordInputs = { monthlyIncome: affordIncome, monthlyDebts: affordDebts, cashAvailable: affordDown, rate: affordRate, termYears: affordTerm, loanType: affordLoanType, confLimit, effTaxRate, insMonthly: insMo, hoaMonthly: hoaMo, maxDtiPct: maxDtiOverrideFor(maxDtiOverrides, affordLoanType), closingCostPct, closingCostFixed: ccFixed, minDownPct };
-  const solved = solveMaxPrice(affordInputs);
-  // No income entered: point to the Income tab (same card style as the
-  // "Add income to see DTI" prompt) instead of the debts-exceed warning.
-  if (!solved.ok && solved.reason === "no-income") return (
-   <div onClick={() => setTab("income")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer" }}>
-    <Note color={T.orange} title="Add income to see what you qualify for" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Income tab</Note>
-   </div>
-  );
-  if (!solved.ok && solved.reason === "debts-exceed") return <Card><div style={{ textAlign: "center", padding: 20, color: T.red, fontWeight: 600 }}>Your debts exceed your target DTI at this income level. Reduce debts or increase income.</div></Card>;
-  if (!solved.ok && !(affordDown > 0)) return (
-   <div onClick={() => setTab("assets")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer" }}>
-    <Note color={T.orange} title="Add cash for closing to see what you qualify for" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Assets tab</Note>
-   </div>
-  );
-  if (!solved.ok) return <Card><div style={{ textAlign: "center", padding: 20, color: T.red, fontWeight: 600 }}>{fmt(affordDown)} for closing doesn't cover the minimum down payment plus closing costs at any workable price.</div></Card>;
-  const { maxPrice, dp: actualDP, loan: loanAmt, total: totalPmt, dpPct, dti: actualDTI, program: finalProg, isJumbo: hitsJumbo, limitedBy, maxConfPrice, closing: closingAtMax, maxPmt } = solved;
-  const shownMaxDti = finalProg.maxDTI.toFixed(finalProg.maxDTI % 1 ? 2 : 0);
-  // The four limits on the max, with the one that binds flagged.
-  const limits = [
-   { key: "cash", label: "Cash to close", value: fmt(affordDown),
-     sub: `${fmt(closingAtMax)} closing costs + ${fmt(actualDP)} down`, binds: limitedBy === "cash" },
-   { key: "dti", label: "Max DTI", value: `${shownMaxDti}%`,
-     sub: `Up to ${fmt(maxPmt)}/mo for housing · this price ${fmt(totalPmt)}/mo`, binds: limitedBy === "dti" },
-   { key: "limit", label: "Loan limit", value: fmt(confLimit),
-     sub: hitsJumbo ? `${fmt(loanAmt)} loan is Jumbo (over the ${affordLoanType} limit)` : `${fmt(loanAmt)} loan · above this is Jumbo`, binds: limitedBy === "jumbo" },
-   { key: "down", label: "Minimum down", value: `${finalProg.minDPpct}%`,
-     sub: `${fmt(maxPrice * finalProg.minDPpct / 100)} at this price${finalProg.type !== affordLoanType ? ` (${finalProg.type})` : ""}`, binds: limitedBy === "cash" },
-  ];
-  return (<>
-   <Sec title="Your Maximum Purchase Price">
-    {/* Solid Grange-blue hero, white type (Christo 2026-09-23: "mega pop").
-        The pale tint read as just another card over the background canvas. */}
-    <Card style={{ background: blueFill(T, `linear-gradient(135deg, ${T.blue}, ${T.accentDeep})`), border: "none", boxShadow: `0 10px 30px ${T.onColor ? "rgba(11,37,69,0.35)" : `${T.blue}40`}` }}>
-     <div style={{ textAlign: "center", padding: "14px 0" }}>
-      <div style={{ fontSize: 11, fontWeight: 700, color: "rgba(255,255,255,0.8)", textTransform: "uppercase", letterSpacing: 1.5 }}>You Qualify Up To</div>
-      <div style={{ fontSize: isDesktop ? 48 : 40, fontWeight: 800, color: "#fff", fontFamily: FONT, letterSpacing: "-0.03em", lineHeight: 1.1, margin: "8px 0" }}>{fmt(maxPrice)}</div>
-      <div style={{ fontSize: 13, color: "rgba(255,255,255,0.85)" }}>with {fmt(actualDP)} down ({dpPct.toFixed(1)}%) · {fmt(loanAmt)} loan · {fmt(totalPmt)}/mo · {(actualDTI * 100).toFixed(1)}% DTI</div>
-      <div style={{ fontSize: 12, color: "rgba(255,255,255,0.9)", marginTop: 8, maxWidth: 520, marginLeft: "auto", marginRight: "auto", lineHeight: 1.5 }}>
-       {limitedBy === "jumbo" ? <>Capped by the <b>{fmt(confLimit)}</b> high-balance loan limit, not DTI. A bigger loan is Jumbo: 20% down and a 43% max DTI, which this income doesn't clear.</>
-        : limitedBy === "cash" ? <>Capped by cash to close: a higher price needs more than {fmt(affordDown)} for the {finalProg.minDPpct}% minimum down plus closing costs.</>
-        : <>Capped by the {shownMaxDti}% max DTI for {finalProg.type}.</>}
-      </div>
-      {hitsJumbo && (
-       <div style={{ marginTop: 12, padding: "8px 14px", background: "rgba(255,255,255,0.16)", border: "1px solid rgba(255,255,255,0.25)", borderRadius: 10, display: "inline-block" }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: "#fff" }}>Jumbo Loan Territory</div>
-        <div style={{ fontSize: 11, color: "rgba(255,255,255,0.85)", marginTop: 2 }}>Loan exceeds {fmt(confLimit)} high-balance limit: requires 20% down + 43% max DTI</div>
-       </div>
-      )}
-     </div>
-    </Card>
-    {hitsJumbo && maxConfPrice > 0 && (
-     <Card style={{ marginTop: 8, background: `${T.blue}08` }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-       <div>
-        <div style={{ fontSize: 12, fontWeight: 600, color: T.blue }}>Max Before Jumbo</div>
-        <div style={{ fontSize: 11, color: T.textTertiary }}>Stay under {fmt(confLimit)} high-balance limit · {affordLoanType} guidelines</div>
-       </div>
-       <div style={{ fontSize: 18, fontWeight: 700, color: T.blue, fontFamily: FONT }}>{fmt(maxConfPrice)}</div>
-      </div>
-     </Card>
-    )}
-   </Sec>
-   <Sec title="What Sets Your Max">
-    <Card>
-     {limits.map((l, i) => (
-      <div key={l.key} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: i < limits.length - 1 ? `1px solid ${T.separator}` : "none" }}>
-       <div style={{ minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-         <span style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{l.label}</span>
-         {l.binds && <span style={{ fontSize: 10, fontWeight: 700, color: T.cta || T.blue, border: `1px solid ${T.cta || T.blue}`, borderRadius: 9999, padding: "1px 8px", textTransform: "uppercase", letterSpacing: "0.06em" }}>Sets your max</span>}
-        </div>
-        <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 2 }}>{l.sub}</div>
-       </div>
-       <div style={{ fontSize: 16, fontWeight: 700, color: T.text, fontFamily: FONT, flexShrink: 0 }}>{l.value}</div>
-      </div>
-     ))}
-    </Card>
-   </Sec>
-   {/* "Estimated Monthly Payment" block removed per Christo — the new Debt to Income
-       Summary at the top of Qualify covers the same data with the spreadsheet layout. */}
-   <Sec title="Quick Scenarios">
-    <Card>
-     {(() => {
-      // An LO's cap replaces any row above it, so "Stretch (50%)" can't outrun a 45% AUS finding.
-      const rows = [
-       { label: "Conservative (36% DTI)", dti: 36 },
-       { label: "Standard (43% DTI)", dti: 43 },
-       { label: "Stretch (50% DTI)", dti: 50 },
-      ];
-      const cap = affordInputs.maxDtiPct;
-      if (!cap || cap >= 50) return rows;
-      const kept = rows.filter(r => r.dti < cap);
-      return [...kept, { label: `Your max (${cap}% DTI)`, dti: cap }];
-     })().map((sc, si, list) => {
-      const q = solveScenarioPrice(affordInputs, sc.dti);
-      if (!q) return null;
-      const { price: qPrice, payment: qResult, maxHousing: mhp } = q;
-      const isQJumbo = qResult.isJumbo;
-      return (
-       <div key={si} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 0", borderBottom: si < list.length - 1 ? `1px solid ${T.separator}` : "none" }}>
-        <div>
-         <div style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{sc.label}</div>
-         <div style={{ fontSize: 11, color: T.textTertiary }}>Max housing: {fmt(mhp)}/mo · Pmt: {fmt(qResult.total)}/mo{isQJumbo ? " · Jumbo" : ""}</div>
-        </div>
-        <div style={{ fontSize: 17, fontWeight: 700, color: T.text, fontFamily: FONT }}>{fmt(qPrice)}</div>
-       </div>
-      );
-     })}
-    </Card>
-   </Sec>
-   <Card style={{ marginTop: 8 }}>
-    <div style={{ textAlign: "center", padding: 8 }}>
-     {!confirmAffordApply ? (
-      <button onClick={() => setConfirmAffordApply(true)}
-       style={{ background: T.cta || T.blue, color: "#FFF", border: "none", borderRadius: 12, padding: "12px 24px", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>
-       Apply to Calculator →
-      </button>
-     ) : (
-      <div>
-       <div style={{ fontSize: 13, fontWeight: 600, color: T.orange, marginBottom: 10 }}>This will overwrite your current calculator inputs:</div>
-       <div style={{ textAlign: "left", background: T.pillBg, borderRadius: 10, padding: "10px 14px", marginBottom: 12, fontSize: 12, lineHeight: 1.8, color: T.textSecondary }}>
-        <div>Purchase Price: {fmt(salesPrice)} → <strong style={{ color: T.text }}>{fmt(maxPrice)}</strong></div>
-        <div>Down Payment: {downPct}% → <strong style={{ color: T.text }}>{Math.round(dpPct)}%</strong></div>
-        <div>Rate: {rate}% → <strong style={{ color: T.text }}>{affordRate}%</strong></div>
-        <div>Term: {term}yr → <strong style={{ color: T.text }}>{affordTerm}yr</strong></div>
-        <div>Loan Type: {loanType} → <strong style={{ color: hitsJumbo ? T.orange : T.text }}>{hitsJumbo ? "Jumbo" : affordLoanType}</strong>{hitsJumbo ? <span style={{ fontSize: 10, color: T.orange }}> (auto-switched)</span> : null}</div>
-       </div>
-       <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
-        <button onClick={() => setConfirmAffordApply(false)}
-         style={{ background: T.pillBg, color: T.textSecondary, border: `1px solid ${T.separator}`, borderRadius: 10, padding: "10px 20px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Cancel</button>
-        <button onClick={() => { setSalesPrice(maxPrice); setDownPct(Math.round(dpPct)); setRate(affordRate); setTerm(affordTerm); const effType = hitsJumbo ? "Jumbo" : affordLoanType; setLoanType(effType); userLoanTypeRef.current = effType; setAutoJumboSwitch(false); setConfirmAffordApply(false); setTab("calc"); }}
-         style={{ background: T.green, color: "#FFF", border: "none", borderRadius: 10, padding: "10px 20px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Confirm & Apply</button>
-       </div>
-      </div>
-     )}
-     <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 8 }}>Sets purchase price, down payment, rate & term on the Calculator tab</div>
-    </div>
-   </Card>
-  </>);
- })()}
- </>}
- </div>
- {/* Pre-Qualified vs Pre-Approved: what the number above is, and the next step. */}
- <div style={isDesktop ? { flex: "1 1 0", minWidth: 0 } : { marginTop: 12 }}>
-  <Card style={{ padding: 20 }}>
-   <div style={{ fontSize: 16, fontWeight: 800, color: T.text, fontFamily: FONT, letterSpacing: "-0.01em" }}>Pre-Qualified vs Pre-Approved</div>
-   <div style={{ fontSize: 13, color: T.textSecondary, marginTop: 4 }}>{pillarsDone ? "You're pre-qualified. Here is what pre-approval adds." : "Understanding the difference between the two."}</div>
-   <div style={{ marginTop: 14, display: "grid", gap: 12 }}>
-    <div style={{ borderLeft: `3px solid ${T.orange}`, paddingLeft: 12 }}>
-     <div style={{ fontSize: 13, fontWeight: 700, color: T.orange, marginBottom: 2 }}>Pre-Qualified</div>
-     <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>Based on what you <strong style={{ color: T.text }}>tell</strong> the lender: income, assets, and debts as self-reported. A good starting point, but not verified.</div>
-    </div>
-    <div style={{ borderLeft: `3px solid ${T.green}`, paddingLeft: 12 }}>
-     <div style={{ fontSize: 13, fontWeight: 700, color: T.green, marginBottom: 2 }}>Pre-Approved</div>
-     <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>Based on what you <strong style={{ color: T.text }}>show</strong> the lender: verified paystubs, bank statements, tax returns, and credit pull. Sellers take this seriously.</div>
-    </div>
-   </div>
-   {applyUrl && (
-   <button onClick={() => window.open(applyUrl, "_blank")} style={{ marginTop: 16, width: "100%", padding: "14px 20px", background: "linear-gradient(135deg, #4a90d9, #3a7dc4)", border: "none", borderRadius: 14, cursor: "pointer", boxShadow: "0 4px 16px rgba(74,144,217,0.35)", ...(T.plaid ? T.band : null) }}>
-    <div style={{ fontSize: 15, fontWeight: 700, color: "#fff", fontFamily: FONT }}>Get Pre-Approved →</div>
-    <div style={{ fontSize: 11, color: "rgba(255,255,255,0.7)", marginTop: 2 }}>Complete my application to lock in your approval</div>
-   </button>
-   )}
-  </Card>
- </div>
- </div>
+ <QualifyFor {...{ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, rate, term, propType, getHighBalLimit,
+  affordIncome, affordDebts, affordDown, affordRate, affordTerm, affordLoanType, maxDtiOverrides,
+  confirmAffordApply, setConfirmAffordApply, setSalesPrice, setDownPct, setRate, setTerm, setLoanType,
+  userLoanTypeRef, setAutoJumboSwitch, setTab, setLoanLock: props.setLoanLock, Card, Note, pillarsDone, applyUrl }} />
  </>)}
  {!part && <GuidedNextButton />}
 </>);

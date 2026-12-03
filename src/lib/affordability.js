@@ -141,7 +141,9 @@ export function affordabilityModel(p) {
  * Max purchase price whose total payment fits the program's DTI limit.
  * 80-step binary search to $500, floored to $1,000; under $10,000 → 0.
  * `limitedBy` probes +$5,000: the loan crossing into Jumbo, running out of
- * down payment, or the DTI cap itself.
+ * down payment, or the DTI cap itself. `jumboDownShort` marks the cash-bound
+ * case where the loan is at the conforming limit and Jumbo's 20% down is out
+ * of reach.
  * @param {AffordInputs} p
  * @returns {({ ok: true, maxPrice: number, dpPct: number, dti: number, program: AffordPayment["prog"], limitedBy: "dti"|"cash"|"jumbo", maxConfPrice: number } & AffordPayment)
  *         | { ok: false, reason: "no-income"|"debts-exceed"|"cash" }}
@@ -176,6 +178,13 @@ export function solveMaxPrice(p) {
   const limitedBy = !nextUp ? "cash"
    : (!hitsJumbo && nextUp.prog.type === "Jumbo" && affordLoanType !== "Jumbo") ? "jumbo"
    : "dti";
+  // Cash-bound two ways. Either the program's own minimum down uses up the
+  // cash, or (jumboDownShort) the loan sits at the conforming limit with cash
+  // to spare and the next price up is Jumbo, whose 20% down the cash can't
+  // cover. The second one is the loan limit's doing, and reads that way.
+  const up = maxPrice + 5000;
+  const jumboDownShort = !nextUp && !hitsJumbo && affordLoanType !== "Jumbo"
+   && up - Math.min(cashForDown(up), up) > confLimit;
   // Also find max conforming price (before Jumbo kicks in)
   let maxConfPrice = 0;
   if (hitsJumbo) {
@@ -192,7 +201,7 @@ export function solveMaxPrice(p) {
    }
    maxConfPrice = Math.floor(cLo / 1000) * 1000;
   }
-  return { ok: true, ...result, maxPrice, dpPct, dti, program: result.prog, limitedBy, maxConfPrice };
+  return { ok: true, ...result, maxPrice, dpPct, dti, program: result.prog, limitedBy, jumboDownShort, maxConfPrice };
 }
 
 /**

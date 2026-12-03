@@ -256,6 +256,16 @@
   the line; it does not price the waiver.
 - The Debts section's Household Interest Rate card folds down to the rate and
   its one line (`bp_household_rate_open`, the person's own, kept on the device).
+- **What Can I Qualify For? is rows, not two uneven columns (Chris
+  2026-12-02)**, `QualifyFor` in `QualifyContent.jsx`: the headline band (max
+  price, why it stops there, down / loan / payment / DTI, Apply to Calculator),
+  then two cards of one height (What sets your max | Quick scenarios), then
+  Pre-Qualified vs Pre-Approved with its two halves side by side. Columns go by
+  the section's measured width (`lib/useWidth.js`, two across from 760px). A
+  bar under each limit shows how much of it the max price uses; a full bar is a
+  limit that binds. At the loan limit with cash to spare the solver sets
+  `jumboDownShort`: the cap is the loan limit (Jumbo's 20% down is out of
+  reach), never "the 5% minimum down".
 - DTI is named for the test the loan qualifies on (DSCR, Asset Qualifier).
   What Can I Qualify For? is purchase only and carries pre-qualified vs
   pre-approved. The guided walk's "Qualify" step anchors on the DTI section.
