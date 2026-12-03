@@ -229,7 +229,7 @@
   columns there. A refinance and the standalone Calculator tab keep the row.
 - **A pillar cleared off screen pulses in the top bar (2026-12-02).** When a
   pillar clears while the house is not on screen, its check in the top bar (the
-  status pill on a phone, which reads "See the house") pulses for 8 seconds and
+  status pill on a phone, which reads "View house") pulses for 8 seconds and
   a tap goes straight to the house instead of opening the pillar list. The
   house holds the new stage until it is on screen, so the build plays on
   arrival (`PillarHouse` follows `built` only while in view). Nothing pulses

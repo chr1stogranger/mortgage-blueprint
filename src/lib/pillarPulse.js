@@ -30,6 +30,8 @@ export function visibleShare(rect, viewportH) {
 }
 
 // What the phone's status pill reads while it pulses: it says where a tap goes.
+// Kept as short as "2/5 Pillars": a longer pill pushed the Cash Close and
+// Payment labels beside it into each other (Chris 2026-12-02).
 export function pulseLabel(allCleared) {
-  return allCleared ? "See your home" : "See the house";
+  return allCleared ? "View home" : "View house";
 }

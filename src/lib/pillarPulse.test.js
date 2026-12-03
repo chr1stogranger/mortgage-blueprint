@@ -35,7 +35,7 @@ describe("visibleShare", () => {
 
 describe("pulseLabel", () => {
   it("says where the tap goes", () => {
-    expect(pulseLabel(false)).toBe("See the house");
-    expect(pulseLabel(true)).toBe("See your home");
+    expect(pulseLabel(false)).toBe("View house");
+    expect(pulseLabel(true)).toBe("View home");
   });
 });
