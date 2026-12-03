@@ -2,6 +2,7 @@ import { FONT, MONO } from "./lib/fonts.js";
 import { initialThemeMode } from './lib/themeMode.js';
 import { todayLocal } from "./lib/today.js";
 import { fmtPhone } from "./lib/phone.js";
+import { loanLockStep, unevenPct } from "./lib/loanLock.js";
 import AppBackground from "./components/AppBackground.jsx";
 import BackgroundPicker from "./components/BackgroundPicker.jsx";
 import EmbedPanelControls from "./components/EmbedPanelControls.jsx";
@@ -1892,6 +1893,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [salesPrice, setSalesPrice] = useState(0);
  const [downPct, setDownPct] = useState(0);
  const [downMode, setDownMode] = useState("pct"); // "pct" or "dollar"
+ // Loan lock (Chris 2026-12-02): the base loan to hold, or null. While it is
+ // set, a price change moves the down payment instead of the loan. Purchase
+ // only, saved with the scenario. The rule lives in lib/loanLock.js.
+ const [loanLock, setLoanLock] = useState(null);
  const [rate, _setRateRaw] = useState(6.5);
  // Manual-rate lock. Any user edit to the rate (through setRate below) flips this
  // to true so the live-rate auto-apply effect stops overwriting it — the rate
@@ -2816,8 +2821,19 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const touchStartYRef = useRef(null);
  const tabBarRef = useRef(null);
  const scrollSentinelRef = useRef(null);
+ // Loan lock: one rule for every way the price or the down payment can move
+ // (typing, Apply to Calculator, a listing, an import, live co-editing).
+ const lockPriceRef = useRef(salesPrice);
+ useEffect(() => {
+  const priceChanged = lockPriceRef.current !== salesPrice;
+  lockPriceRef.current = salesPrice;
+  const next = loanLockStep({ loanLock, salesPrice, downPct, priceChanged, active: !isRefi && loanType !== "HELOC" });
+  if (!next) return;
+  if (next.unlock) setLoanLock(null);
+  else { setDownPct(next.downPct); if (unevenPct(next.downPct)) setDownMode("dollar"); }
+ }, [salesPrice, downPct, loanLock, isRefi, loanType]);
  const getState = () => ({
-  salesPrice, downPct, rate, rateCustom, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, annualInsAuto, includeEscrow, escrowInsWaived, subjectRentalIncome,
+  salesPrice, downPct, loanLock, rate, rateCustom, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, annualInsAuto, includeEscrow, escrowInsWaived, subjectRentalIncome,
   propTaxMode, taxBaseRateOverride, fixedAssessments, fixedAssessmentsAuto, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
   ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes,
@@ -2871,6 +2887,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   }
   if (s.salesPrice !== undefined) setSalesPrice(s.salesPrice);
   if (s.downPct !== undefined) setDownPct(s.downPct);
+  // A down payment that was set in dollars (or by a typed or locked loan) opens
+  // in dollars: its percent runs to six decimals.
+  if (unevenPct(s.downPct)) setDownMode("dollar");
+  // Always set, so a scenario saved without a lock never inherits the last one's.
+  setLoanLock(Number(s.loanLock) > 0 ? Number(s.loanLock) : null);
   // A scenario's saved rate is treated as locked so the live-rate auto-apply
   // effect can't overwrite it when this scenario loads. A scenario with no saved
   // rate leaves the lock off so live rates can populate it.
@@ -4188,7 +4209,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   pendingSaveRef.current = runSave;
   saveTimer.current = setTimeout(runSave, 1500);
   return () => { if (saveTimer.current) clearTimeout(saveTimer.current); pendingSaveRef.current = null; };
- }, [salesPrice, downPct, rate, rateCustom, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, includeEscrow, escrowInsWaived, subjectRentalIncome, rentMode, unitRents, occupiedUnits,
+ }, [salesPrice, downPct, loanLock, rate, rateCustom, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, includeEscrow, escrowInsWaived, subjectRentalIncome, rentMode, unitRents, occupiedUnits,
   propTaxMode, taxBaseRateOverride, fixedAssessments, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
   ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes,
@@ -4343,7 +4364,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // "owned another home then" says nothing about owning one now (it may have
   // been sold), so those stay open. The file's escrow answer becomes the
   // CURRENT loan's escrow; the new loan's falls back to it in loadState.
-  const { firstTimeBuyer: _f, ownsProperties: _o, showInvestor: _i, escrowInsWaived: _w, ...rest } = p;
+  const { firstTimeBuyer: _f, ownsProperties: _o, showInvestor: _i, escrowInsWaived: _w, loanLock: _l, ...rest } = p;
   const escrowAnswer = typeof p.includeEscrow === 'boolean'
    ? { refiCurEscrowTax: p.includeEscrow, refiCurEscrowIns: p.includeEscrow && !p.escrowInsWaived }
    : {};
@@ -11957,7 +11978,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    gameMode, TAB_PROGRESSION, completedTabs, isTabFieldsComplete,
    SKILL_PRESETS, showCompareHint, setShowCompareHint,
    /* Setup / core loan */
-   salesPrice, setSalesPrice, downPct, setDownPct, downMode, setDownMode,
+   salesPrice, setSalesPrice, downPct, setDownPct, downMode, setDownMode, loanLock, setLoanLock,
    rate, setRate, term, setTerm, loanType, setLoanType, nonQm, setNonQm,
    propType, setPropType, propTypes: PROP_TYPES, PROP_TYPES, UNIT_COUNT,
    loanPurpose, setLoanPurpose, loanTypes: LOAN_TYPES, LOAN_TYPES,

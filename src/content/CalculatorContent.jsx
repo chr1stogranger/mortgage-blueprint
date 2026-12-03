@@ -13,6 +13,7 @@ import { CA_CITY_TAX_INFO } from "../data/caTaxRates.js";
 import { CA_FIXED_ASSESSMENT_CITIES } from "../data/caFixedAssessments.js";
 import { CA_TAX_BILL_LOOKUP } from "../data/caTaxBillLookup.js";
 import { getPMIRate } from "../lib/finance.js";
+import { downPctForLoan, unevenPct } from "../lib/loanLock.js";
 import { repayPillar, HELOC_RULES } from "../lib/nonQm.js";
 import { DscrPanel, AssetQualifierInputs, HelocPanel } from "../components/NonQmPanels.jsx";
 
@@ -218,7 +219,7 @@ export default function CalculatorContent(props) {
   T, isDesktop, calc, fmt, fmt2, pct,
   changedFields, paySegs,
   salesPrice, setSalesPrice, city, taxState,
-  isRefi, downPct, setDownPct, downMode, setDownMode,
+  isRefi, downPct, setDownPct, downMode, setDownMode, loanLock = null, setLoanLock,
   loanType, setLoanType, firstTimeBuyer,
   includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived,
   loanPurpose, setLoanPurpose,
@@ -851,7 +852,10 @@ export default function CalculatorContent(props) {
        {/* Loan Amount, a box like the two beside it (Chris 2026-12-02): type
            the loan and the down payment follows, for the buyer who knows what
            they want to borrow. It edits the base loan (price less down); a
-           financed FHA or VA fee shows under it as the total. The label
+           financed FHA or VA fee shows under it as the total. The lock in the
+           box holds that loan while the price changes, so the down payment
+           absorbs it (rule in lib/loanLock.js); typing a down payment lets it
+           go, and typing a new loan while locked moves the lock to it. The label
            carries the LTV the way Down carries its dollars. The line under
            the box is only for what isn't the plain case: a missing county, a
            financed fee, or a loan above conforming. */}
@@ -859,17 +863,32 @@ export default function CalculatorContent(props) {
         const base = Math.round(calc.baseLoan || 0);
         // 1st + HELOC: the first lien is set by its LTV pick, not typed here.
         const fixedFirst = loanType === "HELOC";
+        const locked = Number(loanLock) > 0 && !fixedFirst;
+        const canLock = !!setLoanLock && !fixedFirst && salesPrice > 0 && base > 0;
+        // role="switch" so the view-only guard swallows it like any other toggle.
+        const lockBtn = canLock || locked ? (
+         <button type="button" role="switch" aria-checked={locked} aria-label="Lock the loan amount"
+          title={locked ? "Loan amount locked: change the price and the down payment moves. Click to unlock." : "Lock the loan amount, so a price change moves the down payment instead"}
+          onClick={() => setLoanLock && setLoanLock(locked ? null : base)}
+          style={{ width: 26, height: 26, borderRadius: 9999, border: locked ? "none" : `1px solid ${T.inputBorder}`, background: locked ? T.blue : "transparent", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0, transition: "all 0.15s" }}>
+          <Icon name={locked ? "lock" : "unlock"} size={13} style={{ color: locked ? "#fff" : T.textTertiary }} />
+         </button>
+        ) : null;
         const setLoanAmt = (v) => {
          // Inp calls back on blur even when nothing was typed; without this a
          // click in and out would nudge the down payment by rounding.
          if (!(salesPrice > 0) || Math.round(v) === base) return;
-         const p = Math.min(100, Math.max(0, ((salesPrice - v) / salesPrice) * 100));
-         setDownPct(Math.round(p * 1e6) / 1e6);
+         const p = downPctForLoan(salesPrice, v);
+         setDownPct(p);
+         if (locked) setLoanLock(Math.min(salesPrice, Math.round(v)));
          // A loan that leaves an uneven percent ("20.833333 %") reads better
          // as the dollars it is.
-         if (downMode !== "dollar" && Math.abs(p * 100 - Math.round(p * 100)) > 1e-6) setDownMode("dollar");
+         if (downMode !== "dollar" && unevenPct(p)) setDownMode("dollar");
         };
+        // Price under the locked loan: zero down is as far as it goes.
+        const short = locked && salesPrice > 0 && loanLock - salesPrice >= 1;
         const tag = !(salesPrice > 0) ? null
+         : short ? { t: `locked at ${fmt(loanLock)}`, c: T.orange }
          : calc.countyLimit?.assumedCeiling ? { t: "set county", c: T.orange }
          : calc.fhaUp > 0 ? { t: `${fmt(calc.loan)} with UFMIP` }
          : calc.vaFundingFee > 0 ? { t: `${fmt(calc.loan)} with VA fee` }
@@ -878,7 +897,7 @@ export default function CalculatorContent(props) {
         const label = (<>Loan Amount{salesPrice > 0 && <span style={{ marginLeft: 4, fontWeight: 700, color: T.text }}>· {pct(calc.ltv, 0)} LTV</span>}</>);
         const labelStyle = { display: "flex", alignItems: "center", fontSize: 13, fontWeight: 500, color: T.textSecondary, fontFamily: FONT, whiteSpace: "nowrap" };
         const tagStyle = { fontSize: 11.5, fontWeight: 600, lineHeight: "14px", color: (tag && tag.c) || T.textTertiary, fontFamily: FONT, whiteSpace: "nowrap" };
-        const box = <Inp value={base} onChange={setLoanAmt} prefix="$" step={1000} max={salesPrice > 0 ? salesPrice : 0} readOnly={fixedFirst || !(salesPrice > 0)} ariaLabel="Loan amount" />;
+        const box = <Inp value={base} onChange={setLoanAmt} prefix="$" step={1000} max={salesPrice > 0 ? salesPrice : 0} readOnly={fixedFirst || !(salesPrice > 0)} rightSlot={lockBtn} ariaLabel="Loan amount" />;
         return loanThree ? (
          // flow-root keeps Inp's 14px bottom margin inside this cell, and the
          // line under the box sits in that margin, so the card is no taller.
