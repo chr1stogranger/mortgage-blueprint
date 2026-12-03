@@ -325,14 +325,16 @@
 
 ## Rate card: two panels on a desktop purchase (Chris 2026-12-02)
 - Picked from side-by-side mockups (`.claude/mockups/rate-card-options.html`).
-  Left, a tinted panel (`T.subFoot`): YOUR RATE as a large field (`Inp lg`),
-  then what it is made of (today's rate and the adjustment when one is on,
+  Left, a tinted panel (`T.subFoot`) the size of one rate tile column: YOUR
+  RATE in a modest field (`Inp sm lg`, 19px). Keep it small: the bigger the
+  rate box, the more it reads as something to haggle over (Chris). Under it,
+  what it is made of (today's rate and the adjustment when one is on,
   APR as a figure) and, at the foot, Following today's rate / Adjust, Custom
   rate / Use today's, or for a borrower the loan officer's name, NMLS and "An
   estimate, not a rate lock". Right, today's rates as a 3 x 2 grid.
 - One function, `rateTwoPanel` in `CalculatorContent.jsx`. It goes by the
-  card's measured width (`useWidth`): the rate panel is 40% of the card
-  (220 to 290px), a tile reads "30yr fixed ... 7.45%" on one line only when the
+  card's measured width (`useWidth`): the rate panel is a fourth column
+  (160 to 210px), a tile reads "30yr fixed ... 7.45%" on one line only when the
   grid has 480px, and under 560px of card the panels stack. Tile rates always
   show two decimals (`fmtRate`).
 - Refinances and phones keep the old Rate / APR row and chips.

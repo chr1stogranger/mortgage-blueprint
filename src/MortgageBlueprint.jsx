@@ -395,8 +395,8 @@ function Inp({ label, value, onChange, prefix = "$", suffix, step = 1, min = 0, 
        2026-07-28). Tabular figures also do NOT inherit into form controls —
        browsers reset font properties on inputs — so the brand's tabular-nums
        rule has to be restated here or every input renders proportional. */
-    style={{ background: "transparent", border: "none", outline: "none", color: T.text, fontSize: lg ? 26 : sm ? 15 : 17, fontWeight: lg ? 700 : isText ? 500 : 600, fontFamily: FONT, width: "100%", letterSpacing: "normal", fontVariantNumeric: "tabular-nums" }} />
-   {suffix && <span style={{ color: T.textTertiary, fontSize: lg ? 16 : 13, fontWeight: lg ? 500 : 400, marginLeft: 6, fontFamily: FONT }}>{suffix}</span>}
+    style={{ background: "transparent", border: "none", outline: "none", color: T.text, fontSize: lg ? 19 : sm ? 15 : 17, fontWeight: lg ? 700 : isText ? 500 : 600, fontFamily: FONT, width: "100%", letterSpacing: "normal", fontVariantNumeric: "tabular-nums" }} />
+   {suffix && <span style={{ color: T.textTertiary, fontSize: lg ? 14 : 13, fontWeight: lg ? 500 : 400, marginLeft: 6, fontFamily: FONT }}>{suffix}</span>}
    {rightSlot && <div style={{ marginLeft: 8, flexShrink: 0 }}>{rightSlot}</div>}
   </div>
  </div>);

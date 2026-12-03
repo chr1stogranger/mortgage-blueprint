@@ -783,14 +783,16 @@ export default function CalculatorContent(props) {
   const TILE_LONG = { "30yr": "30yr fixed", "15yr": "15yr fixed" };
   const rateTwoPanel = () => {
    const stacked = rateCardW > 0 && rateCardW < 560;
-   // The rate panel takes 40% of the card, between 220 and 290px.
-   const leftW = Math.max(220, Math.min(290, Math.round((rateCardW || 725) * 0.4)));
+   // The rate panel is one more column the size of a rate tile, not a hero
+   // (Chris 2026-12-02: the bigger the rate box, the more it reads as
+   // something to haggle over). Four equal columns, held to 160-210px.
+   const leftW = Math.max(160, Math.min(210, Math.round(((rateCardW || 640) - 22 - 14) / 4)));
    const live = liveNow;
    const target = live != null ? withAdj(live, rateAdj) : null;
    const applied = target != null && Math.abs(target - Number(rate)) < 0.0005;
    const canAdj = canAdjustRate && setRateAdjustment && live != null;
    const borrowerAdj = !canAdjustRate && adjOn;
-   const row = { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, padding: "3px 2px", fontSize: 12.5, color: T.textSecondary, fontFamily: FONT };
+   const row = { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, padding: "3px 2px", fontSize: 12, lineHeight: 1.3, color: T.textSecondary, fontFamily: FONT };
    const fig = { fontWeight: 600, color: T.text, whiteSpace: "nowrap" };
    const link = { ...linkBtn, whiteSpace: "nowrap" };
    const showApr = calc.apr > 0 && calc.apr !== rate;
@@ -806,13 +808,13 @@ export default function CalculatorContent(props) {
    return (
     <div ref={rateCardRef}>
      <div style={{ display: "grid", gridTemplateColumns: stacked ? "minmax(0, 1fr)" : `${leftW}px minmax(0, 1fr)`, gap: stacked ? 14 : 22, alignItems: "stretch" }}>
-      <div style={{ background: T.subFoot, borderRadius: 14, padding: "14px 16px", display: "flex", flexDirection: "column", minWidth: 0 }}>
-       <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
+      <div style={{ background: T.subFoot, borderRadius: 12, padding: "11px 12px", display: "flex", flexDirection: "column", minWidth: 0 }}>
+       <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
         <span style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary }}>{borrowerAdj ? "Your estimated rate" : "Your rate"}</span><span style={{ color: T.red, marginLeft: 5, fontFamily: FONT, fontSize: 13, fontWeight: 700, lineHeight: 1 }}>*</span>
         <InfoTip text="Your annual interest rate. Depends on loan type, FICO, down payment %, loan amount, property type, and market conditions." />
        </div>
        <div style={{ marginBottom: -6 }}>
-        <Inp value={rate} onChange={v => { if (v > 0) setRate(v); }} prefix="" suffix="%" step={0.001} max={30} lg fieldBg={T.card} req ariaLabel="Interest rate" />
+        <Inp value={rate} onChange={v => { if (v > 0) setRate(v); }} prefix="" suffix="%" step={0.001} max={30} sm lg fieldBg={T.card} req ariaLabel="Interest rate" />
        </div>
        {(adjOn || showApr) && (
         <div aria-label={adjOn ? "How your rate is set" : undefined} style={{ marginTop: 10 }}>
@@ -820,13 +822,13 @@ export default function CalculatorContent(props) {
          {adjOn && <div style={row}><span>{borrowerAdj ? `${loFirst ? `${loFirst}'s adjustment` : "Loan officer's adjustment"}${rateAdjReason ? ` · ${rateAdjReason.toLowerCase()}` : ""}` : (rateAdjReason || "Your adjustment")}</span><span style={{ ...fig, color: rateAdj < 0 ? T.green : T.text }}>{fmtAdj(rateAdj)}</span></div>}
          {showApr && (
           <div style={row}>
-           <span style={{ display: "inline-flex", alignItems: "center" }}>APR, with fees<InfoTip text={`APR (${calc.apr.toFixed(3)}%) reflects the true cost of borrowing including fees. Finance charges: ${fmt(calc.aprFinanceCharges)} (origination ${fmt(underwritingFee + processingFee)}, points ${fmt(calc.pointsCost)}${calc.fhaUp > 0 ? ", UFMIP " + fmt(calc.fhaUp) : ""}${calc.vaFundingFee > 0 ? ", VA FF " + fmt(calc.vaFundingFee) : ""}).`} /></span>
+           <span style={{ display: "inline-flex", alignItems: "center" }}>APR<InfoTip text={`APR (${calc.apr.toFixed(3)}%) reflects the true cost of borrowing including fees. Finance charges: ${fmt(calc.aprFinanceCharges)} (origination ${fmt(underwritingFee + processingFee)}, points ${fmt(calc.pointsCost)}${calc.fhaUp > 0 ? ", UFMIP " + fmt(calc.fhaUp) : ""}${calc.vaFundingFee > 0 ? ", VA FF " + fmt(calc.vaFundingFee) : ""}).`} /></span>
            <span aria-label="APR, calculated" style={fig}>{calc.apr.toFixed(3)}%</span>
           </div>
          )}
         </div>
        )}
-       {foot && <div style={{ marginTop: "auto", paddingTop: 10 }}><div style={{ borderTop: `1px solid ${T.separator}`, paddingTop: 9, display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, fontSize: 12, lineHeight: 1.4, color: T.textTertiary, fontFamily: FONT }}>{foot}</div></div>}
+       {foot && <div style={{ marginTop: "auto", paddingTop: 10 }}><div style={{ borderTop: `1px solid ${T.separator}`, paddingTop: 8, display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", gap: "2px 8px", fontSize: 11.5, lineHeight: 1.4, color: T.textTertiary, fontFamily: FONT }}>{foot}</div></div>}
       </div>
       <div data-field="get-rates" className={isPulse && isPulse("get-rates")} style={{ display: "flex", flexDirection: "column", justifyContent: "center", minWidth: 0, borderRadius: 10, containerType: "inline-size" }}>
        {/* A wide tile reads "30yr fixed ... 7.45%" on one line; a narrow one
