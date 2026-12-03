@@ -337,8 +337,12 @@ export default function SideNotesPanel({
   if (!focus?.id) return;
   setLayout((l) => (l.closed.includes(focus.id) ? { ...l, closed: l.closed.filter((x) => x !== focus.id) } : l));
   pickedRef.current = focus.id;
-  const t = setTimeout(() => scrollToCard(focus.id), 60);
-  return () => clearTimeout(t);
+  // Cards above it (the Fix & Flip workup) can still be growing on a fresh
+  // open: aim again as the panel settles, unless the person has scrolled by hand.
+  const ts = [60, 450, 1100].map((ms, i) => setTimeout(() => {
+   if (pickedRef.current === focus.id) scrollToCard(focus.id, 0, i === 0);
+  }, ms));
+  return () => ts.forEach(clearTimeout);
  }, [focus?.at]); // eslint-disable-line react-hooks/exhaustive-deps
  // More chips than fit: keep the active one in sight.
  useEffect(() => {
