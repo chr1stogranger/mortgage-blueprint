@@ -95,9 +95,23 @@ function InlineEditValue({ value, onChange, T }) {
 // customize pills under the tax table were redundant — numbers edit right in
 // the table, gated by mini inline locks). Tight height per the FeeRow
 // inline-editor rule: raw input, height 20, no wrapping margins.
-function MiniEdit({ value, onChange, prefix = "", suffix = "", T, width = 76 }) {
+function MiniEdit({ value, onChange, prefix = "", suffix = "", T, width = 76, autoFocus = false, ariaLabel }) {
   const [focused, setFocused] = useState(false);
   const [editStr, setEditStr] = useState(null);
+  // autoFocus opens with the figure selected, so typing replaces it. The
+  // select waits for the focused render, which swaps "$2,400" for "2400".
+  const inputRef = useRef(null);
+  const selectedOnce = useRef(false);
+  React.useEffect(() => {
+    const el = inputRef.current;
+    if (!autoFocus || !el) return;
+    el.focus();
+    // A focus event isn't guaranteed here (a background tab), so say it.
+    if (document.activeElement === el) { setFocused(true); setEditStr(null); }
+  }, [autoFocus]);
+  React.useEffect(() => {
+    if (autoFocus && focused && !selectedOnce.current && inputRef.current) { selectedOnce.current = true; inputRef.current.select(); }
+  }, [autoFocus, focused]);
   const fmtComma = (n) => {
     if (n === 0 || n === "0") return "0";
     if (n === "" || n == null) return "";
@@ -113,6 +127,8 @@ function MiniEdit({ value, onChange, prefix = "", suffix = "", T, width = 76 }) 
       <input
         type="text"
         inputMode="decimal"
+        ref={inputRef}
+        aria-label={ariaLabel}
         value={shown}
         onFocus={() => { setFocused(true); setEditStr(null); }}
         onBlur={() => {
@@ -1745,13 +1761,26 @@ export default function CalculatorContent(props) {
            <span style={{ fontSize: 10, color: T.textTertiary, lineHeight: 1, transform: `translateY(-1px) rotate(${miOffOpen ? 180 : 0}deg)`, transition: "transform 0.2s" }}>▾</span>
           </span>
          )}
-         {row.annual && (
-          <span onClick={() => setInsAnnualOpen((o) => !o)} role="button" tabIndex={0}
-           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setInsAnnualOpen((o) => !o); } }}
+         {/* "Annual" turns into a small box for the yearly premium, right
+             where the link was, so the monthly column never moves; the
+             premium is divided by 12 into the monthly box (Chris 2026-12-03,
+             option C of .claude/mockups/insurance-annual-inline.html). */}
+         {row.annual && !insAnnualOpen && (
+          <span onClick={() => setInsAnnualOpen(true)} role="button" tabIndex={0}
+           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setInsAnnualOpen(true); } }}
            title="Have the annual premium? Type it here and it is divided by 12."
            style={{ display: "inline-flex", alignItems: "center", gap: 3, cursor: "pointer", userSelect: "none", marginLeft: 2 }}>
            <span style={{ fontSize: 11, fontWeight: 600, color: T.blue, fontFamily: FONT }}>Annual</span>
-           <span style={{ fontSize: 10, color: T.blue, lineHeight: 1, transform: `translateY(-1px) rotate(${insAnnualOpen ? 180 : 0}deg)`, transition: "transform 0.2s" }}>▾</span>
+           <span style={{ fontSize: 10, color: T.blue, lineHeight: 1, transform: "translateY(-1px)" }}>▾</span>
+          </span>
+         )}
+         {row.annual && insAnnualOpen && (
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, marginLeft: 2 }}
+           onKeyDown={(e) => { if (e.key === "Escape") setInsAnnualOpen(false); }}>
+           <MiniEdit value={Math.round(dispIns * 12 * 100) / 100} onChange={(v) => setInsYear(Math.max(0, v))} prefix="$" T={T} width={isDesktop ? 74 : 60} autoFocus ariaLabel="Annual insurance premium" />
+           <span style={{ fontSize: 11, color: T.textTertiary, fontFamily: FONT }}>/yr</span>
+           <button type="button" aria-label="Close annual premium" title="Close" onClick={() => setInsAnnualOpen(false)}
+            style={{ background: "none", border: "none", padding: "0 3px", cursor: "pointer", color: T.textTertiary, fontSize: 14, lineHeight: 1, fontFamily: FONT }}>×</button>
           </span>
          )}
          {/* Assessed-estimate mode must be visible OUTSIDE the collapsed
@@ -1782,22 +1811,10 @@ export default function CalculatorContent(props) {
           )}
           {miOff.rules.map((r, k) => (
            <div key={k} style={{ padding: "5px 0", borderTop: k ? `1px solid ${T.separator}` : "none" }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: T.text }}>{r.head}</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: T.text }}>{r.head}{r.common && <span style={{ marginLeft: 6, fontFamily: MONO, fontSize: 9, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: T.green, border: `1px solid ${T.green}66`, borderRadius: 9999, padding: "1px 6px", verticalAlign: "1px" }}>Most common</span>}</div>
             <div style={{ fontSize: 11.5, color: T.textSecondary, lineHeight: 1.45, marginTop: 1 }}>{r.body}</div>
            </div>
           ))}
-         </div>
-        </div>
-       )}
-
-       {row.annual && insAnnualOpen && (
-        <div style={{ marginLeft: 14, padding: "0 0 4px" }}>
-         <div style={{ background: T.bg, borderRadius: 12, padding: "8px 12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <span style={{ fontSize: 12, color: T.textSecondary, fontFamily: FONT }}>Annual premium</span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-           <MiniEdit value={Math.round(dispIns * 12 * 100) / 100} onChange={(v) => setInsYear(Math.max(0, v))} prefix="$" T={T} width={84} />
-           <span style={{ fontSize: 11, color: T.textTertiary, fontFamily: FONT, whiteSpace: "nowrap" }}>÷ 12 = {fmt(dispIns)}/mo</span>
-          </span>
          </div>
         </div>
        )}

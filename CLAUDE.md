@@ -370,13 +370,14 @@
 
 ## Insurance: the box is always monthly (Chris 2026-12-03)
 - People usually have the annual premium off the quote. The Insurance row in
-  Payment Breakdown has a small blue "Annual" link beside the label (blue like Tax's
-  "How it's calculated", Chris 2026-12-03); it opens a
-  line under the row (Annual premium, ÷ 12 = the monthly) in
-  `CalculatorContent.jsx`. Typing the yearly figure there fills the box.
-  Never show the annual figure in the box itself, and never make the box
-  switch units: an earlier `/mo` ⇄ `/yr` button did both and was pulled the
-  same day.
+  Payment Breakdown has a small blue "Annual" link beside the label (blue like
+  Tax's "How it's calculated"). Tapped, the link itself becomes a small box
+  for the yearly premium with "/yr" and an × (option C of
+  `.claude/mockups/insurance-annual-inline.html`), so the monthly column never
+  moves. The premium is divided by 12 into the monthly box.
+- Never show the annual figure in the monthly box, never make that box switch
+  units, and never drop the annual entry onto a line under the row: a `/mo` ⇄
+  `/yr` button and a drop-down line were both tried and pulled the same day.
 
 ## Income rows: one engine (2026-12-02)
 - What an income row counts for is decided once, in `src/lib/finance.js`
