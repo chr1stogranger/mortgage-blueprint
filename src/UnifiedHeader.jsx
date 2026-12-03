@@ -6,6 +6,7 @@ import { repayPillar } from "./lib/nonQm.js";
 import useEscape from "./hooks/useEscape.js";
 import SharedBlueprints from "./components/SharedBlueprints";
 import useDeployVersion from "./hooks/useDeployVersion.js";
+import UpdatePill from "./components/UpdatePill.jsx";
 import LiveModePill from "./components/LiveModePill.jsx";
 import { PresenceStack } from "./components/PresenceAvatar";
 import { SIDEBAR_W } from "./lib/layout.js";
@@ -753,24 +754,8 @@ export default function UnifiedHeader({
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
           {/* New-deploy pill, left of the account controls (Christo 2026-10-28,
               same as RealStack Ops): this tab is running an older bundle than
-              production. Cache-busting replace per CLAUDE.md's stale-bundle
-              playbook. */}
-          {updateReady && (
-            <button
-              onClick={() => location.replace("?_cb=" + Date.now() + location.hash)}
-              title="A new version of Blueprint is out. Click to reload this window"
-              aria-label="Update to the latest version"
-              style={{
-                background: "#3B6BF5", border: "1px solid #3B6BF5", borderRadius: 9999,
-                padding: isDesktop ? "4px 12px" : "4px 9px", cursor: "pointer",
-                display: "flex", alignItems: "center", gap: 5, color: "#fff",
-                fontSize: 11, fontWeight: 700, fontFamily: FONT, flexShrink: 0,
-              }}
-            >
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
-              Update
-            </button>
-          )}
+              production. Hover shows what's new (components/UpdatePill.jsx). */}
+          {updateReady && <UpdatePill P={P} compact={!isDesktop} />}
           {/* Who else is in this Blueprint — overlapping avatars just left of
               the "+" (Christo 2026-11-24), like Google Sheets. Click opens
               the Jump / Follow list. Desktop only: phones keep the in-flow
