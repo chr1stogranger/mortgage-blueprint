@@ -6,6 +6,7 @@ import { toYmd, parseYmd, inDays, SIDE_CARDS_KEY, cardLayout, moveCard } from ".
 import { evalCalcLines, formatCalc } from "../lib/noteCalc.js";
 import { SHEET_COLS, evalSheet, sheetRows } from "../lib/miniSheet.js";
 import FlipWorkup from "./FlipWorkup.jsx";
+import { highRiskPct, insuranceTrendPct, estimateForCoverage } from "../lib/homeInsurance.js";
 
 // ── Side Notes — the docked right panel (Chris 2026-12-01) ──
 // The old spreadsheet's "Side Notes" column: reference cards that sit beside
@@ -44,7 +45,7 @@ const fmtDay = (d) => (d ? d.toLocaleDateString("en-US", { weekday: "short", mon
 const fmtMonth = (d) => (d ? d.toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "");
 const yearsIn = (n) => { const y = Math.floor(n / 12), m = n % 12; return [y ? `${y} yr` : "", m ? `${m} mo` : ""].filter(Boolean).join(" "); };
 
-const CHIP = { notes: "Notes", flip: "Flip", tax: "Taxes", escrow: "Escrow", mi: "PMI", dates: "Dates", assets: "Assets", income: "Income", ami: "AMI", seller: "Seller", calc: "Calc" };
+const CHIP = { notes: "Notes", flip: "Flip", tax: "Taxes", ins: "Insurance", escrow: "Escrow", mi: "PMI", dates: "Dates", assets: "Assets", income: "Income", ami: "AMI", seller: "Seller", calc: "Calc" };
 const readLayout = () => { try { return cardLayout(JSON.parse(localStorage.getItem(SIDE_CARDS_KEY) || "null")); } catch { return cardLayout(null); } };
 // How a row of income was averaged, in the Income tab's own words.
 const INCOME_METHOD = { override: "set by hand", YTD: "YTD", "1Y+": "1-yr avg", "2Y+": "2-yr avg", "1Y_YTD": "1-yr + YTD", "2Y_YTD": "2-yr + YTD", auto: "average" };
@@ -253,6 +254,8 @@ export default function SideNotesPanel({
  loanNotes = null,       // the Notes tab's page, or null when this person has none to see
  sheet = null,           // the Calculator's cells, or null when this person has none to see
  flip = null,            // the Fix & Flip workup (components/FlipWorkup.jsx), only on a Fix & Flip loan
+ insurance = null,       // home insurance where the property is (California, lib/useHomeInsurance.js), or null
+ focus = null,           // { id, at }: a link elsewhere opened the panel at this card
  onJump, onOpenRates, strip = null, onLocal, follow = null, Note,
 }) {
  const bodyRef = useRef(null);
@@ -265,7 +268,7 @@ export default function SideNotesPanel({
  useEffect(() => { try { localStorage.setItem(SIDE_CARDS_KEY, JSON.stringify(layout)); } catch { /* ignore */ } }, [layout]);
  // A Fix & Flip loan has no escrow, mortgage insurance or income to qualify
  // on: its workup takes their place.
- const has = { notes: !!loanNotes, seller: !!seller, calc: !!sheet, flip: !!flip, escrow: !flip, mi: !flip, income: !flip, ami: !flip };
+ const has = { notes: !!loanNotes, seller: !!seller, calc: !!sheet, flip: !!flip, ins: !!insurance, escrow: !flip, mi: !flip, income: !flip, ami: !flip };
  const order = layout.order.filter((id) => has[id] !== false);
  const closed = useMemo(() => new Set(layout.closed), [layout.closed]);
  const [active, setActive] = useState(order[0]);
@@ -329,6 +332,14 @@ export default function SideNotesPanel({
  useEffect(() => {
   if (follow?.card) scrollToCard(follow.card, follow.off || 0);
  }, [follow?.card, follow?.off]); // eslint-disable-line react-hooks/exhaustive-deps
+ // Opened from a link at one card: unfold it and bring it to the top.
+ useEffect(() => {
+  if (!focus?.id) return;
+  setLayout((l) => (l.closed.includes(focus.id) ? { ...l, closed: l.closed.filter((x) => x !== focus.id) } : l));
+  pickedRef.current = focus.id;
+  const t = setTimeout(() => scrollToCard(focus.id), 60);
+  return () => clearTimeout(t);
+ }, [focus?.at]); // eslint-disable-line react-hooks/exhaustive-deps
  // More chips than fit: keep the active one in sight.
  useEffect(() => {
   const row = chipsRef.current;
@@ -761,7 +772,104 @@ export default function SideNotesPanel({
    <Sheet cells={sheet.cells} vars={sheet.vars} readOnly={!sheet.onSet} onSet={sheet.onSet} onClear={sheet.onClear} />
   </Card>
  ) : null;
- const cardOf = { notes: notesCard, flip: flipCard, tax: taxCard, escrow: escrowCard, mi: miCard, dates: datesCard, assets: assetsCard, income: incomeCard, ami: amiCard, seller: sellerCard, calc: calcCard };
+ // ── Home insurance: the Department of Insurance's ZIP figures and CAL
+ // FIRE's zone at the address (lib/homeInsurance.js). California only.
+ const insCard = insurance ? (() => {
+  const { area, coverage, setCoverage, onUse, monthly } = insurance;
+  const { ins, fire, fireLoading, hasAddress, verdict, lastYear, nrYear, stateNr } = area;
+  const trend = insuranceTrendPct(ins);
+  const hi = highRiskPct(ins);
+  const est = estimateForCoverage(ins, coverage);
+  const ys = Object.keys(ins.byYear).map(Number).sort((a, b) => a - b);
+  const vals = ys.map((y) => ins.byYear[y]);
+  const lo = Math.min(...vals) * 0.92, top = Math.max(...vals) * 1.02;
+  const W = 260, Hh = 34;
+  const pts = vals.map((v, i) => [4 + (i * (W - 8)) / Math.max(1, vals.length - 1), Hh - 4 - ((v - lo) / Math.max(1, top - lo)) * (Hh - 8)]);
+  const vColor = verdict ? (verdict.level === "hard" ? T.red : verdict.level === "shop" ? T.orange : T.green) : T.textTertiary;
+  const RISK = [T.green, `${T.green}99`, T.orange, `${T.red}cc`, T.red];
+  // Whole dollars a month, so the box reads what the button said.
+  const useBtn = (yr) => onUse && Math.abs((monthly || 0) - Math.round(yr / 12)) >= 1 ? (
+   <button type="button" onClick={() => onUse(Math.round(yr / 12) * 12)} title="Put this in Payment Breakdown's Insurance box"
+    style={{ border: `1px solid ${T.blue}`, background: "none", color: T.blue, borderRadius: 9999, padding: "2px 10px", fontFamily: FONT, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
+    Use {fmt0(yr / 12)}/mo
+   </button>
+  ) : null;
+  const link = { color: T.blue, fontWeight: 600, textDecoration: "none" };
+  return (
+   <Card id="ins" title="Home insurance" sub={`ZIP ${ins.zip}`}>
+    <div style={{ padding: "10px 14px 4px" }}>
+     <div style={label}>Average premium, {lastYear}</div>
+     <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+      <span style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.02em", color: T.text }}>{fmt0(ins.avg)}</span>
+      <span style={{ color: T.textSecondary }}>/yr · {fmt0(ins.avg / 12)}/mo</span>
+      <span style={{ marginLeft: "auto" }}>{useBtn(ins.avg)}</span>
+     </div>
+     {vals.length > 1 && (
+      <svg width="100%" viewBox={`0 0 ${W} ${Hh + 12}`} role="img" aria-label={`Average premium ${ys[0]} to ${ys[ys.length - 1]}`} style={{ display: "block", margin: "6px 0 0" }}>
+       <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke={T.blue} strokeWidth="2" />
+       {pts.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={i === pts.length - 1 ? 3 : 1.8} fill={T.blue} />)}
+       <text x="2" y={Hh + 10} fontSize="9" fill={T.textTertiary}>{ys[0]} {fmt0(vals[0])}</text>
+       <text x={W - 2} y={Hh + 10} fontSize="9" fill={T.textTertiary} textAnchor="end">{ys[ys.length - 1]} {fmt0(vals[vals.length - 1])}</text>
+      </svg>
+     )}
+    </div>
+    {trend && <Row l={`Since ${trend.from}`}>{trend.pct >= 0 ? `+${trend.pct}%` : `${trend.pct}%`}</Row>}
+    <Row l="Insured homes" sub={`${lastYear}`}>{ins.homes.toLocaleString("en-US")}</Row>
+    <Row l="Average dwelling coverage">{fmt0(ins.coverage)}</Row>
+    <div style={{ borderTop: `1px solid ${T.cardBorder}` }}><Group>This home</Group></div>
+    <Row l="Dwelling coverage" sub="rebuild cost">
+     {!setCoverage ? (coverage ? fmt0(coverage) : quiet("Not entered")) : (
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: T.textTertiary }}>
+       $<input type="text" inputMode="numeric" aria-label="Dwelling coverage" placeholder="From the quote"
+        value={coverage ? Math.round(coverage).toLocaleString("en-US") : ""}
+        onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, ""); setCoverage(raw === "" ? null : Number(raw)); }}
+        style={{ ...fieldStyle, width: 128, textAlign: "right" }} />
+      </span>
+     )}
+    </Row>
+    {est ? (
+     <Row l={`At ${fmt2(ins.per1k)} per $1,000`} strong>
+      {fmt0(est)}/yr {useBtn(est)}
+     </Row>
+    ) : (
+     <div style={{ ...smallPrint, paddingTop: 4 }}>Homes here run about {fmt2(ins.per1k)} a year per $1,000 of dwelling coverage. Type the coverage to scale it to this home.</div>
+    )}
+    <Row l="CAL FIRE zone" sub="at the address">
+     {fire ? (
+      <span style={{ fontSize: 11, fontWeight: 700, borderRadius: 9999, padding: "2px 9px", color: fire.zone === 0 ? T.textSecondary : fire.zone === 1 ? T.orange : T.red, background: fire.zone === 0 ? T.subFoot : `${fire.zone === 1 ? T.orange : T.red}18` }}>{fire.label}</span>
+     ) : fireLoading ? quiet("Checking") : hasAddress ? quiet("Couldn't place the address") : quiet("Add the street address")}
+    </Row>
+    {ins.risk && (
+     <div style={{ padding: "8px 14px", borderBottom: `1px solid ${T.separator}` }}>
+      <div style={{ color: T.textSecondary, marginBottom: 6 }}>How insurers score wildfire risk here</div>
+      <div style={{ display: "flex", height: 9, borderRadius: 5, overflow: "hidden", background: T.subFoot }}>
+       {ins.risk.map((p, i) => p > 0 ? <span key={i} title={`${["Negligible", "Low", "Moderate", "High", "Extreme"][i]} ${p}%`} style={{ width: `${p}%`, background: RISK[i] }} /> : null)}
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10.5, color: T.textTertiary, marginTop: 4 }}>
+       <span>Negligible + low {ins.risk[0] + ins.risk[1]}%</span><span>Moderate {ins.risk[2]}%</span>
+       <span style={{ color: hi >= 10 ? T.red : T.textTertiary, fontWeight: hi >= 10 ? 700 : 500 }}>High + extreme {hi}%</span>
+      </div>
+     </div>
+    )}
+    {ins.nonRenewed != null && <Row l="Policies not renewed" sub={`${nrYear}`} last={!verdict}>{ins.nonRenewed}%<span style={{ color: T.textTertiary, fontWeight: 500 }}>CA {stateNr}%</span></Row>}
+    {verdict && (
+     <div style={{ margin: "10px 12px 4px", padding: "9px 11px", borderRadius: 10, background: `${vColor}14`, border: `1px solid ${vColor}33`, fontSize: 12, color: T.text, lineHeight: 1.45 }}>
+      <div style={{ fontWeight: 800, color: vColor, marginBottom: 2 }}>{verdict.label}</div>
+      {verdict.text}
+     </div>
+    )}
+    <div style={{ ...smallPrint, display: "flex", flexWrap: "wrap", gap: "4px 14px" }}>
+     <a href="https://osfm.fire.ca.gov/fhsz" target="_blank" rel="noopener noreferrer" style={link}>CAL FIRE hazard map</a>
+     <a href="https://www.insurance.ca.gov/01-consumers/200-wrr/Safer-from-Wildfires.cfm" target="_blank" rel="noopener noreferrer" style={link}>Wildfire discounts</a>
+     {verdict?.level === "hard" && <a href="https://www.cfpnet.com/" target="_blank" rel="noopener noreferrer" style={link}>FAIR Plan</a>}
+    </div>
+    <div style={{ ...smallPrint, paddingTop: 0, fontSize: 11, color: T.textTertiary }}>
+     California Department of Insurance ZIP figures ({lastYear}, the latest released; admitted insurers, no FAIR Plan) and CAL FIRE hazard zones. Premiums have risen since, so a quote is the real number.
+    </div>
+   </Card>
+  );
+ })() : null;
+ const cardOf = { notes: notesCard, flip: flipCard, tax: taxCard, ins: insCard, escrow: escrowCard, mi: miCard, dates: datesCard, assets: assetsCard, income: incomeCard, ami: amiCard, seller: sellerCard, calc: calcCard };
  const pickChip = (id) => {
   pickedRef.current = id;
   setActive(id);

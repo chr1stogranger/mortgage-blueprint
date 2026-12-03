@@ -56,6 +56,7 @@ import { CA_TAX_HUB_URL } from "./lib/seoPaths.js";
 import TaxSitePanel, { TAX_PANEL_MIN_W, TAX_PANEL_MAX_W, canFrameTaxSite, openTaxSitePanel } from "./components/TaxSitePanel.jsx";
 import SideNotesPanel, { SIDE_PANEL_MIN_W, SIDE_PANEL_MAX_W, SIDE_PANEL_W_KEY } from "./components/SideNotesPanel.jsx";
 import { FLIP, isFlip, FLIP_MIN_FICO, normalizeFlip, flipSizing, flipInterest, flipCash, flipExit } from "./lib/flip.js";
+import { useHomeInsurance } from "./lib/useHomeInsurance.js";
 import { SIDE_NOTES_DEFAULTS, normalizeSideNotes, escrowSchedule, supplementalEstimate, keyDates, pmiByDown, pmiDropOff } from "./lib/sideNotes.js";
 import MobileTabBar, { MOBILE_TAB_BAR_HEIGHT, useKeyboardOpen } from "./components/MobileTabBar.jsx";
 import { logTeamTap, setTeamTapContext } from "./lib/teamTap.js";
@@ -2100,6 +2101,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // The Side Notes panel's own inputs (seller's tax bill, contract and lock
  // dates). One object so a scenario saved before the panel loads as defaults.
  const [sideNotes, setSideNotes] = useState(() => ({ ...SIDE_NOTES_DEFAULTS }));
+ // Home insurance where the property is (California): the Department of
+ // Insurance's ZIP figures and CAL FIRE's zone at the address. One lookup,
+ // read by Payment Breakdown's Insurance line and the Side Notes card.
+ const insArea = useHomeInsurance({ street: propertyAddress, city, state: propertyState, zip: propertyZip, tbd: propertyTBD });
  // Fix & Flip deal inputs (lib/flip.js): rehab, ARV, term, limits. Saved with
  // the scenario; the price, rate and closing costs are the Blueprint's own.
  const [flip, setFlipRaw] = useState(() => normalizeFlip(null));
@@ -6030,6 +6035,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const sideAllowed = appMode === "blueprint" && !EMBED;
  const sideShown = sideOpen && sideAllowed && !taxPanelShown && !(isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC");
  const openSideNotes = () => { setSideOpen(true); setTaxPanelOpen(false); setRefiPreviewOpen(false); try { localStorage.setItem('bp_side_notes_open', '1'); } catch { /* ignore */ } };
+ // A link elsewhere that opens the panel at one card (Insurance's "Insurance
+ // notes"): the panel unfolds that card and scrolls to it.
+ const [sideFocus, setSideFocus] = useState(null);
+ const openSideCard = (id) => { openSideNotes(); setSideFocus({ id, at: Date.now() }); };
  const dockShown = taxPanelShown || sideShown;
  const [taxWinW, setTaxWinW] = useState(() => (typeof window !== "undefined" ? window.innerWidth : 1440));
  useEffect(() => {
@@ -10298,6 +10307,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      ? { kind: "presenting", name: watchers.length === 1 ? liveFirst(watchers[0]) : `${watchers.length} people`, count: watchers.length }
      : null,
    follow: (leader?.side_panel && leader.scenario_id === activeScenarioId && leader.side_card) ? { card: leader.side_card, off: leader.side_off || 0 } : null,
+   focus: sideFocus,
+   // Home insurance (California, a ZIP with figures): the shared lookup,
+   // the coverage typed on the card, and Use for the Insurance box.
+   insurance: insArea?.ins ? {
+    area: insArea, isRefi,
+    monthly: isRefi ? (calc.refiNewMonthlyIns || 0) : (calc.ins || 0),
+    coverage: sideNotes.insCoverage,
+    setCoverage: sideReadOnly ? null : (v) => setSideNotes(prev => normalizeSideNotes({ ...prev, insCoverage: v })),
+    onUse: sideReadOnly ? null : (yr) => (isRefi ? setRefiAnnualIns(yr) : setAnnualInsManual(yr)),
+   } : null,
   };
  }
  // The header's Side Notes pill: an outline on the navy bar, filled while the
@@ -11756,7 +11775,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 <TabIntro id={tab} />
 <Suspense fallback={null}>
 {/* ═══ CALCULATOR ═══ */}
-{tab === "calc" && <CalculatorContent {...{T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, flip, setFlip, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
+{tab === "calc" && <CalculatorContent {...{T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, flip, setFlip, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
 {tab === "amort" && <AmortContent {...{T, isDesktop, calc, fmt, payExtra, setPayExtra, extraPayment, setExtraPayment: setExtraPaymentByUser, amortView, setAmortView, term, rate, salesPrice, appreciationRate, setAppreciationRate, isPulse, markTouched, Hero, Card, Inp, Tab, MRow, AmortChart, GuidedNextButton}} />}
 {/* ═══ COSTS ═══ */}
 {tab === "costs" && <CostsContent {...{T, isDesktop, calc, fmt, fmt2, isRefi, downPct, underwritingFee, setUnderwritingFee, processingFee, setProcessingFee, adminFee, setAdminFee, lenderWireFee, setLenderWireFee, discountPts, setDiscountPts, originatorComp, setOriginatorComp, appraisalFee, setAppraisalFee, creditReportFee, setCreditReportFee, floodCertFee, setFloodCertFee, mersFee, setMersFee, taxServiceFee, setTaxServiceFee, escrowFee, setEscrowFee: setEscrowFeeManual, courierFee, setCourierFee, loanTieInFee, setLoanTieInFee, notaryFee, setNotaryFee, envProtectionLien, setEnvProtectionLien, titleInsurance, setTitleInsurance: setTitleInsuranceManual, titleSearch, setTitleSearch, settlementFee, setSettlementFee, transferTaxCity, setTransferTaxCity, transferTaxSplit, setTransferTaxSplit, transferTaxCountySplit, setTransferTaxCountySplit, city, propertyState, propertyCounty, salesPrice, getTTCitiesForState, getTTForCity, recordingFee, setRecordingFee, ownersTitleIns, setOwnersTitleIns, homeWarranty, setHomeWarranty, hoa, hoaTransferFee, setHoaTransferFee, buyerPaysComm, setBuyerPaysComm, buyerCommPct, setBuyerCommPct, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, propertyTaxesInstallment, setPropertyTaxesInstallment, sellersProratedTaxCredit, setSellersProratedTaxCredit, annualIns, setAnnualIns: setAnnualInsManual, includeEscrow, setIncludeEscrow, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, setRefiNewEscrowIns: setRefiNewEscrowInsManual, lenderCredit, setLenderCredit, sellerCredit, setSellerCredit, sellerCreditPct, setSellerCreditPct, realtorCredit, setRealtorCredit, emd, setEmd, emdPct, setEmdPct, emdPaid, setEmdPaid, emdLocked, setEmdLocked, emdFlat, setEmdFlat, customFees, setCustomFees, hiddenFees, setHiddenFees, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton, skillLevel, isPulse, markTouched, ClusterContinue}} />}
@@ -12138,6 +12157,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    /* Setup / core loan */
    salesPrice, setSalesPrice, downPct, setDownPct, downMode, setDownMode, loanLock, setLoanLock,
    rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, loanType, setLoanType, nonQm, setNonQm, flip, setFlip, flipInSide: sideAllowed && isDesktop, flipReadOnly: isBorrower || scenarioReadOnly, openSideNotes: () => openSideNotes(),
+   insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null,
    propType, setPropType, propTypes: PROP_TYPES, PROP_TYPES, UNIT_COUNT,
    loanPurpose, setLoanPurpose, loanTypes: LOAN_TYPES, LOAN_TYPES,
    propertyState, setPropertyState, propertyCounty, setPropertyCounty, city, setCity, propertyZip, setPropertyZip,

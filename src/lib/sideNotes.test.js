@@ -10,7 +10,12 @@ describe("normalizeSideNotes", () => {
   });
   it("keeps good values and drops bad ones", () => {
     const n = normalizeSideNotes({ sellerTaxes: "5000", ratified: "2026-12-01", apprDays: 12, loanDays: -3, lockDate: "2026-02-31", lockDays: 45 });
-    expect(n).toEqual({ sellerTaxes: 5000, ratified: "2026-12-01", apprDays: 12, loanDays: 17, lockDate: "", lockDays: 45, sheet: {} });
+    expect(n).toEqual({ sellerTaxes: 5000, ratified: "2026-12-01", apprDays: 12, loanDays: 17, lockDate: "", lockDays: 45, sheet: {}, insCoverage: null });
+  });
+  it("keeps a typed dwelling coverage, drops a blank or negative one", () => {
+    expect(normalizeSideNotes({ insCoverage: "1310000" }).insCoverage).toBe(1310000);
+    expect(normalizeSideNotes({ insCoverage: "" }).insCoverage).toBe(null);
+    expect(normalizeSideNotes({ insCoverage: -5 }).insCoverage).toBe(null);
   });
   it("treats an empty seller bill as not entered, and zero as zero", () => {
     expect(normalizeSideNotes({ sellerTaxes: "" }).sellerTaxes).toBe(null);
@@ -196,7 +201,9 @@ describe("cardLayout", () => {
     const l = cardLayout({ order: ["dates", "tax", "notes"] });
     expect([...l.order].sort()).toEqual([...SIDE_CARD_IDS].sort());
     expect(l.order.slice(0, 2)).toEqual(["dates", "assets"]);
-    expect(l.order.indexOf("escrow")).toBe(l.order.indexOf("tax") + 1);
+    // Home insurance (added 2026-12-03) slots in right after tax, then escrow.
+    expect(l.order.indexOf("ins")).toBe(l.order.indexOf("tax") + 1);
+    expect(l.order.indexOf("escrow")).toBe(l.order.indexOf("tax") + 2);
     expect(l.order.indexOf("calc")).toBeGreaterThan(l.order.indexOf("seller"));
   });
 });

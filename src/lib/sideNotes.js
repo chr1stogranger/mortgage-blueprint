@@ -17,13 +17,15 @@ export const SIDE_NOTES_DEFAULTS = Object.freeze({
   lockDate: "",      // rate locked on, "YYYY-MM-DD"
   lockDays: 30,      // lock period
   sheet: Object.freeze({}), // the Calculator card's cells, { A1: "typed text" } (lib/miniSheet.js)
+  insCoverage: null, // dwelling coverage (rebuild cost) typed on the Home insurance card; blank until typed
 });
 
 // ── The panel's cards: which, in what order, which are folded shut ──
 // A person's own arrangement, kept on the device (never in the scenario):
 // the loan officer moving Dates up must not move it on the borrower's screen.
 // "flip" (the Fix & Flip workup) shows only on a Fix & Flip loan, second under Loan notes.
-export const SIDE_CARD_IDS = Object.freeze(["notes", "flip", "tax", "escrow", "mi", "dates", "assets", "income", "ami", "seller", "calc"]);
+// "ins" (Home insurance) shows only in California, once the ZIP has figures.
+export const SIDE_CARD_IDS = Object.freeze(["notes", "flip", "tax", "ins", "escrow", "mi", "dates", "assets", "income", "ami", "seller", "calc"]);
 export const SIDE_CARDS_KEY = "bp_side_notes_cards";
 
 /** Whatever was saved (or nothing) → { order, closed } holding every card once. */
@@ -87,6 +89,7 @@ export function normalizeSideNotes(v) {
     lockDate: parseYmd(s.lockDate) ? s.lockDate : "",
     lockDays: dayCount(s.lockDays, SIDE_NOTES_DEFAULTS.lockDays),
     sheet: normalizeSheet(s.sheet),
+    insCoverage: Number(s.insCoverage) > 0 ? Math.round(Number(s.insCoverage)) : null,
   };
 }
 

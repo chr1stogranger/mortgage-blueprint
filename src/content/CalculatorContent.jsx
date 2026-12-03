@@ -6,6 +6,7 @@ import React, { useState, useRef } from "react";
 import CashToCloseSummary from "../components/CashToCloseSummary";
 import NetPaymentLadder from "../components/NetPaymentLadder";
 import PricePointPriceCheck from "../components/PricePointPriceCheck.jsx";
+import InsuranceAreaLine from "../components/InsuranceAreaLine.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { refiStructureTargets, activeRefiStructure } from "../lib/refiStructures.js";
 import { NV_CITY_TAX_RATES } from "../citiesData.js";
@@ -1837,6 +1838,12 @@ export default function CalculatorContent(props) {
         }
        </div>
 
+       {/* What homes in the ZIP paid (California purchases), with Use and
+           the CAL FIRE zone (components/InsuranceAreaLine.jsx). */}
+       {row.annual && !isRefi && !helocAlone && props.insArea?.ins && (
+        <InsuranceAreaLine T={T} fmt={fmt} area={props.insArea} monthly={dispIns}
+         onUse={(yr) => setInsYear(yr)} onMore={props.onInsuranceNotes || null} />
+       )}
        {row.miOff && miOffOpen && (
         <div style={{ marginLeft: 14, padding: "2px 0 6px" }}>
          <div style={{ background: T.bg, borderRadius: 12, padding: "10px 12px", fontFamily: FONT }}>
