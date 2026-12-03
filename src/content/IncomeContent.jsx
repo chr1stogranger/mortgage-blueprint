@@ -10,7 +10,7 @@ import Icon from "../Icon";
 import {
   isLumpSumIncome, isVariablePay, incomeMethodsFor, defaultIncomeMethod,
   incomeMethodOf, ytdMonthsOf, incomeRowDecline, incomeRowMethods, incomeRowMonthly,
-  rawIncomeMethods, ytdAverageMonths,
+  rawIncomeMethods, ytdAverageMonths, incomeRowYearsUsed, lumpSumPaid,
 } from "../lib/finance.js";
 
 
@@ -280,7 +280,6 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
   const sel = stated ? defaultIncomeMethod(inc.payType, inc.frequency) : incomeMethodOf(inc);
   const decline = declineOf(inc);
   const ytdDecline = decline?.kind === "ytd";
-  const priorDecline = decline?.kind === "prior";
   const override = moOverrideOf(inc);
 
   // The YTD figure runs through the most recent paystub when its date is on
@@ -304,15 +303,12 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
     return out.filter(y => y !== excludeYear);
   };
 
-  // Which years the qualifying figure is built from. Declining income goes
-  // off the most recent year, whatever method is picked.
-  const usedBy = (m) => {
-    if (ytdDecline) return ["ytd"];
-    if (m === "1Y+") return ["p1"];
-    if (m === "2Y+") return priorDecline ? ["p1"] : ["p2", "p1"];
-    if (m === "1Y_YTD") return ["p1", "ytd"];
-    return priorDecline ? ["p1", "ytd"] : ["p2", "p1", "ytd"];
-  };
+  // Which years the qualifying figure is built from: the engine's answer
+  // (finance.js incomeYearsUsed). Declining income goes off the most recent
+  // year, and a once-a-year bonus already paid this year is the most recent
+  // year, so its averages are this year and last.
+  const usedBy = (m) => incomeRowYearsUsed(inc, m);
+  const paidThisYear = lumpSumPaid({ ytd, lumpSum: lump });
   const used = stated ? ["p2", "p1", "ytd"] : usedBy(sel);
   const annualOf = { ytd: ytdAnn, p1, p2 };
   const yearOf = { ytd: ytdYear, p1: py1Year, p2: py2Year };
@@ -327,7 +323,7 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
   const yearSpan = (m) => {
     const u = usedBy(m);
     if (ytdDecline) return `${ytdYear} only`;
-    const names = u.map(k => k === "ytd" ? `${ytdYear} ${lump ? "paid" : "to date"}` : String(yearOf[k]));
+    const names = u.map(k => k === "ytd" ? (lump ? String(ytdYear) : `${ytdYear} to date`) : String(yearOf[k]));
     return names.length === 1 ? `${names[0]} only` : names.length === 2 ? names.join(" and ") : `${names[0]}, ${names[1]} and ${names[2]}`;
   };
   // What each method would have been before the declining rule took over.
@@ -451,7 +447,11 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
           onChange={(e) => (setPaystubThru ? setPaystubThru(e.target.value) : updateIncome(inc.id, "ytdThru", e.target.value))} style={dateInp} />
         <span style={{ fontSize: 12, color: inc.ytdThru ? T.textSecondary : T.orange, fontFamily: FONT }}>
           {inc.ytdThru
-            ? (lump ? "A once-a-year bonus counts as paid, not as a pace." : `Year-to-date covers ${Math.round(ytdMonths * 10) / 10} months.`)
+            ? (lump
+              ? (paidThisYear
+                ? `The ${ytdYear} bonus is in, so it is the most recent year: the averages use ${ytdYear} and ${py1Year}. Clear it to average ${py1Year} and ${py2Year}.`
+                : `Once the ${ytdYear} bonus is paid, enter it and it becomes the most recent year.`)
+              : `Year-to-date covers ${Math.round(ytdMonths * 10) / 10} months.`)
             : (lump ? "The pay period end date on the most recent paystub." : "Add the pay period end date so the year-to-date pace is right. Without it, year-to-date is read as running through this month.")}
         </span>
       </div>
@@ -560,7 +560,12 @@ function ComponentRow({
   // When declining, the 2-year methods compute as 1-year only.
   // Reflect that in the year-span chip so the broker doesn't think
   // they're getting a 2-year average when the math protects against it.
+  // A once-a-year bonus already paid this year is the most recent year.
+  const paidThisYear = isVar && lumpSumPaid({ ytd: inc.ytd, lumpSum: isLumpSumIncome(inc) });
+  const ytdY = inc.ytdThru ? Number(String(inc.ytdThru).slice(0, 4)) || cy : cy;
   if (decline?.kind === "ytd") yearSpan = ` · '${yy(cy)} only (declining)`;
+  else if (paidThisYear && sel === "1Y+") yearSpan = ` · '${yy(ytdY)}`;
+  else if (paidThisYear && sel === "2Y+") yearSpan = ` · '${yy(py1Y)}–'${yy(ytdY)}`;
   else if (isVar && (sel === "1Y+")) yearSpan = ` · '${yy(py1Y)}`;
   else if (isVar && (sel === "2Y+")) {
     if (prevDecline) {

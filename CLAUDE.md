@@ -290,10 +290,18 @@
 - Methods by pay type (Chris 2026-12-02, `incomeMethodsFor(payType,
   frequency)`): overtime is 1-yr + YTD or 2-yr + YTD only; a bonus paid once a
   year (frequency Annual) is a 1-yr or 2-yr average only, and a bonus paid more
-  often than that gets all four; self-employment is 1-yr or 2-yr off tax
-  returns; the rest get all four. A saved pick the pay type no longer allows is
-  read as its twin (same span of years), never rewritten on load. Declining
-  income always goes off the most recent year (`incomeDecline`).
+  often than that is 1-yr + YTD or 2-yr + YTD only, so this year is always in
+  the figure; self-employment is 1-yr or 2-yr off tax returns; the rest get
+  all four. A saved pick the pay type no longer allows is read as its twin
+  (same span of years), never rewritten on load. Declining income always goes
+  off the most recent year (`incomeDecline`).
+- **An annual bonus averages the most recent years it was paid (Chris
+  2026-12-02).** Once this year's bonus is typed in (`lumpSumPaid`), it is the
+  most recent year: 1-yr is this year, 2-yr is this year and last, and the year
+  before that drops out (it is not part of the declining check either). Until
+  then the averages stay on the two full years before. Which years a method
+  uses is the engine's answer (`incomeYearsUsed` / `incomeRowYearsUsed`); the
+  averaging panel reads it and never works the years out itself.
 - **Year-to-date averages are dollars over months, never "years" (Chris
   2026-12-02).** 2-yr + YTD with a paystub through November 22 is (2024 + 2025
   + YTD dollars) ÷ 34.7 months; 1-yr + YTD is ÷ 22.7. Averaging the annualized

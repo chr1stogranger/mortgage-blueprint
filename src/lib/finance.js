@@ -434,8 +434,41 @@ export function incomeDecline({ ytd, py1, py2, monthsElapsed, lumpSum = false })
  const m  = Math.max(1, Number(monthsElapsed) || 1);
  const ytdAnn = y > 0 ? (lumpSum ? y : (y * 12) / m) : 0;
  if (ytdAnn > 0 && p1 > 0 && ytdAnn < p1) return { kind: "ytd", fromAnnual: p1, toAnnual: ytdAnn };
+ // A once-a-year bonus already paid this year averages this year and last
+ // (lumpSumPaid), so the year before that is not part of the trend.
+ if (lumpSumPaid({ ytd, lumpSum })) return null;
  if (isDecliningIncome(p1, p2)) return { kind: "prior", fromAnnual: p2, toAnnual: p1 };
  return null;
+}
+
+/**
+ * A once-a-year payment (annual bonus) that has been paid this year. It is
+ * this year's whole amount, so it is the most recent year: the 1-year average
+ * is this year, the 2-year average is this year and last (Chris 2026-12-02:
+ * "it should take the most recent 2 years that we have received bonuses").
+ * Until it is paid, the averages stay on the two full years before.
+ */
+export const lumpSumPaid = ({ ytd, lumpSum }) => !!lumpSum && (Number(ytd) || 0) > 0;
+
+/**
+ * Which years a method is built from once the declining rule has had its say:
+ * a list of "p2" (the year before last), "p1" (last year) and "ytd" (this
+ * year), oldest first. The Income tab reads this to show the years, the math
+ * line and which bars count, so the view never works it out a second way.
+ */
+export function incomeYearsUsed(method, { ytd, py1, py2, monthsElapsed, lumpSum = false }) {
+ const decline = incomeDecline({ ytd, py1, py2, monthsElapsed, lumpSum });
+ if (decline?.kind === "ytd") return ["ytd"];
+ if (lumpSumPaid({ ytd, lumpSum })) {
+  if (method === "1Y+") return ["ytd"];
+  if (method === "2Y+" || method === "1Y_YTD") return ["p1", "ytd"];
+  return ["p2", "p1", "ytd"];
+ }
+ const prior = decline?.kind === "prior";
+ if (method === "1Y+") return ["p1"];
+ if (method === "2Y+") return prior ? ["p1"] : ["p2", "p1"];
+ if (method === "1Y_YTD") return ["p1", "ytd"];
+ return prior ? ["p1", "ytd"] : ["p2", "p1", "ytd"];
 }
 
 export function computeIncomeMethods({ ytd, py1, py2, monthsElapsed, lumpSum = false }) {
@@ -452,7 +485,9 @@ export function computeIncomeMethods({ ytd, py1, py2, monthsElapsed, lumpSum = f
   return { "1Y+": ytdAnn, "2Y+": ytdAnn, "1Y_YTD": ytdAnn, "2Y_YTD": ytdAnn };
  }
  const raw = rawIncomeMethods({ ytd, py1, py2, monthsElapsed, lumpSum });
- const declining = isDecliningIncome(p1, p2);
+ // Last year below the year before. Not for an annual bonus already paid this
+ // year: its two years are this year and last, checked just above.
+ const declining = !lumpSumPaid({ ytd, lumpSum }) && isDecliningIncome(p1, p2);
  return {
   "1Y+":    raw["1Y+"],
   "2Y+":    declining ? raw["1Y+"] : raw["2Y+"],
@@ -479,9 +514,11 @@ export function rawIncomeMethods({ ytd, py1, py2, monthsElapsed, lumpSum = false
  const p1 = Number(py1) || 0;
  const p2 = Number(py2) || 0;
  const ym = ytdAverageMonths(monthsElapsed, lumpSum);
+ // An annual bonus paid this year: the most recent year is this one.
+ const paid = lumpSumPaid({ ytd, lumpSum });
  return {
-  "1Y+":    p1,
-  "2Y+":    (p1 + p2) / 2,
+  "1Y+":    paid ? y : p1,
+  "2Y+":    paid ? (y + p1) / 2 : (p1 + p2) / 2,
   "1Y_YTD": ((p1 + y) / (12 + ym)) * 12,
   "2Y_YTD": ((p1 + p2 + y) / (24 + ym)) * 12,
  };
@@ -504,8 +541,11 @@ export const isSelfEmployedPay = (payType) => SELF_EMPLOYED_PAY.has(payType);
 /**
  * Averaging methods a pay type may use (Christo 2026-12-02):
  *   Overtime        → 1-yr + YTD or 2-yr + YTD, always with the year to date
- *   Bonus, once a year → 1-yr or 2-yr average (one payment is not a pace)
- *   Bonus, paid more than once a year → all four, year to date included
+ *   Bonus, once a year → 1-yr or 2-yr average (one payment is not a pace),
+ *     over the most recent years paid: this year counts once it is in
+ *     (lumpSumPaid)
+ *   Bonus, paid more than once a year → 1-yr + YTD or 2-yr + YTD, so this
+ *     year is always in the figure
  *   Self-employment → 1-yr or 2-yr average (tax returns only)
  *   everything else → all four
  * A bonus with no frequency saved is read as once a year (isLumpSumIncome).
@@ -513,7 +553,7 @@ export const isSelfEmployedPay = (payType) => SELF_EMPLOYED_PAY.has(payType);
 export function incomeMethodsFor(payType, frequency) {
  if (SELF_EMPLOYED_PAY.has(payType)) return ["1Y+", "2Y+"];
  if (payType === "Bonus" && (frequency || "Annual") === "Annual") return ["1Y+", "2Y+"];
- if (payType === "Overtime") return ["1Y_YTD", "2Y_YTD"];
+ if (payType === "Overtime" || payType === "Bonus") return ["1Y_YTD", "2Y_YTD"];
  return ["1Y+", "2Y+", "1Y_YTD", "2Y_YTD"];
 }
 
@@ -570,6 +610,11 @@ export function ytdMonthsOf(inc, now = new Date()) {
 export function incomeRowDecline(inc, now = new Date()) {
  if (!isVariablePay(inc?.payType) || incomeMethodOf(inc) === "Amount") return null;
  return incomeDecline({ ytd: inc.ytd, py1: inc.py1, py2: inc.py2, monthsElapsed: ytdMonthsOf(inc, now), lumpSum: isLumpSumIncome(inc) });
+}
+
+/** The years one row's method is built from (see incomeYearsUsed). */
+export function incomeRowYearsUsed(inc, method, now = new Date()) {
+ return incomeYearsUsed(method, { ytd: inc?.ytd, py1: inc?.py1, py2: inc?.py2, monthsElapsed: ytdMonthsOf(inc, now), lumpSum: isLumpSumIncome(inc) });
 }
 
 /** All four methods for one row, annual $/yr, on that row's own YTD months. */
