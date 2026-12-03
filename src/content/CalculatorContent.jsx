@@ -843,39 +843,54 @@ export default function CalculatorContent(props) {
          );
         })()}
        </>)}
-       {/* Loan Amount, read-only (Chris 2026-12-02): the result of the two
-           boxes beside it, at their size but with no box, so it reads as an
-           answer and not a field. The label carries the LTV the way Down
-           carries its dollars. The tag is only for what isn't the plain case:
-           a missing county, a financed fee, or a loan above conforming. */}
+       {/* Loan Amount, a box like the two beside it (Chris 2026-12-02): type
+           the loan and the down payment follows, for the buyer who knows what
+           they want to borrow. It edits the base loan (price less down); a
+           financed FHA or VA fee shows under it as the total. The label
+           carries the LTV the way Down carries its dollars. The line under
+           the box is only for what isn't the plain case: a missing county, a
+           financed fee, or a loan above conforming. */}
        {stripHidden && (() => {
+        const base = Math.round(calc.baseLoan || 0);
+        // 1st + HELOC: the first lien is set by its LTV pick, not typed here.
+        const fixedFirst = loanType === "HELOC";
+        const setLoanAmt = (v) => {
+         // Inp calls back on blur even when nothing was typed; without this a
+         // click in and out would nudge the down payment by rounding.
+         if (!(salesPrice > 0) || Math.round(v) === base) return;
+         const p = Math.min(100, Math.max(0, ((salesPrice - v) / salesPrice) * 100));
+         setDownPct(Math.round(p * 1e6) / 1e6);
+         // A loan that leaves an uneven percent ("20.833333 %") reads better
+         // as the dollars it is.
+         if (downMode !== "dollar" && Math.abs(p * 100 - Math.round(p * 100)) > 1e-6) setDownMode("dollar");
+        };
         const tag = !(salesPrice > 0) ? null
          : calc.countyLimit?.assumedCeiling ? { t: "set county", c: T.orange }
-         : calc.fhaUp > 0 ? { t: "incl. UFMIP" }
-         : calc.vaFundingFee > 0 ? { t: "incl. VA fee" }
+         : calc.fhaUp > 0 ? { t: `${fmt(calc.loan)} with UFMIP` }
+         : calc.vaFundingFee > 0 ? { t: `${fmt(calc.loan)} with VA fee` }
+         : fixedFirst ? { t: "first lien" }
          : calc.loanCategory && calc.loanCategory !== "Conforming" ? { t: calc.loanCategory } : null;
         const label = (<>Loan Amount{salesPrice > 0 && <span style={{ marginLeft: 4, fontWeight: 700, color: T.text }}>· {pct(calc.ltv, 0)} LTV</span>}</>);
         const labelStyle = { display: "flex", alignItems: "center", fontSize: 13, fontWeight: 500, color: T.textSecondary, fontFamily: FONT, whiteSpace: "nowrap" };
-        const figure = (
-         // Three across there is no room beside the figure ("High Balance" was
-         // cut to "High Bal…" at 1440px), so the tag hangs under it without
-         // moving it off the inputs' line. On the one-line layout it sits
-         // before the figure.
-         <div style={{ position: "relative", display: "flex", alignItems: "baseline", gap: 8, minWidth: 0, whiteSpace: "nowrap", flexDirection: "row-reverse" }}>
-          <span style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.1, color: T.text, fontFamily: FONT, letterSpacing: "-0.02em" }}>{salesPrice > 0 ? fmt(calc.loan) : "--"}</span>
-          {tag && <span style={{ fontSize: 11.5, fontWeight: 600, lineHeight: 1.2, color: tag.c || T.textTertiary, fontFamily: FONT, ...(loanThree ? { position: "absolute", top: "100%", left: 0, marginTop: 1 } : null) }}>{tag.t}</span>}
-         </div>
-        );
+        const tagStyle = { fontSize: 11.5, fontWeight: 600, lineHeight: "14px", color: (tag && tag.c) || T.textTertiary, fontFamily: FONT, whiteSpace: "nowrap" };
+        const box = <Inp value={base} onChange={setLoanAmt} prefix="$" step={1000} max={salesPrice > 0 ? salesPrice : 0} readOnly={fixedFirst || !(salesPrice > 0)} ariaLabel="Loan amount" />;
         return loanThree ? (
-         <div data-field="calc-loan-amount" style={{ minWidth: 0 }}>
+         // flow-root keeps Inp's 14px bottom margin inside this cell, and the
+         // line under the box sits in that margin, so the card is no taller.
+         <div data-field="calc-loan-amount" style={{ minWidth: 0, position: "relative", display: "flow-root" }}>
           <div style={{ ...labelStyle, marginBottom: 6, height: 22 }}>{label}</div>
-          {/* 50px = the input box beside it, so the figure centers on the same line. */}
-          <div style={{ display: "flex", alignItems: "center", minHeight: 50 }}>{figure}</div>
+          {box}
+          {tag && <div style={{ ...tagStyle, position: "absolute", left: 2, bottom: -2 }}>{tag.t}</div>}
          </div>
         ) : (
-         <div data-field="calc-loan-amount" style={{ gridColumn: "1 / -1", minWidth: 0, display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, borderTop: `1px solid ${T.separator}`, paddingTop: 10 }}>
-          <div style={labelStyle}>{label}</div>
-          {figure}
+         // Too narrow for three: the label takes the left half and the box
+         // lines up under Down.
+         <div data-field="calc-loan-amount" style={{ gridColumn: "1 / -1", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 12, alignItems: "center" }}>
+          <div style={{ minWidth: 0, marginBottom: 14 }}>
+           <div style={labelStyle}>{label}</div>
+           {tag && <div style={{ ...tagStyle, marginTop: 2 }}>{tag.t}</div>}
+          </div>
+          {box}
          </div>
         );
        })()}
