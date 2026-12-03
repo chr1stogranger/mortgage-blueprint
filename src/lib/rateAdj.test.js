@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clampAdj, withAdj, fmtAdj, fmtRate, adjFromState } from "./rateAdj.js";
+import { clampAdj, withAdj, fmtAdj, fmtRate, adjKey, adjsFromState, reasonsFor } from "./rateAdj.js";
 
 describe("rate adjustment", () => {
   it("snaps to 0.125 steps and caps at 1.50", () => {
@@ -23,10 +23,21 @@ describe("rate adjustment", () => {
     expect(fmtRate(7.5)).toBe("7.50%");
     expect(fmtRate(7.175)).toBe("7.175%");
   });
-  it("reads a saved scenario", () => {
-    expect(adjFromState({}).rateAdj).toBe(0);
-    expect(adjFromState({ rateAdj: 0.5, rateAdjReason: "Investment property", rateAdjBy: "Chris" }))
-      .toEqual({ rateAdj: 0.5, rateAdjReason: "Investment property", rateAdjSetAt: "", rateAdjBy: "Chris", rateAdjNmls: "" });
-    expect(adjFromState({ rateAdj: 0, rateAdjReason: "x" }).rateAdjReason).toBe("");
+  it("keeps one adjustment per product", () => {
+    expect(adjKey("FHA", 30)).toBe("FHA 30");
+    expect(adjKey("Conventional", 15)).not.toBe(adjKey("Conventional", 30));
+    const saved = adjsFromState({ rateAdjs: { "Conventional 30": { adj: 0.5, reason: "Investment property" }, "FHA 30": { adj: 0 } } });
+    expect(Object.keys(saved)).toEqual(["Conventional 30"]);
+    expect(saved["Conventional 30"].adj).toBe(0.5);
+  });
+  it("moves a first-version save onto the product it was saved on", () => {
+    expect(adjsFromState({ rateAdj: 0.5, rateAdjReason: "Condo", loanType: "VA (First Use)", term: 30 }))
+      .toEqual({ "VA 30": { adj: 0.5, reason: "Condo", setAt: "", by: "", nmls: "" } });
+    expect(adjsFromState({ rateAdj: 0 })).toEqual({});
+    expect(adjsFromState({})).toEqual({});
+  });
+  it("offers no investment or second-home reason on FHA, VA or USDA", () => {
+    expect(reasonsFor("FHA")).not.toContain("Investment property");
+    expect(reasonsFor("Conventional")).toContain("Investment property");
   });
 });

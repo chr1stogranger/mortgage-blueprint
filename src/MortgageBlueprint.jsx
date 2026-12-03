@@ -38,7 +38,7 @@ import { rememberMine } from "./lib/myBlueprint.js";
 import { readPlanToken, planToPrefill, planScenarioName, planLanding, planClientLabel, planLicensed } from "./lib/planPrefill.js";
 import { readPlaceParams, placeToPrefill, placeScenarioName, placeNoteText, PLACE_PARAMS } from "./lib/placePrefill.js";
 import { liveRateFor } from "./lib/liveRates.js";
-import { clampAdj, withAdj, adjFromState } from "./lib/rateAdj.js";
+import { clampAdj, withAdj, adjKey, adjsFromState } from "./lib/rateAdj.js";
 import { maxDtiOverrideFor } from "./lib/affordability.js";
 import { evaluateAssetPrograms, summarizeAssetPrograms, repayPillar, computeDscr, computeHelocPayments, computePiggyback, computeStandaloneLine, DSCR_RULES, HELOC_RULES, AQ_MIN_FICO } from "./lib/nonQm.js";
 import { TRANSFER_TAX_CITIES, TT_CITY_NAMES, getTTCitiesForState, getTTForCity, countyTTRateFor } from "./data/transferTax.js";
@@ -1917,25 +1917,33 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // The loan officer's adjustment to today's rate (src/lib/rateAdj.js, Chris
  // 2026-12-02): saved with the scenario, added on top of the market rate while
  // the rate follows it. A typed rate still wins (rateCustom).
- const [rateAdj, setRateAdjRaw] = useState(0);
- const [rateAdjReason, setRateAdjReason] = useState("");
- const [rateAdjSetAt, setRateAdjSetAt] = useState("");
- const [rateAdjBy, setRateAdjBy] = useState("");
- const [rateAdjNmls, setRateAdjNmls] = useState("");
+ // One per product, keyed by loan type and term (adjKey): switching products
+ // picks up that product's adjustment, or none (Chris 2026-12-02).
+ const [rateAdjs, setRateAdjs] = useState({});
  const applyMarketRate = (v) => { setRateCustom(false); if (v > 0) _setRateRaw(withAdj(v, rateAdj)); };
  // Set or clear the adjustment (0 clears it). It puts the rate back on the
  // market, so the auto-apply effect below lands it on market + adjustment.
  const setRateAdjustment = (adj, reason) => {
   const a = clampAdj(adj);
-  setRateAdjRaw(a);
-  setRateAdjReason(a ? String(reason || "").slice(0, 60) : "");
-  setRateAdjSetAt(a ? todayLocal() : "");
-  setRateAdjBy(a ? (loanOfficer || "") : "");
-  setRateAdjNmls(a ? String(loNmls || "") : "");
+  const k = adjKey(loanType, term);
+  setRateAdjs(prev => {
+   const next = { ...prev };
+   if (a) next[k] = { adj: a, reason: String(reason || "").slice(0, 60), setAt: todayLocal(), by: loanOfficer || "", nmls: String(loNmls || "") };
+   else delete next[k];
+   return next;
+  });
   setRateCustom(false);
  };
  const [term, setTerm] = useState(30);
  const [loanType, setLoanType] = useState("Conventional");
+ // The open product's rate adjustment (rateAdjs, declared with the rate).
+ const adjOf = (lt, tm) => (rateAdjs[adjKey(lt, tm)] || null);
+ const curAdj = rateAdjs[adjKey(loanType, term)] || null;
+ const rateAdj = curAdj ? curAdj.adj : 0;
+ const rateAdjReason = curAdj ? curAdj.reason : "";
+ const rateAdjSetAt = curAdj ? curAdj.setAt : "";
+ const rateAdjBy = curAdj ? curAdj.by : "";
+ const rateAdjNmls = curAdj ? curAdj.nmls : "";
  const [nonQm, setNonQmRaw] = useState(NONQM_DEFAULTS);
  const setNonQm = (patch) => setNonQmRaw(prev => ({ ...prev, ...patch }));
  const [autoJumboSwitch, setAutoJumboSwitch] = useState(false);
@@ -2853,7 +2861,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   else { setDownPct(next.downPct); if (unevenPct(next.downPct)) setDownMode("dollar"); }
  }, [salesPrice, downPct, loanLock, isRefi, loanType]);
  const getState = () => ({
-  salesPrice, downPct, loanLock, rate, rateCustom, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjNmls, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, annualInsAuto, includeEscrow, escrowInsWaived, subjectRentalIncome,
+  salesPrice, downPct, loanLock, rate, rateCustom, rateAdjs, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, annualInsAuto, includeEscrow, escrowInsWaived, subjectRentalIncome,
   propTaxMode, taxBaseRateOverride, fixedAssessments, fixedAssessmentsAuto, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
   ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes,
@@ -2921,7 +2929,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (s.rate !== undefined) { _setRateRaw(s.rate); setRateCustom(s.rateCustom !== undefined ? !!s.rateCustom : Number(s.rate) !== 6.5); }
   else { setRateCustom(false); }
   // Always set, so a scenario with no adjustment never inherits the last one's.
-  { const a = adjFromState(s); setRateAdjRaw(a.rateAdj); setRateAdjReason(a.rateAdjReason); setRateAdjSetAt(a.rateAdjSetAt); setRateAdjBy(a.rateAdjBy); setRateAdjNmls(a.rateAdjNmls); }
+  setRateAdjs(adjsFromState(s));
   if (s.term !== undefined) setTerm(s.term);
   if (s.loanType) setLoanType(s.loanType.startsWith("VA") ? "VA" : s.loanType);
   if (s.vaUsage) setVaUsage(s.vaUsage);
@@ -4231,7 +4239,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   pendingSaveRef.current = runSave;
   saveTimer.current = setTimeout(runSave, 1500);
   return () => { if (saveTimer.current) clearTimeout(saveTimer.current); pendingSaveRef.current = null; };
- }, [salesPrice, downPct, loanLock, rate, rateCustom, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjNmls, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, includeEscrow, escrowInsWaived, subjectRentalIncome, rentMode, unitRents, occupiedUnits,
+ }, [salesPrice, downPct, loanLock, rate, rateCustom, rateAdjs, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, includeEscrow, escrowInsWaived, subjectRentalIncome, rentMode, unitRents, occupiedUnits,
   propTaxMode, taxBaseRateOverride, fixedAssessments, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
   ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes,
@@ -5271,7 +5279,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    setScenarioList([...scenarioList, name]);
   }
   setScenarioName(name);
-  setSalesPrice(1000000); setDownPct(20); _setRateRaw(6.5); setRateCustom(false); setRateAdjRaw(0); setRateAdjReason(""); setRateAdjSetAt(""); setRateAdjBy(""); setRateAdjNmls(""); setTerm(30);
+  setSalesPrice(1000000); setDownPct(20); _setRateRaw(6.5); setRateCustom(false); setRateAdjs({}); setTerm(30);
   setLoanType("Conventional"); userLoanTypeRef.current = "Conventional"; setAutoJumboSwitch(false); setPropType("Single Family"); setLoanPurpose("Purchase Primary");
   setNonQmRaw(NONQM_DEFAULTS);
   setCity("Alameda"); setPropertyState("California"); setHoa(0); setAnnualIns(defaultAnnualIns(1000000, "Single Family")); setAnnualInsAuto(true); setDiscountPts(0);
@@ -9034,7 +9042,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // limit LOWERED the payment). A hand-typed rate is left alone.
   const followLiveRate = (from, to) => {
    const a = liveRateFor(liveRates, from, term), b = liveRateFor(liveRates, to, term);
-   if (a != null && b != null && Math.abs(Number(rate) - withAdj(a, rateAdj)) < 0.0005) _setRateRaw(withAdj(b, rateAdj));
+   if (a != null && b != null && Math.abs(Number(rate) - withAdj(a, adjOf(from, term)?.adj)) < 0.0005) _setRateRaw(withAdj(b, adjOf(to, term)?.adj));
   };
   if (userType === "Conventional" && jumboTestLoan > hbl && loanType !== "Jumbo" && (isRefi || downPct > 0)) {
    setLoanType("Jumbo");
@@ -11644,7 +11652,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 <TabIntro id={tab} />
 <Suspense fallback={null}>
 {/* ═══ CALCULATOR ═══ */}
-{tab === "calc" && <CalculatorContent {...{T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
+{tab === "calc" && <CalculatorContent {...{T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
 {tab === "amort" && <AmortContent {...{T, isDesktop, calc, fmt, payExtra, setPayExtra, extraPayment, setExtraPayment: setExtraPaymentByUser, amortView, setAmortView, term, rate, salesPrice, appreciationRate, setAppreciationRate, isPulse, markTouched, Hero, Card, Inp, Tab, MRow, AmortChart, GuidedNextButton}} />}
 {/* ═══ COSTS ═══ */}
 {tab === "costs" && <CostsContent {...{T, isDesktop, calc, fmt, fmt2, isRefi, downPct, underwritingFee, setUnderwritingFee, processingFee, setProcessingFee, adminFee, setAdminFee, lenderWireFee, setLenderWireFee, discountPts, setDiscountPts, originatorComp, setOriginatorComp, appraisalFee, setAppraisalFee, creditReportFee, setCreditReportFee, floodCertFee, setFloodCertFee, mersFee, setMersFee, taxServiceFee, setTaxServiceFee, escrowFee, setEscrowFee: setEscrowFeeManual, courierFee, setCourierFee, loanTieInFee, setLoanTieInFee, notaryFee, setNotaryFee, envProtectionLien, setEnvProtectionLien, titleInsurance, setTitleInsurance: setTitleInsuranceManual, titleSearch, setTitleSearch, settlementFee, setSettlementFee, transferTaxCity, setTransferTaxCity, transferTaxSplit, setTransferTaxSplit, transferTaxCountySplit, setTransferTaxCountySplit, city, propertyState, propertyCounty, salesPrice, getTTCitiesForState, getTTForCity, recordingFee, setRecordingFee, ownersTitleIns, setOwnersTitleIns, homeWarranty, setHomeWarranty, hoa, hoaTransferFee, setHoaTransferFee, buyerPaysComm, setBuyerPaysComm, buyerCommPct, setBuyerCommPct, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, propertyTaxesInstallment, setPropertyTaxesInstallment, sellersProratedTaxCredit, setSellersProratedTaxCredit, annualIns, setAnnualIns: setAnnualInsManual, includeEscrow, setIncludeEscrow, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, setRefiNewEscrowIns: setRefiNewEscrowInsManual, lenderCredit, setLenderCredit, sellerCredit, setSellerCredit, sellerCreditPct, setSellerCreditPct, realtorCredit, setRealtorCredit, emd, setEmd, emdPct, setEmdPct, emdPaid, setEmdPaid, emdLocked, setEmdLocked, emdFlat, setEmdFlat, customFees, setCustomFees, hiddenFees, setHiddenFees, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton, skillLevel, isPulse, markTouched, ClusterContinue}} />}
@@ -12020,7 +12028,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    SKILL_PRESETS, showCompareHint, setShowCompareHint,
    /* Setup / core loan */
    salesPrice, setSalesPrice, downPct, setDownPct, downMode, setDownMode, loanLock, setLoanLock,
-   rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, loanType, setLoanType, nonQm, setNonQm,
+   rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, loanType, setLoanType, nonQm, setNonQm,
    propType, setPropType, propTypes: PROP_TYPES, PROP_TYPES, UNIT_COUNT,
    loanPurpose, setLoanPurpose, loanTypes: LOAN_TYPES, LOAN_TYPES,
    propertyState, setPropertyState, propertyCounty, setPropertyCounty, city, setCity, propertyZip, setPropertyZip,
