@@ -58,6 +58,20 @@ export function ownerOptions(people, current = "") {
   return [{ value: "", label: "—" }, ...opts];
 }
 
+/**
+ * Owner menu for a debt, by name (Chris 2026-12-03). Debts store "Joint",
+ * "Borrower 1", "Borrower 2"... (the Fannie 3.4 import writes the same), so
+ * only the labels change. Keeps a saved value the roster no longer has.
+ */
+export function debtOwnerOptions(people, current = "") {
+  const opts = [
+    { value: "Joint", label: people.length >= 2 ? `Joint: ${people.map(firstName).join(" & ")}` : "Joint" },
+    ...people.map((p) => ({ value: `Borrower ${p.n}`, label: p.name })),
+  ];
+  if (current && !opts.some((o) => o.value === current)) opts.push({ value: current, label: `${current} (not on this loan)` });
+  return opts;
+}
+
 /** The account's owner in words, for notes. */
 export function ownerLabel(asset, people) {
   const v = asset?.owner || "";

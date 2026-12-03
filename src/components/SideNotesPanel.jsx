@@ -505,7 +505,7 @@ export default function SideNotesPanel({
      <div style={{ borderTop: `1px solid ${T.cardBorder}` }}><Group>{mi.kind === "pmi" ? "The removal rules" : "How it comes off"}</Group></div>
      {mi.removal.rules.map((r, k) => (
       <div key={k} style={{ padding: "6px 14px", borderTop: k ? `1px solid ${T.separator}` : "none" }}>
-       <div style={{ fontSize: 12, fontWeight: 700, color: T.text }}>{r.head}</div>
+       <div style={{ fontSize: 12, fontWeight: 700, color: T.text }}>{r.head}{r.common && <span style={{ marginLeft: 6, fontFamily: MONO, fontSize: 9, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: T.green, border: `1px solid ${T.green}66`, borderRadius: 9999, padding: "1px 6px", verticalAlign: "1px" }}>Most common</span>}</div>
        <div style={{ fontSize: 11.5, color: T.textSecondary, lineHeight: 1.45, marginTop: 1 }}>{r.body}</div>
       </div>
      ))}

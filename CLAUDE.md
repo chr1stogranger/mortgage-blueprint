@@ -349,6 +349,17 @@
   go in `otherHolders` (a quiet "+ not on loan" link). Either one puts an
   orange Note under the Assets summary (access letter; asset-qualifier
   programs may count only the borrower's share; trust documents).
+- **Debts name their owners too.** The Debts Owner menu uses the same people
+  (`debtOwnerOptions`): "Joint: John & Jane", then each name. Stored values
+  stay `Joint` / `Borrower 1` / `Borrower 2` (the Fannie 3.4 import writes
+  them). Names come from the Team tab (client, then its Co-Borrower), the
+  Income tab only fills a gap.
+- **The Assets row is one line of even boxes (Chris 2026-12-03).** Bank,
+  Owner, Type, Current Value and For Closing fill their columns
+  (`ASSET_COLS`, shared by header, rows and totals) at one height; "+ not on
+  loan" and "Use all" share the quiet line under the boxes, each under its
+  own column, so neither pushes its box out of line. `TextInp` has the same
+  42 / 50px minimum height as `Inp` and `Sel`.
 - **Credit report says hard or soft pull** (`creditReport.pull`, kept by
   `cleanReport`): a two-way switch on the card and in its editor.
 - **Averaged pay opens its years panel.** Picking Bonus (or any averaged pay)
@@ -357,7 +368,8 @@
   Gina's bonus row in a client's file was saved with every year at
   $0: the only way in had been the small arrow.
 - **Mortgage insurance removal rules** live in `src/lib/miRemoval.js` (one
-  source): conventional (78% on its own, ask at 80%, new value after 2 / 5
+  source). Refinancing at 20% equity leads the list with a MOST COMMON stamp
+  (`common: true`; Chris 2026-12-03: it is how most people get rid of it): conventional (78% on its own, ask at 80%, new value after 2 / 5
   years at 75% / 80%, the midpoint), FHA (life of loan under 10% down, 11
   years at 10%+, refinance out, upfront MIP credit within 3 years, pre-June
   2013 loans) and USDA. Payment Breakdown's PMI row has a quiet "When it comes

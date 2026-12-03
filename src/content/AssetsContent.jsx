@@ -18,6 +18,9 @@ export default function AssetsContent(props) {
   // The Owner menu names the people on the loan (Chris 2026-12-03).
   const people = loanPeople({ borrowerNames, numBorrowers, clientName: assetClientName, coBorrowerName: teamCoBorrower });
   const flags = assetFlags(assets);
+  // One column set for the header, rows and totals; every box fills its
+  // column so the boxes line up the same size (Chris 2026-12-03).
+  const ASSET_COLS = "1.3fr 1.25fr 1fr 1.1fr 1.1fr 0.6fr 0.9fr 32px";
   // "Use all": the account's whole balance goes to closing.
   const allClosing = assets.length > 0 && assets.every(a => a.closingAll);
   const useAllBox = (checked, onChange, label = "Use all", title = "Put this account's whole balance toward closing") => (
@@ -123,7 +126,7 @@ export default function AssetsContent(props) {
           {/* Header row */}
           <div style={{
             display: "grid",
-            gridTemplateColumns: "1.4fr 1fr 1fr 1fr 1.2fr 0.7fr 1fr 32px",
+            gridTemplateColumns: ASSET_COLS,
             gap: 8,
             paddingBottom: 8,
             borderBottom: `1px solid ${T.separator}`,
@@ -161,29 +164,27 @@ export default function AssetsContent(props) {
                 <div key={a.id} data-asset-row data-field={aIdx === 0 ? (guideField === "asset-closing" ? "asset-closing" : "asset-value") : undefined} className={aIdx === 0 ? (isPulse("asset-value") || isPulse("asset-closing")) : ""}
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "1.4fr 1fr 1fr 1fr 1.2fr 0.7fr 1fr 32px",
+                    gridTemplateColumns: ASSET_COLS,
                     gap: 8,
                     padding: "10px 0",
                     borderBottom: `1px solid ${T.separator}`,
                     alignItems: "center",
                     transition: "all 0.3s",
                   }}>
-                  <div style={{ maxWidth: 200 }}>
+                  <div style={{ minWidth: 0 }}>
                     <TextInp value={a.bank} onChange={v => updateAsset(a.id, "bank", v)} sm placeholder="e.g. Chase" />
                   </div>
-                  <div style={{ maxWidth: 170, minWidth: 0, display: "grid", gap: 3 }}>
+                  <div style={{ minWidth: 0 }}>
                     <Sel value={a.owner || ""} onChange={v => updateAsset(a.id, "owner", v)} options={ownerOptions(people, a.owner || "")} sm />
-                    {extrasToggle(a)}
                   </div>
-                  <div style={{ maxWidth: 130 }}>
+                  <div style={{ minWidth: 0 }}>
                     <Sel value={a.type} onChange={v => updateAsset(a.id, "type", v)} options={ASSET_TYPES.map(t => ({ value: t, label: t }))} sm />
                   </div>
-                  <div style={{ maxWidth: 128 }} onBlur={() => { if (aIdx === 0 && a.value > 0) markTouched && markTouched("asset-value"); }}>
+                  <div style={{ minWidth: 0 }} onBlur={() => { if (aIdx === 0 && a.value > 0) markTouched && markTouched("asset-value"); }}>
                     <Inp value={a.value} onChange={v => updateAsset(a.id, "value", v)} sm />
                   </div>
-                  <div style={{ maxWidth: 128, display: "grid", gap: 3 }} onBlur={() => { if (aIdx === 0 && a.forClosing > 0) markTouched && markTouched("asset-closing"); }}>
+                  <div style={{ minWidth: 0 }} onBlur={() => { if (aIdx === 0 && a.forClosing > 0) markTouched && markTouched("asset-closing"); }}>
                     <Inp value={a.forClosing} onChange={v => updateAsset(a.id, "forClosing", v)} sm />
-                    {useAllBox(a.closingAll, v => updateAsset(a.id, "closingAll", v))}
                   </div>
                   <div style={{ textAlign: "left", fontSize: 13, fontWeight: 600, fontFamily: FONT, color: isGift ? T.orange : T.text }}>
                     {factorPct}
@@ -192,6 +193,10 @@ export default function AssetsContent(props) {
                     {fmt(reserveAmt)}
                   </div>
                   <button onClick={() => removeAsset(a.id)} aria-label="Remove" style={{ background: "none", border: "none", color: T.textTertiary, fontSize: 16, cursor: "pointer", padding: 4, borderRadius: 4, lineHeight: 1 }}>×</button>
+                  {/* One quiet line under the boxes: + not on loan under Owner,
+                      Use all under For Closing, so the boxes stay level. */}
+                  <div style={{ gridColumn: "2 / 3", marginTop: -4, minHeight: 16, display: "flex", alignItems: "center" }}>{extrasToggle(a)}</div>
+                  <div style={{ gridColumn: "5 / 6", marginTop: -4, minHeight: 16, display: "flex", alignItems: "center" }}>{useAllBox(a.closingAll, v => updateAsset(a.id, "closingAll", v))}</div>
                   {extrasShown(a) && <div style={{ gridColumn: "1 / -1", marginTop: -2 }}>{extrasLine(a)}</div>}
                 </div>
               );
@@ -199,7 +204,7 @@ export default function AssetsContent(props) {
             {saleProceeds > 0 && (
               <div data-asset-row style={{
                 display: "grid",
-                gridTemplateColumns: "1.4fr 1fr 1fr 1fr 1.2fr 0.7fr 1fr 32px",
+                gridTemplateColumns: ASSET_COLS,
                 gap: 8,
                 padding: "10px 0",
                 borderBottom: `1px solid ${T.separator}`,
@@ -225,7 +230,7 @@ export default function AssetsContent(props) {
           {(assets.length > 0 || saleProceeds > 0) && (
             <div style={{
               display: "grid",
-              gridTemplateColumns: "1.4fr 1fr 1fr 1fr 1.2fr 0.7fr 1fr 32px",
+              gridTemplateColumns: ASSET_COLS,
               gap: 8,
               padding: "12px 0 4px",
               fontSize: 13,

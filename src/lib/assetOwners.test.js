@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { loanPeople, ownerOptions, ownerLabel, assetFlags, firstLast, ownerSlot } from "./assetOwners.js";
+import { loanPeople, ownerOptions, ownerLabel, assetFlags, firstLast, ownerSlot, debtOwnerOptions } from "./assetOwners.js";
 
 describe("asset owners", () => {
   it("names borrower 1 from the client until one is typed", () => {
@@ -30,6 +30,15 @@ describe("asset owners", () => {
     expect(ownerLabel({ owner: "Trust", trustName: "Doe Family Trust" }, people)).toBe("Doe Family Trust");
     expect(assetFlags([{ id: 1, bank: "Chase", owner: "Borrower", otherHolders: "Mary Doe" }, { id: 2, bank: "Wells", owner: "Joint" }]))
       .toEqual([{ id: 1, bank: "Chase", others: "Mary Doe", trust: false, trustName: "" }]);
+  });
+  it("names debt owners, keeping the stored values", () => {
+    const people = loanPeople({ clientName: "Doe, John", coBorrowerName: "Jane Doe" });
+    expect(debtOwnerOptions(people)).toEqual([
+      { value: "Joint", label: "Joint: John & Jane" },
+      { value: "Borrower 1", label: "John Doe" },
+      { value: "Borrower 2", label: "Jane Doe" },
+    ]);
+    expect(debtOwnerOptions(loanPeople({ clientName: "A B" }), "Borrower 2").pop().value).toBe("Borrower 2");
   });
   it("helpers", () => {
     expect(firstLast("Doe, John")).toBe("John Doe");

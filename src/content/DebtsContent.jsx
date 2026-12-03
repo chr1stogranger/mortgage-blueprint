@@ -5,7 +5,7 @@ import { devCheckProps } from "../lib/devPropCheck.js";
 import AddLinkRow from "../components/AddLinkRow.jsx";
 
 
-const BORROWER_OPTIONS = ["Joint", "Borrower 1", "Borrower 2"];
+import { loanPeople, debtOwnerOptions } from "../lib/assetOwners.js";
 
 // Plain-English labels over the stored payoff values. The VALUES are what the
 // DTI / cash-to-close math and saved scenarios key on — never change them;
@@ -175,7 +175,7 @@ function HouseholdRateCard({ T, isDesktop, fmt, info, Card }) {
 
 export default function DebtsContent(props) {
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
-  if (import.meta.env.DEV) devCheckProps("DebtsContent", props, ["T", "isDesktop", "calc", "fmt", "debts", "debtFree", "setDebtFree", "ownsProperties", "setOwnsProperties", "reos", "setReos", "syncDebtBalance", "syncDebtPayment", "guideTouched", "markTouched", "isPulse", "Hero", "Card", "Sec", "TextInp", "Inp", "Sel", "Note", "Progress", "DEBT_TYPES", "PAYOFF_OPTIONS", "GuidedNextButton", "ClusterContinue", "openMismoImport", "creditReport", "setCreditReport", "canEditCredit", "creditScore", "setCreditScore", "loanType"]);
+  if (import.meta.env.DEV) devCheckProps("DebtsContent", props, ["T", "isDesktop", "calc", "fmt", "debts", "debtFree", "setDebtFree", "ownsProperties", "setOwnsProperties", "reos", "setReos", "syncDebtBalance", "syncDebtPayment", "guideTouched", "markTouched", "isPulse", "Hero", "Card", "Sec", "TextInp", "Inp", "Sel", "Note", "Progress", "DEBT_TYPES", "PAYOFF_OPTIONS", "GuidedNextButton", "ClusterContinue", "openMismoImport", "creditReport", "setCreditReport", "canEditCredit", "creditScore", "setCreditScore", "loanType", "assetClientName", "teamCoBorrower"]);
   const {
   T, isDesktop, calc, fmt,
   debts, debtFree, setDebtFree,
@@ -186,11 +186,13 @@ export default function DebtsContent(props) {
   Card, TextInp, Inp, Sel, Note, Progress,
   DEBT_TYPES, GuidedNextButton, ClusterContinue,
   openMismoImport,
-  Sec, creditReport = null, setCreditReport, canEditCredit = false, creditScore, setCreditScore, loanType, borrowerNames,
+  Sec, creditReport = null, setCreditReport, canEditCredit = false, creditScore, setCreditScore, loanType, borrowerNames, numBorrowers, assetClientName, teamCoBorrower,
   // "credit" = only the Credit Report card, "debts" = everything after it
   // (Overview shows them as two sections); omitted = both (the Debts tab).
   part,
 } = props;
+  // Owners by name, from the Team tab's Borrowers (lib/assetOwners.js).
+  const people = loanPeople({ borrowerNames, numBorrowers, clientName: assetClientName, coBorrowerName: teamCoBorrower });
 
   const [linkOpenId, setLinkOpenId] = useState(null);
   // "Do you own any properties?" counts as answered Yes whenever a property is
@@ -364,7 +366,7 @@ export default function DebtsContent(props) {
     `}</style>
     {/* Bureau-by-bureau scores + pull dates. First in Credit & Debts: scores, then
         the debts off the same credit report. Saving sets the scenario credit score. */}
-    {part !== "debts" && <CreditReportCard T={T} isDesktop={isDesktop} Sec={Sec} Card={Card} creditReport={creditReport} setCreditReport={setCreditReport} canEdit={canEditCredit} creditScore={creditScore} setCreditScore={setCreditScore} ficoMin={calc.ficoMin} loanType={loanType} borrowerNames={borrowerNames} />}
+    {part !== "debts" && <CreditReportCard T={T} isDesktop={isDesktop} Sec={Sec} Card={Card} creditReport={creditReport} setCreditReport={setCreditReport} canEdit={canEditCredit} creditScore={creditScore} setCreditScore={setCreditScore} ficoMin={calc.ficoMin} loanType={loanType} borrowerNames={{ ...borrowerNames, ...(people[0]?.named ? { 1: people[0].name } : {}), ...(people[1]?.named ? { 2: people[1].name } : {}) }} />}
     {part !== "credit" && <>
 
     {/* ─── Own Properties toggle — full width, structural (gates REO tab).
@@ -467,7 +469,7 @@ export default function DebtsContent(props) {
                   <TextInp value={d.name || ""} onChange={v => calc.updateDebt(d.id, "name", v)} sm placeholder="e.g. Chase Sapphire" />
                   {linkChip(d)}
                 </div>
-                <div style={{ minWidth: 0 }}><Sel value={d.borrower || "Joint"} onChange={v => calc.updateDebt(d.id, "borrower", v)} options={BORROWER_OPTIONS} sm /></div>
+                <div style={{ minWidth: 0 }}><Sel value={d.borrower || "Joint"} onChange={v => calc.updateDebt(d.id, "borrower", v)} options={debtOwnerOptions(people, d.borrower || "Joint")} sm /></div>
                 <div style={{ minWidth: 0 }}><Sel value={d.type} onChange={v => setType(d, v)} options={DEBT_TYPES} sm /></div>
                 <div style={{ minWidth: 0 }}><Inp value={d.balance} onChange={v => setBalance(d, v)} sm /></div>
                 <div style={{ minWidth: 0 }}><Inp value={d.monthly} onChange={v => setMonthly(d, v)} sm /></div>
@@ -511,7 +513,7 @@ export default function DebtsContent(props) {
               {linkOpenId === d.id && isLienType(d) && reos.length > 0 && linkPicker(d)}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                 <Sel label="Type" value={d.type} onChange={v => setType(d, v)} options={DEBT_TYPES} sm />
-                <Sel label="Owner" value={d.borrower || "Joint"} onChange={v => calc.updateDebt(d.id, "borrower", v)} options={BORROWER_OPTIONS} sm />
+                <Sel label="Owner" value={d.borrower || "Joint"} onChange={v => calc.updateDebt(d.id, "borrower", v)} options={debtOwnerOptions(people, d.borrower || "Joint")} sm />
                 <Inp label="Balance" value={d.balance} onChange={v => setBalance(d, v)} sm />
                 <Inp label="Monthly" value={d.monthly} onChange={v => setMonthly(d, v)} sm />
                 <Inp label="Rate" value={d.rate} onChange={v => calc.updateDebt(d.id, "rate", v)} prefix="" suffix="%" step={0.01} sm />
