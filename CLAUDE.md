@@ -339,13 +339,14 @@
   show two decimals (`fmtRate`).
 - Refinances and phones keep the old Rate / APR row and chips.
 
-## Insurance: monthly or annual (Chris 2026-12-03)
-- The Insurance row in Payment Breakdown has a unit button beside the field
-  (`/mo` ⇄ `/yr`, `InlineEditValue`'s `onUnit` in `CalculatorContent.jsx`).
-  On `/yr` the field shows and takes the annual premium, the figure on the
-  quote, with the monthly amount beside it. The pick is the person's own, kept
-  on the device (`bp_ins_unit`): never in the scenario, never sent to a
-  follower. The payment and every total stay monthly.
+## Insurance: the box is always monthly (Chris 2026-12-03)
+- People usually have the annual premium off the quote. The Insurance row in
+  Payment Breakdown has a quiet "Annual" link beside the label; it opens a
+  line under the row (Annual premium, ÷ 12 = the monthly) in
+  `CalculatorContent.jsx`. Typing the yearly figure there fills the box.
+  Never show the annual figure in the box itself, and never make the box
+  switch units: an earlier `/mo` ⇄ `/yr` button did both and was pulled the
+  same day.
 
 ## Income rows: one engine (2026-12-02)
 - What an income row counts for is decided once, in `src/lib/finance.js`
