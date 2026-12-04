@@ -5,6 +5,7 @@ import { initialThemeMode } from './lib/themeMode.js';
 import { todayLocal } from "./lib/today.js";
 import { fmtPhone } from "./lib/phone.js";
 import { loanLockStep, unevenPct } from "./lib/loanLock.js";
+import { autoScenarioName, isAutoScenarioName, uniqueScenarioName } from "./lib/scenarioName.js";
 import AppBackground from "./components/AppBackground.jsx";
 import BackgroundPicker from "./components/BackgroundPicker.jsx";
 import EmbedPanelControls from "./components/EmbedPanelControls.jsx";
@@ -9355,6 +9356,37 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [jumboTestLoan, propType, getCountyHighBal]);
+ // ── Automatic scenario names (Chris 2026-12-04, lib/scenarioName.js) ──
+ // "Conventional - 20%" follows the open scenario's loan type and down
+ // payment (a refinance: "FHA - 80% LTV"), plus the street once there is an
+ // address ("... - 2034 Beach Street"), until someone types a name.
+ // Debounced so typing 2 then 20 renames once. Two people on the same file
+ // both rename to the same name, which is harmless. Not on a flyer scenario,
+ // and not for someone who cannot rename this one.
+ const autoNameTarget = autoScenarioName({ loanType, downPct, isRefi: !!isRefi, ltvPct: (calc.ltv || 0) * 100, address: propertyTBD ? "" : propertyAddress });
+ const pendingAutoNameRef = useRef(null);
+ const canRenameActive = !isBorrower || (borrowerCanCreate && borrowerCanManageRow(cloudRowForName(scenarioName)));
+ useEffect(() => {
+  if (!scenarioName || showListingBanner || !canRenameActive) return;
+  const forced = pendingAutoNameRef.current === scenarioName;
+  if (!forced && !isAutoScenarioName(scenarioName)) return;
+  const next = uniqueScenarioName(autoNameTarget, scenarioList, scenarioName);
+  if (next === scenarioName) { if (forced) pendingAutoNameRef.current = null; return; }
+  const t = setTimeout(() => { pendingAutoNameRef.current = null; renameScenario(scenarioName, next); }, forced ? 600 : 1500);
+  return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [autoNameTarget, scenarioName, scenarioList, showListingBanner, canRenameActive]);
+ // "Use automatic name" from a scenario's menu. Another scenario's figures
+ // only live in its own state, so that one opens first and is named once loaded.
+ const applyAutoScenarioName = (name) => {
+  if (name === scenarioName) {
+   const next = uniqueScenarioName(autoNameTarget, scenarioList, name);
+   if (next !== name) renameScenario(name, next);
+   return;
+  }
+  pendingAutoNameRef.current = name;
+  switchScenario(name);
+ };
  // === INVESTMENT PROPERTY CALCULATIONS ===
  const invCalc = useMemo(() => {
   const annualRent = invMonthlyRent * 12;
@@ -11156,6 +11188,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
             const mine = !isBorrower || borrowerCanManageRow(cloudRowForName(scnMenu.name));
             return [
             ...(mine ? [["Rename", "edit", () => { setEditingScenarioName(scnMenu.name); setEditScenarioValue(scnMenu.name); }]] : []),
+            // A typed name can go back to following the loan (Chris 2026-12-04).
+            ...(mine && !isAutoScenarioName(scnMenu.name) && !(showListingBanner && scnMenu.name === scenarioName) ? [["Use automatic name", "refresh-cw", () => applyAutoScenarioName(scnMenu.name)]] : []),
             ["Duplicate", "copy", () => duplicateScenarioByName(scnMenu.name)],
             ...(versionsAvailable ? [["Version history", "history", () => openVersionHistory(scnMenu.name)]] : []),
             ...(vis ? [
