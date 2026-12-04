@@ -253,11 +253,12 @@ export default function TaxContent(props) {
   {(() => {
    const rental = calc.isRentalPrimary && (calc.schedETaxableNow || 0) !== 0;
    const yr = rental ? (calc.ladderTaxSavings || 0) * 12 : (calc.totalTaxSavings || 0);
-   const bill = calc.yearlyInc > 0 ? (calc.fedTaxBefore || 0) + (calc.stateTaxBefore || 0) : 0;
+   // Whole dollars, so Renting less the savings is exactly the Owning figure.
+   const bill = calc.yearlyInc > 0 ? Math.round((calc.fedTaxBefore || 0) + (calc.stateTaxBefore || 0)) : 0;
    return <TaxHero T={T} fmt={fmt} wide={wide} good={yr >= 0}
     label={yr >= 0 ? "Year-1 Tax Savings" : "Year-1 Added Tax"}
     amount={Math.abs(yr)} monthly={Math.abs(yr) / 12}
-    before={bill} after={bill > 0 ? Math.max(0, bill - yr) : 0}
+    before={bill} after={bill > 0 ? Math.max(0, bill - Math.round(yr)) : 0}
     chips={(rental ? [
      { label: "Schedule A", value: calc.totalTaxSavings || 0 },
      { label: "Schedule E", value: calc.rentalTaxEffect || 0 },
