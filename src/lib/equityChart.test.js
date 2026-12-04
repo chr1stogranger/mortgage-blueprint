@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { appreciationPct, equitySeries, crossoverYear, milestoneYears, startLabel, niceTicks, fmtAxis, curvePath, bandPath } from "./equityChart.js";
+import { appreciationPct, equitySeries, crossoverYear, milestoneYears, startLabel, niceTicks, niceRange, fmtAxis, curvePath, bandPath } from "./equityChart.js";
 
 describe("equityChart", () => {
   it("keeps 0% appreciation and falls back to 3 only when missing", () => {
@@ -57,6 +57,13 @@ describe("equityChart", () => {
     expect(fmtAxis(2000000)).toBe("$2M");
     expect(fmtAxis(250000)).toBe("$250k");
     expect(fmtAxis(0)).toBe("$0");
+  });
+
+  it("covers a range that dips under zero, with zero on a tick", () => {
+    expect(niceRange(-180000, 900000).ticks).toEqual([-500000, 0, 500000, 1000000]);
+    expect(niceRange(100, 4000).lo).toBe(0);
+    expect(niceRange(0, 0).ticks).toEqual([0]);
+    expect(fmtAxis(-250000)).toBe("-$250k");
   });
 
   it("draws a curve through every point without overshooting a falling line", () => {

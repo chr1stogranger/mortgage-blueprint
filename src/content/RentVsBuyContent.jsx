@@ -1,5 +1,6 @@
 import { FONT } from "../lib/fonts.js";
 import React from "react";
+import RentVsBuyCharts, { RentBuyBars } from "../components/RentVsBuyCharts.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
 
 
@@ -32,21 +33,7 @@ export default function RentVsBuyContent(props) {
  </Sec>
  <Sec title="Monthly Cost Comparison">
   <Card>
-   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
-    <div style={{ background: T.pillBg, borderRadius: 12, padding: "14px", textAlign: "center" }}>
-     <div style={{ fontSize: 11, color: T.textTertiary, marginBottom: 4 }}>RENTING</div>
-     <div style={{ fontSize: 22, fontWeight: 700, color: T.red, fontFamily: FONT }}>{fmt(rbCurrentRent)}</div>
-     <div style={{ fontSize: 11, color: T.textTertiary }}>per month today</div>
-    </div>
-    <div style={{ background: T.pillBg, borderRadius: 12, padding: "14px", textAlign: "center" }}>
-     <div style={{ fontSize: 11, color: T.textTertiary, marginBottom: 4 }}>BUYING</div>
-     <div style={{ fontSize: 22, fontWeight: 700, color: T.blue, fontFamily: FONT }}>{fmt(calc.housingPayment)}</div>
-     <div style={{ fontSize: 11, color: T.textTertiary }}>PITI + HOA</div>
-    </div>
-   </div>
-   <div style={{ background: T.pillBg, borderRadius: 12, padding: "12px", textAlign: "center" }}>
-    <div style={{ fontSize: 13, color: T.textSecondary }}>Buying is <strong style={{ color: calc.housingPayment > rbCurrentRent ? T.red : T.green }}>{fmt(Math.abs(calc.housingPayment - rbCurrentRent))}/mo {calc.housingPayment > rbCurrentRent ? "more" : "less"}</strong> than renting today</div>
-   </div>
+   <RentBuyBars T={T} fmt={fmt} rent={Number(rbCurrentRent) || 0} payment={calc.housingPayment} />
   </Card>
  </Sec>
  <Sec title="But Buying Builds Wealth">
@@ -70,7 +57,8 @@ export default function RentVsBuyContent(props) {
  </div>{/* end rentvbuy left column */}
  {/* RIGHT: Tables & details (scrollable) */}
  <div style={isDesktop ? { flex: "1 1 0", minWidth: 0, overflow: "hidden" } : {}}>
- <Sec title="Wealth Comparison Over Time">
+ <RentVsBuyCharts T={T} fmt={fmt} rbCalc={rbCalc} payment={calc.housingPayment} Card={Card} Sec={Sec} />
+ <Sec title="Year by Year">
   <Card>
    <div style={{ overflowX: "auto" }}>
     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
@@ -96,38 +84,6 @@ export default function RentVsBuyContent(props) {
       );})}
      </tbody>
     </table>
-   </div>
-   {rbCalc.breakEvenYear && (
-    <Note color={T.green}>Buying overtakes renting at <strong>Year {rbCalc.breakEvenYear}</strong>. After that, homeownership pulls further and further ahead.</Note>
-   )}
-  </Card>
- </Sec>
- <Sec title="Snapshot Comparison">
-  <Card>
-   {[
-    ["5 Years", rbCalc.yr5],
-    ["10 Years", rbCalc.yr10],
-    ["30 Years", rbCalc.yr30],
-   ].map(([label, d], i) => { const adv = (d.buyerNet || 0) - (d.renterNet || 0); return (
-    <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 0", borderBottom: i < 2 ? `1px solid ${T.separator}` : "none" }}>
-     <div>
-      <div style={{ fontSize: 15, fontWeight: 600 }}>{label}</div>
-      <div style={{ fontSize: 12, color: T.textTertiary }}>Home: {fmt(d.homeVal || 0)} · Equity: {fmt(d.equity || 0)}</div>
-     </div>
-     <div style={{ textAlign: "right" }}>
-      <div style={{ fontSize: 16, fontWeight: 700, color: adv >= 0 ? T.green : T.red, fontFamily: FONT }}>{adv >= 0 ? "+" : ""}{fmt(adv)}</div>
-      <div style={{ fontSize: 11, color: T.textTertiary }}>{adv >= 0 ? "Buy wins" : "Rent wins"}</div>
-     </div>
-    </div>
-   );})}
-  </Card>
- </Sec>
- <Sec title="The Hidden Costs of Renting">
-  <Card>
-   <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.7 }}>
-    <p style={{ margin: "0 0 10px 0" }}>Rent increases by ~{rbRentGrowth}% per year. Your {fmt(rbCurrentRent)}/mo rent becomes <strong>{fmt(Math.round(rbCurrentRent * Math.pow(1 + rbRentGrowth / 100, 10)))}/mo in 10 years</strong> and <strong>{fmt(Math.round(rbCurrentRent * Math.pow(1 + rbRentGrowth / 100, 30)))}/mo in 30 years</strong>.</p>
-    <p style={{ margin: "0 0 10px 0" }}>Meanwhile, a fixed-rate mortgage payment of {fmt(calc.pi)}/mo <strong>never changes</strong> for 30 years.</p>
-    <p style={{ margin: 0 }}>Over 30 years, you'll pay <strong>{fmt(Math.round(rbCalc.data.reduce((s, d) => s + d.annualRentCost, 0)))}</strong> in total rent, and own nothing. Or you'll pay into a home that could be worth <strong>{fmt(rbCalc.yr30.homeVal || 0)}</strong>.</p>
    </div>
   </Card>
  </Sec>

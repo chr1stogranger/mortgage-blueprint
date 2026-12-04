@@ -70,8 +70,20 @@ export function niceTicks(max, count = 4) {
   return { ticks: Array.from({ length: n + 1 }, (_, i) => i * step), top: n * step };
 }
 
-/** "$1.5M", "$250k", "$0" for an axis. */
+/** Round axis steps across a range that may dip under zero: { ticks, lo, hi }.
+ *  Zero is always a tick. Used by the Rent vs Buy chart. */
+export function niceRange(min, max, count = 4) {
+  const a = Math.min(0, min), b = Math.max(0, max);
+  if (!(b - a > 0)) return { ticks: [0], lo: 0, hi: 1 };
+  const raw = (b - a) / count, pow = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / pow;
+  const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * pow;
+  const i0 = Math.floor(a / step + 1e-9), i1 = Math.ceil(b / step - 1e-9);
+  return { ticks: Array.from({ length: i1 - i0 + 1 }, (_, i) => (i0 + i) * step), lo: i0 * step, hi: i1 * step };
+}
+
+/** "$1.5M", "$250k", "$0", "-$250k" for an axis. */
 export function fmtAxis(v) {
+  if (v < 0) return `-${fmtAxis(-v)}`;
   const trim = (s) => s.replace(/\.0+$/, "").replace(/(\.\d*[1-9])0+$/, "$1");
   if (v >= 1e6) return `$${trim((v / 1e6).toFixed(2))}M`;
   if (v >= 1e3) return `$${trim((v / 1e3).toFixed(0))}k`;

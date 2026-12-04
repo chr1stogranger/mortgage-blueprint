@@ -621,6 +621,21 @@
   &ex=`, insurance `?zip=`, loan limits `/loan-limits/<state>/?county=&price=
   &down=`. Price changes reload it after the typing stops.
 
+## Rent vs Buy charts (Chris 2026-12-03)
+- The same treatment as Equity, in `src/components/RentVsBuyCharts.jsx`, on
+  the same helpers (`lib/useTween.js`, `lib/equityChart.js`). Every figure is
+  `rbCalc`'s (`lib/rentVsBuy.js`); the charts add no math of their own.
+- **Wealth Comparison Over Time** is a chart: the buying and renting lines,
+  green between them where buying is ahead and red where renting is, the
+  break-even year marked. The Year 5 / 10 / 30 chips replace the old Snapshot
+  Comparison card. **The Hidden Costs of Renting** is rent per month climbing
+  against today's payment, with the year rent passes it, rent paid over the
+  30 years and the home's value then. It says the payment is held flat in the
+  estimate and that taxes and insurance can rise. The year table stays, as
+  "Year by Year".
+- One year in hand drives both charts, as in Equity. Monthly Cost Comparison
+  is two bars (`RentBuyBars`).
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;
