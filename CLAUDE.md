@@ -465,6 +465,16 @@
   current employers, other income, rental income), drawn only when there is
   more than one piece; on the Plaid band the pieces are steps of white.
 
+## Section-ending summary is one card (Chris 2026-12-03)
+- REO, Debts and Assets each end on ONE card, the same shape as Income's
+  Total Monthly Income: the headline total on the left (36px), its two
+  breakdowns beside it (Equity | Cash Flow, Back-End DTI | Payoffs at Close,
+  Cash to Close | Reserves) with hairlines between. One component,
+  `src/components/SummaryCard.jsx`; never go back to a total card with two
+  detail cards under it. Layout goes by the card's measured width: three
+  across from 860px, the total over two panels from 520px, stacked under that.
+  On the Plaid band every figure is a step of white (`T.sum*`).
+
 ## Departing home on the REO tab (2026-12-02)
 - **Rented, it nets rent like an investment property.** A Departing row with
   rent typed in counts 75% of the rent against its payment in DTI, and its

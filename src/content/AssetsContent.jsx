@@ -2,6 +2,7 @@ import { FONT } from "../lib/fonts.js";
 import React from "react";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import AddLinkRow from "../components/AddLinkRow.jsx";
+import SummaryCard from "../components/SummaryCard.jsx";
 import { loanPeople, ownerOptions, assetFlags } from "../lib/assetOwners.js";
 
 export default function AssetsContent(props) {
@@ -328,63 +329,26 @@ export default function AssetsContent(props) {
     {/* ─── BOTTOM SUMMARY: Total Assets hero + Cash to Close + Reserves progress ─── */}
     {assets.length > 0 && (
       <div style={{ marginTop: 20 }}>
-        {/* Total Assets — amber summary number, matches Income / Debts / REO pattern */}
-        <Card plaid pad={16}>
-          <div style={{ fontSize: 11, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", color: T.sumLab, fontWeight: 700 }}>Total Assets</div>
-          <div style={{ fontSize: 22, fontWeight: 800, fontFamily: FONT, color: T.sumNum, letterSpacing: "-0.02em", marginTop: 2 }}>
-            {fmt(calc.totalAssetValue)}
-          </div>
-          <div style={{ fontSize: 11, color: T.sumLab, marginTop: 2 }}>
-            {assets.length} {assets.length === 1 ? "account" : "accounts"} verified
-          </div>
-        </Card>
-        <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "1fr 1fr" : "1fr", gap: 12, marginBottom: 12 }}>
-          {/* Cash to Close */}
-          <Card pastel pad={16}>
-            <div style={{ fontSize: 11, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", color: T.textTertiary, fontWeight: 700, marginBottom: 8 }}>Cash to Close</div>
-            <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 13 }}>
-              <span style={{ color: T.textSecondary }}>Total Allocated</span>
-              <span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(totalForClosing)}</span>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 13 }}>
-              <span style={{ color: T.textSecondary }}>Funds Need for Transaction</span>
-              <span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(calc.cashToClose)}</span>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 0 12px", fontSize: 14, borderTop: `1px solid ${T.separator}`, marginTop: 4 }}>
-              <span style={{ color: T.text, fontWeight: 700 }}>Difference</span>
-              <span style={{ fontFamily: FONT, fontWeight: 700, color: closingDiff >= 0 ? T.green : T.red }}>
-                {closingDiff >= 0 ? fmt(closingDiff) : `−${fmt(Math.abs(closingDiff))}`}
-              </span>
-            </div>
-            <Progress value={totalForClosing} max={calc.cashToClose} color={totalForClosing >= calc.cashToClose ? T.green : T.orange} height={10} />
-            <div style={{ fontSize: 11, color: closingDiff >= 0 ? T.green : T.orange, fontWeight: 500, marginTop: 6 }}>
-              {closingDiff >= 0 ? `✓ Funded: ${fmt(closingDiff)} surplus` : `Need ${fmt(Math.abs(closingDiff))} more`}
-            </div>
-          </Card>
-
-          {/* Reserves */}
-          <Card pastel pad={16}>
-            <div style={{ fontSize: 11, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", color: T.textTertiary, fontWeight: 700, marginBottom: 8 }}>Reserves</div>
-            <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 13 }}>
-              <span style={{ color: T.textSecondary }}>Total Eligible</span>
-              <span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(totalReserves)}</span>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 13 }}>
-              <span style={{ color: T.textSecondary }}>Reserves Required ({calc.reserveMonths} mo)</span>
-              <span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(calc.reservesReq)}</span>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 0 12px", fontSize: 14, borderTop: `1px solid ${T.separator}`, marginTop: 4 }}>
-              <span style={{ color: T.text, fontWeight: 700 }}>Difference</span>
-              <span style={{ fontFamily: FONT, fontWeight: 700, color: reservesDiff >= 0 ? T.green : T.red }}>
-                {reservesDiff >= 0 ? fmt(reservesDiff) : `−${fmt(Math.abs(reservesDiff))}`}
-              </span>
-            </div>
-            <Progress value={totalReserves} max={calc.reservesReq} color={totalReserves >= calc.reservesReq ? T.green : T.orange} height={10} />
-            <div style={{ fontSize: 11, color: reservesDiff >= 0 ? T.green : T.orange, fontWeight: 500, marginTop: 6 }}>
-              {reservesDiff >= 0 ? `✓ Funded: ${fmt(reservesDiff)} surplus` : `Need ${fmt(Math.abs(reservesDiff))} more`}
-            </div>
-          </Card>
-        </div>
+        {/* One card (Chris 2026-12-03): the total, then cash to close and
+            reserves beside it, the same shape as Income's total. */}
+        <SummaryCard T={T} Card={Card} isDesktop={isDesktop}
+          hero={{
+            label: "Total Assets",
+            value: fmt(calc.totalAssetValue),
+            sub: `${assets.length} ${assets.length === 1 ? "account" : "accounts"} verified`,
+          }}
+          panels={[
+            { label: "Cash to Close",
+              rows: [["Total Allocated", fmt(totalForClosing)], ["Funds Need for Transaction", fmt(calc.cashToClose)]],
+              total: { key: "Difference", value: closingDiff >= 0 ? fmt(closingDiff) : `−${fmt(Math.abs(closingDiff))}`, tone: closingDiff >= 0 ? "good" : "bad" },
+              bar: { value: totalForClosing, max: calc.cashToClose, tone: totalForClosing >= calc.cashToClose ? "good" : "warn" },
+              foot: { tone: closingDiff >= 0 ? "good" : "warn", text: closingDiff >= 0 ? `✓ Funded: ${fmt(closingDiff)} surplus` : `Need ${fmt(Math.abs(closingDiff))} more` } },
+            { label: "Reserves",
+              rows: [["Total Eligible", fmt(totalReserves)], [`Reserves Required (${calc.reserveMonths} mo)`, fmt(calc.reservesReq)]],
+              total: { key: "Difference", value: reservesDiff >= 0 ? fmt(reservesDiff) : `−${fmt(Math.abs(reservesDiff))}`, tone: reservesDiff >= 0 ? "good" : "bad" },
+              bar: { value: totalReserves, max: calc.reservesReq, tone: totalReserves >= calc.reservesReq ? "good" : "warn" },
+              foot: { tone: reservesDiff >= 0 ? "good" : "warn", text: reservesDiff >= 0 ? `✓ Funded: ${fmt(reservesDiff)} surplus` : `Need ${fmt(Math.abs(reservesDiff))} more` } },
+          ]} />
 
         {flags.length > 0 && (
           <Note color={T.orange}>

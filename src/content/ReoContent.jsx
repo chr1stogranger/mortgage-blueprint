@@ -5,6 +5,7 @@ import PlacesAddressInput from "../components/AddressAutocomplete.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { reoNetsRent } from "../lib/reoDti.js";
 import { sellFillFromReo } from "../lib/sellFromReo.js";
+import SummaryCard from "../components/SummaryCard.jsx";
 
 
 function AutoBadge({ T }) {
@@ -484,35 +485,25 @@ export default function ReoContent(props) {
 
     {/* ─── BOTTOM SUMMARY — mirrors Assets / Debts / Income ─── */}
     {(() => {
-      const labelStyle = { fontSize: 11, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", color: T.textTertiary, fontWeight: 700 };
-      const kv = { display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 13, gap: 12 };
-      const totRow = { display: "flex", justifyContent: "space-between", padding: "8px 0 4px", fontSize: 14, borderTop: `1px solid ${T.separator}`, marginTop: 4 };
       const equity = totals.value - totals.liens;
+      // One card (Chris 2026-12-03): the DTI impact, then equity and cash flow
+      // beside it. The sign says which side of DTI it lands on.
       return (<>
-        <Card plaid pad={16}>
-          <div style={{ ...labelStyle, color: T.sumLab }}>REO DTI Impact</div>
-          {/* Amber total — uniform with the other summary heroes; the sign says which side of DTI it lands on. */}
-          <div style={{ fontSize: 22, fontWeight: 800, fontFamily: FONT, color: T.sumNum, letterSpacing: "-0.02em", marginTop: 2 }}>
-            {totals.dtiImpact >= 0 ? "+" : "−"}{fmt(Math.abs(totals.dtiImpact))}<span style={{ fontSize: 13, color: T.sumLab, fontWeight: 600 }}>/mo</span>
-          </div>
-          <div style={{ fontSize: 11, color: T.sumLab, marginTop: 2 }}>
-            {totals.dtiImpact >= 0 ? "Net positive: adds to qualifying income" : "Net negative: adds to monthly debt obligations"}
-          </div>
-        </Card>
-        <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "1fr 1fr" : "1fr", gap: 12, marginBottom: 12 }}>
-          <Card pastel pad={16} style={{ marginBottom: 0 }}>
-            <div style={{ ...labelStyle, marginBottom: 8 }}>Equity</div>
-            <div style={kv}><span style={{ color: T.textSecondary }}>Total value</span><span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(totals.value)}</span></div>
-            <div style={kv}><span style={{ color: T.textSecondary }}>Total liens</span><span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(totals.liens)}</span></div>
-            <div style={totRow}><span style={{ fontWeight: 700 }}>Total equity</span><span style={{ fontFamily: FONT, fontWeight: 700, color: equity >= 0 ? T.green : T.red }}>{fmt(equity)}</span></div>
-          </Card>
-          <Card pastel pad={16} style={{ marginBottom: 0 }}>
-            <div style={{ ...labelStyle, marginBottom: 8 }}>Cash Flow</div>
-            <div style={kv}><span style={{ color: T.textSecondary }}>Rental income</span><span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(totalRent)}/mo</span></div>
-            <div style={kv}><span style={{ color: T.textSecondary }}>Expenses (PITIA + HELOC)</span><span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(totals.expenses)}/mo</span></div>
-            <div style={totRow}><span style={{ fontWeight: 700 }}>Net cash flow</span><span style={{ fontFamily: FONT, fontWeight: 700, color: totals.net >= 0 ? T.green : T.red }}>{fmt(totals.net)}/mo</span></div>
-          </Card>
-        </div>
+        <SummaryCard T={T} Card={Card} isDesktop={isDesktop}
+          hero={{
+            label: "REO DTI Impact",
+            value: `${totals.dtiImpact >= 0 ? "+" : "−"}${fmt(Math.abs(totals.dtiImpact))}`,
+            unit: "/mo",
+            sub: totals.dtiImpact >= 0 ? "Net positive: adds to qualifying income" : "Net negative: adds to monthly debt obligations",
+          }}
+          panels={[
+            { label: "Equity",
+              rows: [["Total value", fmt(totals.value)], ["Total liens", fmt(totals.liens)]],
+              total: { key: "Total equity", value: fmt(equity), tone: equity >= 0 ? "good" : "bad" } },
+            { label: "Cash Flow",
+              rows: [["Rental income", `${fmt(totalRent)}/mo`], ["Expenses (PITIA + HELOC)", `${fmt(totals.expenses)}/mo`]],
+              total: { key: "Net cash flow", value: `${fmt(totals.net)}/mo`, tone: totals.net >= 0 ? "good" : "bad" } },
+          ]} />
         <Note color={T.blue}>
           DTI rule: an investment property, or a departing home you are renting out, gets 75% of gross rent netted against PITIA. Primary &amp; second-home PITIA counts as full debt.
         </Note>

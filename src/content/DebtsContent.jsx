@@ -3,6 +3,7 @@ import React, { useState } from "react";
 import CreditReportCard from "../components/CreditReportCard.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import AddLinkRow from "../components/AddLinkRow.jsx";
+import SummaryCard from "../components/SummaryCard.jsx";
 
 
 import { loanPeople, debtOwnerOptions } from "../lib/assetOwners.js";
@@ -560,59 +561,38 @@ export default function DebtsContent(props) {
         if (paidCount > 0) parts.push(`${paidCount} paid at close`);
         if (reoCount > 0) parts.push(`${reoCount} handled through REO`);
       }
-      const labelStyle = { fontSize: 11, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", color: T.textTertiary, fontWeight: 700 };
-      const kv = { display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: 13, gap: 12 };
-      const totRow = { display: "flex", justifyContent: "space-between", padding: "8px 0 12px", fontSize: 14, borderTop: `1px solid ${T.separator}`, marginTop: 4 };
+      const pct = (x) => `${(x * 100).toFixed(0)}%`;
+      // One card (Chris 2026-12-03): the total, then back-end DTI and payoffs
+      // beside it. Debt-free flips the total to green.
+      const dtiPanel = calc.qualMethod === "flip"
+        // Fix & Flip is sized on the deal (lib/flip.js): no DTI test.
+        ? { empty: "A Fix & Flip loan doesn't use DTI. It is sized on the deal: cost, after-repair value and the as-is limit." }
+        : income > 0 && dti != null
+          ? {
+            rows: [["Housing + debts", `${fmt(totalPayment)}/mo`], [`Max at ${pct(maxDti)} of ${fmt(income)} income`, `${fmt(income * maxDti)}/mo`]],
+            total: { key: "Headroom", value: headroom >= 0 ? fmt(headroom) : `−${fmt(Math.abs(headroom))}`, tone: headroom >= 0 ? "good" : "bad" },
+            bar: { value: dti, max: maxDti, tone: dtiOk ? "good" : "bad" },
+            foot: { tone: dtiOk ? "good" : "bad", text: dtiOk ? `✓ ${(dti * 100).toFixed(1)}% of ${pct(maxDti)} max` : `${(dti * 100).toFixed(1)}%: above the ${pct(maxDti)} max. Reduce debts or add income` },
+          }
+          : { empty: "Add income on the Income tab to see your back-end DTI." };
+      const payoffPanel = paidCount > 0 && !debtFree
+        ? {
+          rows: [["Balances paid at escrow", fmt(payoffs)], ["Monthly removed from DTI", `${fmt(monthlyRemoved)}/mo`]],
+          total: { key: "Added to cash to close", value: fmt(payoffs) },
+          foot: { tone: "info", text: "Already included in Cash to Close on the Assets tab." },
+        }
+        : { empty: <>Nothing is being paid off at closing. Set a debt to <b>Pay at escrow</b> to drop its payment from DTI and roll the balance into cash to close.</> };
       return (
         <div>
-          <Card plaid pad={16}>
-            <div style={{ ...labelStyle, color: T.sumLab }}>Total Monthly Debts</div>
-            {/* Amber total — uniform with Income / Assets / REO heroes (debt-free flips to green). */}
-            <div style={{ fontSize: 22, fontWeight: 800, fontFamily: FONT, color: debtFree ? T.sumGood : T.sumNum, letterSpacing: "-0.02em", marginTop: 2 }}>
-              {fmt(countedInDti)}<span style={{ fontSize: 13, color: T.sumLab, fontWeight: 600 }}>/mo counted in DTI</span>
-            </div>
-            <div style={{ fontSize: 11, color: T.sumLab, marginTop: 2 }}>
-              {debtFree ? "Debt-free" : parts.length ? parts.join(" · ") : "No debts entered yet"}
-            </div>
-          </Card>
-          <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "1fr 1fr" : "1fr", gap: 12, marginBottom: 12 }}>
-            <Card pastel pad={16} style={{ marginBottom: 0 }}>
-              <div style={{ ...labelStyle, marginBottom: 8 }}>Back-End DTI</div>
-              {calc.qualMethod === "flip" ? (
-                // Fix & Flip is sized on the deal (lib/flip.js): no DTI test.
-                <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>A Fix & Flip loan doesn't use DTI. It is sized on the deal: cost, after-repair value and the as-is limit.</div>
-              ) : income > 0 && dti != null ? (<>
-                <div style={kv}><span style={{ color: T.textSecondary }}>Housing + debts</span><span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(totalPayment)}/mo</span></div>
-                <div style={kv}><span style={{ color: T.textSecondary }}>Max at {(maxDti * 100).toFixed(0)}% of {fmt(income)} income</span><span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(income * maxDti)}/mo</span></div>
-                <div style={totRow}>
-                  <span style={{ color: T.text, fontWeight: 700 }}>Headroom</span>
-                  <span style={{ fontFamily: FONT, fontWeight: 700, color: headroom >= 0 ? T.green : T.red }}>{headroom >= 0 ? fmt(headroom) : `−${fmt(Math.abs(headroom))}`}</span>
-                </div>
-                <Progress value={dti} max={maxDti} color={dtiOk ? T.green : T.red} height={10} />
-                <div style={{ fontSize: 11, color: dtiOk ? T.green : T.red, fontWeight: 500, marginTop: 6 }}>
-                  {dtiOk ? `✓ ${(dti * 100).toFixed(1)}% of ${(maxDti * 100).toFixed(0)}% max` : `${(dti * 100).toFixed(1)}%: above the ${(maxDti * 100).toFixed(0)}% max. Reduce debts or add income`}
-                </div>
-              </>) : (
-                <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>Add income on the Income tab to see your back-end DTI.</div>
-              )}
-            </Card>
-            <Card pastel pad={16} style={{ marginBottom: 0 }}>
-              <div style={{ ...labelStyle, marginBottom: 8 }}>Payoffs at Close</div>
-              {paidCount > 0 && !debtFree ? (<>
-                <div style={kv}><span style={{ color: T.textSecondary }}>Balances paid at escrow</span><span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(payoffs)}</span></div>
-                <div style={kv}><span style={{ color: T.textSecondary }}>Monthly removed from DTI</span><span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(monthlyRemoved)}/mo</span></div>
-                <div style={totRow}>
-                  <span style={{ color: T.text, fontWeight: 700 }}>Added to cash to close</span>
-                  <span style={{ fontFamily: FONT, fontWeight: 700, color: T.text }}>{fmt(payoffs)}</span>
-                </div>
-                <div style={{ fontSize: 11, color: T.blue, fontWeight: 500 }}>Already included in Cash to Close on the Assets tab.</div>
-              </>) : (
-                <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>
-                  Nothing is being paid off at closing. Set a debt to <b>Pay at escrow</b> to drop its payment from DTI and roll the balance into cash to close.
-                </div>
-              )}
-            </Card>
-          </div>
+          <SummaryCard T={T} Card={Card} isDesktop={isDesktop}
+            hero={{
+              label: "Total Monthly Debts",
+              value: fmt(countedInDti),
+              unit: "/mo counted in DTI",
+              sub: debtFree ? "Debt-free" : parts.length ? parts.join(" · ") : "No debts entered yet",
+              good: debtFree,
+            }}
+            panels={[{ label: "Back-End DTI", ...dtiPanel }, { label: "Payoffs at Close", ...payoffPanel }]} />
           <div style={{ textAlign: "center", marginTop: 8, marginBottom: 4 }}>
             <span style={{ fontSize: 11, color: T.green, fontWeight: 500 }}>✓ All changes auto-saved</span>
           </div>
