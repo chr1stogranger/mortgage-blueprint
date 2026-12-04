@@ -565,6 +565,7 @@
   to the total: "Down payment", or "Down payment, less financed fee" when an
   FHA / VA fee is financed, or "Equity at closing" on a refinance.
 - 0% appreciation is 0% (it used to read as 3%).
+
 ## Refinance Review & send: the verdict and one send composer (Chris 2026-12-03)
 - The Refi Summary opens on **the verdict** (`src/components/RefiVerdict.jsx`)
   on the brand band (`T.band`, navy on a colored background): what the
