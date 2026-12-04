@@ -290,14 +290,19 @@ export async function fetchMyPipeline(loEmail = null) {
 // closed loan has no link. Resolves to '' when there is none.
 let _myPipelineCache = null;
 const MY_PIPELINE_TTL = 10 * 60 * 1000;
-export async function fetchAriveUrlFor(borrower) {
-  if (!borrower?.id) return '';
+// The shared copy: the header's Arive link and the sidebar's stage badges
+// read the same one Arive scan.
+export function fetchMyPipelineShared() {
   if (!_myPipelineCache || Date.now() - _myPipelineCache.at > MY_PIPELINE_TTL) {
     const promise = authFetch('/api/pipeline-data?_route=my-pipeline');
     _myPipelineCache = { at: Date.now(), promise };
     promise.catch(() => { if (_myPipelineCache?.promise === promise) _myPipelineCache = null; });
   }
-  const res = await _myPipelineCache.promise;
+  return _myPipelineCache.promise;
+}
+export async function fetchAriveUrlFor(borrower) {
+  if (!borrower?.id) return '';
+  const res = await fetchMyPipelineShared();
   return pickAriveUrl(res, borrower);
 }
 
@@ -314,21 +319,25 @@ const nameKey = (raw) => {
   return words.length > 1 ? `${words[0]} ${words[words.length - 1]}` : (words[0] || '');
 };
 export function pickAriveUrl(res, borrower) {
-  if (!borrower?.id) return '';
-  const rows = [...(res?.loans || []), ...(Array.isArray(res?.leads) ? res.leads : [])].filter(r => r?.ariveUrl);
+  return pipelineRowFor(res, borrower, (r) => r?.ariveUrl)?.ariveUrl || '';
+}
+
+// The client's Arive file in the My Pipeline payload, or null: tied to the
+// client by Ops first, else the same person by name. `keep` narrows the rows
+// considered (the Arive link only wants rows that have one).
+export function pipelineRowFor(res, borrower, keep = Boolean) {
+  if (!borrower?.id) return null;
+  const rows = [...(res?.loans || []), ...(Array.isArray(res?.leads) ? res.leads : [])].filter(r => r && keep(r));
   const byId = rows.find(r => String(r.bpClientId || '') === String(borrower.id));
-  if (byId) return byId.ariveUrl;
+  if (byId) return byId;
   const key = nameKey(borrower.name || [borrower.first_name, borrower.last_name].filter(Boolean).join(' '));
-  if (!key) return '';
+  if (!key) return null;
   const free = rows.filter(r => !r.bpClientId);
-  if (key.includes(' ')) {
-    const byName = free.find(r => nameKey(r.borrower) === key);
-    return byName ? byName.ariveUrl : '';
-  }
+  if (key.includes(' ')) return free.find(r => nameKey(r.borrower) === key) || null;
   // A client saved under a last name only ("Rivera"): the one file with
   // that last name, never a guess between two.
   const last = free.filter(r => nameKey(r.borrower).split(' ').pop() === key);
-  return last.length === 1 ? last[0].ariveUrl : '';
+  return last.length === 1 ? last[0] : null;
 }
 
 // Borrower sign-in is Supabase Auth (Google or a one-time email code), handled

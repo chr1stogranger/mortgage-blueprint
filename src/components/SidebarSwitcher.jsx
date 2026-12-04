@@ -20,25 +20,9 @@ import { FONT, MONO } from "../lib/fonts.js";
 import React from 'react';
 import Icon from '../Icon';
 import BorrowerPicker from './BorrowerPicker';
+import { fetchMyPipelineShared, pipelineRowFor } from '../api';
+import { clientStage, STAGES } from '../lib/clientStage';
 
-
-const STATUS_COLORS = {
-  lead: '#8b7bf0', // purple — matches the Pipeline tab's lead convention (T.purple)
-  active: '#3B6BF5',
-  pre_approved: '#3B6BF5',
-  in_escrow: '#8b7bf0',
-  closed: '#12a150',
-  dead: '#666666',
-};
-
-const STATUS_LABELS = {
-  lead: 'Lead',
-  active: 'Active',
-  pre_approved: 'Pre-Approved',
-  in_escrow: 'In Escrow',
-  closed: 'Closed',
-  dead: 'Dead',
-};
 
 export default function SidebarSwitcher({
   pinned = [],
@@ -51,6 +35,15 @@ export default function SidebarSwitcher({
   T = {},
 }) {
   const [recentsOpen, setRecentsOpen] = React.useState(true);
+  // Badges follow the live Arive stage (lib/clientStage.js). Until the
+  // pipeline answers there is no badge, so a stale label never flashes; if it
+  // can't be read, the saved label is the fallback.
+  const [pipeline, setPipeline] = React.useState(undefined);
+  React.useEffect(() => {
+    let off = false;
+    fetchMyPipelineShared().then((r) => { if (!off) setPipeline(r || null); }, () => { if (!off) setPipeline(null); });
+    return () => { off = true; };
+  }, []);
   // Two steps (Christo 2026-09-24): 5 at rest, "Show more" opens up to 10.
   const [recentsMore, setRecentsMore] = React.useState(false);
   const accent = '#3B6BF5';
@@ -73,8 +66,11 @@ export default function SidebarSwitcher({
 
   const row = (entry) => {
     const active = entry.borrowerId === activeBorrowerId;
-    const statusColor = STATUS_COLORS[entry.status] || textTer;
-    const statusLabel = STATUS_LABELS[entry.status] || '';
+    const stage = pipeline === undefined ? ''
+      : pipeline === null ? (entry.status === 'lead' ? 'lead' : '')
+      : clientStage(pipelineRowFor(pipeline, { id: entry.borrowerId, name: entry.borrowerName }), entry.status);
+    const statusColor = STAGES[stage]?.color || textTer;
+    const statusLabel = STAGES[stage]?.label || '';
     const pinnedNow = isPinned ? isPinned(entry.borrowerId) : false;
     return (
       <div
@@ -91,7 +87,7 @@ export default function SidebarSwitcher({
         <span style={{ width: 8, height: 8, borderRadius: '50%', background: statusColor, flexShrink: 0 }} />
         {/* One-row layout (Christo 2026-07-18): name + status badge on a single
             line — no stacked "Active" subtitle. Badge = MONO uppercase micro
-            pill tinted with the status color (ACTIVE accent, LEAD purple). */}
+            pill tinted with the stage color (lib/clientStage.js). */}
         <div style={{
           flex: 1, minWidth: 0, fontSize: 13, fontWeight: active ? 700 : 500,
           color: active ? accent : text, fontFamily: FONT,
