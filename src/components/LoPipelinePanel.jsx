@@ -34,7 +34,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
 import { fetchMyPipeline, fetchMyFlyers } from "../api.js";
-import { clientStage } from "../lib/clientStage.js";
+import { clientStage, STAGES } from "../lib/clientStage.js";
 import { readPipelineSort, writePipelineSort, splitByRecent, flyerKind, filterFlyers, flyerLeadsLabel } from "../lib/pipelineView.js";
 import PipelineImportModal from "./PipelineImportModal.jsx";
 
@@ -51,6 +51,7 @@ const LEAD_STATUSES = new Set(["APPLICATION_INTAKE", "QUALIFICATION", "PREAPPROV
 
 function statusColor(status, T) {
   const s = String(status || "").toUpperCase();
+  if (s === "PREAPPROVED") return STAGES.pre_approved.color; // teal, the sidebar badge's (Chris 2026-12-03)
   if (LEAD_STATUSES.has(s)) return T.purple; // leads — distinct from loan blues; green stays funded/CTC-only
   if (s.includes("FUNDED") || s.includes("COMMISSION") || s.includes("BROKER_CHECK") || s.includes("CLEAR_TO_CLOSE")) return T.green;
   if (s.includes("CONDITION")) return T.orange;
