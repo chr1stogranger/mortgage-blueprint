@@ -1,9 +1,9 @@
 // Automatic scenario names (Chris 2026-12-04).
 //
-// A scenario is named after what it is: "Conventional - 20%" (the down
+// A scenario is named after what it is: "Conv. - 20%" (the down
 // payment) on a purchase, "FHA - 80% LTV" on a refinance (Chris: no "Loan -"
 // in front, the loan type already says it), then the street once there is
-// an address: "Conventional - 20% - 2034 Beach Street". The
+// an address: "Conv. - 20% - 2034 Beach Street". The
 // name follows the loan type and down payment until someone types their own;
 // a typed name stays put until "Use automatic name" puts it back.
 //
@@ -24,8 +24,12 @@ export function streetLine(address) {
   return String(address || "").split(",")[0].replace(/\s+/g, " ").trim();
 }
 
+// Short forms in a name (Chris 2026-12-04: "Conv." for Conventional).
+const SHORT = { Conventional: "Conv." };
+
 export function autoScenarioName({ loanType, downPct, isRefi, ltvPct, address } = {}) {
-  const type = String(loanType || "Conventional").trim() || "Conventional";
+  const full = String(loanType || "Conventional").trim() || "Conventional";
+  const type = SHORT[full] || full;
   const base = isRefi
     ? `${type} - ${pct(Math.max(0, ltvPct || 0))}% LTV`
     : `${type} - ${pct(Math.max(0, downPct || 0))}%`;
@@ -34,8 +38,9 @@ export function autoScenarioName({ loanType, downPct, isRefi, ltvPct, address } 
 }
 
 // Only real loan types count, so a typed "Option A - 5%" stays the person's.
-const TYPES = ["Conventional", "FHA", "VA", "Jumbo", "USDA", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC"]
-  .map((t) => t.replace(/[&]/g, "\\$&")).join("|");
+// "Conventional" stays on the list for names made before "Conv.".
+const TYPES = ["Conv.", "Conventional", "FHA", "VA", "Jumbo", "USDA", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC"]
+  .map((t) => t.replace(/[.&]/g, "\\$&")).join("|");
 const SUFFIX = String.raw`(?: Copy(?: \d+)?)*(?: \(\d+\))?`;
 const AUTO_RE = [
   new RegExp(String.raw`^Scenario \d+` + SUFFIX + "$"),

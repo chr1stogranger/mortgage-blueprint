@@ -1032,11 +1032,13 @@ function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, sw
                     )}
                   </div>
                   {strip && (
-                    <div style={{ display: "flex", gap: 6, padding: "4px 8px 8px 40px" }}>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "4px 8px 8px 40px" }}>
                       {/* actions.canManage(name) === false: a share-link borrower on
                           the LO's scenario — duplicate only (Christo 2026-10-12). */}
                       {[
                         ...(actions?.canManage?.(name) === false ? [] : [["Rename", "edit", () => { setEditing(name); setEditValue(name); setMenuFor(null); }]]),
+                        // A typed name can go back to following the loan (Chris 2026-12-04).
+                        ...(actions?.canManage?.(name) !== false && actions?.isCustomName?.(name) ? [["Use automatic name", "refresh-cw", () => { actions.autoName(name); close(); }]] : []),
                         ["Duplicate", "copy", () => { actions?.duplicate?.(name); close(); }],
                         ...(actions?.history ? [["History", "history", () => { actions.history(name); close(); }]] : []),
                         ...(scenarioList.length > 1 && actions?.canManage?.(name) !== false ? [["Delete", "trash", () => { actions?.remove?.(name); close(); }]] : []),

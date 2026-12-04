@@ -9358,7 +9358,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [jumboTestLoan, propType, getCountyHighBal]);
  // ── Automatic scenario names (Chris 2026-12-04, lib/scenarioName.js) ──
- // "Conventional - 20%" follows the open scenario's loan type and down
+ // "Conv. - 20%" follows the open scenario's loan type and down
  // payment (a refinance: "FHA - 80% LTV"), plus the street once there is an
  // address ("... - 2034 Beach Street"), until someone types a name.
  // Debounced so typing 2 then 20 renames once. Two people on the same file
@@ -11425,7 +11425,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     appMode={appMode} setAppMode={setAppMode}
     onOpenMobileMenu={() => setMobileMenuOpen(true)}
     mobileMenuOpen={mobileMenuOpen}
-    scenarioActions={{ rename: renameScenario, duplicate: duplicateScenarioByName, remove: deleteScenario, create: createScenario, ...(isBorrower ? { canManage: (n) => borrowerCanManageRow(cloudRowForName(n)) } : {}), ...(versionsAvailable ? { history: openVersionHistory } : {}) }}
+    scenarioActions={{ rename: renameScenario, autoName: applyAutoScenarioName, isCustomName: (n) => !isAutoScenarioName(n) && !(showListingBanner && n === scenarioName), duplicate: duplicateScenarioByName, remove: deleteScenario, create: createScenario, ...(isBorrower ? { canManage: (n) => borrowerCanManageRow(cloudRowForName(n)) } : {}), ...(versionsAvailable ? { history: openVersionHistory } : {}) }}
     canEditScenarios={!isBorrower || borrowerCanCreate}
     embed={EMBED}
     headerActions={<>{sideNotesButton}{livePdfButton}</>}
