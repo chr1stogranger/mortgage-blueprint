@@ -149,8 +149,9 @@ async function initMap(el, data, { onPick }) {
   el.hidden = false;
 
   let mode = MODES[0];
-  let fireOn = false;
+  let fireOn = true; // the zones are the first thing people look for
   let selected = null;
+  const year = data.year;
 
   const chips = h("div", "m-chips");
   const frame = h("div", "m-frame");
@@ -163,12 +164,18 @@ async function initMap(el, data, { onPick }) {
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  // Bottom to top: the shallows (a soft band off the coast), the land around
+  // California, California, its ZIPs, lakes, the CAL FIRE zones, outlines, names.
   svg.innerHTML =
+    `<path class="m-shore s2" d="${geo.land || ""}"/><path class="m-shore s1" d="${geo.land || ""}"/>` +
+    `<path class="m-around" d="${geo.around || ""}"/>` +
     `<path class="m-base" d="${geo.land || ""}"/>` +
     `<g class="m-zips">${geo.zips.map((z) => `<path data-z="${z.z}" d="${z.d}"/>`).join("")}</g>` +
     `<g class="m-fire" hidden>${FIRE.map((f) => `<path class="f${f.cls}" d="${(geo.fire[f.cls] || []).join("")}"/>`).join("")}</g>` +
-    `<path class="m-hover"/><path class="m-sel"/><g class="m-labels"></g>`;
-  const [zipG, fireG, hoverP, selP, labelsG] = [".m-zips", ".m-fire", ".m-hover", ".m-sel", ".m-labels"].map((s) => svg.querySelector(s));
+    `<path class="m-lakes" d="${geo.lakes || ""}"/>` +
+    `<path class="m-coast" d="${geo.land || ""}"/>` +
+    `<path class="m-hover"/><path class="m-sel-halo"/><path class="m-sel"/><g class="m-pin" hidden><circle class="p2"/><circle class="p1"/></g><g class="m-places"></g><g class="m-labels"></g>`;
+  const [zipG, fireG, hoverP, selP, selHaloP, labelsG, placesG] = [".m-zips", ".m-fire", ".m-hover", ".m-sel", ".m-sel-halo", ".m-labels", ".m-places"].map((s) => svg.querySelector(s));
   const pathOf = new Map([...zipG.children].map((p) => [p.dataset.z, p]));
   const tip = h("div", "m-tip");
   tip.hidden = true;
@@ -177,46 +184,47 @@ async function initMap(el, data, { onPick }) {
     const b = h("button", null, text);
     b.type = "button";
     b.setAttribute("aria-label", label);
-    b.addEventListener("click", () => zoomAt(view.x, view.y, view.k * f));
+    b.addEventListener("click", () => (f ? flyTo(view.x, view.y, view.k * f) : flyTo(geo.width / 2, geo.height / 2, 1)));
     return b;
   };
-  zoomBar.append(zoomBtn("+", "Zoom in", 2), zoomBtn("−", "Zoom out", 0.5));
-  frame.append(svg, tip, zoomBar);
+  const homeBtn = zoomBtn("", "Show all of California", 0);
+  homeBtn.className = "m-home";
+  homeBtn.innerHTML = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  zoomBar.append(zoomBtn("+", "Zoom in", 2), zoomBtn("−", "Zoom out", 0.5), homeBtn);
+  // The year, large: these are the newest figures California has published, not this year's.
+  const stamp = h("div", "m-stamp");
+  stamp.append(h("strong", null, `${year}`), h("span", null, "data"), h("small", null, "The most recent year California has published"));
+  frame.append(svg, tip, zoomBar, stamp);
 
-  // Chips: what the shading shows, and the CAL FIRE zones on top.
+  // One control for what the ZIP shading shows, and a switch for the CAL FIRE
+  // zones laid over it.
+  const seg = h("div", "m-seg");
+  seg.setAttribute("role", "group");
+  seg.setAttribute("aria-label", "Shade ZIP codes by");
   const modeBtns = MODES.map((m) => {
     const b = h("button", "m-chip", m.chip);
     b.type = "button";
-    b.addEventListener("click", () => { mode = m; fireOn = false; paint(); });
-    chips.append(b);
+    b.addEventListener("click", () => { mode = m; paint(); });
+    seg.append(b);
     return b;
   });
-  const fireBtn = h("button", "m-chip m-firechip", "CAL FIRE zones");
+  const fireBtn = h("button", "m-chip m-firechip");
   fireBtn.type = "button";
+  fireBtn.append(h("i"), document.createTextNode("CAL FIRE zones"));
   fireBtn.addEventListener("click", () => { fireOn = !fireOn; paint(); });
-  chips.append(fireBtn);
+  chips.append(seg, fireBtn);
 
   function paint() {
-    modeBtns.forEach((b, i) => b.setAttribute("aria-pressed", !fireOn && MODES[i] === mode ? "true" : "false"));
+    modeBtns.forEach((b, i) => b.setAttribute("aria-pressed", MODES[i] === mode ? "true" : "false"));
     fireBtn.setAttribute("aria-pressed", fireOn ? "true" : "false");
     fireG.toggleAttribute("hidden", !fireOn); // SVG elements have no .hidden property
-    el.classList.toggle("fire-on", fireOn); // fades the ZIP shading so the zone colors read true
+    el.classList.toggle("fire-on", fireOn); // quiets the ZIP shading so the zone colors read true
     for (const [z, p] of pathOf) {
       const r = data.zips[z];
       const v = r ? r[mode.col] : null;
       p.setAttribute("class", v == null ? "nd" : `q${bucketOf(v, mode.breaks)}`);
     }
-    if (fireOn) {
-      // The zones on plain land: the ZIP shading would mix with their colors.
-      legend.replaceChildren(h("span", "m-legend-title", "CAL FIRE hazard zone"));
-      for (const f of FIRE) {
-        const item = h("span", "m-key");
-        item.append(h("i", `f${f.cls}`), document.createTextNode(f.label));
-        legend.append(item);
-      }
-      return;
-    }
-    legend.replaceChildren(h("span", "m-legend-title", mode.title));
+    legend.replaceChildren(h("span", "m-legend-title", `${mode.title}, ${mode.id === "nr" ? data.nrYear : year}`));
     const b = mode.breaks;
     [...b, null].forEach((x, i) => {
       const text = i === 0 ? `under ${mode.fmt(x)}` : x == null ? `${mode.fmt(b[i - 1])}+` : `${mode.fmt(b[i - 1])} to ${mode.fmt(x)}`;
@@ -227,6 +235,14 @@ async function initMap(el, data, { onPick }) {
     const nd = h("span", "m-key");
     nd.append(h("i", "nd"), document.createTextNode("too few homes to report"));
     legend.append(nd);
+    if (fireOn) {
+      legend.append(h("span", "m-legend-title m-legend-fire", "CAL FIRE hazard zone"));
+      for (const f of FIRE) {
+        const item = h("span", "m-key");
+        item.append(h("i", `f${f.cls}`), document.createTextNode(f.label));
+        legend.append(item);
+      }
+    }
   }
 
   // ── view: center (x, y) in map units, zoom k (1 = whole state fits) ──
@@ -241,6 +257,20 @@ async function initMap(el, data, { onPick }) {
     // Like the tax and loan-limit maps: the whole state lets the page scroll past it.
     svg.style.touchAction = view.k > 1.02 ? "none" : "pan-y";
     drawLabels(s);
+    drawPin(s);
+  }
+  // A picked ZIP too small to see on screen gets a pin on it.
+  let selBox = null;
+  function drawPin(s) {
+    const pin = svg.querySelector(".m-pin");
+    const small = selBox && Math.max(selBox.width, selBox.height) * s < 44;
+    pin.toggleAttribute("hidden", !small);
+    if (!small) return;
+    for (const c of pin.children) {
+      c.setAttribute("cx", selBox.x + selBox.width / 2);
+      c.setAttribute("cy", selBox.y + selBox.height / 2);
+      c.setAttribute("r", 5 / s);
+    }
   }
   const clampK = (k) => Math.max(1, Math.min(MAX_K, k));
   function clampView() {
@@ -260,18 +290,44 @@ async function initMap(el, data, { onPick }) {
     clampView();
     apply();
   }
-  function frameBox(b, pad = 1.6) {
+  // Glide to a view (zoom eased on a log scale, so it reads as one move).
+  // A hidden tab gets no animation frames, and some people ask for no motion.
+  let fly = 0;
+  const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function flyTo(x, y, k, ms = 520) {
+    cancelAnimationFrame(fly);
+    const to = { x, y, k: clampK(k) };
+    if (still || document.hidden || !ms) { Object.assign(view, to); clampView(); apply(); return; }
+    const from = { ...view };
+    const t0 = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - t0) / ms);
+      const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+      view.k = from.k * (to.k / from.k) ** e;
+      // Move with the zoom, so the target stays put on screen as it grows.
+      const m = to.k === from.k ? e : (1 / from.k - 1 / view.k) / (1 / from.k - 1 / to.k);
+      view.x = from.x + (to.x - from.x) * m;
+      view.y = from.y + (to.y - from.y) * m;
+      clampView();
+      apply();
+      if (t < 1) fly = requestAnimationFrame(step);
+    };
+    fly = requestAnimationFrame(step);
+  }
+  function frameBox(b, pad = 1.6, glide = true) {
     const s0 = fitScale();
     const k = Math.min(vpW / ((b.width || 1) * pad), vpH / ((b.height || 1) * pad)) / s0;
-    view.x = b.x + b.width / 2; view.y = b.y + b.height / 2; view.k = clampK(Math.min(k, 40));
-    clampView();
-    apply();
+    flyTo(b.x + b.width / 2, b.y + b.height / 2, Math.min(k, 40), glide ? 620 : 0);
   }
 
   function drawLabels(s) {
     const px = 12 / s;
     const keep = geo.cities.filter((c) => c.rank === 1 || (c.rank === 2 && view.k >= 2.2) || (c.rank === 3 && view.k >= 4.5));
-    labelsG.innerHTML = keep.map((c) => `<text x="${c.x}" y="${c.y}" font-size="${px}" stroke-width="${3 / s}">${c.name}</text>`).join("");
+    labelsG.innerHTML = keep.map((c) => `<text x="${c.x}" y="${c.y}" font-size="${px}" stroke-width="${3.5 / s}">${c.name}</text>`).join("");
+    // The neighbors and the ocean, named quietly; they step back once zoomed in.
+    const fade = Math.max(0, Math.min(1, (9 - view.k) / 5));
+    placesG.style.opacity = fade;
+    placesG.innerHTML = fade ? (geo.places || []).map((p) => `<text class="${p.kind}" x="${p.x}" y="${p.y}" font-size="${(p.kind === "sea" ? 13 : 10.5) / s}" letter-spacing="${(p.kind === "sea" ? 3 : 2.4) / s}">${p.name}</text>`).join("") : "";
   }
 
   const ro = new ResizeObserver(() => {
@@ -293,6 +349,7 @@ async function initMap(el, data, { onPick }) {
   let drag = null, pinch = null, moved = false;
   svg.classList.add("can-pan");
   svg.addEventListener("pointerdown", (e) => {
+    cancelAnimationFrame(fly);
     svg.setPointerCapture(e.pointerId);
     ptrs.set(e.pointerId, [e.clientX, e.clientY]);
     moved = false;
@@ -340,10 +397,11 @@ async function initMap(el, data, { onPick }) {
   svg.addEventListener("pointerleave", () => { hoverP.setAttribute("d", ""); tip.hidden = true; });
   svg.addEventListener("wheel", (e) => {
     e.preventDefault();
+    cancelAnimationFrame(fly);
     const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025));
     zoomAt(0, 0, view.k * f, toMap(e.clientX, e.clientY));
   }, { passive: false });
-  svg.addEventListener("dblclick", (e) => zoomAt(0, 0, view.k * 2, toMap(e.clientX, e.clientY)));
+  svg.addEventListener("dblclick", (e) => { const [x, y] = toMap(e.clientX, e.clientY); flyTo((view.x + x) / 2, (view.y + y) / 2, view.k * 2, 360); });
 
   function zipAt(cx, cy) {
     // Pointer capture retargets events to the svg, so ask the document.
@@ -369,8 +427,12 @@ async function initMap(el, data, { onPick }) {
     selected = z;
     const p = pathOf.get(z);
     selP.setAttribute("d", p ? p.getAttribute("d") : "");
-    // A picked ZIP fills about a tenth of the map; the opening view shows its region.
-    if (p && doFrame) frameBox(p.getBBox(), doFrame === "region" ? 28 : 9);
+    selHaloP.setAttribute("d", p ? p.getAttribute("d") : "");
+    selBox = p ? p.getBBox() : null;
+    // A picked ZIP fills about a tenth of the map; the opening view shows its
+    // region, and is set at once (nothing to glide from).
+    if (p && doFrame) frameBox(selBox, doFrame === "region" ? 28 : 9, doFrame !== "region");
+    else apply();
   }
 
   paint();

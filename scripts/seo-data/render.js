@@ -191,6 +191,7 @@ function insCalc(page, b, crumbs) {
 <div>
 ${page.breadcrumbs.length > 2 ? `<nav aria-label="Breadcrumb" class="crumbs"><ol>${crumbs}</ol></nav>\n` : ""}<h1>${esc(page.h1)}</h1>
 <p class="hub-intro">${esc(page.intro ?? page.lead)}</p>
+<p class="hub-year"><b>${esc(String(b.meta.year))} data</b> The most recent year the California Department of Insurance has published.</p>
 </div>
 <div class="hub-sheet">
 <div class="hub-pick">
@@ -216,7 +217,7 @@ ${page.breadcrumbs.length > 2 ? `<nav aria-label="Breadcrumb" class="crumbs"><ol
 <div class="ins-verdict" data-verdict data-level="${esc(out.verdictKey)}"><strong>${live("verdict")}</strong><p>${live("verdictText")} The fire zone at the address can make it harder: check it on <a href="https://osfm.fire.ca.gov/fhsz" rel="noopener">CAL FIRE's map</a>, or type the address into Mortgage Blueprint.</p></div>
 </div>
 <a class="pill hub-bill" href="/">See the fire zone and insurance for an address in Mortgage Blueprint</a>
-<p class="hub-note">California Department of Insurance figures for homeowners policies, ${esc(String(b.meta.since))} to ${esc(String(b.meta.year))}. Averages, not a quote for any one home.</p>
+<p class="hub-note">California Department of Insurance figures for homeowners policies, ${esc(String(b.meta.since))} to ${esc(String(b.meta.year))}, the most recent it has published. Averages, not a quote for any one home.</p>
 </div>
 <div class="hub-map"><div class="taxmap insmap" data-insmap data-src="${INS_MAP_JSON}" hidden></div></div>
 </form>`;
@@ -593,19 +594,73 @@ footer.site p { color: var(--text3); }
 .m-inset { fill: rgba(255, 255, 255, 0.35); stroke: rgba(11, 37, 69, 0.22); stroke-width: 1px; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; pointer-events: none; }
 .m-counties path { stroke: rgba(11, 37, 69, 0.2); stroke-width: 0.5px; vector-effect: non-scaling-stroke; cursor: pointer; }
 .m-states { fill: none; stroke: rgba(11, 37, 69, 0.6); stroke-width: 1.25px; vector-effect: non-scaling-stroke; pointer-events: none; stroke-linejoin: round; }
-/* Home insurance map (inshub): ZIPs shaded by the chosen figure, CAL FIRE zones laid over them. */
-.m-base { fill: #f4f8fa; stroke: rgba(11, 37, 69, 0.3); stroke-width: 0.75px; vector-effect: non-scaling-stroke; pointer-events: none; }
-.m-zips path { stroke: rgba(255, 255, 255, 0.75); stroke-width: 0.4px; vector-effect: non-scaling-stroke; cursor: pointer; }
-.m-frame .m-zips path.nd, .m-key i.nd { fill: #e8eef2; background: #e8eef2; }
+/* Home insurance map (inshub): pale blue water, the land around California flat and quiet, ZIPs shaded by the chosen figure, CAL FIRE zones laid over them. */
+.inshub .hub-map { background: #c6dff5; box-shadow: 0 1px 2px rgba(11, 37, 69, 0.05), 0 18px 40px -20px rgba(11, 37, 69, 0.35); }
+.inshub .m-frame { background: radial-gradient(130% 100% at 18% 42%, #dcedfb 0%, #c8e0f6 52%, #b4d3f0 100%); box-shadow: inset 0 0 0 1px rgba(11, 37, 69, 0.1); }
+.inshub .taxmap { --q0: #c9efe6; --q1: #7fdccb; --q2: #1fb0a6; --q3: #0d7fb5; --q4: #0b3f94; --hub-glass: rgba(255, 255, 255, 0.9); }
+.m-shore { fill: none; stroke: #eef7ff; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.m-shore.s2 { stroke-width: 30px; opacity: 0.4; }
+.m-shore.s1 { stroke-width: 11px; opacity: 0.65; }
+.m-around { fill: #e7ecef; stroke: rgba(11, 37, 69, 0.12); stroke-width: 0.75px; vector-effect: non-scaling-stroke; pointer-events: none; }
+.m-base { fill: #fbfaf6; pointer-events: none; }
+.m-coast { fill: none; stroke: rgba(11, 37, 69, 0.5); stroke-width: 0.9px; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.m-lakes { fill: #bcdaf5; stroke: #9cc3e8; stroke-width: 0.5px; vector-effect: non-scaling-stroke; pointer-events: none; }
+.m-zips path { stroke: rgba(255, 255, 255, 0.6); stroke-width: 0.35px; vector-effect: non-scaling-stroke; cursor: pointer; }
+.m-zips { transition: opacity 0.25s; }
+.m-frame .m-zips path.nd, .m-key i.nd { fill: #eceee9; background: #eceee9; }
 .m-fire[hidden] { display: none; }
 .m-fire path { pointer-events: none; }
-.insmap.fire-on .m-zips path { fill: #f4f8fa; stroke: rgba(11, 37, 69, 0.12); }
-.m-frame .f1, .m-key .f1 { fill: #f4c34f; background: #f4c34f; }
-.m-frame .f2, .m-key .f2 { fill: #ec7a2c; background: #ec7a2c; }
-.m-frame .f3, .m-key .f3 { fill: #c8302b; background: #c8302b; }
-.m-fire { opacity: 0.85; }
-.inshub .m-legend { width: 196px; }
-.inshub .m-firechip[aria-pressed="true"] { border-color: #c2362f; background: #c2362f; }
+.insmap.fire-on .m-zips { opacity: 0.55; }
+.m-frame .f1, .m-key .f1 { fill: #f8d35a; background: #f8d35a; }
+.m-frame .f2, .m-key .f2 { fill: #f28d2b; background: #f28d2b; }
+.m-frame .f3, .m-key .f3 { fill: #d7322a; background: #d7322a; }
+.m-fire { opacity: 0.94; }
+.inshub .m-hover { stroke: #0b2545; }
+.inshub .m-sel { stroke: #0b2545; stroke-width: 2px; }
+.m-sel-halo { fill: none; stroke: #fff; stroke-width: 5.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.m-pin { pointer-events: none; }
+.m-pin[hidden] { display: none; }
+.m-pin circle { vector-effect: non-scaling-stroke; }
+.m-pin .p1 { fill: #0b2545; stroke: #fff; stroke-width: 2.5px; }
+.m-pin .p2 { fill: none; stroke: #0b2545; animation: m-pulse 2.2s ease-out infinite; }
+@keyframes m-pulse { from { stroke-width: 2px; opacity: 0.55; } to { stroke-width: 30px; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .m-pin .p2 { animation: none; opacity: 0; } }
+.inshub .m-labels text { fill: #0b2545; stroke: rgba(255, 255, 255, 0.92); font-weight: 600; letter-spacing: -0.01em; }
+.m-places { pointer-events: none; transition: opacity 0.2s; }
+.m-places text { text-anchor: middle; text-transform: uppercase; font-family: ${MONO}; }
+.m-places .land { fill: rgba(11, 37, 69, 0.36); }
+.m-places .sea { fill: #5f8fbe; font-style: italic; }
+.inshub .m-chips { align-items: center; gap: 8px; }
+.m-seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid rgba(11, 37, 69, 0.12); border-radius: 9999px; background: var(--hub-glass); box-shadow: 0 6px 18px -10px rgba(11, 37, 69, 0.45); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.inshub .m-seg .m-chip { padding: 5px 12px; border: 0; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.inshub .m-seg .m-chip:hover { background: rgba(11, 37, 69, 0.07); }
+.inshub .m-seg .m-chip[aria-pressed="true"] { background: #0b2545; color: #fff; }
+.inshub .m-firechip { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px 8px 10px; border-color: rgba(11, 37, 69, 0.12); box-shadow: 0 6px 18px -10px rgba(11, 37, 69, 0.45); }
+.m-firechip i { position: relative; flex: none; width: 26px; height: 15px; border-radius: 9999px; background: #c3ccd6; transition: background 0.15s; }
+.m-firechip i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.inshub .m-firechip[aria-pressed="true"] { border-color: rgba(11, 37, 69, 0.12); background: var(--hub-glass); color: var(--text); }
+.m-firechip[aria-pressed="true"] i { background: linear-gradient(90deg, #f5b93a, #ec6a2a 55%, #d7322a); }
+.m-firechip[aria-pressed="true"] i::after { transform: translateX(11px); }
+.inshub .m-zoom { border-color: rgba(11, 37, 69, 0.12); box-shadow: 0 6px 18px -10px rgba(11, 37, 69, 0.45); }
+.m-zoom .m-home { display: grid; place-items: center; }
+.inshub .m-legend { width: 204px; border-color: rgba(11, 37, 69, 0.12); box-shadow: 0 10px 28px -14px rgba(11, 37, 69, 0.5); }
+.m-legend-fire { width: 100%; margin-top: 5px; padding-top: 8px; border-top: 1px solid rgba(11, 37, 69, 0.12); }
+.m-stamp { position: absolute; z-index: 6; right: 14px; bottom: 14px; display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 7px; width: 190px; padding: 10px 14px 11px; border: 1px solid rgba(11, 37, 69, 0.12); border-radius: 14px; background: var(--hub-glass); box-shadow: 0 10px 28px -14px rgba(11, 37, 69, 0.5); color: #0b2545; pointer-events: none; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.m-stamp strong { font-size: 46px; line-height: 0.95; font-weight: 800; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
+.m-stamp span { font-family: ${MONO}; font-size: 12px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: #088181; }
+.m-stamp small { grid-column: 1 / -1; margin-top: 5px; font-size: 11.5px; line-height: 1.3; color: #3b4f68; }
+.hub-year { display: flex; align-items: center; gap: 9px; margin: 9px 0 0; font-size: 13px; line-height: 1.3; color: #3b4f68; }
+.hub-year b { flex: none; padding: 4px 10px; border-radius: 9999px; background: #0b2545; font-family: ${MONO}; font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #fff; }
+@media (max-width: 560px) {
+  .m-stamp { right: auto; left: 10px; bottom: 10px; width: 150px; padding: 8px 11px 9px; }
+  .m-stamp strong { font-size: 32px; }
+  .m-stamp span { font-size: 10.5px; }
+  .m-stamp small { font-size: 10.5px; }
+  .taxhub.inshub .m-chips { left: 10px; right: 10px; flex-wrap: wrap; overflow: visible; gap: 6px; }
+  .inshub .m-seg .m-chip { padding: 5px 8px; font-size: 12px; }
+  .inshub .m-firechip { padding: 6px 12px 6px 8px; font-size: 12px; }
+  .inshub .m-zoom { top: 54px; right: 10px; }
+}
 .ins-verdict { margin: 0 8px 8px; padding: 10px 14px; border-radius: 12px; background: #e2f7f3; font-size: 13px; line-height: 1.4; color: #33465e; }
 .ins-verdict strong { display: block; margin-bottom: 2px; font-size: 14px; color: #08766b; }
 .ins-verdict p { margin: 0; }

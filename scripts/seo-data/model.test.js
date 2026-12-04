@@ -665,6 +665,8 @@ describe("California home insurance page", () => {
     expect(html).toContain('class="taxhub inshub"');
     expect(html.match(/POWERED BY REALSTACK/g)).toHaveLength(1);
     expect(html).not.toMatch(/Focus Mortgage/);
+    // The year is said out loud: these are the newest published figures, not this year's.
+    expect(html).toContain('<p class="hub-year"><b>2023 data</b> The most recent year the California Department of Insurance has published.</p>');
   });
   it("ships every ZIP with the app's verdict", () => {
     const d = site.insData;
@@ -680,5 +682,8 @@ describe("California home insurance page", () => {
     const missing = Object.keys(site.insData.zips).filter((z) => !drawn.has(z));
     expect(missing.length).toBeLessThan(10);
     expect(geo.fire[3].length).toBeGreaterThan(100);
+    // Water is whatever no land covers: California, its neighbors, and lakes on top.
+    for (const k of ["land", "around", "lakes"]) expect(geo[k].length).toBeGreaterThan(1000);
+    expect(geo.places.map((x) => x.name)).toContain("Pacific Ocean");
   });
 });

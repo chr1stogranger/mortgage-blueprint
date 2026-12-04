@@ -9,8 +9,15 @@
  * - ZIP outlines: U.S. Census TIGERweb, 2020 ZIP Code Tabulation Areas, only
  *   the ZIPs src/data/caHomeInsurance.js has figures for (plus every other CA
  *   ZCTA drawn blank, so the state has no holes).
- * - Land: the Census state outline, drawn under the ZIPs so land with no ZIP
- *   code (national forests, parks) reads as land, not water.
+ * - Land: the Census cartographic state outline (500K, clipped to the
+ *   shoreline), drawn under the ZIPs so land with no ZIP code (national
+ *   forests, parks) reads as land, not water. The legal boundary runs three
+ *   miles out to sea and across the bays: it painted the coast and San
+ *   Francisco Bay as land.
+ * - Around it: Oregon, Nevada, Arizona, Idaho and Utah from the same Census
+ *   file and Mexico from Natural Earth (10m), drawn flat, so the only blue on
+ *   the map is water. Lakes and reservoirs over LAKE_MIN_M2 from Census areal
+ *   hydrography.
  * - Fire zones: CAL FIRE / State Fire Marshal Fire Hazard Severity Zones, the
  *   2025 zones on city and county land (LRA) and the zones on state land (SRA),
  *   Moderate / High / Very High. Slivers under MIN_FIRE_M2 are dropped.
@@ -29,7 +36,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(here, "ins-map-geo.json");
 const UNIT_M = 100;
 const ZCTA = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/PUMA_TAD_TAZ_UGA_ZCTA/MapServer/1/query";
-const STATE = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/0/query";
+const STATE = "https://tigerweb.geo.census.gov/arcgis/rest/services/Generalized_ACS2023/State_County/MapServer/7/query"; // States 500K
+const HYDRO = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Hydro/MapServer/1/query";
+const MEXICO = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson";
+const NEIGHBORS = ["OR", "NV", "AZ", "ID", "UT"];
+const LAKE_MIN_M2 = 8000000;  // 8 km² a piece
+const CTX_OFFSET_M = 300;
 const CALFIRE = "https://services1.arcgis.com/jUJYIo9tSA7EHvfZ/ArcGIS/rest/services";
 const FIRE = [
   { url: `${CALFIRE}/FHSALRA25_v1_All/FeatureServer/0/query`, field: "FHSZ" },
@@ -76,6 +88,22 @@ const stateFeats = await allFeatures(STATE, {
   where: "STUSAB = 'CA'", outFields: "STUSAB", returnGeometry: "true",
   maxAllowableOffset: String(ZIP_OFFSET_M), geometryPrecision: "0",
 }, 10);
+console.log("Neighboring states, lakes (Census), Mexico (Natural Earth)");
+const ctxFeats = await allFeatures(STATE, {
+  where: `STUSAB IN (${NEIGHBORS.map((n) => `'${n}'`).join(",")})`, outFields: "STUSAB", returnGeometry: "true",
+  maxAllowableOffset: String(CTX_OFFSET_M), geometryPrecision: "0",
+}, 10);
+const lakeFeats = await allFeatures(HYDRO, {
+  where: `MTFCC IN ('H2030','H2040') AND AREAWATER > ${LAKE_MIN_M2}`, outFields: "NAME", returnGeometry: "true",
+  geometry: "-125,32,-113.5,42.5", geometryType: "esriGeometryEnvelope", inSR: "4326", spatialRel: "esriSpatialRelIntersects",
+  maxAllowableOffset: String(ZIP_OFFSET_M), geometryPrecision: "0",
+}, 200);
+const mexicoLL = await (async () => {
+  const r = await fetch(MEXICO);
+  if (!r.ok) throw new Error(`Natural Earth: HTTP ${r.status}`);
+  const f = (await r.json()).features.find((x) => x.properties.ADM0_A3 === "MEX");
+  return f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
+})();
 console.log("Fire zones (CAL FIRE)");
 const fires = [];
 for (const f of FIRE) {
@@ -131,6 +159,29 @@ const albers = (lng, lat) => {
   const rho = (A * Math.sqrt(C - N * q(rad(lat)))) / N, th = N * rad(lng + 120);
   return [rho * Math.sin(th), RHO0 - rho * Math.cos(th) - 4000000];
 };
+// Mexico, cut to the box around the border (Sutherland-Hodgman) and projected.
+const BOX = { w: -119.5, e: -112, s: 29.5, n: 33.5 };
+function clipRing(ring) {
+  const edges = [
+    [(p) => p[0] >= BOX.w, (a, b) => [BOX.w, a[1] + ((b[1] - a[1]) * (BOX.w - a[0])) / (b[0] - a[0])]],
+    [(p) => p[0] <= BOX.e, (a, b) => [BOX.e, a[1] + ((b[1] - a[1]) * (BOX.e - a[0])) / (b[0] - a[0])]],
+    [(p) => p[1] >= BOX.s, (a, b) => [a[0] + ((b[0] - a[0]) * (BOX.s - a[1])) / (b[1] - a[1]), BOX.s]],
+    [(p) => p[1] <= BOX.n, (a, b) => [a[0] + ((b[0] - a[0]) * (BOX.n - a[1])) / (b[1] - a[1]), BOX.n]],
+  ];
+  let out = ring;
+  for (const [inside, cut] of edges) {
+    const src = out; out = [];
+    for (let i = 0; i < src.length; i++) {
+      const a = src[i], b = src[(i + 1) % src.length];
+      if (inside(a)) { out.push(a); if (!inside(b)) out.push(cut(a, b)); }
+      else if (inside(b)) out.push(cut(a, b));
+    }
+    if (!out.length) break;
+  }
+  return out;
+}
+const mexicoRings = mexicoLL.map((poly) => clipRing(poly[0])).filter((r) => r.length > 2).map((r) => r.map(([lng, lat]) => albers(lng, lat)));
+
 const CITIES = [
   ["Los Angeles", -118.2437, 34.0522, 1], ["San Diego", -117.1611, 32.7157, 1], ["San Jose", -121.8863, 37.3382, 1],
   ["San Francisco", -122.4194, 37.7749, 1], ["Fresno", -119.7871, 36.7378, 1], ["Sacramento", -121.4944, 38.5816, 1],
@@ -144,14 +195,23 @@ const CITIES = [
   ["Ventura", -119.2290, 34.2746, 2], ["Temecula", -117.1484, 33.4936, 3], ["Santa Cruz", -122.0308, 36.9741, 2],
 ].map(([name, lng, lat, rank]) => { const [x, y] = albers(lng, lat); return { name, x: px(x), y: py(y), rank }; });
 
+// Names on the map outside California, and on the water.
+const PLACES = [
+  ["Pacific Ocean", -124.9, 37.3, "sea"], ["Nevada", -117.2, 39.3, "land"], ["Oregon", -121.4, 42.45, "land"],
+  ["Arizona", -113.9, 34.2, "land"], ["Mexico", -116.1, 32.2, "land"],
+].map(([name, lng, lat, kind]) => { const [x, y] = albers(lng, lat); return { name, x: px(x), y: py(y), kind }; });
+
 const have = new Set(allInsuranceZips().map((z) => z.zip));
 const zips = zctas.map((z) => ({ z: z.attributes.ZCTA5, d: encode(z.geometry?.rings || []) })).filter((z) => z.d);
 const fireBy = { 1: [], 2: [], 3: [] };
 for (const f of fires) if (fireBy[f.cls]) { const d = encode(f.rings); if (d) fireBy[f.cls].push(d); }
 const out = {
-  source: "U.S. Census Bureau TIGERweb 2020 ZIP Code Tabulation Areas and state boundary; CAL FIRE Office of the State Fire Marshal Fire Hazard Severity Zones (LRA 2025, SRA)",
+  source: "U.S. Census Bureau TIGERweb 2020 ZIP Code Tabulation Areas, 2023 cartographic state boundaries and areal hydrography; Natural Earth (Mexico); CAL FIRE Office of the State Fire Marshal Fire Hazard Severity Zones (LRA 2025, SRA)",
   width: px(maxX), height: py(minY),
   land: encode(stateFeats.flatMap((f) => f.geometry?.rings || [])),
+  around: encode([...ctxFeats.flatMap((f) => f.geometry?.rings || []), ...mexicoRings]),
+  lakes: encode(lakeFeats.flatMap((f) => f.geometry?.rings || [])),
+  places: PLACES,
   zips, fire: fireBy, cities: CITIES,
 };
 writeFileSync(OUT, JSON.stringify(out));
