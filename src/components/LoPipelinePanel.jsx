@@ -278,7 +278,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
       </div>
 
       {/* Stat tiles — glass (chrome-level summary, not dense data) */}
-      <div style={{ display: "flex", gap: 10, flexWrap: isDesktop ? "nowrap" : "wrap", marginBottom: 14 }}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
         {[
           ["Live", loading && !data ? "…" : String(liveCount)],
           ["Pre-Approved", loading && !data ? "…" : (data && !Array.isArray(data.leads) ? "—" : String(preCount))],
