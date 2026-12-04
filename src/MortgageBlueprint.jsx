@@ -11548,6 +11548,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    onApply={applyMismoImport}
    existing={{ assets, debts, reos }}
    afterArive={mismoAfterArive}
+   ariveUrl={!isBorrower ? clientAriveUrl : ""}
+   clientName={(() => { const n = String(activeBorrower?.name || "").trim(); return (n.includes(",") ? n.split(",")[1] : n).trim().split(/\s+/)[0] || ""; })()}
    T={T} fmt={fmt}
   />}
   {importAriveOpen && <ImportAriveModal

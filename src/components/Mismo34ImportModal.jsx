@@ -16,6 +16,8 @@ import { FONT, MONO } from "../lib/fonts.js";
  *   afterArive — borrower name when this opens as step 2 of Import from Arive
  *   (null from Assets/Debts): retitles it, makes Cancel "Skip for now", and
  *   warns when the file's borrowers don't include that name.
+ *   ariveUrl, clientName — the open client's file in Arive: a button that
+ *   opens it in its own window. No link, no button.
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -34,7 +36,17 @@ export const fileMatchesBorrower = (expected, fileBorrowers) => {
   return fileBorrowers.some((b) => nameWords(b).some((w) => want.has(w)));
 };
 
-export default function Mismo34ImportModal({ open, onClose, onApply, existing, T, fmt, afterArive = null }) {
+// The client's Arive file in a window of its own (Chris 2026-12-03), so the
+// 3.4 can be exported there and dragged straight onto this pop-up. A plain
+// link underneath, so a blocked pop-up still opens it in a tab.
+const openAriveWindow = (e, url) => {
+  const sw = window.screen?.availWidth || 1440, sh = window.screen?.availHeight || 900;
+  const w = Math.min(1400, Math.max(900, sw - 160)), h = Math.min(1000, Math.max(640, sh - 120));
+  const win = window.open(url, "bp_arive_file", `popup=yes,width=${w},height=${h},left=${Math.max(0, sw - w - 40)},top=40`);
+  if (win) { e.preventDefault(); try { win.opener = null; win.focus(); } catch { /* cross-origin: fine */ } }
+};
+
+export default function Mismo34ImportModal({ open, onClose, onApply, existing, T, fmt, afterArive = null, ariveUrl = "", clientName = "" }) {
   const [parsed, setParsed] = useState(null);
   const [fileName, setFileName] = useState("");
   const [err, setErr] = useState(null);
@@ -114,6 +126,14 @@ export default function Mismo34ImportModal({ open, onClose, onApply, existing, T
           Fills Assets, Debts, and REO from the 1003. In Arive, export the loan as <span style={{ color: T.textSecondary, fontWeight: 600 }}>Fannie Mae 3.4</span>.{" "}
           <span style={{ color: T.textSecondary, fontWeight: 600 }}>The file stays on this device. SSNs and account numbers are never read.</span>
         </div>
+
+        {ariveUrl && (
+          <a href={ariveUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => openAriveWindow(e, ariveUrl)}
+            style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, boxSizing: "border-box", width: "100%", padding: 12, borderRadius: 9999, marginBottom: 12, border: `1px solid ${T.blue}`, color: T.blue, background: "transparent", fontFamily: FONT, fontWeight: 700, fontSize: 14, textDecoration: "none" }}>
+            <Icon name="maximize" size={14} />
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Open {clientName ? `${clientName}'s` : "the"} file in Arive</span>
+          </a>
+        )}
 
         <input ref={inputRef} type="file" accept=".xml,text/xml,application/xml" style={{ display: "none" }}
           onChange={(e) => { readFile(e.target.files?.[0]); e.target.value = ""; }} />
