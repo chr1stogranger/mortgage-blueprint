@@ -199,7 +199,9 @@ describe("helpers", () => {
     expect(scripts.filter(([, attrs]) => attrs === ' type="module" src="/seo/ll-calc.js"').length).toBe(1);
     // Plus the analytics loader (also external): public/va.js.
     expect(scripts.filter(([, attrs]) => attrs === ' defer src="/va.js"').length).toBe(1);
-    const ld = scripts.filter(([, attrs]) => !attrs.includes("module") && !attrs.includes("va.js"));
+    // Plus the one-liner that marks a page framed in Blueprint's side panel (external too).
+    expect(scripts.filter(([, attrs]) => attrs === ' src="/seo/in-panel.js"').length).toBe(1);
+    const ld = scripts.filter(([, attrs]) => !attrs.includes("module") && !attrs.includes("va.js") && !attrs.includes("in-panel.js"));
     expect(ld.length).toBe(2);
     for (const [, attrs, body] of ld) {
       expect(attrs).toBe(' type="application/ld+json"');
@@ -665,6 +667,8 @@ describe("California home insurance page", () => {
     expect(html).toContain('class="taxhub inshub"');
     expect(html.match(/POWERED BY REALSTACK/g)).toHaveLength(1);
     expect(html).not.toMatch(/Focus Mortgage/);
+    // Framed in Blueprint's side panel, the page drops its header and breadcrumbs.
+    expect(html).toContain('<script src="/seo/in-panel.js"></script>');
     // The year is said out loud: these are the newest published figures, not this year's.
     expect(html).toContain('<p class="hub-year"><b>2023 data</b> The most recent year the California Department of Insurance has published.</p>');
   });

@@ -22,6 +22,11 @@ export const LL_CALC_JS = "/seo/ll-calc.js";
 export const LL_DATA_JSON = "/seo/loan-limits.json";
 export const LL_MAP_JS = "/seo/ll-map.js";
 export const LL_MAP_JSON = "/seo/ll-map-geo.json";
+// One line, run before the page paints: framed (Blueprint's side panel), the
+// page marks itself so the stylesheet can drop its header. External, like
+// every script here (the pages carry no inline code).
+export const IN_PANEL_JS = "/seo/in-panel.js";
+export const IN_PANEL_SRC = 'if (self !== top) document.documentElement.classList.add("in-panel");\n';
 export const INS_MAP_JS = "/seo/ins-map.js";
 export const INS_DATA_JSON = "/seo/ca-home-insurance.json";
 export const INS_MAP_JSON = "/seo/ins-map-geo.json";
@@ -284,6 +289,7 @@ ${page.sections.map(section).join("\n")}
   return `<!doctype html>
 <html lang="en">
 <head>
+<script src="${IN_PANEL_JS}"></script>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${esc(page.title)}</title>
@@ -677,6 +683,25 @@ footer.site p { color: var(--text3); }
   .hub-stat .k { font-size: 11px; }
   .hub-stat strong { font-size: 40px; }
   .hub-stat .s { font-size: 14px; }
+}
+/* Framed in Blueprint's side panel: the panel has its own switch between the three sites, so the site header and the breadcrumbs go,
+   and so do the buttons that open Blueprint (it is already open). The map sits beside the calculator once the panel is 700px wide. */
+.in-panel header.site, .in-panel .crumbs, .in-panel a.hub-bill[href^="/"], .in-panel a.hub-bill[href^="https://blueprint.realstack.app"] { display: none; }
+.in-panel .taxhub { --hub-head: 0px; --hub-gut: 16px; }
+@media (min-width: 700px) and (max-width: 1080px) {
+  .in-panel .hub-stage { grid-template-columns: minmax(310px, 43%) minmax(0, 1fr); gap: 14px; }
+  .in-panel .hub-calc { min-height: var(--hub-screen); }
+  .in-panel .hub-calc h1 { font-size: 24px; }
+  .in-panel .hub-map { height: auto; }
+  .in-panel .taxhub .taxmap { position: absolute; inset: 0; height: auto; }
+  .in-panel .hub-stat strong { font-size: 26px; }
+  .in-panel .hub-stats { gap: 10px; }
+  .in-panel .hub-stat + .hub-stat { padding-left: 10px; }
+  .in-panel .hub-answer { padding: 12px 12px 10px; }
+  .in-panel .hub-fields { grid-template-columns: minmax(0, 1fr); }
+  .in-panel .m-stamp { width: 150px; padding: 8px 11px 9px; }
+  .in-panel .m-stamp strong { font-size: 32px; }
+  .in-panel .m-stamp span, .in-panel .m-stamp small { font-size: 10.5px; }
 }
 @media (scripting: none) {
   .hub-stage { grid-template-columns: minmax(0, 640px); justify-content: center; }

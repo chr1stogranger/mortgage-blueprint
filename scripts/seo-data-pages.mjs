@@ -14,7 +14,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { buildSite, parseLimitSource } from "./seo-data/model.js";
-import { renderPage, renderCss, CSS_PATH, TAX_CALC_JS, TAX_DATA_JSON, TAX_MAP_JS, TAX_MAP_JSON, LL_CALC_JS, LL_DATA_JSON, LL_MAP_JS, LL_MAP_JSON, INS_MAP_JS, INS_DATA_JSON, INS_MAP_JSON } from "./seo-data/render.js";
+import { renderPage, renderCss, CSS_PATH, TAX_CALC_JS, TAX_DATA_JSON, TAX_MAP_JS, TAX_MAP_JSON, LL_CALC_JS, LL_DATA_JSON, LL_MAP_JS, LL_MAP_JSON, INS_MAP_JS, INS_DATA_JSON, INS_MAP_JSON, IN_PANEL_JS, IN_PANEL_SRC } from "./seo-data/render.js";
 
 const now = new Date().toISOString().slice(0, 10);
 const limitSource = parseLimitSource(readFileSync("src/data/loanLimits.js", "utf8"));
@@ -42,6 +42,7 @@ write(`dist${LL_DATA_JSON}`, JSON.stringify(llData));
 write(`dist${LL_MAP_JS}`, readFileSync("scripts/seo-data/ll-map.client.js", "utf8"));
 write(`dist${LL_MAP_JSON}`, readFileSync("scripts/seo-data/ll-map-geo.json", "utf8"));
 // The home insurance page: its map script, the ZIP figures and the ZIP / fire-zone geometry (seo-data/build-ins-map.mjs).
+write(`dist${IN_PANEL_JS}`, IN_PANEL_SRC);
 write(`dist${INS_MAP_JS}`, readFileSync("scripts/seo-data/ins-map.client.js", "utf8"));
 write(`dist${INS_DATA_JSON}`, JSON.stringify(insData));
 write(`dist${INS_MAP_JSON}`, readFileSync("scripts/seo-data/ins-map-geo.json", "utf8"));

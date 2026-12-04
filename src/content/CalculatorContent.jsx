@@ -1121,15 +1121,15 @@ export default function CalculatorContent(props) {
          : calc.vaFundingFee > 0 ? { t: `${fmt(calc.loan)} with VA fee` }
          : fixedFirst ? { t: "first lien" }
          : calc.loanCategory && calc.loanCategory !== "Conforming" ? { t: calc.loanCategory } : null;
-        // "Limits" opens the county's loan limits beside the Blueprint, in the
+        // "Loan limits" opens the county's loan limits beside the Blueprint, in the
         // panel the tax site uses (Chris 2026-12-03).
         const limitsLink = (
          <button type="button" onClick={() => openSite("limits", loanLimitsPath(propertyState, propertyCounty))} title="Conforming, high-balance and FHA loan limits for the county"
-          style={{ marginLeft: loanThree ? "auto" : 10, background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 12, fontWeight: 600, fontFamily: FONT, color: T.blue, whiteSpace: "nowrap" }}>
-          Limits
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 11.5, fontWeight: 600, lineHeight: "14px", fontFamily: FONT, color: T.blue, whiteSpace: "nowrap" }}>
+          Loan limits
          </button>
         );
-        const label = (<>Loan Amount{salesPrice > 0 && <span style={{ marginLeft: 4, fontWeight: 700, color: T.text }}>· {flipS ? `${pct(flipS.ltc, 0)} LTC` : `${pct(calc.ltv, 0)} LTV`}</span>}{limitsLink}</>);
+        const label = (<>Loan Amount{salesPrice > 0 && <span style={{ marginLeft: 4, fontWeight: 700, color: T.text }}>· {flipS ? `${pct(flipS.ltc, 0)} LTC` : `${pct(calc.ltv, 0)} LTV`}</span>}</>);
         const labelStyle = { display: "flex", alignItems: "center", fontSize: 13, fontWeight: 500, color: T.textSecondary, fontFamily: FONT, whiteSpace: "nowrap" };
         const tagStyle = { fontSize: 11.5, fontWeight: 600, lineHeight: "14px", color: (tag && tag.c) || T.textTertiary, fontFamily: FONT, whiteSpace: "nowrap" };
         const box = <Inp value={base} onChange={setLoanAmt} prefix="$" step={1000} max={salesPrice > 0 ? salesPrice : 0} readOnly={fixedFirst || !(salesPrice > 0)} rightSlot={lockBtn} ariaLabel="Loan amount" />;
@@ -1140,6 +1140,8 @@ export default function CalculatorContent(props) {
           <div style={{ ...labelStyle, marginBottom: 6, height: 22 }}>{label}</div>
           {box}
           {tag && <div style={{ ...tagStyle, position: "absolute", left: 2, bottom: -2 }}>{tag.t}</div>}
+          {/* On the line under the box, opposite the category: the label row has no room (it ran into "80% LTV"). */}
+          <div style={{ position: "absolute", right: 2, bottom: -2, display: "flex" }}>{limitsLink}</div>
          </div>
         ) : (
          // Too narrow for three: the label takes the left half and the box
@@ -1147,7 +1149,7 @@ export default function CalculatorContent(props) {
          <div data-field="calc-loan-amount" style={{ gridColumn: "1 / -1", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 12, alignItems: "center" }}>
           <div style={{ minWidth: 0, marginBottom: 14 }}>
            <div style={labelStyle}>{label}</div>
-           {tag && <div style={{ ...tagStyle, marginTop: 2 }}>{tag.t}</div>}
+           <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 2 }}>{tag && <span style={tagStyle}>{tag.t}</span>}{limitsLink}</div>
           </div>
           {box}
          </div>

@@ -615,8 +615,12 @@
 - Open it with `openSite(site, path)`: the panel on blueprint.realstack.app, a
   new tab where the pages can't be framed (the phone app, localhost). Entry
   points: Tax's "All cities' rates", "Insurance map" in the Insurance Annual
-  line and the Side Notes Insurance card, and **Limits** on the Loan Amount
-  label.
+  line and the Side Notes Insurance card, and **Loan limits** on the line
+  under the Loan Amount box (the label row has no room for it).
+- **Framed, the pages drop their own chrome** (`html.in-panel`, set by a
+  one-line script in each page's head): no site header, no breadcrumbs, no
+  "open in Mortgage Blueprint" button. From 700px of panel the map sits
+  beside the calculator; narrower, it stacks under it.
 - Each page opens on the scenario (`src/lib/seoPaths.js`): tax `?city=&price=
   &ex=`, insurance `?zip=`, loan limits `/loan-limits/<state>/?county=&price=
   &down=`. Price changes reload it after the typing stops.
