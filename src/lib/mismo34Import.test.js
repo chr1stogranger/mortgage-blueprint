@@ -222,9 +222,9 @@ describe("parseMismo34", () => {
 describe("mergeMismoImport", () => {
   it("appends new rows and is a no-op on re-import", () => {
     const first = mergeMismoImport({ assets: [], debts: [], reos: [] }, parsed);
-    expect(first.added).toEqual({ assets: 2, debts: 5, reos: 2 });
+    expect(first.added).toEqual({ assets: 2, debts: 5, reos: 2, scores: 0 });
     const again = mergeMismoImport(first, parseMismo34(XML, { seed: 5000 }));
-    expect(again.added).toEqual({ assets: 0, debts: 0, reos: 0 });
+    expect(again.added).toEqual({ assets: 0, debts: 0, reos: 0, scores: 0 });
     expect(again.debts).toHaveLength(5);
   });
 
@@ -233,5 +233,36 @@ describe("mergeMismoImport", () => {
     const out = mergeMismoImport({ assets: [], debts: [], reos: [existing] }, parsed);
     expect(out.added.reos).toBe(1);
     expect(out.debts.filter((d) => d.linkedReoId === "42").map((d) => d.type)).toEqual(["Mortgage", "HELOC"]);
+  });
+});
+
+describe("credit scores", () => {
+  const score = (bureau, value, extra = "") => `<CREDIT_SCORE><CREDIT_SCORE_DETAIL><CreditRepositorySourceType>${bureau}</CreditRepositorySourceType><CreditScoreDate>2026-11-20</CreditScoreDate><CreditScoreValue>${value}</CreditScoreValue>${extra}</CREDIT_SCORE_DETAIL></CREDIT_SCORE>`;
+  const withScores = XML
+    .replace("<BorrowerClassificationType>Primary</BorrowerClassificationType></BORROWER_DETAIL>",
+      `<BorrowerClassificationType>Primary</BorrowerClassificationType></BORROWER_DETAIL><CREDIT_SCORES>${score("Experian", 742)}${score("TransUnion", 731)}${score("Equifax", 758)}${score("Equifax", 9002)}</CREDIT_SCORES>`)
+    .replace("<BorrowerClassificationType>Secondary</BorrowerClassificationType></BORROWER_DETAIL>",
+      `<BorrowerClassificationType>Secondary</BorrowerClassificationType></BORROWER_DETAIL><CREDIT_SCORES>${score("Equifax", 705)}${score("Experian", 690, "<CreditScoreModelNameType>Other</CreditScoreModelNameType><CreditScoreModelNameTypeOtherDescription>VantageScore 4.0</CreditScoreModelNameTypeOtherDescription>")}</CREDIT_SCORES>`);
+  const p = parseMismo34(withScores, { seed: 1000 });
+
+  it("is null when the file carries no scores", () => {
+    expect(parsed.creditReport).toBeNull();
+    expect(mergeMismoImport({}, parsed).added.scores).toBe(0);
+  });
+  it("reads each borrower's bureaus, primary on top and the other under co", () => {
+    expect(p.creditReport.ex).toEqual({ fico: 742, vantage: 0, pulled: "2026-11-20" });
+    expect(p.creditReport.tu.fico).toBe(731);
+    expect(p.creditReport.eq.fico).toBe(758); // the out-of-range 9002 is ignored
+    expect(p.creditReport.co.eq.fico).toBe(705);
+    expect(p.creditReport.co.ex).toEqual({ fico: 0, vantage: 690, pulled: "2026-11-20" });
+  });
+  it("merges over typed scores, keeps what the file lacks, and gives the qualifying score", () => {
+    const m = mergeMismoImport({ creditReport: { pull: "hard", ex: { fico: 700, vantage: 0, pulled: "2026-01-01" }, tu: { fico: 0, vantage: 650, pulled: "" }, eq: {} } }, p);
+    expect(m.creditReport.ex.fico).toBe(742);
+    expect(m.creditReport.tu).toEqual({ fico: 731, vantage: 650, pulled: "2026-11-20" });
+    expect(m.creditReport.pull).toBe("hard");
+    expect(m.qualifyingScore).toBe(705); // lower of 742 (middle of three) and 705 (only one)
+    expect(m.added.scores).toBe(5);
+    expect(mergeMismoImport({ creditReport: m.creditReport }, p).added.scores).toBe(0);
   });
 });

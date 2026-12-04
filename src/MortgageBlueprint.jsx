@@ -2499,6 +2499,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   setAssets(merged.assets);
   setDebts(merged.debts);
   setReos(merged.reos);
+  // Credit scores, when the file has them: the Credit Report card, and the
+  // qualifying score into Middle FICO (unless the loan officer locked it).
+  if (merged.added.scores > 0) {
+   setCreditReport(merged.creditReport);
+   if (merged.qualifyingScore > 0) setCreditScoreUi(merged.qualifyingScore);
+  }
   if (merged.added.debts > 0) setDebtFree(false);
   if (merged.reos.length > 0) setOwnsProperties(true);
   setMismoImportOpen(false);
@@ -11548,7 +11554,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    open={mismoImportOpen}
    onClose={() => { setMismoImportOpen(false); setMismoAfterArive(null); }}
    onApply={applyMismoImport}
-   existing={{ assets, debts, reos }}
+   existing={{ assets, debts, reos, creditReport }}
    afterArive={mismoAfterArive}
    ariveUrl={!isBorrower ? clientAriveUrl : ""}
    clientName={(() => { const n = String(activeBorrower?.name || "").trim(); return (n.includes(",") ? n.split(",")[1] : n).trim().split(/\s+/)[0] || ""; })()}

@@ -74,9 +74,9 @@ export default function Mismo34ImportModal({ open, onClose, onApply, existing, T
       .finally(() => setReading(false));
   };
 
-  const added = merged?.added || { assets: 0, debts: 0, reos: 0 };
+  const added = merged?.added || { assets: 0, debts: 0, reos: 0, scores: 0 };
   const skipped = merged?.skipped || { assets: 0, debts: 0, reos: 0 };
-  const nothingNew = merged && added.assets + added.debts + added.reos === 0;
+  const nothingNew = merged && added.assets + added.debts + added.reos + (added.scores || 0) === 0;
   const newAssets = merged ? merged.assets.slice(merged.assets.length - added.assets) : [];
   const newDebts = merged ? merged.debts.slice(merged.debts.length - added.debts) : [];
   const newReos = merged ? merged.reos.slice(merged.reos.length - added.reos) : [];
@@ -123,7 +123,7 @@ export default function Mismo34ImportModal({ open, onClose, onApply, existing, T
           </div>
         )}
         <div style={{ fontSize: 12.5, color: T.textTertiary, fontFamily: FONT, marginBottom: 14, lineHeight: 1.5 }}>
-          Fills Assets, Debts, and REO from the 1003. In Arive, export the loan as <span style={{ color: T.textSecondary, fontWeight: 600 }}>Fannie Mae 3.4</span>.{" "}
+          Fills Assets, Debts, and REO from the 1003, and credit scores when the file has them. In Arive, export the loan as <span style={{ color: T.textSecondary, fontWeight: 600 }}>Fannie Mae 3.4</span>.{" "}
           <span style={{ color: T.textSecondary, fontWeight: 600 }}>The file stays on this device. SSNs and account numbers are never read.</span>
         </div>
 
@@ -170,6 +170,9 @@ export default function Mismo34ImportModal({ open, onClose, onApply, existing, T
               afterArive && !fileMatchesBorrower(afterArive, parsed.borrowers)
                 ? <span style={{ color: T.red, fontWeight: 600 }}>This file doesn't look like {afterArive}'s. Check you exported the right loan.</span>
                 : null)}
+            {parsed.creditReport && row("Credit",
+              added.scores ? `${plural(added.scores, "score", "scores")}${merged.qualifyingScore ? ` · qualifying ${merged.qualifyingScore}` : ""}` : "Already in this scenario",
+              added.scores && merged.qualifyingScore ? "Fills the Credit Report card and sets Middle FICO" : null)}
             {row("Assets",
               added.assets ? `${plural(added.assets, "account", "accounts")} · ${fmt(assetTotal)}` : "None to add",
               skipNote(skipped.assets))}

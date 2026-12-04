@@ -25,6 +25,8 @@ import { safeName } from "./arivePrefill.js";
 // about, no DTD entities. Names are reduced to local names (prefix dropped).
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+import { BUREAUS, cleanReport, loanQualifyingScore } from "./creditReport.js";
+
 const decode = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) => {
   if (e[0] === "#") {
     const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
@@ -150,6 +152,28 @@ function reoOccupancy(current, intended, disposition, isSubject) {
 
 // ── Parser ──────────────────────────────────────────────────────────────────
 
+// One borrower's bureau scores, from the CREDIT_SCORE containers under their
+// PARTY (MISMO 3.4: CreditScoreValue, CreditRepositorySourceType,
+// CreditScoreDate, CreditScoreModelNameType). Shape is creditReport.js's:
+// { ex: { fico, vantage, pulled }, tu, eq }. A file with no scores gives {}.
+const BUREAU_KEY = [[/experian/i, "ex"], [/trans\s*union/i, "tu"], [/equifax/i, "eq"]];
+function creditScoresOf(party) {
+  const out = {};
+  for (const cs of findAll(party, "CREDIT_SCORE")) {
+    const d = kid(cs, "CREDIT_SCORE_DETAIL") || cs;
+    const value = Math.round(num(d, "CreditScoreValue"));
+    const key = BUREAU_KEY.find(([re]) => re.test(txt(d, "CreditRepositorySourceType")))?.[1];
+    if (!key || !(value >= 300 && value <= 850)) continue;
+    const model = `${txt(d, "CreditScoreModelNameType")} ${txt(d, "CreditScoreModelNameTypeOtherDescription")}`;
+    const kind = /vantage/i.test(model) ? "vantage" : "fico";
+    const pulled = (txt(d, "CreditScoreDate").match(/^\d{4}-\d{2}-\d{2}/) || [""])[0];
+    const slot = (out[key] ||= { fico: 0, vantage: 0, pulled: "" });
+    slot[kind] = value;
+    if (pulled && pulled > slot.pulled) slot.pulled = pulled;
+  }
+  return out;
+}
+
 export class MismoImportError extends Error {}
 
 /**
@@ -179,6 +203,7 @@ export function parseMismo34(xmlText, { seed = Date.now() } = {}) {
       const first = txt(party, "INDIVIDUAL", "NAME", "FirstName");
       const last = txt(party, "INDIVIDUAL", "NAME", "LastName");
       borrowerRoles.push({
+        scores: creditScoresOf(party),
         label: role.attrs.label || "",
         primary: /primary/i.test(txt(role, "BORROWER", "BORROWER_DETAIL", "BorrowerClassificationType")),
         name: [first, last].filter(Boolean).join(" "),
@@ -326,7 +351,11 @@ export function parseMismo34(xmlText, { seed = Date.now() } = {}) {
 
   if (reos.some((r) => r.reoTax > 0)) notes.push("Taxes, insurance and HOA come over as one total in each property's Tax field.");
 
-  return { assets, debts, reos, borrowers: borrowerRoles.map((r) => r.name).filter(Boolean), notes };
+  // Credit scores (Chris 2026-12-03), when the file carries them: borrower 1's
+  // bureaus on top, borrower 2's under `co`. null when the file has none.
+  const creditReport = cleanReport({ ...(borrowerRoles[0]?.scores || {}), ...(borrowerRoles[1] ? { co: borrowerRoles[1].scores } : {}) });
+
+  return { assets, debts, reos, creditReport, borrowers: borrowerRoles.map((r) => r.name).filter(Boolean), notes };
 }
 
 // ── Merge into an open scenario ─────────────────────────────────────────────
@@ -357,11 +386,28 @@ export function mergeMismoImport(current, parsed) {
   const newDebts = parsed.debts
     .filter((d) => !debtsHave.has(debtKey(d)))
     .map((d) => (reoIdMap.has(d.linkedReoId) ? { ...d, linkedReoId: reoIdMap.get(d.linkedReoId) } : d));
+  // Credit scores: the file's score wins bureau by bureau; a bureau the file
+  // doesn't have keeps what was typed. `scores` counts the ones that change.
+  let scores = 0;
+  const mergeOne = (have, got) => Object.fromEntries(BUREAUS.map(({ key }) => {
+    const h = have?.[key] || {}, g = got?.[key] || {};
+    const next = { fico: g.fico || h.fico || 0, vantage: g.vantage || h.vantage || 0, pulled: g.fico || g.vantage ? (g.pulled || "") : (h.pulled || "") };
+    if (next.fico !== (h.fico || 0)) scores += 1;
+    if (next.vantage !== (h.vantage || 0)) scores += 1;
+    return [key, next];
+  }));
+  const haveCr = current.creditReport || null;
+  const gotCr = parsed.creditReport || null;
+  const creditReport = gotCr
+    ? cleanReport({ ...mergeOne(haveCr, gotCr), ...(haveCr?.pull ? { pull: haveCr.pull } : {}), ...(haveCr?.co || gotCr.co ? { co: mergeOne(haveCr?.co, gotCr.co) } : {}) })
+    : haveCr;
   return {
+    creditReport,
+    qualifyingScore: scores > 0 ? loanQualifyingScore(creditReport).score : 0,
     assets: [...cur.assets, ...newAssets],
     debts: [...cur.debts, ...newDebts],
     reos: [...cur.reos, ...newReos],
-    added: { assets: newAssets.length, debts: newDebts.length, reos: newReos.length },
+    added: { assets: newAssets.length, debts: newDebts.length, reos: newReos.length, scores },
     skipped: {
       assets: parsed.assets.length - newAssets.length,
       debts: parsed.debts.length - newDebts.length,
