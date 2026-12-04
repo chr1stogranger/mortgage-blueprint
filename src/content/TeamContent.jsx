@@ -170,7 +170,7 @@ function CanOpen({ T }) {
 // ─── Main tab ────────────────────────────────────────────────────────────────
 export default function TeamContent({
   T, isDesktop, isBorrower, isCloud, isRefi, activeBorrower, borrowerMode, auth,
-  Hero, Card, Sec, Note, TextInp, onRenameClient,
+  Hero, Card, Sec, Note, TextInp, onRenameClient, onUpdateClientContact,
 }) {
   const borrowerId = isBorrower ? borrowerMode?.borrower?.id : activeBorrower?.id;
 
@@ -186,6 +186,22 @@ export default function TeamContent({
   const [editingRole, setEditingRole] = useState(null);
   const [editingName, setEditingName] = useState(false);   // inline-edit the client's name
   const [nameDraft, setNameDraft] = useState("");
+  // The client's own email and phone (Chris 2026-12-03): typed here, saved to
+  // the client when the box is left. Drafts follow the open client.
+  const [contactDraft, setContactDraft] = useState({ email: "", phone: "" });
+  const [contactMsg, setContactMsg] = useState("");
+  useEffect(() => {
+    setContactDraft({ email: activeBorrower?.email || "", phone: activeBorrower?.phone ? fmtPhone(activeBorrower.phone) : "" });
+    setContactMsg("");
+  }, [activeBorrower?.id, activeBorrower?.email, activeBorrower?.phone]);
+  const saveContact = async (field) => {
+    if (!onUpdateClientContact) return;
+    // The phone box shows the number formatted: same digits, nothing to save.
+    const digits = (v) => String(v || "").replace(/\D/g, "");
+    if (field === "phone" && digits(contactDraft.phone) === digits(activeBorrower?.phone)) return;
+    const msg = await onUpdateClientContact({ [field]: contactDraft[field] });
+    setContactMsg(msg || "");
+  };
   const saveTimer = useRef(null);
   const loadedRef = useRef(false);
 
@@ -462,7 +478,26 @@ export default function TeamContent({
                   )}
                 </div>
               )}
-              {(activeBorrower?.phone || activeBorrower?.email) && (
+              {onUpdateClientContact && isCloud && activeBorrower?.id ? (
+                <div style={{ marginTop: 10 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", columnGap: 10 }}>
+                    <div onBlur={() => saveContact("email")} onKeyDown={e => { if (e.key === "Enter") e.target.blur?.(); }}>
+                      <TextInp label="Email" value={contactDraft.email} placeholder="name@email.com" inputMode="email"
+                        onChange={v => { setContactMsg(""); setContactDraft(d => ({ ...d, email: v })); }} sm />
+                    </div>
+                    <div onBlur={() => saveContact("phone")} onKeyDown={e => { if (e.key === "Enter") e.target.blur?.(); }}>
+                      <TextInp label="Phone" value={contactDraft.phone} placeholder="(555) 555-5555" inputMode="tel"
+                        onChange={v => setContactDraft(d => ({ ...d, phone: v }))} sm />
+                    </div>
+                  </div>
+                  {contactMsg && <div role="alert" style={{ fontSize: 12, color: T.red, fontFamily: FONT, marginTop: 2 }}>{contactMsg}</div>}
+                  {!activeBorrower?.email && !contactMsg && (
+                    <div style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginTop: 2, lineHeight: 1.5 }}>
+                      Add their email so they can sign in and open this Blueprint.
+                    </div>
+                  )}
+                </div>
+              ) : (activeBorrower?.phone || activeBorrower?.email) && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
                   {activeBorrower?.phone && <ContactPill T={T} icon="phone" href={`tel:${String(activeBorrower.phone).replace(/[^\d+]/g, "")}`} label={fmtPhone(activeBorrower.phone)} />}
                   {activeBorrower?.email && <ContactPill T={T} icon="mail" href={`mailto:${activeBorrower.email}`} label={activeBorrower.email} />}

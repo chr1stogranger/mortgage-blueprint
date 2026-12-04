@@ -107,7 +107,7 @@ import { armWorstCase, DEFAULT_ARM_CAPS } from "./lib/armWorstCase.js";
 import { cleanHunterKey, refiPrefillFromHandoff, canMarkOfferSent, estimateCurrentMi } from "./lib/refiHandoff.js";
 import { WorkspaceProvider, useWorkspace, WORKSPACE_MODES } from "./WorkspaceContext";
 import {
-  fetchBorrowers, fetchBorrowerById, createBorrower, updateBorrower, deleteBorrower,
+  fetchBorrowers, fetchBorrowerById, createBorrower, updateBorrower, deleteBorrower, findBorrowersByEmail,
   fetchRecentScenarios,
   fetchScenarios as apiFetchScenarios, createScenario as apiCreateScenario,
   updateScenario as apiUpdateScenario, deleteScenarioAPI,
@@ -4366,6 +4366,47 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    setActiveBorrower(prev => prev ? { ...prev, name: prevName } : prev);
    setBorrowerList(prev => prev.map(b => b.id === activeBorrower.id ? { ...b, name: prevName } : b));
    setCloudSyncStatus('error'); setTimeout(() => setCloudSyncStatus(''), 3000);
+  }
+ };
+
+ // The client's own email and phone, from the Team tab's Borrower card (Chris
+ // 2026-12-03: a client made without an email had no place to add one). The
+ // email is the client's sign-in to their Blueprint, so one already on another
+ // client is refused rather than shared. Returns an error message or "".
+ const handleUpdateClientContact = async ({ email, phone }) => {
+  if (!isCloud || isBorrower || !activeBorrower?.id) return "";
+  const patch = {};
+  if (email !== undefined) {
+   const e = String(email || '').trim();
+   if (!e || e.toLowerCase() === String(activeBorrower.email || '').toLowerCase()) { /* nothing to change */ }
+   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return "That doesn't look like an email address.";
+   else {
+    try {
+     const found = await findBorrowersByEmail(e);
+     const other = (Array.isArray(found) ? found : []).find(b => b.id !== activeBorrower.id);
+     if (other) return `${other.name || 'Another client'} already uses this email.`;
+    } catch { /* the lookup failing shouldn't block the save */ }
+    patch.email = e;
+   }
+  }
+  if (phone !== undefined) {
+   const ph = String(phone || '').trim();
+   if (ph !== String(activeBorrower.phone || '').trim()) patch.phone = ph;
+  }
+  if (!Object.keys(patch).length) return "";
+  const prev = { email: activeBorrower.email, phone: activeBorrower.phone };
+  const updated = { ...activeBorrower, ...patch };
+  setActiveBorrower(updated);
+  setBorrowerList(list => list.map(b => b.id === activeBorrower.id ? { ...b, ...patch } : b));
+  try {
+   await updateBorrower({ id: activeBorrower.id, ...patch });
+   try { recordRecentBlueprint(makeClientEntry(updated)); } catch(e) {}
+   return "";
+  } catch (e) {
+   console.warn('[Blueprint] Client contact update failed:', e.message);
+   setActiveBorrower(p => p ? { ...p, ...prev } : p);
+   setBorrowerList(list => list.map(b => b.id === activeBorrower.id ? { ...b, ...prev } : b));
+   return "Couldn't save. Try again.";
   }
  };
 
@@ -11817,7 +11858,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  </Suspense>
 )}
 {tab === "timeline" && liveLoan && <LoanTimelineTab {...{T, isDesktop, isBorrower, liveLoan, Sec, Note}} clientName={activeBorrower?.name || ""} />}
-{tab === "team" && <TeamContent {...{T, isDesktop, isBorrower, isCloud, isRefi, activeBorrower, borrowerMode, auth, Hero, Card, Sec, Note, TextInp, onRenameClient: handleRenameClient}} />}
+{tab === "team" && <TeamContent {...{T, isDesktop, isBorrower, isCloud, isRefi, activeBorrower, borrowerMode, auth, Hero, Card, Sec, Note, TextInp, onRenameClient: handleRenameClient, onUpdateClientContact: handleUpdateClientContact}} />}
 {/* ═══ MY PIPELINE (LO only — per-LO Ops/Arive loans, B5) ═══ */}
 {tab === "pipeline" && isCloud && !isBorrower && (
  <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: T.textTertiary, fontFamily: FONT, fontSize: 13 }}>Loading Pipeline...</div>}>

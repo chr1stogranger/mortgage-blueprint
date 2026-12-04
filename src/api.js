@@ -79,6 +79,12 @@ export async function updateBorrower(data) {
   return authFetch('/api/borrowers', { method: 'PATCH', body: data });
 }
 
+// Clients in the book with this email (Ops matches case-insensitively). Used to
+// keep two clients from sharing one sign-in email.
+export async function findBorrowersByEmail(email) {
+  return authFetch(`/api/borrowers?email=${encodeURIComponent(email)}`);
+}
+
 // Permanently delete a borrower. The Ops endpoint CASCADES to the borrower's
 // scenarios, so this removes the client and every blueprint under them.
 export async function deleteBorrower(id) {
