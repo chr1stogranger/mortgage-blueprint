@@ -1,11 +1,17 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import { useWidth } from "../lib/useWidth.js";
 import {
-  normalizeFlip, defaultArvPct, trackProfit,
+  normalizeFlip, defaultArvPct, trackProfit, flipSchedule, flipHold, flipRehabMonths,
   FLIP_DOWN_PICKS, FLIP_FUND_PICKS, FLIP_IR_PICKS, FLIP_VESTING, FLIP_TRACK_KINDS,
 } from "../lib/flip.js";
-import { flipLenderEmail } from "../lib/flipEmail.js";
+import { flipLenderEmail, flipLenderSubject } from "../lib/flipEmail.js";
+import {
+  SOW_DIVISIONS, SOW_PHASES, SOW_YES_NO, SOW_PERMITS, FLIP_CONDITIONS,
+  sowTotals, sowDivision, lineTotal, linePhase, newLineId,
+} from "../lib/flipScope.js";
+import { FLIP_LENDERS, flipLender, flipProjects, lenderPatch, sheetAge } from "../lib/flipLenders.js";
+import FlipLenderSend from "../components/FlipLenderSend.jsx";
 
 // ── Flip Deal tab (Chris 2026-12-04) ──
 // Kim Silverman's Fix & Flip intake form, as a Blueprint tab that shows up
@@ -110,10 +116,12 @@ export default function FlipDealContent({
   salesPrice, setSalesPrice, rate, setRate, creditScore, setCreditScore,
   propType, setPropType, PROP_TYPES, propertyAddress, setPropertyAddress,
   closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear,
-  processingFee, setProcessingFee, propertyState, lo, Card, Sec,
+  processingFee, setProcessingFee, propertyState, lo, Card, Sec, Note,
+  setDiscountPts, setUnderwritingFee,   // a lender preset's points and flat fees go to Costs
+  canSend = false, signature = "", borrowerId, authEmail = "",
 }) {
   const [step, setStep] = useState("scenario");
-  const [copied, setCopied] = useState(false);
+  const [addDiv, setAddDiv] = useState("demo");
   const [ref, width] = useWidth();
   const f = normalizeFlip(flip);
   const view = calc?.flip || {};
@@ -159,17 +167,94 @@ export default function FlipDealContent({
   const fundOptions = FLIP_FUND_PICKS.map((p) => ({ value: String(p), label: `${p}%` }));
   if (!FLIP_FUND_PICKS.includes(f.rehabFundPct)) fundOptions.push({ value: String(f.rehabFundPct), label: `${f.rehabFundPct}%` });
 
-  const email = flipLenderEmail({
+  const emailArgs = {
     flip, sizing: s, price: salesPrice, rate, creditScore, propType, address: propertyAddress, coe: coeShown,
     brokerFees: processingFee, lo,
-  });
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(email); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setCopied(false); }
   };
+  const email = flipLenderEmail(emailArgs);
+  const emailBody = flipLenderEmail({ ...emailArgs, signoff: false });
+
+  // ── Lender preset (lib/flipLenders.js) ──
+  const lender = flipLender(f.lender);
+  const projects = flipProjects(f.exp);
+  const fico = Number(creditScore) || 0;
+  const pickLender = (id) => {
+    const l = flipLender(id);
+    set(lenderPatch(l, { exp: f.exp, fico }));
+    if (l) {
+      if (setDiscountPts) setDiscountPts(l.origPts);
+      if (setUnderwritingFee) setUnderwritingFee(l.lenderFees);
+    }
+  };
+  // The LTC tier follows experience and credit while a lender is picked. A
+  // percent typed by hand stays until experience or credit moves the tier.
+  const tier = lender ? lender.ltc({ projects, fico }) : null;
+  const lastTier = useRef(null);
+  useEffect(() => {
+    const was = lastTier.current;
+    lastTier.current = tier;
+    if (ro || tier == null || was == null || was === tier || f.ltcPct === tier) return;
+    set({ ltcPct: tier });
+  }, [tier]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lenderInfo = lender && (() => {
+    const age = sheetAge(lender.sheet);
+    const bits = [
+      `LTC ${lender.ltcNote}`, `ARV ${lender.arvPct ? `${lender.arvPct}%` : "70% (65% judicial)"}`,
+      `Rates ${lender.rates}`, `Term ${lender.terms}`,
+      `${lender.origPts}% origination + $${lender.lenderFees.toLocaleString("en-US")} fees (in Costs)`,
+      lender.drawFeeNote ? `Draws ${lender.drawFeeNote}` : null,
+      lender.irMax ? `Interest reserve up to ${lender.irMax} months` : null,
+      lender.minFico ? `${lender.minFico}+ credit` : null,
+      lender.loanMin ? `$${lender.loanMin / 1000}K – $${lender.loanMax / 1e6}M loans` : null,
+    ].filter(Boolean);
+    const outside = s && ((lender.loanMin && s.loan < lender.loanMin) || (lender.loanMax && s.loan > lender.loanMax));
+    return (
+      <div style={{ borderTop: line, padding: "9px 16px 11px", fontSize: 12.5, color: T.textSecondary, lineHeight: 1.55, background: T.subFoot }}>
+        <div style={{ color: age.stale ? T.orange : T.textSecondary, fontWeight: 600 }}>
+          {`${lender.name}'s sheet of ${age.label}${age.stale ? ": over a year old, ask for a current one" : ""}`}
+        </div>
+        <div>{bits.join(" · ")}</div>
+        {tier != null && lender.ltcNote.includes("projects") && <div>{`${projects} project${projects === 1 ? "" : "s"} in 36 months at ${fico || "no"} credit: ${tier}% LTC.`}</div>}
+        {lender.minFico && fico > 0 && fico < lender.minFico && <div style={{ color: T.red, fontWeight: 600 }}>{`Credit is under ${lender.name}'s ${lender.minFico} minimum.`}</div>}
+        {outside && <div style={{ color: T.red, fontWeight: 600 }}>{`The loan is outside ${lender.name}'s $${lender.loanMin / 1000}K – $${lender.loanMax / 1e6}M range.`}</div>}
+        {lender.notes.map((n) => <div key={n}>{n}</div>)}
+      </div>
+    );
+  })();
+
+  // ── Condition: what a lender calls ground-up (Nextres, BluFin on 299 Franconia) ──
+  const groundUp = f.condition === "lot";
+  const conditionNotes = (groundUp || f.stalled) && Note ? (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
+      {groundUp && (
+        <Note color={T.orange} title="This is ground-up construction, not a fix & flip">
+          With only a foundation or a vacant lot, lenders size it as ground-up: register it under the lender's construction program or it comes back ineligible. They want plans, permits, a general contractor package and a line-item budget, and some won't lend to a first-time builder.
+        </Note>
+      )}
+      {f.stalled && (
+        <Note color={T.orange} title="Stalled construction">
+          Work someone started and stopped is its own risk: some lenders won't lend on it at all. Expect questions on why it stopped, liens from unpaid trades, and whether the permits are still open.
+        </Note>
+      )}
+    </div>
+  ) : null;
+
+  // The budget is typed here until the scope of work has a priced line; then
+  // the scope of work is the budget (lib/flip.js normalizeFlip).
+  const budgetField = (aria) => (f.rehabFromSow
+    ? <button type="button" onClick={() => setStep("scope")} style={{ ...outBox, width: "100%", cursor: "pointer", color: T.text, fontFamily: FONT, fontSize: 14 }}>
+        <span>{usd(f.rehab)}</span><span style={{ fontWeight: 600, fontSize: 12, color: T.blue }}>Scope of work</span>
+      </button>
+    : <NumField ctx={ctx} money value={f.rehab} onSet={(n) => set({ rehab: n })} aria={aria} />);
 
   // ── Scenario: Deal & loan structure ──
   const structure = (
     <Panel title="Deal & loan structure" tag={refi ? "Fix & Flip · Refinance" : "Fix & Flip · Purchase"}>
+      <Row label="Lender" hint="Sets the limits, term, reserves and fees">
+        <Pick aria="Lender" value={f.lender} onSet={pickLender}
+          options={[{ value: "", label: "Terms typed by hand" }, ...FLIP_LENDERS.map((l) => ({ value: l.id, label: `${l.name} (${sheetAge(l.sheet).label})` }))]} />
+      </Row>
+      {lenderInfo}
       <Row label="Transaction" hint={refi ? "Owns it now (bought with cash or a loan)" : null}>
         <Toggle aria="Transaction" value={f.txn} onSet={pickTxn} options={[{ value: "purchase", label: "Purchase" }, { value: "refi", label: "Refinance" }]} />
       </Row>
@@ -181,7 +266,7 @@ export default function FlipDealContent({
         <Row label="Cash-Out Requested" hint="Blank: the most the limits allow"><NumField ctx={ctx} money value={f.cashOut} onSet={(n) => set({ cashOut: n })} placeholder={s ? Math.round(Math.max(0, s.max - s.holdback - s.payoff)).toLocaleString("en-US") : ""} aria="Cash-out requested" /></Row>
         <Row label="Renovation Completed" hint="Spent to date"><NumField ctx={ctx} money value={f.rehabDone} onSet={(n) => set({ rehabDone: n })} placeholder="0" aria="Renovation completed" /></Row>
         <Row label="Base Loan Amount" hint="Payoff + cash out"><Out v={s ? usd(s.base) : "—"} note={s ? `${pct1(s.ltv)} of as-is` : null} /></Row>
-        <Row label="Remaining Renovation" hint="Still to be funded"><NumField ctx={ctx} money value={f.rehab} onSet={(n) => set({ rehab: n })} aria="Remaining renovation" /></Row>
+        <Row label="Remaining Renovation" hint={f.rehabFromSow ? "From the scope of work" : "Still to be funded"}>{budgetField("Remaining renovation")}</Row>
       </>) : (<>
         <Row label="Purchase Price" shared><NumField ctx={ctx} money value={salesPrice || null} onSet={(n) => setSalesPrice(n || 0)} aria="Purchase price" /></Row>
         <Row label="Down Payment" hint="Percent of purchase price">
@@ -189,7 +274,7 @@ export default function FlipDealContent({
         </Row>
         <Row label="Down Payment ($)"><Out v={s ? usd(s.down) : "—"} note={s ? `${(Math.round(s.downPct * 100) / 100)}%` : null} /></Row>
         <Row label="Base Loan Amount" hint="Funds at closing"><Out v={s ? usd(s.base) : "—"} note={s ? `${pct1(s.ltv)} LTV` : null} /></Row>
-        <Row label="Renovation Budget"><NumField ctx={ctx} money value={f.rehab} onSet={(n) => set({ rehab: n })} aria="Renovation budget" /></Row>
+        <Row label="Renovation Budget" hint={f.rehabFromSow ? "From the scope of work" : "Or build it line by line in step 2"}>{budgetField("Renovation budget")}</Row>
       </>)}
       <Row label="Rehab Funding" hint="Percent the lender funds in draws">
         <Pick aria="Rehab funding" value={String(f.rehabFundPct)} options={fundOptions} onSet={(v) => set({ rehabFundPct: Number(v) })} />
@@ -332,16 +417,179 @@ export default function FlipDealContent({
       </Row>
     </Panel>
   );
-  const emailCard = (
-    <Panel title="Email to lenders" tag="Copy and paste">
-      <div style={{ padding: "10px 16px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <button type="button" onClick={copy} style={{ background: T.cta || T.blue, color: "#fff", border: "none", borderRadius: 9999, padding: "8px 18px", fontFamily: FONT, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
-          {copied ? "Copied" : "Copy scenario"}
-        </button>
-        <span style={{ fontSize: 12, color: T.textSecondary }}>Leaves out the client's name. "[ ]" marks a figure still blank.</span>
+  // Loan officers send it from the tab; a client never sees the lender email.
+  const emailCard = canSend ? (
+    <Panel title="Email to lenders" tag="To you · lenders in BCC">
+      <FlipLenderSend T={T} scenarioText={emailBody} fullText={email}
+        subjectDefault={flipLenderSubject({ flip, sizing: s, address: propertyAddress })}
+        lo={lo} signature={signature} borrowerId={borrowerId} authEmail={authEmail} />
+    </Panel>
+  ) : null;
+
+  // ── Scope of Work (step 2) ──
+  const sow = f.sow;
+  const sowT = sowTotals(sow);
+  const setSow = (patch) => set({ sow: { ...sow, ...patch } });
+  const setLine = (id, patch) => setSow({ lines: sow.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) });
+  const addLine = (div) => setSow({ lines: [...sow.lines, { id: newLineId(), div, desc: "", labor: null, material: null, phase: null }] });
+  const yn = (key, list, aria) => (
+    <Pick aria={aria} value={sow[key]} options={[{ value: "", label: "Not answered" }, ...list.map((v) => ({ value: v, label: v }))]} onSet={(v) => setSow({ [key]: v })} />
+  );
+  const projectSummary = (
+    <Panel title="Project summary" tag="What the lender asks first">
+      <Row label="Condition today" hint="Ground-up if only a foundation or lot">
+        <Pick aria="Property condition" value={f.condition} options={[{ value: "", label: "Not set" }, ...FLIP_CONDITIONS]} onSet={(v) => set({ condition: v })} />
+      </Row>
+      <Row label="Stalled construction?" hint="Someone started and stopped">
+        <Toggle aria="Stalled construction" value={f.stalled ? "y" : "n"} onSet={(v) => set({ stalled: v === "y" })} options={[{ value: "n", label: "No" }, { value: "y", label: "Yes" }]} />
+      </Row>
+      <Row label="Adding square footage?">{yn("addSqft", SOW_YES_NO, "Adding square footage")}</Row>
+      {sow.addSqft === "Yes" && <Row label="How many sq ft"><NumField ctx={ctx} value={sow.sqft} suffix="sq ft" onSet={(n) => setSow({ sqft: n })} aria="Square feet added" /></Row>}
+      <Row label="Change to the footprint?">{yn("footprint", SOW_YES_NO, "Change to the building footprint")}</Row>
+      <Row label="Permits in place?">{yn("permits", SOW_PERMITS, "Permits in place")}</Row>
+      <Row label="Third-party general contractor?">{yn("gc", SOW_YES_NO, "Third-party general contractor")}</Row>
+      {sow.gc === "Yes" && <>
+        <Row label="Contractor"><TextField ctx={ctx} value={sow.gcName} onSet={(v) => setSow({ gcName: v })} placeholder="Company, license #" aria="Contractor name" /></Row>
+        <Row label="Contractor phone / email"><TextField ctx={ctx} value={sow.gcContact} onSet={(v) => setSow({ gcContact: v })} placeholder="(415) 555-0100 · name@contractor.com" aria="Contractor phone or email" /></Row>
+      </>}
+    </Panel>
+  );
+
+  const narrow = width < 640;
+  const cols = narrow ? "minmax(0,1fr) minmax(0,1fr)" : "minmax(0,2.4fr) 112px 112px 100px 118px 28px";
+  const head = { fontFamily: MONO, fontSize: 10, letterSpacing: "0.1em", textTransform: "uppercase", color: T.textTertiary };
+  const lineRow = (l) => {
+    const d = sowDivision(l.div);
+    return (
+      <div key={l.id} style={{ display: "grid", gridTemplateColumns: cols, gap: 6, alignItems: "center", padding: "6px 16px", borderTop: line }}>
+        <div style={narrow ? { gridColumn: "1 / -1" } : null}><TextField ctx={ctx} value={l.desc} onSet={(v) => setLine(l.id, { desc: v })} placeholder={d.hint} aria={`${d.label} line description`} /></div>
+        <NumField ctx={ctx} money value={l.labor} onSet={(n) => setLine(l.id, { labor: n })} placeholder="Labor" aria={`${d.label} labor`} />
+        <NumField ctx={ctx} money value={l.material} onSet={(n) => setLine(l.id, { material: n })} placeholder="Materials" aria={`${d.label} materials`} />
+        <div style={{ textAlign: "right", fontWeight: 700, fontSize: 14 }}>{lineTotal(l) > 0 ? usd(lineTotal(l)) : "—"}</div>
+        <Pick aria={`${d.label} draw`} value={l.phase ? String(l.phase) : ""} onSet={(v) => setLine(l.id, { phase: v ? Number(v) : null })}
+          options={[{ value: "", label: d.spread ? "Every draw" : `Draw: ${SOW_PHASES[d.phase - 1].label.split(" ")[0]}` }, ...SOW_PHASES.map((p) => ({ value: String(p.n), label: `${p.n}. ${p.label}` }))]} />
+        {!ro ? (
+          <button type="button" aria-label={`Remove ${l.desc || d.label} line`} onClick={() => setSow({ lines: sow.lines.filter((x) => x.id !== l.id) })}
+            style={{ background: "none", border: "none", color: T.textTertiary, cursor: "pointer", fontSize: 16, padding: 0 }}>×</button>
+        ) : <span />}
       </div>
-      <textarea readOnly aria-label="Email to lenders" value={email} rows={18}
-        style={{ display: "block", width: "100%", boxSizing: "border-box", border: "none", borderTop: line, background: T.inputBg, color: T.text, padding: "12px 16px", fontFamily: "ui-monospace, Menlo, monospace", fontSize: 12.5, lineHeight: 1.55, resize: "vertical" }} />
+    );
+  };
+  const lineItems = (
+    <Panel title="Line items" tag={sowT.count ? `${sowT.count} priced · ${usd(sowT.total)}` : "By trade, in build order"}>
+      <div style={{ padding: "9px 16px", fontSize: 13, color: T.textSecondary, lineHeight: 1.5 }}>
+        One line per thing an inspector can walk in and see. Say what and how much: "Replace 14 double-hung vinyl windows", not "Windows". Labor and materials apart where you have them.
+      </div>
+      {!narrow && sow.lines.length > 0 && (
+        <div style={{ display: "grid", gridTemplateColumns: cols, gap: 6, padding: "6px 16px", borderTop: line, ...head }}>
+          <span>Description</span><span>Labor</span><span>Materials</span><span style={{ textAlign: "right" }}>Total</span><span>Paid in</span><span />
+        </div>
+      )}
+      {sowT.byDiv.map((d) => (
+        <div key={d.key}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 16px 4px", borderTop: line, background: T.subFoot }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: T.subHeadText || T.text }}>{d.label}</span>
+            <span style={{ fontSize: 13, fontWeight: 700 }}>{d.total > 0 ? usd(d.total) : ""}</span>
+          </div>
+          {d.rows.map(lineRow)}
+        </div>
+      ))}
+      {!ro && (
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "10px 16px", borderTop: line }}>
+          <span style={{ width: 230, maxWidth: "100%" }}>
+            <Pick aria="Trade for the new line" value={addDiv} onSet={setAddDiv} options={SOW_DIVISIONS.map((d) => ({ value: d.key, label: d.label }))} />
+          </span>
+          <button type="button" onClick={() => addLine(addDiv)}
+            style={{ background: "none", border: "none", color: T.blue, fontFamily: FONT, fontWeight: 600, fontSize: 13, cursor: "pointer", padding: "6px 0" }}>
+            + Add line <span style={{ fontWeight: 400, color: T.textSecondary }}>{sowDivision(addDiv).hint}</span>
+          </button>
+        </div>
+      )}
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: "6px 12px", alignItems: "center", padding: "10px 16px", borderTop: line, fontSize: 14 }}>
+        <span>Line items{sowT.labor > 0 && sowT.material > 0 ? <span style={{ color: T.textSecondary, fontSize: 12.5 }}>{` · labor ${usd(sowT.labor)}, materials ${usd(sowT.material)}`}</span> : null}</span>
+        <span style={{ fontWeight: 600, textAlign: "right" }}>{usd(sowT.lines)}</span>
+        <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ width: 82 }}><NumField ctx={ctx} value={sow.contPct} suffix="%" onSet={(n) => setSow({ contPct: n ?? 0 })} aria="Contingency percent" /></span>
+          contingency <span style={{ color: T.textSecondary, fontSize: 12.5 }}>for what demo turns up (5 to 10%)</span>
+        </span>
+        <span style={{ fontWeight: 600, textAlign: "right" }}>{usd(sowT.contingency)}</span>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "11px 16px", borderTop: line, background: T.subFoot, fontSize: 16, fontWeight: 800 }}>
+        <span>{refi ? "Remaining renovation" : "Renovation budget"}</span><span>{sowT.count ? usd(sowT.total) : "—"}</span>
+      </div>
+      {sowT.count > 0 && sowT.soft > 0 && (
+        <div style={{ padding: "6px 16px 0", fontSize: 12.5, color: T.textSecondary }}>{`Soft costs ${usd(sowT.soft)} (${Math.round((sowT.soft / sowT.total) * 1000) / 10}% of the budget).`}</div>
+      )}
+      {sowT.flags.length > 0 && Note && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "10px 16px 14px" }}>
+          {sowT.flags.map((x) => <Note key={x.key} color={x.tone === "orange" ? T.orange : T.blue}>{x.text}</Note>)}
+        </div>
+      )}
+      {!sowT.count && (
+        <div style={{ padding: "8px 16px 12px", fontSize: 12.5, color: T.textSecondary }}>
+          {f.rehab ? `Until a line has a cost, the budget is the ${usd(f.rehab)} typed in the Scenario step.` : "The first priced line becomes the renovation budget."}
+        </div>
+      )}
+    </Panel>
+  );
+
+  // ── Draws and interest ──
+  const draws = s ? flipSchedule({ sizing: s, flip: f }) : [];
+  const hold = flipHold(f);
+  const rehabBy = flipRehabMonths(f);
+  const drawTotal = draws.reduce((a, d) => a + d.amount, 0);
+  const rehabOpts = Array.from({ length: Math.max(1, hold) }, (_, i) => i + 1);
+  const drawPanel = (
+    <Panel title="Draw schedule" tag={draws.length ? `${draws.length} draws · ${usd(drawTotal)}` : "The holdback, paid out"}>
+      <div style={{ padding: "9px 16px", fontSize: 13, color: T.textSecondary, lineHeight: 1.5 }}>
+        The lender holds back its share of the rehab and pays it after an inspector checks each phase. {sowT.count ? "One draw per phase with work in it; general conditions and contingency spread across them." : "With no line items yet, the budget splits into equal draws."}
+      </div>
+      <Row label="Rehab done by" hint={f.rehabMonths ? "Typed" : `Assumed: 3 months before the ${hold}-month sale`}>
+        <Pick aria="Rehab done by month" value={String(rehabBy)} onSet={(v) => set({ rehabMonths: Number(v) === Math.max(1, hold - 3) ? null : Number(v) })}
+          options={rehabOpts.map((m) => ({ value: String(m), label: `Month ${m}` }))} />
+      </Row>
+      {!sowT.count && (
+        <Row label="Number of draws">
+          <Pick aria="Number of draws" value={String(f.drawCount)} onSet={(v) => set({ drawCount: Number(v) })} options={[1, 2, 3, 4, 5, 6, 8].map((n) => ({ value: String(n), label: String(n) }))} />
+        </Row>
+      )}
+      <Row label="Inspection fee" hint={lender && lender.drawFeeNote ? `${lender.name}: ${lender.drawFeeNote}` : "Per draw"}>
+        <NumField ctx={ctx} money value={f.drawFee} onSet={(n) => set({ drawFee: n })} placeholder="0" aria="Inspection fee per draw" />
+      </Row>
+      {draws.length > 0 ? (<>
+        <div style={{ display: "grid", gridTemplateColumns: "28px minmax(0,1fr) 70px 110px", gap: 8, padding: "6px 16px", borderTop: line, ...head }}>
+          <span>#</span><span>Phase</span><span>Month</span><span style={{ textAlign: "right" }}>Lender pays</span>
+        </div>
+        {draws.map((d) => (
+          <div key={d.n} style={{ display: "grid", gridTemplateColumns: "28px minmax(0,1fr) 70px 110px", gap: 8, padding: "7px 16px", borderTop: line, fontSize: 14, alignItems: "baseline" }}>
+            <span style={{ fontWeight: 700 }}>{d.n}</span>
+            <span style={{ minWidth: 0 }}>{d.label}{d.items.length ? <span style={{ display: "block", fontSize: 12, color: T.textSecondary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.items.join(", ")}</span> : null}</span>
+            <span>{d.month}</span>
+            <span style={{ textAlign: "right", fontWeight: 600 }}>{usd(d.amount)}</span>
+          </div>
+        ))}
+        <div style={{ padding: "8px 16px 12px", borderTop: line, fontSize: 12.5, color: T.textSecondary }}>
+          {`${f.rehabFundPct}% of each phase is the lender's; the investor pays the rest as the work goes.`}
+          {f.drawFee ? ` ${draws.length} inspections at ${usd(f.drawFee)}: ${usd(f.drawFee * draws.length)}.` : ""}
+        </div>
+      </>) : (
+        <div style={{ padding: "10px 16px 12px", borderTop: line, fontSize: 13, color: T.textSecondary }}>Enter the price, renovation budget and ARV to lay out the draws.</div>
+      )}
+    </Panel>
+  );
+  const interestPanel = (
+    <Panel title="Interest" tag="Interest-only">
+      <Row label="Charged on" hint={lender && lender.interestOn ? `${lender.name}: ${lender.interestOn === "full" ? "the whole loan" : "money drawn"}` : "Ask the lender"}>
+        <Toggle aria="Interest charged on" value={f.interestOn} onSet={(v) => set({ interestOn: v })}
+          options={[{ value: "full", label: "Whole loan" }, { value: "drawn", label: "Money drawn" }]} />
+      </Row>
+      {exit ? (
+        <div style={{ padding: "9px 16px 12px", borderTop: line, fontSize: 13, color: T.textSecondary, lineHeight: 1.55 }}>
+          {f.interestOn === "drawn" && exit.drawn
+            ? `${usd(exit.interest)} over ${exit.hold} months: ${usd(exit.firstMonth)} the first month, ${usd(monthly)} once every draw is out. On the whole loan it would be ${usd(exit.fullInterest)}.`
+            : `${usd(monthly)} a month on the whole ${usd(s.loan)} from closing: ${usd(exit.interest)} over ${exit.hold} months. Most lenders charge it this way (Park Place does).`}
+        </div>
+      ) : null}
     </Panel>
   );
 
@@ -394,12 +642,13 @@ export default function FlipDealContent({
         {pl(`Agent fees (${f.agentPct}%)`, -exit.agent)}
         {pl(`Seller closing costs (${f.closePct}%)`, -exit.closing)}
         {pl("Loan payoff", -exit.payoff)}
-        {pl(`Interest, ${exit.hold} months`, -exit.interest)}
+        {pl(`Interest, ${exit.hold} months${exit.drawn ? " (on money drawn)" : ""}`, -exit.interest)}
+        {exit.drawFees > 0 && pl(`Draw inspections (${exit.draws.length})`, -exit.drawFees)}
         {exit.holding > 0 && pl(`Holding costs, ${exit.hold} months`, -exit.holding)}
         {pl(refi ? "Cash in the house (paid, less cash back now)" : `Cash to close${s && s.borrowerRehab > 0 ? " + rehab paid" : ""}`, -exit.cashIn)}
         {pl("Projected net profit", exit.profit, true)}
         <div style={{ padding: "8px 16px 12px", fontSize: 12.5, color: T.textSecondary, borderTop: line }}>
-          {exit.returnOnCash != null ? `${Math.round(exit.returnOnCash * 100)}% on the investor's ${usd(exit.cashIn + exit.interest + exit.holding)}. ` : ""}
+          {exit.returnOnCash != null ? `${Math.round(exit.returnOnCash * 100)}% on the investor's ${usd(exit.cashIn + exit.interest + exit.holding + exit.drawFees)}. ` : ""}
           An estimate for the client, selling at the ARV. Lender points are in the closing costs.
         </div>
       </>)}
@@ -421,18 +670,28 @@ export default function FlipDealContent({
       <Sec hero title="Flip Deal">
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", margin: "0 0 12px" }}>
           <div style={{ display: "inline-flex", background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 9999, padding: 3 }}>
-            {stepBtn("scenario", 1, "Scenario")}{stepBtn("analysis", 2, "Deal Analysis")}
+            {stepBtn("scenario", 1, "Scenario")}{stepBtn("scope", 2, "Scope of Work")}{stepBtn("analysis", 3, "Deal Analysis")}
           </div>
           <span style={{ fontSize: 13, color: T.textSecondary }}>
-            {step === "scenario" ? "Fill in the scenario and copy it to lenders. Fields with a blue edge are the Blueprint's own." : "The same numbers, as the client's profit if it sells at the ARV."}
+            {step === "scenario" ? "The deal, the investor and the email to lenders. Fields with a blue edge are the Blueprint's own."
+              : step === "scope" ? "The rehab budget line by line, the way lenders want it, and the draws it pays out in."
+              : "The same numbers, as the client's profit if it sells at the ARV."}
           </span>
         </div>
-        {step === "scenario" ? (
+        {conditionNotes}
+        {step === "scenario" ? (<>
           <div style={{ display: "grid", gridTemplateColumns: two ? "minmax(0,1.1fr) minmax(0,1fr)" : "minmax(0,1fr)", gap: 14, alignItems: "start" }}>
-            <div style={col}>{structure}{two && emailCard}</div>
-            <div style={col}>{borrower}{vesting}{project}{broker}{!two && emailCard}</div>
+            <div style={col}>{structure}</div>
+            <div style={col}>{borrower}{vesting}{project}{broker}</div>
           </div>
-        ) : (
+          {emailCard}
+        </>) : step === "scope" ? (<>
+          {lineItems}
+          <div style={{ display: "grid", gridTemplateColumns: two ? "minmax(0,1fr) minmax(0,1fr)" : "minmax(0,1fr)", gap: 14, alignItems: "start" }}>
+            <div style={col}>{drawPanel}{interestPanel}</div>
+            <div style={col}>{projectSummary}</div>
+          </div>
+        </>) : (
           <div style={{ display: "grid", gridTemplateColumns: two ? "minmax(0,1fr) minmax(0,1fr)" : "minmax(0,1fr)", gap: 14, alignItems: "start" }}>
             <div style={col}>{summary}</div>
             <div style={col}>{assumptions}{profit}</div>

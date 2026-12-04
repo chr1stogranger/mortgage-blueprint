@@ -64,6 +64,7 @@ import { CA_TAX_HUB_URL } from "./lib/seoPaths.js";
 import TaxSitePanel, { TAX_PANEL_MIN_W, TAX_PANEL_MAX_W, canFrameTaxSite, openTaxSitePanel } from "./components/TaxSitePanel.jsx";
 import SideNotesPanel, { SIDE_PANEL_MIN_W, SIDE_PANEL_MAX_W, SIDE_PANEL_W_KEY } from "./components/SideNotesPanel.jsx";
 import { FLIP, isFlip, FLIP_MIN_FICO, normalizeFlip, flipSizing, flipInterest, flipCash, flipExit } from "./lib/flip.js";
+import { nextNewKeys, seenKey, NEW_SETTLE_MS } from "./lib/newTabs.js";
 import { useHomeInsurance } from "./lib/useHomeInsurance.js";
 import { SIDE_NOTES_DEFAULTS, normalizeSideNotes, escrowSchedule, supplementalEstimate, keyDates, pmiByDown, pmiDropOff } from "./lib/sideNotes.js";
 import MobileTabBar, { MOBILE_TAB_BAR_HEIGHT, useKeyboardOpen } from "./components/MobileTabBar.jsx";
@@ -10179,6 +10180,27 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   ...((showProp19 && propertyState === "California" && !isRefi) ? [{ id: "overview-prop19", label: "Prop 19" }] : []),
  ];
  const moreSheetTabs = TABS.filter(([k]) => !BAR_TAB_KEYS.includes(k) && k !== "workspace");
+ // ═══ NEW on an add-on tab that just appeared (Chris 2026-12-04) ═══
+ // Picking Fix & Flip adds Flip Deal, a refinance adds Refi Summary, and so
+ // on: the tab (and its jump-list row) wears NEW until it is opened. Rules in
+ // lib/newTabs.js. Nothing is new while a file, client or scenario loads in.
+ const [newKeys, setNewKeys] = useState([]);
+ const navKeyStr = [...TABS.map(([k]) => k), ...OVERVIEW_SECTIONS.map((x) => x.id)].join("|");
+ const newFileKey = [activeScenarioId || "", scenarioName || "", activeBorrower?.id || "", loaded ? 1 : 0, borrowerLoading ? 1 : 0].join("|");
+ const newSeen = useRef({ file: null, keys: null, at: 0 });
+ useEffect(() => {
+  const was = newSeen.current, now = Date.now();
+  const next = navKeyStr.split("|");
+  if (was.file !== newFileKey) { newSeen.current = { file: newFileKey, keys: next, at: now }; setNewKeys([]); return; }
+  newSeen.current = { ...was, keys: next };
+  setNewKeys((m) => nextNewKeys({ prev: was.keys, next, marked: m, settling: now - was.at < NEW_SETTLE_MS }));
+ }, [navKeyStr, newFileKey]);
+ useEffect(() => { setNewKeys((m) => seenKey(m, tab)); }, [tab]);
+ useEffect(() => { if (tab === "overview") setNewKeys((m) => seenKey(m, currentSectionId)); }, [tab, currentSectionId]);
+ const newPill = (key) => (
+  <span key={key} aria-label="new" style={{ fontFamily: MONO, fontSize: 9.5, fontWeight: 600, letterSpacing: "0.08em", lineHeight: 1, color: "#fff", background: T.blue, borderRadius: 9999, padding: "3px 6px", flexShrink: 0 }}>NEW</span>
+ );
+ const newDot = <span aria-label="new" style={{ position: "absolute", top: 5, right: 9, width: 7, height: 7, borderRadius: 4, background: T.blue }} />;
  // Bar / sheet tab switch — same body as the drawer's renderTabItem click.
  // Re-tapping the active Overview tab scrolls to top (the one sanctioned
  // re-tap gesture). Locked tabs (guided flow) are a no-op, as in the drawer.
@@ -11187,7 +11209,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
         return (
          <div key={k} className="bp-sidebar-item" onClick={() => { if (!locked) { setTab(k); const mc = document.querySelector('.bp-main-content'); if (mc) mc.scrollTop = 0; if (!isDesktop) setMobileMenuOpen(false); } }}
           style={{
-           padding: navCollapsed ? "8px 0" : "7px 12px", cursor: locked ? "not-allowed" : "pointer",
+           padding: navCollapsed ? "8px 0" : "7px 12px", cursor: locked ? "not-allowed" : "pointer", position: "relative",
            display: "flex", alignItems: "center", gap: 8, margin: "1px 6px", borderRadius: 8,
            background: active ? T.tabActiveBg : "transparent", opacity: locked ? 0.35 : 1,
            borderLeft: active ? `3px solid ${T.blue}` : "3px solid transparent",
@@ -11196,6 +11218,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
           {!navCollapsed && (
            <span style={{ fontSize: 13, fontWeight: active ? 700 : 500, color: active ? T.blue : locked ? T.textTertiary : T.text, flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{l}</span>
           )}
+          {newKeys.includes(k) && (navCollapsed ? newDot : newPill("n"))}
           {/* Completed-tab checkmarks removed 2026-07-05 (Christo: no checkmarks on any tabs) */}
          </div>
         );
@@ -11234,6 +11257,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
               }}>
               <span style={{ width: here ? 6 : 5, height: here ? 6 : 5, borderRadius: "50%", background: here ? T.blue : T.textTertiary, opacity: here ? 1 : active ? 0.55 : 0.35, flexShrink: 0 }} />
               <span style={{ fontSize: 12.5, fontWeight: here ? 700 : 500, color: here ? T.blue : T.textSecondary, flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.label}</span>
+              {newKeys.includes(s.id) && newPill("n")}
              </div>
             );
            })}
@@ -11409,7 +11433,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       focus so they don't ride the keyboard. */}
   {!isDesktop && appMode === "blueprint" && consentGiven && !isLocked && (
    <>
-    <MobileTabBar T={T} items={MOBILE_BAR_ITEMS.map(it => it.id === "pricepoint" ? { ...it, dot: !ppSeen } : it)}
+    <MobileTabBar T={T} items={MOBILE_BAR_ITEMS.map(it => it.id === "pricepoint" ? { ...it, dot: !ppSeen } : it.id === "more" && moreSheetTabs.some(([k]) => newKeys.includes(k)) ? { ...it, dot: true } : it)}
      activeId={BAR_TAB_KEYS.includes(tab) ? tab : "more"}
      onSelect={(id) => { if (id === "more") { setMoreSheetOpen(true); return; } if (id === "pricepoint") { openApp("pricepoint"); return; } goTab(id); }} />
     {teamStripOn && (
@@ -11441,6 +11465,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
            background: active ? T.tabActiveBg : "transparent", color: active ? T.blue : T.text, opacity: locked ? 0.35 : 1, cursor: locked ? "not-allowed" : "pointer", fontFamily: FONT, WebkitTapHighlightColor: "transparent" }}>
           <Icon name={NAV_ICONS[k] || "grid"} size={18} color={active ? T.blue : T.textSecondary} />
           <span style={{ fontSize: 14, fontWeight: 600, flex: 1 }}>{l}</span>
+          {newKeys.includes(k) && newPill("n")}
           {locked && <Icon name="lock" size={14} color={T.textTertiary} />}
          </button>
         );
@@ -11498,7 +11523,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
          <button key={sec.id} type="button" role="listitem" onClick={() => { setSectionSheetOpen(false); setTimeout(() => jumpToSection(sec.id), 260); }}
           style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 44, padding: "0 12px", borderRadius: 10, border: "none", textAlign: "left", width: "100%", background: cur ? T.tabActiveBg : "transparent", color: cur ? T.blue : T.text, cursor: "pointer", fontFamily: FONT, WebkitTapHighlightColor: "transparent" }}>
           <span style={{ width: 6, height: 6, borderRadius: "50%", background: cur ? T.blue : T.textTertiary, flexShrink: 0 }} />
-          <span style={{ fontSize: 14, fontWeight: cur ? 700 : 500 }}>{sec.label}</span>
+          <span style={{ fontSize: 14, fontWeight: cur ? 700 : 500, flex: 1 }}>{sec.label}</span>
+          {newKeys.includes(sec.id) && newPill("n")}
          </button>
         );
        })}
@@ -12706,7 +12732,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {tab === "flipdeal" && isFlip(loanType) && !isRefi && <FlipDealContent {...{T, isDesktop, calc, flip, setFlip: isBorrower || scenarioReadOnly ? null : setFlip, readOnly: isBorrower || scenarioReadOnly,
   salesPrice, setSalesPrice, rate, setRate, creditScore, setCreditScore: setCreditScoreUi, propType, setPropType, PROP_TYPES, propertyAddress, setPropertyAddress,
   closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, processingFee, setProcessingFee, propertyState,
-  lo: { name: loanOfficer, nmls: loNmls, company: companyName }, Card, Sec}} />}
+  lo: { name: loanOfficer, nmls: loNmls, company: companyName, email: loEmail }, Card, Sec, Note,
+  setDiscountPts: isBorrower || scenarioReadOnly ? null : setDiscountPts, setUnderwritingFee: isBorrower || scenarioReadOnly ? null : setUnderwritingFee,
+  canSend: !isBorrower, signature: loSignature, borrowerId: activeBorrower?.id, authEmail: auth?.user?.email || ""}} />}
 {tab === "invest" && <InvestContent {...{T, isDesktop, calc, fmt, invCalc, invMonthlyRent, setInvMonthlyRent, invVacancy, setInvVacancy, invRentGrowth, setInvRentGrowth, invMgmt, setInvMgmt, invMaintPct, setInvMaintPct, invCapEx, setInvCapEx, hoa, invHoldYears, setInvHoldYears, invSellerComm, setInvSellerComm, invSellClosing, setInvSellClosing, appreciationRate, setAppreciationRate, Hero, Card, Sec, Inp, MRow, GuidedNextButton}} />}
 {/* ═══ RENT VS BUY ═══ */}
 {tab === "rentvbuy" && listingBannerEl}

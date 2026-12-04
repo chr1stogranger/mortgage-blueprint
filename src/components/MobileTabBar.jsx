@@ -94,7 +94,11 @@ export default function MobileTabBar({ items, activeId, onSelect, T, maxWidth = 
                 color: active ? accent : T.textTertiary, transition: "color 0.2s", fontFamily: FONT,
                 WebkitTapHighlightColor: "transparent",
               }}>
-              <Icon name={it.icon} size={20} />
+              <span style={{ position: "relative", display: "flex" }}>
+                <Icon name={it.icon} size={20} />
+                {/* A new add-on tab waits behind More (lib/newTabs.js). */}
+                {it.dot && <span aria-label="new" style={{ position: "absolute", top: -2, right: -4, width: 8, height: 8, borderRadius: "50%", background: accent, border: `2px solid ${T.sideBg || T.card}` }} />}
+              </span>
               <span style={{ fontSize: 10, fontWeight: 600, fontFamily: FONT, letterSpacing: 0.5 }}>{it.label}</span>
               <div style={{ width: 4, height: 4, borderRadius: 2, background: active ? accent : "transparent", marginTop: 1 }} />
             </button>

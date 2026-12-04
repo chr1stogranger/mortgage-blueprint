@@ -36,6 +36,8 @@
 // cost; 70% of ARV, 65% where foreclosure goes through the courts; 90% as-is,
 // 75% on a refinance) and every one can be changed.
 
+import { normalizeSow, sowTotals, flipDraws, drawnInterest, FLIP_CONDITIONS } from "./flipScope.js";
+
 export const FLIP = "Fix & Flip";
 export const isFlip = (loanType) => loanType === FLIP;
 
@@ -93,6 +95,15 @@ export const FLIP_DEFAULTS = Object.freeze({
   vesting: "",         // LLC, Corporation, ...
   entity: "",          // entity name
   desc: "",            // scope of work, exit strategy
+  // Phase 2 (2026-12-04)
+  lender: "",          // lender preset id (lib/flipLenders.js), "" = terms typed by hand
+  interestOn: "full",  // "full": the whole loan from closing; "drawn": only money drawn
+  drawFee: null,       // inspection fee per draw, $
+  drawCount: 4,        // draws when there is a budget but no line items
+  rehabMonths: null,   // rehab done by this month (blank: 3 months before the sale)
+  condition: "",       // lib/flipScope.js FLIP_CONDITIONS
+  stalled: false,      // construction started by someone else and stopped
+  sow: null,           // scope of work (lib/flipScope.js); its line items set the rehab budget
 });
 
 const money = (v) => {
@@ -127,6 +138,8 @@ function normalizeTrack(list) {
 /** Whatever was saved (or nothing) → a complete, safe flip object. */
 export function normalizeFlip(v) {
   const s = v && typeof v === "object" ? v : {};
+  const sow = normalizeSow(s.sow);
+  const sowT = sowTotals(sow);
   const months = Math.round(Number(s.months));
   const e = s.exp && typeof s.exp === "object" ? s.exp : {};
   const exp = { team: text(e.team, 300) };
@@ -138,7 +151,9 @@ export function normalizeFlip(v) {
   const hold = Math.round(Number(s.holdMonths));
   return {
     txn: s.txn === "refi" ? "refi" : "purchase",
-    rehab: money(s.rehab),
+    // Line items priced in the scope of work are the budget.
+    rehab: sowT.count ? sowT.total : money(s.rehab),
+    rehabFromSow: sowT.count > 0,
     arv: money(s.arv),
     asIs: money(s.asIs),
     months: Number.isFinite(months) && months >= 1 && months <= 36 ? months : FLIP_DEFAULTS.months,
@@ -167,7 +182,27 @@ export function normalizeFlip(v) {
     vesting: FLIP_VESTING.includes(s.vesting) ? s.vesting : "",
     entity: text(s.entity, 200),
     desc: text(s.desc),
+    lender: typeof s.lender === "string" ? s.lender.slice(0, 40) : "",
+    interestOn: s.interestOn === "drawn" ? "drawn" : "full",
+    drawFee: money(s.drawFee),
+    drawCount: Math.round(pctIn(s.drawCount, 1, 10, FLIP_DEFAULTS.drawCount)),
+    rehabMonths: Number.isFinite(Math.round(Number(s.rehabMonths))) && Math.round(Number(s.rehabMonths)) >= 1 && Math.round(Number(s.rehabMonths)) <= 36 ? Math.round(Number(s.rehabMonths)) : null,
+    condition: FLIP_CONDITIONS.some((c) => c.value === s.condition) ? s.condition : "",
+    stalled: s.stalled === true,
+    sow,
   };
+}
+
+/** Purchase to sale, months. */
+export const flipHold = (f) => f.holdMonths || f.months;
+/** The month the rehab is done by (blank: three months before the sale). */
+export const flipRehabMonths = (f) => f.rehabMonths || Math.max(1, flipHold(f) - 3);
+
+/** The draws for this deal: the lender's share of each, and when it funds. */
+export function flipSchedule({ sizing, flip }) {
+  if (!sizing) return [];
+  const f = normalizeFlip(flip);
+  return flipDraws({ sow: f.sow, rehab: sizing.rehab, fundPct: f.rehabFundPct, rehabMonths: flipRehabMonths(f), count: f.drawCount });
 }
 
 /**
@@ -268,19 +303,29 @@ export function flipCash({ sizing, flip, monthlyInterest, cashToClose }) {
 export function flipExit({ sizing, flip, monthlyInterest, cashToClose }) {
   if (!sizing) return null;
   const f = normalizeFlip(flip);
-  const hold = f.holdMonths || f.months;
+  const hold = flipHold(f);
+  const draws = flipSchedule({ sizing, flip: f });
+  const drawFees = (f.drawFee || 0) * draws.length;
   const agent = (sizing.arv * f.agentPct) / 100;
   const closing = (sizing.arv * f.closePct) / 100;
   const sellCosts = agent + closing;
-  const interest = (Number(monthlyInterest) || 0) * hold;
+  // Interest on money drawn only: the advance from closing, each draw from
+  // its month. Otherwise the whole loan for the whole hold.
+  const rateYr = sizing.loan > 0 ? ((Number(monthlyInterest) || 0) * 12 * 100) / sizing.loan : 0;
+  const drawn = f.interestOn === "drawn" && draws.length
+    ? drawnInterest({ base: sizing.base, draws, rate: rateYr, months: hold })
+    : null;
+  const interest = drawn ? drawn.carried : (Number(monthlyInterest) || 0) * hold;
   const holding = (f.holdingMo || 0) * hold;
   const close = (Number(cashToClose) || 0) - (sizing.irHeld || 0);
   const before = sizing.refi ? (f.origPrice > 0 ? f.origPrice : sizing.price) + (f.rehabDone || 0) - sizing.payoff : 0;
   const cashIn = before + close + (sizing.borrowerRehab || 0);
-  const profit = sizing.arv - sellCosts - sizing.loan - interest - holding - cashIn;
-  const invested = cashIn + interest + holding;
+  const profit = sizing.arv - sellCosts - sizing.loan - interest - holding - drawFees - cashIn;
+  const invested = cashIn + interest + holding + drawFees;
   return {
     sale: sizing.arv, agent, closing, sellCosts, payoff: sizing.loan, hold, interest, holding, cashIn, profit,
+    drawn: !!drawn, firstMonth: drawn ? drawn.first : Number(monthlyInterest) || 0,
+    draws, drawFees, fullInterest: (Number(monthlyInterest) || 0) * hold,
     returnOnCash: invested > 0 ? profit / invested : null,
   };
 }

@@ -9,6 +9,7 @@ import {
   flipSizing, flipInterest, flipCash, flipExit, flipPillar, normalizeFlip,
   defaultArvPct, isFlip, FLIP_DEFAULTS,
 } from "./flip.js";
+import { normalizeSow } from "./flipScope.js";
 
 const fmt = (v) => `$${Math.round(v).toLocaleString("en-US")}`;
 // 45 Cerritos: $1.3M purchase, $250K rehab, $2.2M ARV, 10.99% for 12 months.
@@ -120,7 +121,7 @@ describe("flipPillar", () => {
 
 describe("normalizeFlip", () => {
   it("fills the defaults and drops nonsense", () => {
-    expect(normalizeFlip(null)).toEqual({ ...FLIP_DEFAULTS });
+    expect(normalizeFlip(null)).toEqual({ ...FLIP_DEFAULTS, rehabFromSow: false, sow: normalizeSow(null) });
     const f = normalizeFlip({ rehab: "-5", arv: "abc", months: 400, ltcPct: 150, sellPct: 6 });
     expect(f.rehab).toBeNull();
     expect(f.arv).toBeNull();

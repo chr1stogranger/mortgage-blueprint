@@ -538,10 +538,11 @@
 - **Flip Deal tab (Chris 2026-12-04)**: Kim Silverman's intake form as a
   tab (`src/content/FlipDealContent.jsx`), in the sidebar under Overview
   only while the loan type is Fix & Flip on a purchase (it sends anyone on it
-  back to Overview otherwise). Two steps like hers: Scenario (structure,
+  back to Overview otherwise). Three steps: Scenario (lender, structure,
   borrower and experience with a track record, vesting and property, project
-  description, broker comp, Email to lenders) and Deal Analysis (summary,
-  sale and holding assumptions, projected profit). Mockup:
+  description, broker comp, Email to lenders), Scope of Work (Phase 2, below)
+  and Deal Analysis (summary, sale and holding assumptions, projected
+  profit). Mockup:
   `.claude/mockups/flip-deal-tab.html`.
   - **The request vs the limits.** Down Payment (blank = max loan) and Rehab
     Funding % are what the investor asks for (`downReq`, `rehabFundPct`);
@@ -566,9 +567,45 @@
     (`holdingMo`, blank) drive the profit, in the tab and the workup.
   - The email is `src/lib/flipEmail.js`: never the client's name; "[ ]"
     marks a blank figure.
-- Phase 2 (lender presets, draw schedule and drawn-only interest, the
-  ground-up / stalled-construction warning, line-item budget)
-  and Phase 3 (hold → DSCR refinance, cross-collateral, rehab refinance, deal
+  - **Sending it (Chris 2026-12-04)** is `FlipLenderSend`, the same window as
+    emailing a client their Blueprint: To is the loan officer (editable), CC
+    is `CcPicker`, BCC is the lenders they tick, message and subject are
+    editable (they follow the scenario until typed in), preview through
+    `EmailPreview`, sent from their Gmail / Outlook via Ops with the Ops
+    signature (plain business email, `flipLenderEmailHtml`), or the mail app.
+    The lender list is the loan officer's own on the device
+    (`bp_flip_lenders`, `lib/flipContacts.js`): never ship lender reps'
+    emails in the app. Loan officers only; a client never sees the email.
+- **Flip Phase 2 (Chris 2026-12-04)**:
+  - **Scope of Work** (`src/lib/flipScope.js`, the tab's step 2): line items
+    by trade in Kiavi's build order (description, labor, materials), a
+    contingency % on top (10%), Park Place's Exhibit B project summary
+    (sq ft added, footprint, permits, third-party GC) and the property's
+    condition. Once a line has a cost the scope IS the rehab budget
+    (`normalizeFlip` sets `rehab`, `rehabFromSow`); the budget field becomes
+    a link to the step. Checks as Notes: soft costs or contingency over 10%
+    (Nextres' caps), half the job in one line or a vague "remodel" line of
+    $10K+ (inspectors can't check a lump sum), no description, no plans line
+    when adding sq ft, feasibility review at $150K.
+  - **Draws** (`flipDraws`, `flipSchedule`): one per phase with work
+    (`SOW_PHASES`; a line can be moved to another draw), general conditions
+    and contingency spread by size, the lender's share only; with no lines,
+    `drawCount` equal draws. Spread over `rehabMonths` (blank = 3 months
+    before the sale). `drawFee` per inspection lands in the profit.
+  - **Interest on** `interestOn`: "full" (whole loan from closing, the
+    default and Park Place) or "drawn" (advance from closing, each draw from
+    its month, `drawnInterest`). The payment shown stays the full-loan figure.
+  - **Lender presets** (`src/lib/flipLenders.js`): LendSure (cheat sheet Dec
+    2026: LTC 80/85/90 by projects and credit, re-applied when experience or
+    credit moves the tier) and Park Place (45 Cerritos, Sept 2024, shown as
+    stale). Picking one sets limits, term, reserves, draw fee, and Costs'
+    points (`discountPts`) and lender fees (`underwritingFee`); never the
+    rate (every sheet is a range). Each carries its sheet date. Nextres only
+    quoted Ground-Up, so it is not a preset; its rules are the checks above.
+  - **Condition** "Foundation only, or a vacant lot" and **stalled
+    construction** put orange Notes on every step: that is ground-up, not a
+    fix & flip (Nextres and BluFin on 299 Franconia).
+- Phase 3 (hold → DSCR refinance, cross-collateral, rehab refinance, deal
   PDF) are in the proposal.
 
 ## Changes tab: the borrower change log, loan team only (Chris 2026-12-03)
@@ -716,6 +753,16 @@
   Prepaid Expenses in Cash to Close, read "--" (`noPrice` in
   `CalculatorContent.jsx`, `empty` on `CashToCloseSummary`). They were starting
   assumptions and made an empty Blueprint look broken.
+
+## NEW on add-on tabs (Chris 2026-12-04)
+- A tab or Overview jump-list row that a person's own edit turns on (Flip
+  Deal, Refi Summary, 3-Point Test, REO, Seller Net, Investor, Rent vs Buy,
+  Prop 19, Rate & Points, VA Residual) wears a blue NEW pill until it is
+  opened (or scrolled to), in the sidebar, the jump list, the phone's More
+  and On-this-page sheets, and a dot on the bar's More. Rules in
+  `src/lib/newTabs.js` (`ADDON_TABS`, `ADDON_SECTIONS`). Tabs that arrive
+  from Ops or a wider window are not news, and nothing is new for 2s after a
+  file, client or scenario changes. Session only, not saved.
 
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
