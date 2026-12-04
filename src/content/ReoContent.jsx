@@ -1,5 +1,6 @@
 import { FONT } from "../lib/fonts.js";
 import React, { useState } from "react";
+import { useSharedOpenMap } from "../lib/sharedOpen.js";
 import PlacesAddressInput from "../components/AddressAutocomplete.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { reoNetsRent } from "../lib/reoDti.js";
@@ -49,7 +50,10 @@ export default function ReoContent(props) {
   // Breakdown header style) with INDIGO text. Reads as a child of the main
   // 'Real Estate Owned' bright-indigo banner above without competing.
   const SUB_BG = T.subHead;
-  const [expandedRowId, setExpandedRowId] = useState(null);
+  // One row open at a time; which one follows the presenter (lib/sharedOpen.js).
+  const [reoOpenMap, setReoOpenMap] = useSharedOpenMap("reo.row.", useState({}));
+  const expandedRowId = Object.keys(reoOpenMap).find((k) => reoOpenMap[k]) ?? null;
+  const setExpandedRowId = (id) => setReoOpenMap(id == null ? {} : { [id]: true });
 
   const propTypeOpts = (REO_PROPERTY_TYPES || ["Single Family", "Duplex", "Triplex", "4-plex", "Condo", "Townhouse", "PUD", "Land", "Commercial"]).map(t => ({ value: t, label: t }));
   const occupOpts = (REO_OCCUPANCY_TYPES || ["Primary", "Primary (Subj)", "Departing", "Second", "Second (Subj)", "Invest.", "Invest. (Subj)"]).map(t => ({ value: t, label: t }));
@@ -229,7 +233,7 @@ export default function ReoContent(props) {
 
         {reos.map((r) => {
           const c = computeRow(r);
-          const isExpanded = expandedRowId === r.id;
+          const isExpanded = expandedRowId != null && expandedRowId === String(r.id);
           const piMerged = r.includesTI;
           return (
             <div key={r.id} style={{ borderBottom: `1px solid ${T.separator}` }}>

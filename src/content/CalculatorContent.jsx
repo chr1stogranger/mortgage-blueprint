@@ -6,7 +6,8 @@ import React, { useState, useRef } from "react";
 import CashToCloseSummary from "../components/CashToCloseSummary";
 import NetPaymentLadder from "../components/NetPaymentLadder";
 import PricePointPriceCheck from "../components/PricePointPriceCheck.jsx";
-import InsuranceAreaLine from "../components/InsuranceAreaLine.jsx";
+import InsuranceAreaLine, { Chip as InsChip, verdictColor } from "../components/InsuranceAreaLine.jsx";
+import { useSharedOpen } from "../lib/sharedOpen.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { refiStructureTargets, activeRefiStructure } from "../lib/refiStructures.js";
 import { NV_CITY_TAX_RATES } from "../citiesData.js";
@@ -269,7 +270,7 @@ export default function CalculatorContent(props) {
   taxRateLocked, setTaxRateLocked,
   taxExemptionLocked, setTaxExemptionLocked,
   taxBaseRateOverride, setTaxBaseRateOverride,
-  propTaxExpanded, setPropTaxExpanded,
+  propTaxExpanded: propTaxExpandedMine, setPropTaxExpanded: setPropTaxExpandedMine,
   fixedAssessments, setFixedAssessments, resetFixedAssessments,
   CITY_TAX_RATES,
   taxExemptionOverride, setTaxExemptionOverride,
@@ -294,15 +295,17 @@ export default function CalculatorContent(props) {
 
   // pmiExpanded is kept for API compatibility, but the calculation toggle is driven by propTaxExpanded
   // so that Property Tax and PMI breakdowns expand/collapse together.
-  const [pmiExpanded, setPmiExpanded] = useState(false);
+  // Every disclosure here follows the presenter (lib/sharedOpen.js, Chris 2026-12-03).
+  const [propTaxExpanded, setPropTaxExpanded] = useSharedOpen("pay.tax", false, [propTaxExpandedMine, setPropTaxExpandedMine]);
+  const [pmiExpanded, setPmiExpanded] = useSharedOpen("pay.pmiCalc");
   const [cityRatesOpen, setCityRatesOpen] = useState(false);
-  const [piExpanded, setPiExpanded] = useState(false); // Principal & Interest split disclosure
+  const [piExpanded, setPiExpanded] = useSharedOpen("pay.piSplit"); // Principal & Interest split disclosure
   // A ?listing= flyer opens with its buydown already mapped out — show the
   // year table instead of a collapsed "Details" link (MortgageBlueprint sets
   // buydownAutoOpen while that listing's scenario is on screen). Opens on the
   // rising edge only (adjust-state-during-render), so a manual collapse sticks.
   const buydownAutoOpen = !!props.buydownAutoOpen && props.buydownType !== "none";
-  const [buydownExpanded, setBuydownExpanded] = useState(buydownAutoOpen); // Temporary buydown disclosure (B2)
+  const [buydownExpanded, setBuydownExpanded] = useSharedOpen("pay.buydown", buydownAutoOpen); // Temporary buydown disclosure (B2)
   const [buydownAutoSeen, setBuydownAutoSeen] = useState(buydownAutoOpen);
   if (buydownAutoOpen !== buydownAutoSeen) {
     setBuydownAutoSeen(buydownAutoOpen);
@@ -311,7 +314,7 @@ export default function CalculatorContent(props) {
   // Advanced net-payment ladder (rent → tax savings → equity → appreciation).
   // Closed at rest so the Payment Breakdown card keeps the fixed height that
   // bottom-aligns it with Cash-to-Close on desktop.
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useSharedOpen("pay.advanced");
   // ── Rent line in Payment Breakdown ──
   // rentUnitCount comes from MortgageBlueprint (the same count its per-unit
   // sum effect uses): rented units on a primary, every unit on an investment.
@@ -323,7 +326,7 @@ export default function CalculatorContent(props) {
   // lines, but the "You live in" picker must stay so they can change it back.
   const occupiesAll = isPrimaryPurchase && totalUnits >= 2 && rentUnitCount === 0;
   const rentEligible = !isRefi && rentUnitCount > 0 && (isInvestPurchase || isPrimaryPurchase);
-  const [rentOpen, setRentOpen] = useState(false);
+  const [rentOpen, setRentOpen] = useSharedOpen("pay.rent");
   const perUnit = rentMode === "perUnit" && rentUnitCount > 1;
   const showRentRows = (subjectRentalIncome || 0) > 0 || rentOpen || perUnit;
   const netMode = rentEligible && showRentRows;
@@ -388,7 +391,7 @@ export default function CalculatorContent(props) {
     return () => ro.disconnect();
   }, [advancedOpen]);
   // Advanced PMI rate chart (LO-editable Radian matrix for the current FICO band).
-  const [pmiChartOpen, setPmiChartOpen] = useState(false);
+  const [pmiChartOpen, setPmiChartOpen] = useSharedOpen("pay.pmiChart");
   // Live-rates popup — opens when user clicks the inline '✓ Live' pill in the Rate
   // card. Holds the 6 rate-type options without taking permanent UI space.
   const [ratesPopupOpen, setRatesPopupOpen] = useState(false);
@@ -469,8 +472,11 @@ export default function CalculatorContent(props) {
   // loan's, with the HELOC payment as one more line (helocPmt below).
   const helocAlone = !!(calc.heloc && calc.heloc.standalone);
   // Insurance row: the "Annual" link opens a line to type the yearly premium.
-  const [insAnnualOpen, setInsAnnualOpen] = useState(false);
-  const [miOffOpen, setMiOffOpen] = useState(false);
+  // It also holds what homes in the ZIP pay (California): no line of its own
+  // under the row, only inside the chevron (Chris 2026-12-03).
+  const [insAnnualOpen, setInsAnnualOpen] = useSharedOpen("pay.insAnnual");
+  const insOpenedHere = useRef(false); // focus the box only for whoever clicked, never a follower
+  const [miOffOpen, setMiOffOpen] = useSharedOpen("pay.miOff");
   // Refi insurance comes from refiAnnualIns (the current policy carries over).
   const setInsYear = (yr) => (isRefi && setRefiAnnualIns ? setRefiAnnualIns(yr) : setAnnualIns(yr));
   const dispPI = helocAlone ? (calc.refiEffPI || 0) : isRefi ? (calc.refiNewPi || 0) : (calc.pi || 0);
@@ -1803,20 +1809,28 @@ export default function CalculatorContent(props) {
              premium is divided by 12 into the monthly box (Chris 2026-12-03,
              option C of .claude/mockups/insurance-annual-inline.html). */}
          {row.annual && !insAnnualOpen && (
-          <span onClick={() => setInsAnnualOpen(true)} role="button" tabIndex={0}
-           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setInsAnnualOpen(true); } }}
-           title="Have the annual premium? Type it here and it is divided by 12."
+          <span onClick={() => { insOpenedHere.current = true; setInsAnnualOpen(true); }} role="button" tabIndex={0}
+           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); insOpenedHere.current = true; setInsAnnualOpen(true); } }}
+           title={props.insArea?.ins ? "The annual premium, and what homes in this ZIP pay" : "Have the annual premium? Type it here and it is divided by 12."}
            style={{ display: "inline-flex", alignItems: "center", gap: 3, cursor: "pointer", userSelect: "none", marginLeft: 2 }}>
            <span style={{ fontSize: 11, fontWeight: 600, color: T.blue, fontFamily: FONT }}>Annual</span>
            <span style={{ fontSize: 10, color: T.blue, lineHeight: 1, transform: "translateY(-1px)" }}>▾</span>
           </span>
          )}
+         {/* Closed, a hard-to-insure area still says so, as a chip on the row
+             (never a line of its own); the chip opens the chevron. */}
+         {row.annual && !insAnnualOpen && !isRefi && !helocAlone && props.insArea?.verdict && props.insArea.verdict.level !== "easy" && (
+          <span role="button" tabIndex={0} onClick={() => setInsAnnualOpen(true)} style={{ cursor: "pointer" }}
+           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setInsAnnualOpen(true); } }}>
+           <InsChip color={verdictColor(T, props.insArea.verdict.level)} title="What homes in this ZIP pay, and why">{props.insArea.verdict.label}</InsChip>
+          </span>
+         )}
          {row.annual && insAnnualOpen && (
           <span style={{ display: "inline-flex", alignItems: "center", gap: 4, marginLeft: 2 }}
            onKeyDown={(e) => { if (e.key === "Escape") setInsAnnualOpen(false); }}>
-           <MiniEdit value={Math.round(dispIns * 12 * 100) / 100} onChange={(v) => setInsYear(Math.max(0, v))} prefix="$" T={T} width={isDesktop ? 74 : 60} autoFocus ariaLabel="Annual insurance premium" />
+           <MiniEdit value={Math.round(dispIns * 12 * 100) / 100} onChange={(v) => setInsYear(Math.max(0, v))} prefix="$" T={T} width={isDesktop ? 74 : 60} autoFocus={insOpenedHere.current} ariaLabel="Annual insurance premium" />
            <span style={{ fontSize: 11, color: T.textTertiary, fontFamily: FONT }}>/yr</span>
-           <button type="button" aria-label="Close annual premium" title="Close" onClick={() => setInsAnnualOpen(false)}
+           <button type="button" aria-label="Close annual premium" title="Close" onClick={() => { insOpenedHere.current = false; setInsAnnualOpen(false); }}
             style={{ background: "none", border: "none", padding: "0 3px", cursor: "pointer", color: T.textTertiary, fontSize: 14, lineHeight: 1, fontFamily: FONT }}>×</button>
           </span>
          )}
@@ -1840,7 +1854,7 @@ export default function CalculatorContent(props) {
 
        {/* What homes in the ZIP paid (California purchases), with Use and
            the CAL FIRE zone (components/InsuranceAreaLine.jsx). */}
-       {row.annual && !isRefi && !helocAlone && props.insArea?.ins && (
+       {row.annual && insAnnualOpen && !isRefi && !helocAlone && props.insArea?.ins && (
         <InsuranceAreaLine T={T} fmt={fmt} area={props.insArea} monthly={dispIns}
          onUse={(yr) => setInsYear(yr)} onMore={props.onInsuranceNotes || null} />
        )}

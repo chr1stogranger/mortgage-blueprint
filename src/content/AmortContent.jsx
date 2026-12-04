@@ -1,5 +1,6 @@
 import { FONT } from "../lib/fonts.js";
 import React, { useState, useRef, useLayoutEffect } from "react";
+import { useSharedOpen } from "../lib/sharedOpen.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 
 
@@ -26,7 +27,7 @@ export default function AmortContent(props) {
   // user can opt in to the full list with one tap. State resets on
   // unmount/remount which matches the rest of the calc UI (no persistence
   // through getState/loadState).
-  const [showAllMonthly, setShowAllMonthly] = useState(false);
+  const [showAllMonthly, setShowAllMonthly] = useSharedOpen("amort.all");
   // Equity moved out of the tab strip to always show on the left
   // (Christo 2026-09-23); a scenario saved on the old "equity" tab lands on
   // the monthly table instead.

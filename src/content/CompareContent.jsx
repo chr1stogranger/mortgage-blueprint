@@ -1,6 +1,7 @@
 import { FONT, MONO } from "../lib/fonts.js";
 import { canvasGhost, blueFill } from "../lib/onColor.js";
 import React, { useMemo, useRef, useState } from "react";
+import { useSharedOpen } from "../lib/sharedOpen.js";
 import { winnerBy, firstLeaderChange } from "../lib/compareMetrics.js";
 import { HOLD_KEYS, LENS_HELD, modeForHeld, netOf, solveLens, minDownFor } from "../lib/compareLens.js";
 import CompareSnapshot, { InlineSnapshot } from "../components/CompareSnapshot.jsx";
@@ -32,7 +33,7 @@ export default function CompareContent(props) {
 
 function SpecSheetCompare({ T, isDesktop, fmt, pct, compareData, compareLoading, scenarioName, switchScenario, onAddOption, isRefi, privacy }) {
   const [picked, setPicked] = useState(null);      // null = default pick
-  const [showSame, setShowSame] = useState(false);
+  const [showSame, setShowSame] = useSharedOpen("compare.same");
   const [showAllMobile, setShowAllMobile] = useState(false);
 
   // Mode follows the option on screen; an option of the other kind shows "—"
@@ -528,7 +529,7 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
   const [hold, setHold] = useState([]);
   const lens = { mode: modeForHeld(hold) };
   const [mine, setMine] = useState({ price: null, net: null, cash: null });
-  const [showMore, setShowMore] = useState(false);
+  const [showMore, setShowMore] = useSharedOpen("compare.more");
   const [unfold, setUnfold] = useState(false);
   const [shot, setShot] = useState(false);
   const [pair, setPair] = useState(""); // "" = all options, else "A name\u0001B name"

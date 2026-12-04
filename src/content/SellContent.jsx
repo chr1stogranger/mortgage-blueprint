@@ -1,5 +1,6 @@
 import { FONT, MONO } from "../lib/fonts.js";
 import React, { useState } from "react";
+import { useSharedOpen } from "../lib/sharedOpen.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { sellFillFromReo } from "../lib/sellFromReo.js";
 
@@ -30,8 +31,8 @@ export default function SellContent(props) {
   GuidedNextButton,
 } = props;
 
-  const [costsOpen, setCostsOpen] = useState(true);
-  const [taxOpen, setTaxOpen] = useState(false);
+  const [costsOpen, setCostsOpen] = useSharedOpen("sell.costs", true);
+  const [taxOpen, setTaxOpen] = useSharedOpen("sell.tax");
 
   const linkedReo = sellLinkedReoId ? reos.find(r => String(r.id) === sellLinkedReoId) : null;
   const net = calc.sellNetAfterTax;

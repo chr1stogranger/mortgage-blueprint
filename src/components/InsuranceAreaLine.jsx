@@ -1,5 +1,6 @@
-// One quiet line under Payment Breakdown's Insurance row on a California
-// purchase (Chris 2026-12-03, .claude/mockups/home-insurance-by-area.html):
+// What homes in the ZIP pay, under Payment Breakdown's Insurance row on a
+// California purchase, shown only while the row's "Annual" chevron is open
+// (Chris 2026-12-03, .claude/mockups/home-insurance-by-area.html):
 // what homes in the ZIP averaged (the Department of Insurance's latest year),
 // with Use to put it in the box, and the CAL FIRE zone chip when the address
 // is in one. The box stays the person's number: nothing changes until Use.

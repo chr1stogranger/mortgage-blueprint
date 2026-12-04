@@ -390,6 +390,23 @@
 - Never show the annual figure in the monthly box, never make that box switch
   units, and never drop the annual entry onto a line under the row: a `/mo` ⇄
   `/yr` button and a drop-down line were both tried and pulled the same day.
+- **What homes in the ZIP pay lives inside that chevron (Chris 2026-12-03).**
+  On a California purchase, opening "Annual" also shows the ZIP's average
+  (Department of Insurance, `src/data/caHomeInsurance.js`), Use, the CAL FIRE
+  zone at the address and Insurance notes (`InsuranceAreaLine`). Never a
+  permanent line under the row: closed, a Shop early / Hard to insure area
+  shows only as a chip beside "Annual", and the chip opens it.
+
+## Presenting: everything opened shows on the follower's screen (Chris 2026-12-03)
+- Any chevron, "How it's calculated", "When it comes off", folded section or
+  open row goes through `src/lib/sharedOpen.js`: `useSharedOpen(key)` (or
+  `useSharedOpenMap(prefix, state)` for rows by id) instead of `useState`.
+  What I open goes out as presence `ui_open` (the "here" broadcast); following
+  someone in the same scenario, their choice wins for every key they touched.
+  Peter could not see the PMI rules Chris opened while presenting because each
+  disclosure was local state. New disclosures use the hook. Not shared on
+  purpose: Side Notes card folds and the Debts household-rate fold (the
+  person's own, kept on the device), modals and pickers, LO-only editors.
 
 ## Income rows: one engine (2026-12-02)
 - What an income row counts for is decided once, in `src/lib/finance.js`

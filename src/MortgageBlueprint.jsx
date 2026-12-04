@@ -19,6 +19,7 @@ import { fixedAssessmentEstimate, CA_FIXED_ASSESSMENT_DEFAULT } from "./data/caF
 import VaResidualSummary from "./components/VaResidualSummary.jsx";
 import { DEFAULT_VA_RESIDUAL, buildVaResidualView, vaResidualPdfData } from "./lib/vaResidual.js";
 import React, { useState, useMemo, useRef, useEffect, useCallback, useId, Suspense } from "react";
+import { SharedOpenContext, sharedOpenValue } from "./lib/sharedOpen.js";
 import { lazyWithRetry } from "./lib/lazyWithRetry.js";
 import { CA_CITY_TAX_RATES, CA_CITY_NAMES, STATE_CITIES } from "./citiesData.js";
 // THE FINANCIAL ENGINE — all money formulas live in lib/finance.js (audit M-1).
@@ -3420,6 +3421,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // clicking Follow on that person in the presence bar. (Christo 2026-11-30:
  // Peter, on a team account, never saw the tax panel open.)
  const leader = isBorrower ? loLead : (followed || (!exploring ? presenter : null));
+ // What I open on the page (chevrons, "How it's calculated", "When it comes
+ // off") goes out as ui_open; following someone in this scenario, theirs wins
+ // (lib/sharedOpen.js). Everything opened while presenting opens for the client.
+ const uiOpenRef = useRef({});
+ const syncInfoRef = useRef(null);
+ syncInfoRef.current = sync.setPresenceInfo;
+ const followOpen = leader && leader.scenario_id === activeScenarioId ? (leader.ui_open || null) : null;
+ const sharedOpenCtx = useMemo(() => sharedOpenValue(followOpen, (m) => syncInfoRef.current?.({ ui_open: m }), uiOpenRef), [followOpen]);
  const leaderEmail = leader?.email || null;
  useEffect(() => {
   if (!followEmail) return;
@@ -10402,6 +10411,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const purchPillarCount = [calc.ficoCheck, calc.dtiCheck, calc.cashCheck, calc.resCheck].filter(c => c === "Good!").length + (dpOk ? 1 : 0);
  return (
   <WorkspaceProvider>
+  <SharedOpenContext.Provider value={sharedOpenCtx}>
   {/* Settings → Appearance → Background: a picked gradient/solid replaces the
       per-mode canvas; Grange Ribbons is the canvas's ribbons variant. */}
   {bgResolved && bgResolved.kind !== "ribbons"
@@ -13368,6 +13378,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    })()}
   </div>{/* end main content wrapper */}
   </div>
+  </SharedOpenContext.Provider>
   </WorkspaceProvider>
  );
 }

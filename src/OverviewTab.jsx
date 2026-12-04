@@ -3,6 +3,7 @@ import { canvasCta } from "./lib/onColor.js";
 import RefiSteps from "./components/RefiSteps.jsx";
 import { REFI_STEPS, REFI_STEP_KEYS } from "./lib/refiSteps.js";
 import React, { useState, useEffect, useRef, Suspense } from "react";
+import { useSharedOpen } from "./lib/sharedOpen.js";
 import { STATE_ABBR } from "./citiesData.js";
 import Icon from "./Icon";
 import LockedSection from "./components/LockedSection";
@@ -14,7 +15,8 @@ import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, A
 // `open` + `onToggle` make it controlled (Quick Start's auto-collapse);
 // `collapsedSubtitle` replaces the subtitle only while the section is shut.
 function CollapsibleSection({ title, T, defaultOpen = true, children, id, heroStyle = false, subtitle, collapsedSubtitle, collapsedBelow = null, open: openProp, onToggle, compact = false, headerRight = null }) {
-  const [openState, setOpenState] = useState(defaultOpen);
+  // Folding a section follows the presenter (lib/sharedOpen.js).
+  const [openState, setOpenState] = useSharedOpen(id ? `sec.${id}` : null, defaultOpen);
   const open = openProp ?? openState;
   const setOpen = onToggle ?? setOpenState;
   // A jump to this section (phone section sheet, sidebar, or a borrower's
@@ -173,7 +175,7 @@ export default function OverviewTab(props) {
     if (firstVisit.current) { try { localStorage.setItem("bp_qs_seen", "1"); } catch { /* private mode */ } }
   }, []);
   const setupDefaultOpen = isDesktop || isGuided || !setupFilled || firstVisit.current;
-  const [setupOpen, setSetupOpen] = useState(() => setupDefaultOpen);
+  const [setupOpen, setSetupOpen] = useSharedOpen("sec.quickstart", setupDefaultOpen);
   const setupManual = useRef(false);
   const lastEditAt = useRef(0);
   const prevSetupFilled = useRef(setupFilled);

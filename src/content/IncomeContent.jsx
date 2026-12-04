@@ -2,6 +2,7 @@ import { FONT, MONO } from "../lib/fonts.js";
 import { washOn } from "../lib/onColor.js";
 import { todayLocal } from "../lib/today.js";
 import React, { useState, useMemo, useEffect, useRef, Fragment } from "react";
+import { useSharedOpenMap } from "../lib/sharedOpen.js";
 import { ASSET_INCOME_PRESETS, computeAssetIncome, assetIncomePct, programDivisors } from "../lib/nonQm.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import Icon from "../Icon";
@@ -1542,7 +1543,8 @@ export default function IncomeContent(props) {
   //   * Variable COMPONENTS default to COLLAPSED (the broker can
   //     open them when needed).
   // Keys: employers by `${borrower}::${source}`, components by inc.id.
-  const [expandedEmployers, setExpandedEmployers] = useState(() => {
+  // Which employers and pay rows are open follows the presenter (lib/sharedOpen.js).
+  const [expandedEmployers, setExpandedEmployers] = useSharedOpenMap("inc.emp.", useState(() => {
     const initial = {};
     const byKey = {};
     incomes.forEach(i => {
@@ -1553,8 +1555,8 @@ export default function IncomeContent(props) {
       if (!groupHasValue(byKey[key])) initial[key] = true; // empty → edit mode
     });
     return initial;
-  });
-  const [expandedComponents, setExpandedComponents] = useState({});
+  }));
+  const [expandedComponents, setExpandedComponents] = useSharedOpenMap("inc.row.", useState({}));
 
   // Auto-expand NEW empty employer groups as they appear (a fresh "+ Add
   // Employer" click lands in edit mode). Only touches keys we haven't

@@ -1,6 +1,7 @@
 import { FONT, MONO } from "../lib/fonts.js";
 import ArmViewToggle from "../components/ArmViewToggle.jsx";
 import React, { useState } from "react";
+import { useSharedOpen } from "../lib/sharedOpen.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 
 
@@ -177,7 +178,7 @@ export default function SetupContent(props) {
    if (isRefi && propertyTBD && (addressInput || propertyAddress)) setPropertyTBD(false);
   }, [isRefi, propertyTBD, addressInput, propertyAddress, setPropertyTBD]);
   const extraOn = refiExtraPaid > 0 || extraTouched;
-  const [showCurSchedule, setShowCurSchedule] = useState(false);
+  const [showCurSchedule, setShowCurSchedule] = useSharedOpen("setup.curSchedule");
   const [curSchedAll, setCurSchedAll] = useState(false);
 
   /* Property Location card.

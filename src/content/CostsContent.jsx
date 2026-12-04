@@ -1,6 +1,7 @@
 import { FONT } from "../lib/fonts.js";
 import { washOn } from "../lib/onColor.js";
 import React, { useState, useContext, createContext, useMemo } from "react";
+import { useSharedOpen } from "../lib/sharedOpen.js";
 import Icon from "../Icon";
 import CashToCloseSummary from "../components/CashToCloseSummary";
 import { devCheckProps } from "../lib/devPropCheck.js";
@@ -12,7 +13,7 @@ import { TIERS as TITLE_ESCROW_TIERS, isRegionState, lookupTitleEscrow } from ".
 // an LO can see how close the loan is to the next threshold (Christo
 // 2026-07-22). Deliberately never names the underwriter — these are estimates.
 function TitleEscrowScheduleNote({ T, fmt, loanAmount, state }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useSharedOpen("costs.titleSchedule");
   const applies = isRegionState(state);
   const current = applies ? lookupTitleEscrow(loanAmount, state) : null;
   if (!applies) {
@@ -149,7 +150,7 @@ function InfoTipBubble({ explainer }) {
 // <button> (nested buttons are invalid HTML and double-fire the collapse).
 function CollapsibleBox({ title, total, totalColor, defaultOpen = true, headerExtra = null, fill = false, inset = false, children }) {
   const { T, ACCENT, HEAD_BG, HEAD_BORDER, BODY_BORDER } = useContext(CostsCtx);
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useSharedOpen(`costs.box.${title}`, defaultOpen);
   return (
     <div style={{
       background: T.card,
@@ -987,7 +988,7 @@ export default function CostsContent(props) {
   const isGuided = skillLevel === "guided";
   // Section-level lock state — closing-cost subsections (A, B, C, E, H) start LOCKED for clean read-only view.
   const [sectionLocks, setSectionLocks] = useState({ A: true, B: true, C: true, E: true, F: true, H: true });
-  const [escrowCalendarOpen, setEscrowCalendarOpen] = useState(false);
+  const [escrowCalendarOpen, setEscrowCalendarOpen] = useSharedOpen("costs.escrowCal");
   const toggleLock = (k) => setSectionLocks(s => ({ ...s, [k]: !s[k] }));
 
   // ── LO fee management (Christo 2026-07-05): built-in fees can be deleted
