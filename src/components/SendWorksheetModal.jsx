@@ -20,12 +20,12 @@ import CcPicker from "./CcPicker.jsx";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "https://ops.realstack.app";
 // Ops caps attachments at ~700KB of base64 (fits its 1MB body limit).
-const MAX_B64_CHARS = 700_000;
+export const MAX_B64_CHARS = 700_000;
 
 // docKind picks the document (Christo 7.24 — ONE refi PDF everywhere):
 //   "fees" → FeesWorksheetDoc (purchase)
 //   "refi" → RefiSummaryDoc (refi summary; pass includeFees in the props for page 2)
-async function renderWorksheetBlob(worksheetProps, docKind = "fees") {
+export async function renderWorksheetBlob(worksheetProps, docKind = "fees") {
   // Both imports are dynamic so react-pdf stays out of the main bundle.
   const [{ pdf }, mod] = await Promise.all([
     import("@react-pdf/renderer"),
@@ -45,7 +45,7 @@ export function worksheetFileName(borrowerName, scenarioName, docKind = "fees") 
   return `${docKind === "refi" ? "RefiSummary" : "FeesWorksheet"}-${base}-${datePart}.pdf`;
 }
 
-function blobToBase64(blob) {
+export function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(",")[1] || "");

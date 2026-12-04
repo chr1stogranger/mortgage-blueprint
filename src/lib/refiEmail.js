@@ -1,0 +1,217 @@
+// src/lib/refiEmail.js
+//
+// The email that carries a refinance savings summary (Chris 2026-12-03). Sent
+// from Review & send, the last refinance step, with the Refi Summary PDF
+// attached. Same shell as the live-Blueprint email (lib/blueprintEmail.js):
+// navy bar, white body, the loan officer's Ops signature, tables and inline
+// styles only. What it adds is a panel of headline figures, so the answer is
+// in the email before the PDF is opened.
+//
+// Unlike the live-Blueprint email, this one carries numbers: it travels with a
+// PDF that is a snapshot of the same moment, so the two cannot disagree.
+import { signerLines } from "./blueprintEmail.js";
+
+const SANS = "'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const LABEL = "ui-monospace,'SF Mono',Menlo,Consolas,monospace";
+const NAVY = "#0B2545";
+const GREEN = "#0E8A5F";
+const INK = "#111827";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (ch) => (
+  { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
+));
+const isHtml = (s) => /<[a-z][\s\S]*>/i.test(String(s || ""));
+const money = (v) => "$" + Math.round(Math.abs(Number(v) || 0)).toLocaleString("en-US");
+
+export function defaultRefiSubject({ firstName = "" } = {}) {
+  return firstName ? `${firstName}, your refinance savings summary` : "Your refinance savings summary";
+}
+
+/** Chris's working wording (doc 7.23): what is attached, next steps, timeline. */
+export function defaultRefiMessage({ firstName = "" } = {}) {
+  return [
+    firstName ? `Hi ${firstName},` : "Hi there,",
+    "",
+    "Attached is your refinance savings summary: the full picture on one page.",
+    "",
+    "Next steps:",
+    "1. Ask any questions.",
+    "2. Confirm you'd like to move forward. If the rates are still available, we'll lock it in and get rolling.",
+    "",
+    "Once we lock, expect to close within 25 to 30 days. Please respond to any requests ASAP so we don't lose the deal.",
+    "",
+    "Take a look at the numbers and let me know if you want me to lock it in.",
+  ].join("\n");
+}
+
+/**
+ * The headline figures, from the engine's own numbers. Each is
+ * { label, value, sub?, tone? } with tone "good" for money the client keeps.
+ * Nothing is shown until the current loan is entered.
+ */
+export function refiEmailFigures({ calc = {}, rate, term, loanType, currentRate } = {}) {
+  const out = [];
+  const known = [calc.refiTest1Pass, calc.refiTest2Pass, calc.refiTest3Pass].some((t) => t === true || t === false);
+  if (!known) return out;
+  const sv = Number(calc.refiPiMiSavings) || 0;
+  if (Math.abs(sv) >= 0.5) {
+    out.push({
+      label: sv > 0 ? "Monthly savings" : "Monthly increase",
+      value: `${money(sv)}/mo`,
+      sub: "Principal, interest and mortgage insurance",
+      tone: sv > 0 ? "good" : undefined,
+    });
+  }
+  const r = Number(rate) || 0;
+  if (r > 0) {
+    const was = Number(currentRate) || 0;
+    out.push({
+      label: "New rate",
+      value: `${r.toFixed(3)}%`,
+      sub: [was > 0 && Math.abs(was - r) >= 0.001 ? `Today ${was.toFixed(3)}%` : "", term ? `${term}-year` : "", loanType || ""].filter(Boolean).join(" · "),
+    });
+  }
+  const be = Number(calc.refiBreakevenMonths) || 0;
+  if (be > 0) out.push({ label: "Breakeven", value: `${be} month${be === 1 ? "" : "s"}`, sub: "Until the savings cover the cost" });
+  const cash = Number(calc.refiNetCashInHand) || 0;
+  if (Math.abs(cash) >= 0.5) {
+    out.push(cash > 0
+      ? { label: "Cash back", value: money(cash), sub: "At or after closing", tone: "good" }
+      : { label: "Cash to close", value: money(cash), sub: "Due at signing" });
+  }
+  return out.slice(0, 4);
+}
+
+/**
+ * [opening, rest]: the message up to its second blank line (greeting and first
+ * paragraph), and what follows. A message with fewer breaks is all opening.
+ */
+export function splitOpening(message) {
+  const lines = String(message || "").replace(/\s+$/, "").split("\n");
+  let gaps = 0;
+  for (let i = 1; i < lines.length; i++) {
+    if (lines[i].trim() === "" && lines[i - 1].trim() !== "") {
+      gaps += 1;
+      if (gaps === 2) {
+        const rest = lines.slice(i + 1).join("\n").replace(/^\s*\n/, "");
+        return [lines.slice(0, i).join("\n"), rest];
+      }
+    }
+  }
+  return [lines.join("\n"), ""];
+}
+
+function figuresHtml(figures) {
+  if (!figures.length) return "";
+  const cell = (f, i, n) => {
+    if (!f) return '<td width="50%" style="padding:0;">&nbsp;</td>';
+    const left = i % 2 === 0;
+    const lastRow = i >= n - (n % 2 === 0 ? 2 : 1);
+    return `<td width="50%" valign="top" style="padding:13px 14px;${left ? "border-right:1px solid #E1E6EE;" : ""}${lastRow ? "" : "border-bottom:1px solid #E1E6EE;"}">
+<div style="font-family:${LABEL};font-size:10px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#6B7280;line-height:1.4;">${esc(f.label)}</div>
+<div style="font-family:${SANS};font-size:22px;font-weight:700;letter-spacing:-0.02em;line-height:1.25;color:${f.tone === "good" ? GREEN : INK};padding-top:2px;">${esc(f.value)}</div>
+${f.sub ? `<div style="font-family:${SANS};font-size:12px;line-height:1.45;color:#6B7280;padding-top:2px;">${esc(f.sub)}</div>` : ""}
+</td>`;
+  };
+  const rows = [];
+  for (let i = 0; i < figures.length; i += 2) {
+    rows.push(`<tr>${cell(figures[i], i, figures.length)}${cell(figures[i + 1], i + 1, figures.length)}</tr>`);
+  }
+  return `<tr><td style="padding:18px 28px 4px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F6F8FB" style="background:#F6F8FB;border:1px solid #E1E6EE;border-radius:12px;border-collapse:separate;">
+${rows.join("\n")}
+</table>
+</td></tr>`;
+}
+
+/**
+ * @param {object} o
+ * @param {string} o.message         the loan officer's words (plain text; escaped here)
+ * @param {object[]} o.figures       from refiEmailFigures; [] leaves the panel out
+ * @param {string} o.attachmentName  the PDF's file name; "" leaves the line out
+ * @param {boolean} o.includeFees    the closing costs page rides along
+ * @param {string} o.signature       Ops signature (HTML) or a plain-text one; "" = signer lines
+ * @param {object} o.loInfo          { loanOfficer, loNmls, companyName, companyNmls, loPhone, loEmail }
+ */
+export function buildRefiEmailHtml({ message = "", figures = [], attachmentName = "", includeFees = false, signature = "", loInfo = {} } = {}) {
+  // The figures sit under the opening (greeting, then the first paragraph),
+  // ahead of the next steps: the answer first, then what to do about it.
+  const [opening, rest] = splitOpening(message);
+  const lines = (text) => esc(text).split("\n")
+    .map((ln) => (ln.trim() === "" ? '<div style="height:12px;line-height:12px;font-size:12px;">&nbsp;</div>' : `<div>${ln}</div>`))
+    .join("");
+  const body = (text, pad) => (text
+    ? `<tr><td style="padding:${pad};"><div style="font-family:${SANS};font-size:15px;line-height:1.6;color:#1F2937;">${lines(text)}</div></td></tr>`
+    : "");
+  const sigHtml = isHtml(signature)
+    ? signature
+    : `<div style="font-family:${SANS};font-size:13px;line-height:1.6;color:#4B5563;">${
+      (String(signature || "").trim() ? String(signature).trim().split("\n") : signerLines(loInfo))
+        .map((ln, i) => (i === 0 ? `<div style="font-weight:600;color:#111827;">${esc(ln)}</div>` : `<div>${esc(ln)}</div>`)).join("")
+    }</div>`;
+  const attached = attachmentName
+    ? `<tr><td style="padding:14px 28px 2px;">
+<div style="font-family:${SANS};font-size:12.5px;line-height:1.55;color:#6B7280;"><span style="font-weight:600;color:#374151;">Attached:</span> ${esc(attachmentName)}. ${includeFees ? "The savings summary, with your closing costs on page 2." : "The full savings summary on one page."}</div>
+</td></tr>`
+    : "";
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0;padding:0;font-family:${SANS};">
+<tr><td align="left" style="padding:4px 0 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;border:1px solid #DDE2EA;border-radius:14px;overflow:hidden;">
+<tr><td bgcolor="${NAVY}" style="background:${NAVY};padding:18px 28px 16px;">
+<div style="font-family:${SANS};font-size:19px;font-weight:700;letter-spacing:-0.02em;color:#ffffff;line-height:1.2;">Mortgage Blueprint</div>
+<div style="font-family:${LABEL};font-size:10px;font-weight:600;letter-spacing:0.15em;text-transform:uppercase;color:#9FB3D1;line-height:1.4;padding-top:3px;">Powered by RealStack</div>
+</td></tr>
+<tr><td style="padding:24px 28px 0;">
+<div style="font-family:${LABEL};font-size:10px;font-weight:600;letter-spacing:0.15em;text-transform:uppercase;color:#2B4FCE;line-height:1.4;">Refinance savings summary</div>
+</td></tr>
+${body(opening, "10px 28px 0")}
+${figuresHtml(figures)}
+${body(rest, "18px 28px 0")}
+${attached}
+<tr><td style="padding:18px 20px 0;"><div style="height:1px;line-height:1px;font-size:1px;background:#E5E8EE;">&nbsp;</div></td></tr>
+<tr><td style="padding:18px 20px 22px;">${sigHtml}</td></tr>
+<tr><td align="center" bgcolor="#F6F8FB" style="background:#F6F8FB;padding:12px 28px;">
+<div style="font-family:${SANS};font-size:11.5px;line-height:1.5;color:#6B7280;">An estimate from today's figures. Not a rate lock or a loan approval.</div>
+</td></tr>
+</table>
+</td></tr>
+</table>`;
+}
+
+/** Plain-text twin for the mail-app fallback (a mailto: can't carry HTML or the PDF). */
+export function buildRefiEmailText({ message = "", figures = [], loInfo = {} } = {}) {
+  return [
+    String(message).replace(/\s+$/, ""),
+    ...(figures.length ? ["", ...figures.map((f) => `${f.label}: ${f.value}`)] : []),
+    "",
+    signerLines(loInfo).join("\n"),
+  ].join("\n");
+}
+
+// ── The loan officer's own default wording (this device) ────────────────────
+// Saved with the client's first name swapped for {first}, like the
+// live-Blueprint email's template, under its own key.
+const TPL_KEY = "bp_refi_email_tpl";
+
+export function loadRefiTemplate() {
+  try {
+    const t = JSON.parse(localStorage.getItem(TPL_KEY) || "null");
+    return t && typeof t.message === "string" && t.message.trim() ? t : null;
+  } catch { return null; }
+}
+
+export function saveRefiTemplate({ message, firstName = "" }) {
+  const name = String(firstName || "").trim();
+  const re = name ? new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g") : null;
+  const tpl = { message: re ? String(message).replace(re, "{first}") : String(message) };
+  try { localStorage.setItem(TPL_KEY, JSON.stringify(tpl)); } catch { /* private mode */ }
+  return tpl;
+}
+
+export function clearRefiTemplate() {
+  try { localStorage.removeItem(TPL_KEY); } catch { /* private mode */ }
+}
+
+export function fillRefiTemplate(tpl, { firstName = "" } = {}) {
+  return String(tpl?.message || "").replace(/\{first\}/g, firstName || "there");
+}

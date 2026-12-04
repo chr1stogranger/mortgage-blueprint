@@ -125,6 +125,7 @@ export default function OverviewTab(props) {
   const refiStep = stepState.id === activeScenarioId ? stepState.step : 0;
   const setRefiStep = (n) => setStepState({ id: activeScenarioId, step: n });
   const stepMode = isRefi && !refiShowAll;
+  const onReview = stepMode && REFI_STEP_KEYS[refiStep] === "review";
   const vis = (k) => !stepMode || k === REFI_STEP_KEYS[refiStep] || (k === "more" && REFI_STEP_KEYS[refiStep] === "qualify");
   // Section jumps (sidebar "Jump to", the phone section sheet) can name a
   // section another step holds: switch to that step so the jump lands.
@@ -645,6 +646,14 @@ export default function OverviewTab(props) {
           BOTTOM CTA — Share + mode switch
           ═══════════════════════════════════════ */}
       <div style={{ marginTop: 32, textAlign: "center", paddingBottom: 40 }}>
+        {/* Review & send already ends on the send composer (Chris 2026-12-03),
+            so the big Share button would be a second way to send the same
+            thing. A quiet link keeps the Share tab one tap away. */}
+        {onReview ? (
+          <button type="button" onClick={() => setTab("summary")} style={{ background: "none", border: "none", padding: "6px 10px", cursor: "pointer", fontFamily: FONT, fontSize: 13, fontWeight: 600, color: T.onColor ? "#fff" : T.blue }}>
+            {isCloud && !isBorrower ? "Share the live Blueprint or manage who has access →" : "More ways to share →"}
+          </button>
+        ) : <>
         <button onClick={() => setTab("summary")} className={canvasCta(T).className} style={{
           padding: "14px 28px",
           borderRadius: 99,
@@ -660,6 +669,7 @@ export default function OverviewTab(props) {
         <div style={{ fontSize: 12, color: T.textTertiary, marginTop: 8 }}>
           {isCloud && !isBorrower ? "Email a branded summary to your client or realtor" : "Email or save a PDF of your numbers"}
         </div>
+        </>}
         {onToggleSkillLevel && (
           <div style={{ marginTop: 24, paddingTop: 24, borderTop: `1px solid ${T.separator}` }}>
             <button onClick={onToggleSkillLevel} style={{

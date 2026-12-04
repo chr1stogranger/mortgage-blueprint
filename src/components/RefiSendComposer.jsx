@@ -1,0 +1,281 @@
+// src/components/RefiSendComposer.jsx
+//
+// Send the refinance savings summary, from the page (Chris 2026-12-03). It
+// sits at the end of Review & send, already open: the words on the left, the
+// email exactly as it will arrive on the right, one Send button. It replaced a
+// Share card (name, email, Email / PDF / Preview) with a second Email / Print
+// PDF row under it and two more PDF buttons above: six buttons, two emails,
+// and the preview was a PDF in a new tab.
+//
+// The email is lib/refiEmail.js: the loan officer's words, a panel of headline
+// figures, the Refi Summary PDF attached, their Ops signature. It goes from
+// their own Gmail / Outlook through Ops, like every other email from here.
+//
+// Loan officers only. Everyone else gets the small "email it to me" card the
+// parent draws instead.
+import React, { useMemo, useState } from "react";
+import { FONT, MONO } from "../lib/fonts.js";
+import Icon from "../Icon.jsx";
+import CcPicker from "./CcPicker.jsx";
+import EmailPreview from "./EmailPreview.jsx";
+import { getStoredGmailToken } from "../lib/gmailAuth.js";
+import { mailName } from "../lib/microsoftAuth.js";
+import { sendMailViaOps } from "../lib/opsMail.js";
+import { useWidth } from "../lib/useWidth.js";
+import { MAX_B64_CHARS, blobToBase64, renderWorksheetBlob, worksheetFileName } from "./SendWorksheetModal.jsx";
+import {
+  buildRefiEmailHtml, buildRefiEmailText, clearRefiTemplate, defaultRefiMessage, defaultRefiSubject,
+  fillRefiTemplate, loadRefiTemplate, saveRefiTemplate,
+} from "../lib/refiEmail.js";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const TWO_COL_MIN = 720;
+
+export default function RefiSendComposer({
+  T,
+  firstName = "", borrowerName = "", scenarioName = "",
+  defaultTo = "",
+  figures = [],             // refiEmailFigures(...)
+  loInfo = {},              // { loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls }
+  signature = "",           // Ops signature (HTML) or a plain-text one
+  borrowerId, authEmail, realtorPartner,
+  buildPdfProps,            // (includeFees) => RefiSummaryDoc props
+  includeFees, onIncludeFees,
+  attachExtra,              // optional node beside the attachment toggles (household rate)
+  onViewPdf, onDownloadPdf, onPrintPdf, pdfBusy = false,
+  onSent,                   // (recipients[]) => void once it has gone out
+}) {
+  const [wrapRef, width] = useWidth();
+  const twoCol = width >= TWO_COL_MIN;
+  // Seeded once per mount: the page remounts it per scenario (key on the parent).
+  const [seed] = useState(() => {
+    const tpl = loadRefiTemplate();
+    return { saved: !!tpl, message: tpl ? fillRefiTemplate(tpl, { firstName }) : defaultRefiMessage({ firstName }) };
+  });
+  const [to, setTo] = useState(defaultTo || "");
+  const [subject, setSubject] = useState(() => defaultRefiSubject({ firstName }));
+  const [message, setMessage] = useState(seed.message);
+  const [showFigures, setShowFigures] = useState(true);
+  const [usingSaved, setUsingSaved] = useState(seed.saved);
+  const [savedNote, setSavedNote] = useState("");
+  const [cc, setCc] = useState([]);
+  const [phase, setPhase] = useState("idle"); // idle | sending | sent | error
+  const [error, setError] = useState(null);
+
+  const recipients = useMemo(() => to.split(/[,;]+/).map((x) => x.trim()).filter(Boolean), [to]);
+  const toValid = recipients.length > 0 && recipients.every((r) => EMAIL_RE.test(r));
+  const ccExclude = useMemo(() => [...recipients, loInfo.loEmail || ""], [recipients, loInfo.loEmail]);
+  const ccExtra = useMemo(() => (realtorPartner?.email ? [{ email: realtorPartner.email, name: realtorPartner.name || "", label: "Realtor" }] : []), [realtorPartner]);
+  const realtorOn = !!realtorPartner?.email && cc.includes(String(realtorPartner.email).toLowerCase());
+  const linked = !!getStoredGmailToken();
+  const busy = phase === "sending";
+  const ready = toValid && message.trim().length > 0;
+  const fileName = worksheetFileName(borrowerName, scenarioName, "refi");
+  const shownFigures = showFigures ? figures : [];
+  const subjectLine = subject.trim() || defaultRefiSubject({ firstName });
+
+  const emailArgs = { message, figures: shownFigures, attachmentName: fileName, includeFees, signature, loInfo };
+  const previewHtml = useMemo(
+    () => buildRefiEmailHtml(emailArgs),
+    [message, shownFigures, fileName, includeFees, signature, loInfo], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const handleSend = async () => {
+    if (!ready || busy) return;
+    setPhase("sending"); setError(null);
+    try {
+      const blob = await renderWorksheetBlob(buildPdfProps(includeFees), "refi");
+      const contentBase64 = await blobToBase64(blob);
+      if (contentBase64.length > MAX_B64_CHARS) {
+        throw new Error("The PDF is too large to attach. Download it and send it from your mail app.");
+      }
+      await sendMailViaOps({
+        to: recipients.join(", "),
+        subject: subjectLine,
+        htmlBody: buildRefiEmailHtml(emailArgs),
+        fromName: loInfo.loanOfficer || undefined,
+        cc: cc.length ? cc.join(", ") : undefined,
+        bcc: loInfo.loEmail || undefined,
+        attachments: [{ filename: fileName, mimeType: "application/pdf", contentBase64 }],
+        log: {
+          borrowerEmail: recipients.join(", "),
+          borrowerName: borrowerName || "",
+          scenarioName: scenarioName || "",
+          loEmail: loInfo.loEmail || "",
+          sentVia: mailName().toLowerCase(),
+          ccRealtor: realtorOn,
+        },
+      });
+      setPhase("sent");
+      onSent?.(recipients);
+    } catch (e) {
+      setPhase("error");
+      setError(e?.message || "Something went wrong sending the email.");
+    }
+  };
+
+  // Mail-app path: plain text, and a mailto: can't carry the PDF.
+  const handleMailApp = () => {
+    const ccParam = cc.length ? `&cc=${cc.map(encodeURIComponent).join(",")}` : "";
+    const bccParam = loInfo.loEmail ? `&bcc=${encodeURIComponent(loInfo.loEmail)}` : "";
+    const body = buildRefiEmailText({ message, figures: shownFigures, loInfo });
+    window.open(`mailto:${recipients.map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(subjectLine)}&body=${encodeURIComponent(body)}${ccParam}${bccParam}`, "_self");
+  };
+
+  const saveDefault = () => {
+    saveRefiTemplate({ message, firstName });
+    setUsingSaved(true);
+    setSavedNote("Saved as your default on this device");
+  };
+  const resetDefault = () => {
+    clearRefiTemplate();
+    setMessage(defaultRefiMessage({ firstName }));
+    setUsingSaved(false);
+    setSavedNote("Back to the built-in wording");
+  };
+
+  const label = { display: "block", fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: T.textTertiary, marginBottom: 6 };
+  const input = {
+    width: "100%", boxSizing: "border-box", background: T.inputBg, borderRadius: 12,
+    border: `1px solid ${T.inputBorder}`, padding: "11px 14px", color: T.text,
+    fontSize: 16, outline: "none", fontFamily: FONT,
+  };
+  const chip = (on) => ({
+    display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontFamily: FONT, fontWeight: 600,
+    cursor: "pointer", borderRadius: 9999, padding: "6px 12px", maxWidth: "100%",
+    color: on ? T.blue : T.textTertiary,
+    background: on ? `${T.blue}14` : "transparent",
+    border: `1px ${on ? "solid" : "dashed"} ${on ? `${T.blue}50` : T.separator}`,
+  });
+  const quiet = { background: "none", border: "none", padding: 0, color: T.blue, fontSize: 12.5, fontWeight: 600, fontFamily: FONT, cursor: "pointer" };
+  const dot = <span aria-hidden="true" style={{ color: T.textTertiary }}>·</span>;
+
+  return (
+    <div ref={wrapRef} id="refi-send" style={{ background: T.card, color: T.text, border: `1px solid ${T.cardBorder}`, borderRadius: 18, boxShadow: T.cardShadow, overflow: "hidden", marginTop: 12, marginBottom: 12, scrollMarginTop: 120 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: "4px 16px", padding: "14px 20px", background: T.subHead, borderBottom: `1px solid ${T.subHeadBorder}` }}>
+        <div style={{ fontFamily: FONT, fontSize: 17, fontWeight: 700, letterSpacing: "-0.01em", color: T.subHeadText }}>
+          {firstName ? `Send it to ${firstName}` : "Send the summary"}
+        </div>
+        <div style={{ fontFamily: FONT, fontSize: 12.5, color: T.textSecondary }}>
+          From your {mailName()}{loInfo.loEmail ? `, ${loInfo.loEmail}` : ""}, with your Ops signature
+        </div>
+      </div>
+
+      <div style={{ display: "flex", flexDirection: twoCol ? "row" : "column", alignItems: "stretch" }}>
+        {/* ── The words. Under the preview when there is one column. ── */}
+        <div style={{ flex: twoCol ? "0 0 42%" : "1 1 auto", minWidth: 0, boxSizing: "border-box", padding: 20, order: twoCol ? 0 : 1 }}>
+          <div style={{ marginBottom: 14 }}>
+            <label style={label} htmlFor="refi-send-to">To</label>
+            <input id="refi-send-to" value={to} onChange={(e) => setTo(e.target.value)} placeholder="client@email.com, co-borrower@email.com" style={input} inputMode="email" autoCapitalize="none" autoComplete="off" />
+            {to.trim() && !toValid && (
+              <div style={{ fontSize: 12, color: T.orange, fontFamily: FONT, marginTop: 6 }}>Check the address. Separate more than one with a comma.</div>
+            )}
+          </div>
+
+          <div style={{ marginBottom: 14 }}>
+            <CcPicker T={T} borrowerId={borrowerId} authEmail={authEmail} exclude={ccExclude} extra={ccExtra} onChange={setCc} />
+          </div>
+
+          <div style={{ marginBottom: 14 }}>
+            <label style={label} htmlFor="refi-send-subject">Subject</label>
+            <input id="refi-send-subject" value={subject} onChange={(e) => setSubject(e.target.value)} style={input} />
+          </div>
+
+          <div style={{ marginBottom: 10 }}>
+            <label style={label} htmlFor="refi-send-message">Message</label>
+            <textarea id="refi-send-message" value={message} onChange={(e) => { setMessage(e.target.value); setSavedNote(""); }} rows={11}
+              style={{ ...input, fontSize: 15, resize: "vertical", lineHeight: 1.5, minHeight: 210 }} />
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 16px", marginBottom: 18 }}>
+            <button type="button" onClick={saveDefault} style={quiet}>Save as my default wording</button>
+            {usingSaved && <button type="button" onClick={resetDefault} style={{ ...quiet, color: T.textSecondary }}>Reset to built-in</button>}
+            {savedNote && <span role="status" style={{ fontSize: 12.5, color: T.green, fontFamily: FONT, display: "inline-flex", alignItems: "center", gap: 5 }}><Icon name="check" size={12} />{savedNote}</span>}
+          </div>
+
+          <div style={{ marginBottom: 18 }}>
+            <span style={label}>In the email</span>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+              {figures.length > 0 && (
+                <button type="button" aria-pressed={showFigures} onClick={() => setShowFigures((v) => !v)} title={showFigures ? "Leave the figures panel out of the email" : "Put the headline figures in the email"} style={chip(showFigures)}>
+                  <Icon name={showFigures ? "check" : "plus"} size={12} />Headline figures
+                </button>
+              )}
+              <button type="button" aria-pressed={!!includeFees} onClick={() => onIncludeFees?.(!includeFees)} title={includeFees ? "Attach the summary only" : "Attach the closing costs page too"} style={chip(!!includeFees)}>
+                <Icon name={includeFees ? "check" : "plus"} size={12} />Closing costs page
+              </button>
+              {attachExtra}
+            </div>
+          </div>
+
+          {phase === "error" && (
+            <div role="alert" style={{ fontSize: 13, color: T.red, fontWeight: 600, marginBottom: 12, lineHeight: 1.5, fontFamily: FONT }}>{error}</div>
+          )}
+          {phase === "sent" ? (
+            <div role="status" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "14px 12px", borderRadius: 14, background: T.successBg, fontFamily: FONT }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 700, color: T.green }}>
+                <Icon name="check" size={16} />Sent to {recipients.join(", ")}
+              </div>
+              <button type="button" onClick={() => setPhase("idle")} style={quiet}>Send it again</button>
+            </div>
+          ) : (
+            <>
+              <button type="button" onClick={handleSend} disabled={!ready || busy}
+                style={{
+                  width: "100%", padding: 15, border: "none", borderRadius: 9999, display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+                  background: !ready ? T.pillBg : (T.cta || T.blue), color: !ready ? T.textTertiary : "#fff",
+                  fontWeight: 700, fontSize: 15, fontFamily: FONT, cursor: !ready || busy ? "default" : "pointer", opacity: busy ? 0.7 : 1,
+                }}>
+                <Icon name="send" size={15} />
+                {busy ? "Sending…" : linked ? `Send from my ${mailName()}` : `Connect ${mailName()} and send`}
+              </button>
+              {!linked && (
+                <div style={{ fontSize: 12, color: T.textTertiary, textAlign: "center", marginTop: 10, fontFamily: FONT, lineHeight: 1.5 }}>
+                  A {mailName() === "Outlook" ? "Microsoft" : "Google"} window will ask permission to send email on your behalf. One time per browser.
+                </div>
+              )}
+            </>
+          )}
+
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: "6px 10px", marginTop: 14 }}>
+            <button type="button" onClick={onDownloadPdf} disabled={pdfBusy} style={{ ...quiet, opacity: pdfBusy ? 0.6 : 1 }}>{pdfBusy ? "Generating…" : "Download the PDF"}</button>
+            {dot}
+            <button type="button" onClick={onPrintPdf} disabled={pdfBusy} style={{ ...quiet, opacity: pdfBusy ? 0.6 : 1 }}>Print</button>
+            {dot}
+            <button type="button" onClick={handleMailApp} disabled={!toValid} title="Plain text, and your mail app can't take the PDF from here: download it and attach it" style={{ ...quiet, color: T.textSecondary, opacity: toValid ? 1 : 0.6 }}>Use my mail app</button>
+          </div>
+        </div>
+
+        {/* ── The email as it arrives ── */}
+        <div style={{ flex: "1 1 auto", minWidth: 0, boxSizing: "border-box", padding: twoCol ? "20px 20px 20px 4px" : "20px 20px 0", order: twoCol ? 1 : 0 }}>
+          <span style={label}>Preview{firstName ? `, as ${firstName} sees it` : ""}</span>
+          <div style={{ background: "#ffffff", border: `1px solid ${T.inputBorder}`, borderRadius: 14, overflow: "hidden" }}>
+            <div style={{ padding: "12px 16px", borderBottom: "1px solid #E5E8EE" }}>
+              <div style={{ fontFamily: FONT, fontSize: 14.5, fontWeight: 700, color: "#111827", overflowWrap: "anywhere" }}>{subjectLine}</div>
+              <div style={{ fontFamily: FONT, fontSize: 12, color: "#6B7280", marginTop: 2, overflowWrap: "anywhere" }}>
+                {loInfo.loanOfficer || "You"} to {recipients.length ? recipients.join(", ") : "nobody yet"}
+              </div>
+              {cc.length > 0 && (
+                <div style={{ fontFamily: FONT, fontSize: 12, color: "#6B7280", marginTop: 2, overflowWrap: "anywhere" }}>CC {cc.join(", ")}</div>
+              )}
+              {loInfo.loEmail && (
+                <div style={{ fontFamily: FONT, fontSize: 12, color: "#6B7280", marginTop: 2, overflowWrap: "anywhere" }}>BCC {loInfo.loEmail}</div>
+              )}
+            </div>
+            <EmailPreview html={previewHtml} />
+            {/* The attachment, the way a mail app lists it under the message. */}
+            <div style={{ padding: "4px 16px 16px" }}>
+              <button type="button" onClick={onViewPdf} title="Open the attached PDF"
+                style={{ display: "inline-flex", alignItems: "center", gap: 10, maxWidth: "100%", padding: "9px 14px 9px 10px", borderRadius: 12, border: "1px solid #DDE2EA", background: "#F6F8FB", cursor: "pointer", textAlign: "left" }}>
+                <span aria-hidden="true" style={{ flexShrink: 0, width: 30, height: 36, borderRadius: 5, background: "#fff", border: "1px solid #DDE2EA", display: "inline-flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: 4, boxSizing: "border-box", fontFamily: MONO, fontSize: 8, fontWeight: 700, letterSpacing: "0.06em", color: "#C2362B" }}>PDF</span>
+                <span style={{ minWidth: 0 }}>
+                  <span style={{ display: "block", fontFamily: FONT, fontSize: 13, fontWeight: 600, color: "#111827", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fileName}</span>
+                  <span style={{ display: "block", fontFamily: FONT, fontSize: 11.5, color: "#6B7280" }}>{includeFees ? "Savings summary and closing costs" : "Savings summary"} · View</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

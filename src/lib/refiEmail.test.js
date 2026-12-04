@@ -1,0 +1,93 @@
+import { describe, it, expect } from "vitest";
+import {
+  buildRefiEmailHtml, buildRefiEmailText, defaultRefiMessage, defaultRefiSubject,
+  fillRefiTemplate, refiEmailFigures, splitOpening,
+} from "./refiEmail.js";
+
+const calc = {
+  refiTest1Pass: true, refiTest2Pass: true, refiTest3Pass: true,
+  refiPiMiSavings: 593.4, refiBreakevenMonths: 10, refiNetCashInHand: -6919,
+};
+
+describe("refiEmailFigures", () => {
+  it("is empty until the current loan is entered", () => {
+    expect(refiEmailFigures({ calc: { refiPiMiSavings: 0 }, rate: 6.125 })).toEqual([]);
+  });
+
+  it("reads savings, rate, breakeven and cash off the engine", () => {
+    const f = refiEmailFigures({ calc, rate: 6.125, term: 30, loanType: "Conventional", currentRate: 7.5 });
+    expect(f.map((x) => [x.label, x.value])).toEqual([
+      ["Monthly savings", "$593/mo"],
+      ["New rate", "6.125%"],
+      ["Breakeven", "10 months"],
+      ["Cash to close", "$6,919"],
+    ]);
+    expect(f[0].tone).toBe("good");
+    expect(f[1].sub).toBe("Today 7.500% · 30-year · Conventional");
+    expect(f[3].tone).toBeUndefined();
+  });
+
+  it("calls a higher payment an increase and cash received cash back", () => {
+    const f = refiEmailFigures({ calc: { ...calc, refiPiMiSavings: -210, refiBreakevenMonths: 0, refiNetCashInHand: 48000 }, rate: 6.5 });
+    expect(f.map((x) => [x.label, x.value, x.tone])).toEqual([
+      ["Monthly increase", "$210/mo", undefined],
+      ["New rate", "6.500%", undefined],
+      ["Cash back", "$48,000", "good"],
+    ]);
+  });
+});
+
+describe("buildRefiEmailHtml", () => {
+  const figures = refiEmailFigures({ calc, rate: 6.125, term: 30, loanType: "Conventional", currentRate: 7.5 });
+
+  it("escapes the message and carries the figures and the attachment", () => {
+    const html = buildRefiEmailHtml({ message: "Hi <b>John</b>,\n\nSee attached.", figures, attachmentName: "RefiSummary-Meaney-Dec3.pdf", includeFees: true });
+    expect(html).toContain("Hi &lt;b&gt;John&lt;/b&gt;,");
+    expect(html).toContain("$593/mo");
+    expect(html).toContain("RefiSummary-Meaney-Dec3.pdf");
+    expect(html).toContain("closing costs on page 2");
+    expect(html).toContain("Not a rate lock");
+  });
+
+  it("leaves the panel out with no figures", () => {
+    const html = buildRefiEmailHtml({ message: "Hi", figures: [] });
+    expect(html).not.toContain("#F6F8FB;border:1px solid #E1E6EE");
+    expect(html).not.toContain("Attached:");
+  });
+
+  it("uses an HTML signature as is, and signer lines when there is none", () => {
+    expect(buildRefiEmailHtml({ message: "x", signature: "<table><tr><td>Sig</td></tr></table>" })).toContain("<table><tr><td>Sig</td></tr></table>");
+    const plain = buildRefiEmailHtml({ message: "x", loInfo: { loanOfficer: "Chris Granger", loNmls: "952015", companyName: "Xpert Home Lending" } });
+    expect(plain).toContain("Chris Granger, NMLS #952015");
+    expect(plain).toContain("Xpert Home Lending");
+  });
+
+  it("puts the figures under the opening, ahead of the next steps", () => {
+    const html = buildRefiEmailHtml({ message: "Hi John,\n\nSummary attached.\n\nNext steps:\n1. Ask.", figures });
+    expect(html.indexOf("Summary attached.")).toBeLessThan(html.indexOf("$593/mo"));
+    expect(html.indexOf("$593/mo")).toBeLessThan(html.indexOf("Next steps:"));
+    expect(splitOpening("Hi John,\n\nOne paragraph only.")).toEqual(["Hi John,\n\nOne paragraph only.", ""]);
+  });
+
+  it("has no paragraph tags for Ops to restyle", () => {
+    expect(buildRefiEmailHtml({ message: "a\n\nb", figures })).not.toMatch(/<p[\s>]/);
+  });
+});
+
+describe("wording", () => {
+  it("greets by first name", () => {
+    expect(defaultRefiMessage({ firstName: "John" }).startsWith("Hi John,")).toBe(true);
+    expect(defaultRefiMessage().startsWith("Hi there,")).toBe(true);
+    expect(defaultRefiSubject({ firstName: "John" })).toBe("John, your refinance savings summary");
+  });
+
+  it("fills a saved template", () => {
+    expect(fillRefiTemplate({ message: "Hi {first}, numbers attached." }, { firstName: "Ana" })).toBe("Hi Ana, numbers attached.");
+  });
+
+  it("plain-text twin lists the figures", () => {
+    const text = buildRefiEmailText({ message: "Hi", figures: [{ label: "Monthly savings", value: "$593/mo" }], loInfo: { loanOfficer: "Chris Granger" } });
+    expect(text).toContain("Monthly savings: $593/mo");
+    expect(text).toContain("Chris Granger");
+  });
+});

@@ -32,6 +32,9 @@ import {
 } from "./lib/finance.js";
 import SendWorksheetModal, { downloadWorksheetPdf, BorrowerSendModal } from "./components/SendWorksheetModal.jsx";
 import SendBlueprintModal from "./components/SendBlueprintModal.jsx";
+import RefiSendComposer from "./components/RefiSendComposer.jsx";
+import RefiVerdict from "./components/RefiVerdict.jsx";
+import { refiEmailFigures } from "./lib/refiEmail.js";
 import { firstNameOf } from "./lib/blueprintEmail.js";
 import PlacesAddressInput, { STATE_MAP } from "./components/AddressAutocomplete.jsx";
 import ListingBanner, { ListingNotice } from "./components/ListingBanner.jsx";
@@ -6049,6 +6052,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // first lien plus a HELOC), flipped between with chips, and readable by
  // Claude to autofill the current-loan fields.
  const [refiPreviewTab, setRefiPreviewTab] = useState('summary');
+ // Whether the closing costs page rides along with the summary sent from
+ // Review & send. The live preview follows it.
+ const [refiSendFees, setRefiSendFees] = useState(true);
  // "Summary + Fees" (Chris 2026-12-03): the same PDF with the closing costs
  // page after it, the one Send worksheet attaches with "Closing costs page".
  const refiPreviewFees = refiPreviewTab === 'fees';
@@ -6194,7 +6200,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   }
   setRefiPdfBusy(false);
  };
- const handlePrintPdf = () => openRefiSummaryPdf(true);
  // One entry point for every "save the PDF" button: worksheet for purchases,
  // legacy refi estimate for refis.
  const handleSaveScenarioPdf = () => {
@@ -9472,8 +9477,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // compact (refi steps' Review & send, Christo 2026-11-24): the live PDF sits
  // beside it, so the sections that repeat it fold under "Full breakdown".
  const renderRefiSummarySection = ({ compact = false } = {}) => { const showFull = !compact || refiFullBreakdown; return (<>
- <div style={{ marginTop: 20 }}>
-  <Hero value={fmt(Math.abs(calc.refiPiMiSavings))} label={(calc.refiPiMiSavings >= 0 ? "Monthly P&I + MI Savings" : "Monthly P&I + MI Increase") + (calc.refiLienPmtSaved > 0 ? ` (incl. ${calc.refiThirdPmtSaved > 0 ? "junior liens" : "2nd lien"})` : "")} color={calc.refiPiMiSavings > 0 ? T.green : calc.refiPiMiSavings < 0 ? T.red : T.textSecondary} sub={[calc.refiLienPmtSaved > 0 ? `Retires ${fmt(calc.refiLienPmtSaved)}/mo in ${calc.refiThirdPmtSaved > 0 ? "junior-lien" : "second-lien"} payments` : "", calc.refiBreakevenMonths > 0 ? `Breakeven in ${calc.refiBreakevenMonths} months` : calc.refiPiMiSavings <= 0 ? "No P&I + MI savings" : ""].filter(Boolean).join(" · ")} />
+ {/* The verdict on the brand band (Chris 2026-12-03). It replaced a thin
+     green strip, two PDF buttons and a sentence that repeated the strip. */}
+ <div data-field="refi-current-rate" className={isPulse("refi-current-rate") || isPulse("refi-current-balance")} style={{ borderRadius: 20, transition: "all 0.3s" }}>
+  <RefiVerdict T={T} calc={calc} fmt={fmt} rate={rate} term={term} loanType={loanType} refiPurpose={refiPurpose} refiCashOut={refiCashOut}
+   onSetup={() => setTab("setup")} />
  </div>
  {/* ARM still adjusting: cycle the current loan through today and the next
      three worst-case adjustments, then send a PDF for each (2026-11-24). */}
@@ -9482,21 +9490,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    <ArmViewToggle T={T} fmt={fmt} steps={calc.refiArmTodaySteps} view={refiArmView} onView={setRefiArmView} todayRate={refiCurrentRate} todayPayment={calc.refiEffPIBaseToday} />
   </div>
  )}
- {/* Refi Savings Summary PDF — the borrower-facing one-pager (Christo
-     2026-07-22). Second button appends the fees worksheet as page 2. */}
- <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 10, flexWrap: "wrap" }}>
-  {[
-   { label: refiPdfBusy ? "Generating…" : "Download Summary PDF", fees: false, solid: true },
-   { label: refiPdfBusy ? "Generating…" : "PDF + Fees Page", fees: true, solid: false },
-  ].map(b => (
-   <button key={b.label + b.fees} onClick={() => downloadRefiSummaryPdf(b.fees)} disabled={refiPdfBusy} className={b.solid ? canvasCta(T).className : undefined}
-    style={{ padding: "9px 18px", borderRadius: 9999, fontSize: 13, fontWeight: 600, fontFamily: FONT, cursor: refiPdfBusy ? "default" : "pointer", opacity: refiPdfBusy ? 0.6 : 1,
-     ...(b.solid ? canvasCta(T).style : canvasGhost(T, { background: "transparent", color: T.blue, border: `1px solid ${T.blue}66` })) }}>
-    {b.label}
-   </button>
-  ))}
- </div>
- {householdPdfEligible && <div style={{ display: "flex", justifyContent: "center", marginTop: 8 }}>{householdPdfToggle(false)}</div>}
  {/* No statement: everything on this page is rebuilt from the original note
      (Refi Hunter Phase 2). Same label prints on the Summary PDF. */}
  {calc.refiFromStatement === false && (
@@ -9505,17 +9498,37 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    The current loan is rebuilt from the original note, not read from a statement, so the balance and payment are approximate. The PDF says so too.
   </Note>
  )}
- {/* Quick verdict card */}
- <div data-field="refi-current-rate" className={isPulse("refi-current-rate") || isPulse("refi-current-balance")} onClick={() => { if (refiCurrentRate === 0 || refiCurrentBalance === 0) setTab("setup"); }} style={{ borderRadius: 18, transition: "all 0.3s", cursor: (refiCurrentRate === 0 || refiCurrentBalance === 0) ? "pointer" : "default" }}>
- <Card pad={14} style={{ marginTop: 12, background: calc.refiPiMiSavings > 0 ? T.successBg : calc.refiPiMiSavings < 0 ? T.errorBg : T.pillBg }}>
-  <div style={{ fontSize: 13, fontWeight: 600, color: calc.refiPiMiSavings > 0 ? T.green : calc.refiPiMiSavings < 0 ? T.red : T.textSecondary }}>
-   {calc.refiPiMiSavings > 0 ? `✓ ${refiPurpose} refinance saves ${fmt(calc.refiPiMiSavings)}/mo on P&I + MI. Closing costs recovered in ${calc.refiBreakevenMonths} months.` :
-    calc.refiPiMiSavings < 0 && refiPurpose === "Cash-Out" ? `Cash-out refinance adds ${fmt(Math.abs(calc.refiPiMiSavings))}/mo to P&I + MI, but provides ${fmt(refiCashOut)} in cash proceeds.` :
-    calc.refiPiMiSavings < 0 ? `New payment is ${fmt(Math.abs(calc.refiPiMiSavings))}/mo higher on P&I + MI. Consider if shorter term or other benefits justify the increase.` :
-    "Tap here → Enter current loan details on Setup to see comparison."}
+ {/* Send, already open (Chris 2026-12-03): one composer with the email as it
+     arrives beside it. It replaced a Share card, a second Email / Print PDF
+     row and the two PDF buttons that sat under the old hero. */}
+ {isSignedInLO ? (
+  <RefiSendComposer key={`${activeScenarioId || "local"}:${scenarioName}`} T={T}
+   firstName={firstNameOf(borrowerName)} borrowerName={borrowerName} scenarioName={scenarioName}
+   defaultTo={borrowerEmail}
+   figures={refiEmailFigures({ calc, rate, term, loanType, currentRate: calc.refiCurTotalDebt > calc.refiEffBalance && calc.refiBlendedRate > 0 ? calc.refiBlendedRate : calc.refiCurRateEff })}
+   loInfo={{ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls }}
+   signature={loSignature}
+   borrowerId={activeBorrower?.id || null} authEmail={auth?.user?.email || ""} realtorPartner={realtorPartner}
+   buildPdfProps={buildRefiSummaryProps}
+   includeFees={refiSendFees}
+   onIncludeFees={(v) => { setRefiSendFees(v); setRefiPreviewTab(v ? "fees" : "summary"); }}
+   attachExtra={householdPdfEligible ? householdPdfToggle(false) : null}
+   onViewPdf={() => { if (isDesktop) { setRefiPreviewTab(refiSendFees ? "fees" : "summary"); setRefiPreviewOpen(true); } else openRefiSummaryPdf(false, refiSendFees); }}
+   onDownloadPdf={() => downloadRefiSummaryPdf(refiSendFees)}
+   onPrintPdf={() => openRefiSummaryPdf(true, refiSendFees)}
+   pdfBusy={refiPdfBusy}
+   onSent={(list) => { if (!borrowerEmail.trim() && list[0]) setBorrowerEmail(list[0]); markHunterOfferSent(); }}
+  />
+ ) : (
+  <div id="refi-send" style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 18, boxShadow: T.cardShadow, padding: "18px 20px", marginTop: 12, marginBottom: 12, scrollMarginTop: 120 }}>
+   <div style={{ fontFamily: FONT, fontSize: 17, fontWeight: 700, letterSpacing: "-0.01em", color: T.text }}>Keep a copy</div>
+   <div style={{ fontFamily: FONT, fontSize: 13, color: T.textSecondary, lineHeight: 1.5, marginTop: 4 }}>The savings summary as a PDF, with the closing costs on page 2.</div>
+   <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 14 }}>
+    <button type="button" onClick={handleEmailWorksheet} style={{ flex: "1 1 180px", padding: "13px 18px", borderRadius: 9999, border: "none", background: T.cta || T.blue, color: "#fff", fontFamily: FONT, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>Email it to me</button>
+    <button type="button" onClick={() => downloadRefiSummaryPdf(true)} disabled={refiPdfBusy} style={{ flex: "1 1 180px", padding: "13px 18px", borderRadius: 9999, border: `1px solid ${T.separator}`, background: T.card, color: T.text, fontFamily: FONT, fontSize: 14, fontWeight: 600, cursor: refiPdfBusy ? "default" : "pointer", opacity: refiPdfBusy ? 0.6 : 1 }}>{refiPdfBusy ? "Generating…" : "Download the PDF"}</button>
+   </div>
   </div>
- </Card>
- </div>
+ )}
  {compact && (
   <div style={{ display: "flex", justifyContent: "center", marginTop: 12 }}>
    <button type="button" onClick={() => setRefiFullBreakdown(v => !v)} aria-expanded={refiFullBreakdown}
@@ -9814,22 +9827,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    </div>
   </Card>
  </Sec>}
- <Sec title="Share">
-  <Card>
-   <TextInp label="Borrower Name" value={borrowerName} onChange={setBorrowerName} placeholder="Client's full name" />
-   <TextInp label="Borrower Email" value={borrowerEmail} onChange={setBorrowerEmail} placeholder="borrower@email.com" />
-   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
-    <button onClick={handleEmailWorksheet} style={{ padding: "14px 0", background: T.cta || T.blue, color: "#fff", border: "none", borderRadius: 12, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Email</button>
-    <button onClick={() => downloadRefiSummaryPdf(false)} style={{ padding: "14px 0", background: T.inputBg, color: T.text, border: `1px solid ${T.separator}`, borderRadius: 12, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>PDF</button>
-    <button onClick={() => openRefiSummaryPdf(false)} style={{ padding: "14px 0", background: T.inputBg, color: T.text, border: `1px solid ${T.separator}`, borderRadius: 12, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Preview</button>
-   </div>
-   {loEmail && <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 8 }}>BCC: {loEmail}</div>}
-  </Card>
- </Sec>
- <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 4, marginBottom: 12 }}>
-  <button onClick={() => setShowEmailModal(true)} className={canvasCta(T).className} style={{ padding: 14, ...canvasCta(T).style, borderRadius: 14, fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: FONT, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>Email</button>
-  <button onClick={handlePrintPdf} style={{ padding: 14, ...canvasGhost(T, { background: `${T.blue}15`, border: `1px solid ${T.blue}33`, color: T.blue }), borderRadius: 14, fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: FONT, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>Print PDF</button>
- </div>
  {!compact && <Sec title="">
   <Card style={{ background: T.pillBg }}>
    <Note>Edit new loan on <strong>Calculator</strong> tab. Edit current loan on <strong>Setup</strong> tab. Closing costs on <strong>Costs</strong> tab.</Note>

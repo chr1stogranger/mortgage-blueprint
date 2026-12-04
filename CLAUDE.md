@@ -565,6 +565,36 @@
   to the total: "Down payment", or "Down payment, less financed fee" when an
   FHA / VA fee is financed, or "Equity at closing" on a refinance.
 - 0% appreciation is 0% (it used to read as 3%).
+## Refinance Review & send: the verdict and one send composer (Chris 2026-12-03)
+- The Refi Summary opens on **the verdict** (`src/components/RefiVerdict.jsx`)
+  on the brand band (`T.band`, navy on a colored background): what the
+  refinance saves a month, today's rate struck through beside the new one, then
+  breakeven, lifetime savings, cash back or cash to close, and the 3-Point Test
+  count. A cash-out that raises the payment leads with the cash. Every figure
+  is `calc.*`. It replaced a thin green strip, two PDF buttons and a sentence
+  that repeated the strip: don't bring those back.
+- **Sending is one composer, already open, right under the verdict**
+  (`src/components/RefiSendComposer.jsx`), loan officers only: To, CC
+  (`CcPicker`), subject and message on the left, the email exactly as it
+  arrives on the right (`EmailPreview`, shared with the live-Blueprint send
+  window), one Send button, then Download the PDF · Print · Use my mail app as
+  quiet links. One column (preview on top) under 720px of measured width, which
+  includes a desktop with the live PDF docked. It replaced a Share card (name,
+  email, Email / PDF / Preview) plus a second Email / Print PDF row. Never add
+  a second send or PDF button to this step.
+- The email is `src/lib/refiEmail.js`: the same shell as the live-Blueprint
+  email, the loan officer's words, a panel of headline figures
+  (`refiEmailFigures`: savings, new rate, breakeven, cash) under the opening
+  paragraph, the Refi Summary PDF attached, the Ops signature. Chips turn the
+  figures panel and the closing costs page on and off; the closing costs chip
+  also switches the docked live PDF (`refiSendFees`), so what is previewed is
+  what is attached. Wording can be saved as the default on the device
+  (`bp_refi_email_tpl`). Unlike the live-Blueprint email it carries numbers,
+  because the PDF beside them is a snapshot of the same moment.
+- Borrowers and signed-out visitors get a small "Keep a copy" card there
+  instead (Email it to me, Download the PDF).
+- On Review & send the page's big "Share This Blueprint" button is a quiet
+  link to the Share tab (`onReview` in `OverviewTab.jsx`).
 
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,

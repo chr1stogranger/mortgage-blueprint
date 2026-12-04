@@ -11,50 +11,24 @@
 // Recipients are picked from People with access, never typed: the link only
 // opens for those emails, so a typed address would get a button that turns
 // them away. (Adding someone under People with access already emails them.)
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
 import CcPicker from "./CcPicker.jsx";
+import EmailPreview from "./EmailPreview.jsx";
 import { gmailSendAvailable, getStoredGmailToken } from "../lib/gmailAuth.js";
 import { mailName } from "../lib/microsoftAuth.js";
 import { sendMailViaOps } from "../lib/opsMail.js";
 import { fetchShareAccessAsLo } from "../api";
 import {
-  BLUEPRINT_EMAIL_BUTTON, EMAIL_CARD_WIDTH, buildBlueprintEmailHtml, buildBlueprintMailto,
+  BLUEPRINT_EMAIL_BUTTON, buildBlueprintEmailHtml, buildBlueprintMailto,
   defaultBlueprintMessage, defaultBlueprintSubject,
   loadEmailTemplate, saveEmailTemplate, clearEmailTemplate, fillEmailTemplate,
 } from "../lib/blueprintEmail.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const KIND_LABEL = { borrower: "Borrower", coborrower: "Co-borrower" };
-
-// The email as it arrives. On a wide pane it is laid out at its desktop width
-// and scaled down to fit, so a wide signature can't push the card out of the
-// pane. On a narrow pane (a phone) it is fluid, the way a phone shows it.
-const PREVIEW_PAD = 14;
-const DESIGN_W = EMAIL_CARD_WIDTH + 2 + PREVIEW_PAD * 2;
-const FLUID_BELOW = 440;
-function EmailPreview({ html }) {
-  const ref = useRef(null);
-  const [paneW, setPaneW] = useState(0);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === "undefined") return undefined;
-    const ro = new ResizeObserver(([entry]) => setPaneW(Math.round(entry.contentRect.width)));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const fluid = paneW < FLUID_BELOW;
-  const zoom = fluid ? 1 : Math.min(1, paneW / DESIGN_W);
-  return (
-    <div ref={ref} aria-label="Email preview" style={{ color: "#171717", overflowX: fluid ? "auto" : "hidden" }}>
-      {/* The exact HTML that is sent. Links are inert here. */}
-      <div style={{ boxSizing: "border-box", width: fluid ? "100%" : DESIGN_W, zoom, pointerEvents: "none", padding: `${PREVIEW_PAD}px ${PREVIEW_PAD}px 4px` }}
-        dangerouslySetInnerHTML={{ __html: html }} />
-    </div>
-  );
-}
 
 export default function SendBlueprintModal({
   open, onClose, T,
