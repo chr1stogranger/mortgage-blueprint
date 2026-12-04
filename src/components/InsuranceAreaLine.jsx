@@ -9,6 +9,24 @@ import { FONT } from "../lib/fonts.js";
 import { highRiskPct, insuranceTrendPct } from "../lib/homeInsurance.js";
 import { caInsurancePath } from "../lib/seoPaths.js";
 import { openSite } from "./TaxSitePanel.jsx";
+import { useInsUplift, upliftAmount, INS_UPLIFT_MAX } from "../lib/insUplift.js";
+
+// The small percent box: how much premiums are assumed to have risen since
+// the data year (lib/insUplift.js). The person's own, kept on the device.
+export function UpliftBox({ T, pct, setPct, year }) {
+  const [draft, setDraft] = React.useState(null);
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", border: `1px solid ${T.inputBorder || T.cardBorder}`, borderRadius: 7, background: T.inputBg || T.card, padding: "0 5px 0 3px", margin: "0 2px", fontWeight: 700, color: T.text, verticalAlign: "baseline" }}>
+      <input type="text" inputMode="numeric" aria-label={`Percent premiums have risen since ${year}`} title={`How much premiums are assumed to have risen since ${year}. Change it to what you are seeing.`}
+        value={draft ?? String(pct)}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, "").slice(0, 3); setDraft(raw); if (raw !== "") setPct(Math.min(INS_UPLIFT_MAX, Number(raw))); }}
+        onBlur={() => setDraft(null)}
+        onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }}
+        style={{ width: "3.2ch", border: 0, outline: 0, background: "none", padding: 0, font: "inherit", color: "inherit", textAlign: "right" }} />%
+    </span>
+  );
+}
 
 export function verdictColor(T, level) {
   return level === "hard" ? T.red : level === "shop" ? T.orange : T.green;
@@ -23,9 +41,13 @@ export function Chip({ color, children, title }) {
 }
 
 export default function InsuranceAreaLine({ T, area, monthly, onUse, onMore, fmt }) {
+  const [uplift, setUplift] = useInsUplift();
   if (!area?.ins) return null;
   const { ins, fire, verdict, lastYear } = area;
-  const avgMo = Math.round(ins.avg / 12);
+  // The reported average is a few years old: what goes in the box is the
+  // estimate for today, the average plus the assumed increase.
+  const today = upliftAmount(ins.avg, uplift);
+  const avgMo = Math.round(today / 12);
   const trend = insuranceTrendPct(ins);
   const hi = highRiskPct(ins);
   const same = Math.abs((monthly || 0) - avgMo) < 1;
@@ -40,11 +62,12 @@ export default function InsuranceAreaLine({ T, area, monthly, onUse, onMore, fmt
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           {fire && fire.zone > 0 && <Chip color={zoneColor} title="CAL FIRE Fire Hazard Severity Zone at this address">CAL FIRE: {fire.label} fire zone</Chip>}
           <span style={{ flex: "1 1 220px" }}>
-            Homes in <b style={{ color: T.text }}>{ins.zip}</b> averaged <b style={{ color: T.text }}>{fmt(ins.avg)}/yr</b> in {lastYear}
+            Homes in <b style={{ color: T.text }}>{ins.zip}</b> averaged <b style={{ color: T.text }}>{fmt(ins.avg)}/yr</b> in {lastYear}.
+            {" "}Assuming premiums are up <UpliftBox T={T} pct={uplift} setPct={setUplift} year={lastYear} /> since, about <b style={{ color: T.text }}>{fmt(today)}/yr</b> today
             <span style={{ color: T.textTertiary }}> ({fmt(avgMo)}/mo)</span>
           </span>
           {!same && onUse && (
-            <button type="button" onClick={() => onUse(avgMo * 12)} title={`Set Insurance to ${fmt(avgMo)}/mo, the ${lastYear} average for ${ins.zip}`}
+            <button type="button" onClick={() => onUse(avgMo * 12)} title={`Set Insurance to ${fmt(avgMo)}/mo: the ${lastYear} average for ${ins.zip} plus ${uplift}%`}
               style={{ marginLeft: "auto", background: "none", border: `1px solid ${T.blue}`, color: T.blue, borderRadius: 9999, padding: "3px 11px", fontSize: 11, fontWeight: 600, cursor: "pointer", fontFamily: FONT, whiteSpace: "nowrap" }}>
               Use {fmt(avgMo)}
             </button>

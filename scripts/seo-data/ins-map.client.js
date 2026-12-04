@@ -28,6 +28,19 @@ const FIRE = [
 const MAX_K = 120;
 const DRAG_PX = 5;
 
+// The figures are a few years old: the page adds an assumed increase to guess
+// at today's premium, and the visitor can change it. Same key and default as
+// the app (src/lib/insUplift.js), so the docked panel and Blueprint agree.
+export const UPLIFT_DEFAULT = 30;
+const UPLIFT_MAX = 150;
+const UPLIFT_KEY = "bp_ins_uplift";
+const cleanUplift = (v) => {
+  if (v === null || v === undefined || v === "") return UPLIFT_DEFAULT;
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.min(UPLIFT_MAX, Math.max(0, n)) : UPLIFT_DEFAULT;
+};
+const readUplift = () => { try { return cleanUplift(localStorage.getItem(UPLIFT_KEY)); } catch { return UPLIFT_DEFAULT; } };
+
 const usd = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
 const countyLabel = (c) => (c === "San Francisco" ? "San Francisco" : `${c} County`);
 
@@ -36,8 +49,10 @@ const countyLabel = (c) => (c === "San Francisco" ? "San Francisco" : `${c} Coun
  * @param {string} zip
  * @param {Array} r  a data row (see COL)
  * @param {{ year: number, nrYear: number, since: number, stateAvg: number, stateNr: number, verdicts: object }} meta
+ * @param {number} [uplift]  percent assumed on top of the reported average, to guess at today
  */
-export function formatIns(zip, r, meta) {
+export function formatIns(zip, r, meta, uplift = UPLIFT_DEFAULT) {
+  const today = Math.round(r[COL.avg] * (1 + uplift / 100));
   const v = meta.verdicts[VERDICT_KEYS[r[COL.verdict]]];
   const trend = r[COL.first] > 0 ? Math.round((r[COL.avg] / r[COL.first] - 1) * 100) : null;
   const vsState = Math.round((r[COL.avg] / meta.stateAvg - 1) * 100);
@@ -46,6 +61,8 @@ export function formatIns(zip, r, meta) {
     where: `ZIP ${zip}, ${countyLabel(r[COL.county])}`,
     avg: usd(r[COL.avg]),
     monthly: usd(r[COL.avg] / 12),
+    today: usd(today),
+    monthlyToday: usd(today / 12),
     vsState: vsState === 0 ? "the California average" : `${Math.abs(vsState)}% ${vsState > 0 ? "above" : "below"} the California average`,
     homes: Number(r[COL.homes]).toLocaleString("en-US"),
     coverage: r[COL.cov] ? usd(r[COL.cov]) : "n/a",
@@ -79,12 +96,15 @@ function initForm(form, data, onPick) {
   const list = form.querySelector("[data-ziplist]");
   const hint = form.querySelector("[data-ziphint]");
   const zips = Object.keys(data.zips).sort();
+  const up = form.querySelector("[data-uplift]");
   let opts = [], active = -1;
+  let uplift = readUplift(), shown = input.value;
 
   const show = (zip) => {
     const r = data.zips[zip];
     if (!r) return;
-    const out = formatIns(zip, r, data);
+    shown = zip;
+    const out = formatIns(zip, r, data, uplift);
     for (const el of form.querySelectorAll("[data-out]")) el.textContent = out[el.dataset.out] ?? "";
     form.querySelector("[data-verdict]")?.setAttribute("data-level", out.verdictKey);
     input.value = zip;
@@ -138,6 +158,22 @@ function initForm(form, data, onPick) {
   input.addEventListener("focus", () => input.select());
   input.addEventListener("blur", () => setTimeout(close, 120));
   form.addEventListener("submit", (e) => { e.preventDefault(); if (opts[active]) pick(opts[active], "search"); });
+
+  // The assumed increase: typed here, kept on the device, shared with the app.
+  if (up) {
+    up.value = String(uplift);
+    if (uplift !== UPLIFT_DEFAULT) show(shown);
+    const set = (v, tidy) => {
+      uplift = cleanUplift(v);
+      try { localStorage.setItem(UPLIFT_KEY, String(uplift)); } catch { /* private mode */ }
+      if (tidy) up.value = String(uplift);
+      show(shown);
+    };
+    up.addEventListener("input", () => { if (up.value !== "") set(up.value, false); });
+    up.addEventListener("change", () => set(up.value, true));
+    up.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); up.blur(); } });
+    window.addEventListener("storage", (e) => { if (e.key === UPLIFT_KEY) { uplift = readUplift(); up.value = String(uplift); show(shown); } });
+  }
   return { show };
 }
 

@@ -208,10 +208,12 @@ ${page.breadcrumbs.length > 2 ? `<nav aria-label="Breadcrumb" class="crumbs"><ol
 </div>
 <div class="hub-answer">
 <div class="hub-stats">
-<div class="hub-stat"><span class="k">Average premium, ${esc(String(b.meta.year))}</span>${live("avg", "strong")}<span class="s">${live("monthly")} a month · ${live("vsState")}</span></div>
+<div class="hub-stat"><span class="k">Estimated today</span>${live("today", "strong")}<span class="s">${live("monthlyToday")} a month · ${live("vsState")}</span></div>
 <div class="hub-stat"><span class="k">Not renewed, ${esc(String(b.meta.nrYear))}</span>${live("nr", "strong")}<span class="s">${live("nrState")}</span></div>
 </div>
+<p class="ins-up">Assumes premiums are up <label class="ins-up-box"><input data-uplift type="number" inputmode="numeric" min="0" max="150" step="5" value="30" aria-label="Percent premiums have risen since ${esc(String(b.meta.year))}" />%</label> since ${esc(String(b.meta.year))}. <span>Our assumption, not data. Change it.</span></p>
 <div class="hub-receipt">
+<div class="st"><i aria-hidden="true"></i><span>Reported average, ${esc(String(b.meta.year))}</span>${live("avg", "b")}</div>
 <div><i aria-hidden="true"></i><span>Insured homes</span>${live("homes", "b")}</div>
 <div><i aria-hidden="true"></i><span>Average dwelling coverage</span>${live("coverage", "b")}</div>
 <div><i aria-hidden="true"></i><span>Cost per $1,000 of coverage</span>${live("per1k", "b")}</div>
@@ -658,6 +660,12 @@ footer.site p { color: var(--text3); }
 .m-stamp strong { font-size: 46px; line-height: 0.95; font-weight: 800; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
 .m-stamp span { font-family: ${MONO}; font-size: 12px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: #088181; }
 .m-stamp small { grid-column: 1 / -1; margin-top: 5px; font-size: 11.5px; line-height: 1.3; color: #3b4f68; }
+.ins-up { margin: 0; font-size: 13px; line-height: 1.5; color: #33465e; }
+.ins-up span { color: #5b6f88; }
+.ins-up-box { display: inline-flex; align-items: center; gap: 1px; margin: 0 2px; padding: 1px 7px 1px 4px; border: 1px solid rgba(11, 37, 69, 0.28); border-radius: 8px; background: #fff; font-weight: 700; color: var(--hub-ink); }
+.ins-up-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(11, 92, 184, 0.16); }
+.ins-up-box input { width: 3.2ch; padding: 0; border: 0; outline: 0; background: none; font: inherit; color: inherit; text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.ins-up-box input::-webkit-outer-spin-button, .ins-up-box input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .hub-year { display: flex; align-items: center; gap: 9px; margin: 9px 0 0; font-size: 13px; line-height: 1.3; color: #3b4f68; }
 .hub-year b { flex: none; padding: 4px 10px; border-radius: 9999px; background: #0b2545; font-family: ${MONO}; font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #fff; }
 @media (max-width: 560px) {

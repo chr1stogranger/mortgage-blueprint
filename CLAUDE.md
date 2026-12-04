@@ -845,3 +845,16 @@ When a change here adds, removes, renames or visibly changes a user-facing featu
 3. **Say so.** The final message names which maps were updated, or says why a map needed no change.
 
 Work that no user would notice (refactors, fixes that restore the described behavior, infra) needs no map change.
+
+## Insurance figures: 2023 plus an assumed increase (Chris 2026-12-04)
+- The Department of Insurance's ZIP averages stop at 2023, so every headline
+  premium is the estimate for today: the reported average plus an assumed
+  increase, 30% unless the person changes it (0 to 150, `src/lib/insUplift.js`,
+  kept on the device as `bp_ins_uplift`). The small percent box sits in the
+  Payment Breakdown line, the Side Notes Insurance card and the public map
+  page (`scripts/seo-data/ins-map.client.js` reads the same key, so the docked
+  panel and the Blueprint agree). "Use" puts the estimate in the Insurance box.
+- Always show the reported 2023 average beside the estimate, and say the
+  increase is an assumption. The map shading, the tables and "above the
+  California average" stay on the reported figures. It is the person's own
+  setting: never in the scenario, never sent to a follower.

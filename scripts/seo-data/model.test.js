@@ -661,7 +661,10 @@ describe("California home insurance page", () => {
     expect(site.pages.filter((x) => x.path.startsWith("/home-insurance/"))).toHaveLength(1);
     const html = renderPage(p, { fontHref: "/fonts/fonts.css" });
     expect(html).toContain('value="94611"');
-    expect(html).toContain('<strong data-out="avg">$3,163</strong>');
+    // The reported 2023 average, and the headline: that plus the assumed 30%.
+    expect(html).toContain('<b data-out="avg">$3,163</b>');
+    expect(html).toContain('<strong data-out="today">$4,112</strong>');
+    expect(html).toContain('data-uplift type="number"');
     expect(html).toContain('data-level="hard"');
     expect(html).toContain('src="/seo/ins-map.js"');
     expect(html).toContain('class="taxhub inshub"');

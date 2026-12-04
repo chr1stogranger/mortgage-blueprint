@@ -9,6 +9,8 @@ import { DOCK_Z, dockHost } from "../lib/layers.js";
 import FlipWorkup from "./FlipWorkup.jsx";
 import { highRiskPct, insuranceTrendPct, estimateForCoverage } from "../lib/homeInsurance.js";
 import { SEO_ORIGIN, caInsurancePath } from "../lib/seoPaths.js";
+import { useInsUplift, upliftAmount } from "../lib/insUplift.js";
+import { UpliftBox } from "./InsuranceAreaLine.jsx";
 import { canFrameTaxSite, openTaxSitePanel } from "./TaxSitePanel.jsx";
 
 // ── Side Notes — the docked right panel (Chris 2026-12-01) ──
@@ -266,6 +268,7 @@ export default function SideNotesPanel({
  const chipsRef = useRef(null);
  const pickedRef = useRef(null);   // the chip last tapped, until the next scroll by hand
  const [dragging, setDragging] = useState(false);
+ const [insUplift, setInsUplift] = useInsUplift();
 
  // ── My own arrangement: card order, and which are folded shut ──
  const [layout, setLayout] = useState(readLayout);
@@ -787,7 +790,10 @@ export default function SideNotesPanel({
   const { ins, fire, fireLoading, hasAddress, verdict, lastYear, nrYear, stateNr } = area;
   const trend = insuranceTrendPct(ins);
   const hi = highRiskPct(ins);
-  const est = estimateForCoverage(ins, coverage);
+  const estBase = estimateForCoverage(ins, coverage);
+  // 2023 figures: the headline and the estimate carry the assumed increase.
+  const today = upliftAmount(ins.avg, insUplift);
+  const est = estBase ? upliftAmount(estBase, insUplift) : null;
   const ys = Object.keys(ins.byYear).map(Number).sort((a, b) => a - b);
   const vals = ys.map((y) => ins.byYear[y]);
   const lo = Math.min(...vals) * 0.92, top = Math.max(...vals) * 1.02;
@@ -806,11 +812,14 @@ export default function SideNotesPanel({
   return (
    <Card id="ins" title="Home insurance" sub={`ZIP ${ins.zip}`}>
     <div style={{ padding: "10px 14px 4px" }}>
-     <div style={label}>Average premium, {lastYear}</div>
+     <div style={label}>Estimated today</div>
      <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-      <span style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.02em", color: T.text }}>{fmt0(ins.avg)}</span>
-      <span style={{ color: T.textSecondary }}>/yr · {fmt0(ins.avg / 12)}/mo</span>
-      <span style={{ marginLeft: "auto" }}>{useBtn(ins.avg)}</span>
+      <span style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.02em", color: T.text }}>{fmt0(today)}</span>
+      <span style={{ color: T.textSecondary }}>/yr · {fmt0(today / 12)}/mo</span>
+      <span style={{ marginLeft: "auto" }}>{useBtn(today)}</span>
+     </div>
+     <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.6, marginTop: 2 }}>
+      The {lastYear} average was <b style={{ color: T.text }}>{fmt0(ins.avg)}</b>. Assumes premiums are up <UpliftBox T={T} pct={insUplift} setPct={setInsUplift} year={lastYear} /> since.
      </div>
      {vals.length > 1 && (
       <svg width="100%" viewBox={`0 0 ${W} ${Hh + 12}`} role="img" aria-label={`Average premium ${ys[0]} to ${ys[ys.length - 1]}`} style={{ display: "block", margin: "6px 0 0" }}>
@@ -836,7 +845,7 @@ export default function SideNotesPanel({
      )}
     </Row>
     {est ? (
-     <Row l={`At ${fmt2(ins.per1k)} per $1,000`} strong>
+     <Row l={`At ${fmt2(ins.per1k)} per $1,000`} sub={insUplift > 0 ? `plus ${insUplift}%` : undefined} strong>
       {fmt0(est)}/yr {useBtn(est)}
      </Row>
     ) : (
@@ -875,7 +884,7 @@ export default function SideNotesPanel({
      {verdict?.level === "hard" && <a href="https://www.cfpnet.com/" target="_blank" rel="noopener noreferrer" style={link}>FAIR Plan</a>}
     </div>
     <div style={{ ...smallPrint, paddingTop: 0, fontSize: 11, color: T.textTertiary }}>
-     California Department of Insurance ZIP figures ({lastYear}, the latest released; admitted insurers, no FAIR Plan) and CAL FIRE hazard zones. Premiums have risen since, so a quote is the real number.
+     California Department of Insurance ZIP figures ({lastYear}, the latest released; admitted insurers, no FAIR Plan) and CAL FIRE hazard zones. Premiums have risen since: the increase added here is an assumption you can change, and a quote is the real number.
     </div>
    </Card>
   );
