@@ -10105,7 +10105,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  React.useEffect(() => {
   if (!clientTopPendingRef.current || borrowerScenariosLoading || !activeBorrower?.id) return;
   clientTopPendingRef.current = false;
-  if (!isDesktop) setMobileMenuOpen(false);
+  // On a phone the docks (tax site, Side Notes, Live PDF) cover the whole
+  // screen, so close them or Monthly Payment is hidden under one (Chris
+  // 2026-12-03). A desktop keeps them beside the page.
+  if (!isDesktop) { setMobileMenuOpen(false); setTaxPanelOpen(false); setSideOpen(false); setRefiPreviewOpen(false); }
   try { window.dispatchEvent(new CustomEvent("bp:show-section", { detail: { id: "overview-payment" } })); } catch { /* old browser */ }
   const tryScroll = (attempts) => {
    const el = document.getElementById("overview-payment");
