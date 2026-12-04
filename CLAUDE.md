@@ -243,9 +243,11 @@
 - **Area Median Income is its own card in the DTI section (Chris 2026-12-02)**,
   on the right under Qualifying Ratios on desktop and under the summary on a
   phone: 80% (the HomeReady limit), 100% and 120% of the county median, a bar
-  showing where Total Annual lands, and under / over the 80% limit. It reads
-  `calc.amiAnnual` / `calc.homeReadyLimit`; never put it back as a column of
-  the summary table, and keep Total Annual in that table.
+  showing where the year's income lands, and under / over the 80% limit. It
+  reads `calc.amiAnnual` / `calc.homeReadyLimit`; never put it back as a column
+  of the summary table. The summary has no Total Annual row (Chris 2026-12-03):
+  the year's income is small type on the Total Monthly Income line, and annual
+  debts are not shown at all.
 - **Two income lines, two different things (2026-12-02).** 80% of the median is
   HomeReady: 3% down without being a first-time buyer. The first-time buyer
   line is 100% of the median, 120% in a high-cost county (loan limit above the

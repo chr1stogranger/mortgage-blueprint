@@ -100,7 +100,6 @@ function DebtToIncomeSummary({
   const investmentReNet = Math.max(0, (Number(calc?.reoNegativeDebt) || 0) - primarySecondaryHomeExpenses);
   // Housing as DTI counts it (investment purchases net 75% of subject rent).
   const newHousingPiti = Math.max(0, totalDebts - monthlyLiabilities - (Number(calc?.reoNegativeDebt) || 0));
-  const totalAnnualDebts = totalDebts * 12;
 
   // ── Qualifying caps & deltas ──
   // calc.maxDTI is ALREADY a 0–1 fraction (e.g. 0.50 for Conventional) —
@@ -210,7 +209,7 @@ function DebtToIncomeSummary({
 
       {/* 2-column body — Income | Debts rendered as ONE grid so each row's two
           cells share a height (grid row = tallest cell). AMI is its own card. */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0, alignItems: "stretch" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 0, alignItems: "stretch" }}>
         {/* Sub-headers */}
         <div style={{ ...subHeaderStyle, borderRight: divider }}>Income</div>
         <div style={subHeaderStyle}>Debts</div>
@@ -224,16 +223,22 @@ function DebtToIncomeSummary({
         ))}
 
         {/* Totals (green band) */}
-        <Cell left label="Total Monthly Income" value={fmt(totalMonthlyIncome)}
+        {/* The year's figure rides on this line in small type (Chris
+            2026-12-03): it had a row of its own, beside an annual debts figure
+            nobody needs. On a narrow column it wraps under the label. */}
+        <Cell left
+          label={<>
+            <span>Total Monthly Income</span>
+            {totalAnnualIncome > 0 && (
+              <span style={{ display: "inline-block", marginLeft: 8, fontSize: 11, fontWeight: 500, color: T.textSecondary, whiteSpace: "nowrap" }}>
+                {fmt(totalAnnualIncome)}/yr
+              </span>
+            )}
+          </>}
+          value={fmt(totalMonthlyIncome)}
           style={{ ...totalRowStyle, borderRight: divider }} labelStyle={{ color: T.text }} valueStyle={{ color: T.text, fontWeight: 700 }} />
         <Cell label="Total Debts" value={fmt(totalDebts)}
           style={totalRowStyle} labelStyle={{ color: T.text }} valueStyle={{ color: T.text, fontWeight: 700 }} />
-
-        {/* Total Annual */}
-        <Cell left label="Total Annual" value={fmt(totalAnnualIncome)}
-          style={{ background: `${T.blue}06` }} labelStyle={{ fontSize: 11, color: T.textSecondary, fontWeight: 600 }} valueStyle={{ fontSize: 11, color: T.textSecondary, fontWeight: 600 }} />
-        <Cell label="Total Annual" value={fmt(totalAnnualDebts)}
-          style={{ background: `${T.blue}06` }} labelStyle={{ fontSize: 11, color: T.textSecondary, fontWeight: 600 }} valueStyle={{ fontSize: 11, color: T.textSecondary, fontWeight: 600 }} />
 
         {/* Min / Max */}
         <Cell left label="Min" value={fmt(incomeMin)}
@@ -278,7 +283,7 @@ function DebtToIncomeSummary({
       )}
   </>);
 
-  // ── Area median income: the limits, read against Total Annual above ──
+  // ── Area median income: the limits, read against the year's income ──
   // Two lines matter (Chris 2026-12-02). 80% of the median is HomeReady: 3%
   // down without being a first-time buyer. The other is for first-time buyers
   // only: Fannie and Freddie waive their upfront pricing fees at or under 100%
@@ -330,7 +335,7 @@ function DebtToIncomeSummary({
           <div style={{ fontSize: 12, color: T.textSecondary }}>
             {amiCounty ? `${amiCounty} County` : "This county"} <span style={{ color: T.textTertiary }}>FHFA {AMI_YEAR}</span>
           </div>
-          {/* Where Total Annual lands against the three lines. */}
+          {/* Where the year's income lands against the three lines. */}
           <div role="img" aria-label={`Total annual income ${fmt(totalAnnualIncome)} is ${Math.round((totalAnnualIncome / amiAnnual) * 100)} percent of the area median income`}
             style={{ position: "relative", height: 44, marginTop: 6 }}>
             <div style={{ position: "absolute", left: 0, right: 0, top: 22, height: 10, borderRadius: 99, background: T.ringTrack, overflow: "hidden" }}>
