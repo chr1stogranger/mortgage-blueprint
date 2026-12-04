@@ -201,6 +201,14 @@
 - The Costs tab's Escrow Calendar and the panel share `escrowSchedule`. It
   starts at the first-payment month and only counts what is escrowed. It still
   assumes December and April tax installments in every state.
+- **Docked panels mount inside the app shell, under the top bar (2026-12-03).**
+  The shell is its own stacking context (`position: relative; z-index: 1`), so
+  a dock on `<body>` beat everything in it whatever the numbers said: Side
+  Notes and the tax site covered the What's new card, the account menu and any
+  in-app popover that reached them. Side Notes, the tax site and the Live PDF
+  now portal into `#bp-dock-layer` (`dockEl`, `src/lib/layers.js`: `DOCK_Z`
+  890 under `HEADER_Z` 900). A full-screen panel (a phone) still mounts on
+  `<body>`. A new docked panel goes into the same layer, never onto `<body>`.
 - **One dock at a time.** The Live PDF and the tax site sit on top of Side
   Notes; opening Side Notes closes both. Desktop opens it from the top bar's
   Side Notes pill, a phone from the More sheet (a top-bar button squeezed the

@@ -149,6 +149,8 @@ import CloudMergeSheet from "./components/CloudMergeSheet";
 import { getCountyLimits, LIMIT_YEAR, CONF_BASELINE } from "./data/loanLimits.js";
 import { FHA_LIMITS } from "./data/fhaLimits.js";
 import { getCountyAmi, AMI_YEAR } from "./data/countyAmi.js";
+import { createPortal } from "react-dom";
+import { DOCK_Z, DOCK_LAYER_ID } from "./lib/layers.js";
 import { lookupTitleEscrow } from "./data/titleEscrowFees.js";
 import { FEE_KEYS, readFeeDefaults, writeFeeDefaults, normalizeSheet, feesMatchSheet, sheetFromScenario, readSyncMarker, writeSyncMarker, reconcileFeeDefaults, fetchAccountFeeDefaults, pushAccountFeeDefaults } from "./lib/feeDefaults.js";
 import FeeDefaultsEditor from "./components/FeeDefaultsEditor.jsx";
@@ -6120,6 +6122,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // screen isn't my choice), and only a desktop reopens it on load: on a phone
  // it would cover the Blueprint.
  const [sideOpen, setSideOpen] = useState(() => { try { return localStorage.getItem('bp_side_notes_open') === '1' && window.innerWidth >= 900; } catch { return false; } });
+ // The shell's dock layer (lib/layers.js): the element the docked panels mount
+ // into, so they sit under the top bar and its popovers. Null until the shell
+ // is on the page; a docked panel waits for it.
+ const [dockEl, setDockEl] = useState(null);
  const [sidePanelW, setSidePanelW] = useState(() => {
   try { const w = parseInt(localStorage.getItem(SIDE_PANEL_W_KEY), 10); if (w >= SIDE_PANEL_MIN_W && w <= SIDE_PANEL_MAX_W) return w; } catch { /* ignore */ }
   return 420;
@@ -10454,21 +10460,21 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   {/* ── Docked live PDF preview — a resizable RIGHT panel, the Ops pattern
       (Christo 2026-08-04). Flush to the edge, full height, drag the left rail
       to resize; the main container gets matching right padding. Desktop only. */}
-  {taxPanelShown && (
-   <TaxSitePanel T={T} darkMode={darkMode} onClose={() => setTaxPanelOpen(false)} city={propertyState === "California" ? city : ""} price={salesPrice} homeowner={calc.exemption > 0}
+  {taxPanelShown && (!isDesktop || dockEl) && (
+   <TaxSitePanel host={dockEl} T={T} darkMode={darkMode} onClose={() => setTaxPanelOpen(false)} city={propertyState === "California" ? city : ""} price={salesPrice} homeowner={calc.exemption > 0}
      zip={propertyZip} state={propertyState} county={propertyCounty} downPct={downPct} california={propertyState === "California"} want={taxPanelWant} docked={isDesktop} squeezes={taxDocked} width={taxDocked ? taxDockW : Math.min(taxPanelW, Math.round(taxWinW * 0.5))} setWidth={setTaxPanelW}
      onLocal={(p) => sync.setPresenceInfo({ ...(p.view ? { tax_view: p.view } : {}), ...(typeof p.scroll === "number" ? { tax_scroll: p.scroll } : {}), ...(p.field ? { tax_field: p.field, tax_field_active: !!p.field_active } : {}) })}
      follow={leader?.tax_panel ? { view: leader.tax_view, scroll: leader.tax_scroll } : null}
      others={shownUsers.filter(u => u.tax_panel && u.tax_field && u.scenario_id === activeScenarioId).map(u => ({ email: u.email, name: u.name, field: u.tax_field, active: u.tax_field_active, view: u.tax_view }))} />
   )}
-  {sidePanelProps && (
-   <SideNotesPanel T={T} darkMode={darkMode} Note={Note} fmt2={fmt2} onClose={closeSideNotes}
+  {sidePanelProps && (!isDesktop || dockEl) && (
+   <SideNotesPanel host={dockEl} T={T} darkMode={darkMode} Note={Note} fmt2={fmt2} onClose={closeSideNotes}
     docked={isDesktop} squeezes={sideDocked} width={sideDocked ? sideDockW : Math.min(sidePanelW, Math.round(taxWinW * 0.5))} setWidth={setSidePanelW}
     onLocal={(p) => sync.setPresenceInfo({ side_card: p.card, side_off: p.off })}
     {...sidePanelProps} />
   )}
-  {isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC" && (
-   <div style={{ position: "fixed", top: 96, right: 0, bottom: 0, width: refiPreviewW, zIndex: 900, display: "flex", flexDirection: "column", background: darkMode ? "rgba(10,17,32,0.88)" : "rgba(240,246,252,0.92)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", borderLeft: `1px solid ${T.glassBorder || T.separator}`, boxShadow: darkMode ? "-8px 0 30px rgba(0,0,0,0.35)" : "-8px 0 30px rgba(10,17,32,0.10)", overflow: "hidden" }}>
+  {isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC" && dockEl && createPortal(
+   <div style={{ position: "fixed", top: 96, right: 0, bottom: 0, width: refiPreviewW, zIndex: DOCK_Z, display: "flex", flexDirection: "column", background: darkMode ? "rgba(10,17,32,0.88)" : "rgba(240,246,252,0.92)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", borderLeft: `1px solid ${T.glassBorder || T.separator}`, boxShadow: darkMode ? "-8px 0 30px rgba(0,0,0,0.35)" : "-8px 0 30px rgba(10,17,32,0.10)", overflow: "hidden" }}>
     {/* Resize rail */}
     <div
      onPointerDown={startRefiPreviewResize}
@@ -10621,9 +10627,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       ? <RefiPdfPagesPreview blob={refiPreviewBlob} width={refiPreviewW - 47} darkMode={darkMode} />
       : <div style={{ display: "grid", placeItems: "center", height: "100%", color: T.textTertiary, fontSize: 12, fontFamily: FONT }}>Rendering preview…</div>}
     </div>
-   </div>
+   </div>, dockEl
   )}
   <div style={{ minHeight: "100vh", background: "transparent", position: "relative", zIndex: 1, color: T.text, fontFamily: FONT, width: "100%", overflowX: "clip", boxSizing: "border-box", display: isDesktop ? "flex" : "block", paddingRight: (isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC") ? refiPreviewW : (taxPanelShown && taxDocked) ? taxDockW : (sideShown && sideDocked) ? sideDockW : 0 }}>
+   {/* Dock layer: Side Notes, the tax site and the Live PDF mount here, inside
+       this shell's stacking context and one step under the top bar, so the
+       bar's popovers land on top of them (lib/layers.js). `display: contents`
+       keeps it out of the flex row. */}
+   <div id={DOCK_LAYER_ID} ref={setDockEl} style={{ display: "contents" }} />
    <style>{`html, body, #root { overflow-x: hidden !important; max-width: 100vw !important; width: 100% !important; -webkit-text-size-adjust: 100%; box-sizing: border-box !important; background: ${T.bg}; }
     *, *::before, *::after { box-sizing: border-box; }
     input::placeholder { color: ${T.textTertiary} !important; opacity: 0.7; font-weight: 400 !important; }

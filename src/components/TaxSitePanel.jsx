@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon";
 import { CA_TAX_HUB_PATH, SEO_ORIGIN, caCityTaxUrl, caInsurancePath, loanLimitsPath } from "../lib/seoPaths.js";
+import { DOCK_Z, dockHost } from "../lib/layers.js";
 import { controlFor, keyFor, findByKey, outlineBoxFor, initialsOf, presenceColor } from "../lib/fieldPresence";
 
 // ── Property-tax site in a docked right panel (Christo 2026-11-29) ──
@@ -48,7 +49,7 @@ const siteOf = (view) => (view === "ins" || view === "limits" ? view : "tax");
 export const TAX_PANEL_MIN_W = 380;
 export const TAX_PANEL_MAX_W = 1100;
 
-export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeowner, zip, state, county, downPct, california = true, want = null, docked, squeezes, width, setWidth, onLocal, follow, others = [] }) {
+export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeowner, zip, state, county, downPct, california = true, want = null, docked, squeezes, width, setWidth, onLocal, follow, others = [], host }) {
  const cityUrl = caCityTaxUrl(city);
  // want = { site, n }: the site a link asked for (n counts the asks, so asking
  // for the same one twice still switches back to it).
@@ -214,7 +215,7 @@ export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeow
  const panel = (
   <aside aria-label={meta.title}
    style={{ position: "fixed", top: docked ? "var(--bp-header-h, 96px)" : 0, right: 0, bottom: 0, width: docked ? width : "100%",
-    zIndex: docked ? 900 : 1200, background: T.card, borderLeft: `1px solid ${T.glassBorder || T.separator}`,
+    zIndex: docked ? DOCK_Z : 1200, background: T.card, borderLeft: `1px solid ${T.glassBorder || T.separator}`,
     boxShadow: darkMode ? "-8px 0 30px rgba(0,0,0,0.35)" : `-8px 0 30px rgba(10,17,32,${squeezes ? 0.10 : 0.22})`, display: "flex", flexDirection: "column" }}>
    {docked && (
     <div onPointerDown={startResize} title="Drag to resize"
@@ -269,5 +270,5 @@ export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeow
    ))}
   </aside>
  );
- return createPortal(panel, document.body);
+ return createPortal(panel, dockHost(docked, host));
 }

@@ -10,6 +10,7 @@ import UpdatePill from "./components/UpdatePill.jsx";
 import LiveModePill from "./components/LiveModePill.jsx";
 import { PresenceStack } from "./components/PresenceAvatar";
 import { SIDEBAR_W } from "./lib/layout.js";
+import { HEADER_Z } from "./lib/layers.js";
 import { newlyCleared, visibleShare, pulseLabel, HOUSE_SEEN, PULSE_MS, SETTLE_MS } from "./lib/pillarPulse.js";
 
 
@@ -592,7 +593,7 @@ export default function UnifiedHeader({
       // after it for everyone; at left 0 it covered the Blueprint nav item.
       left: sidebarW,
       right: rightInset,
-      zIndex: 900,
+      zIndex: HEADER_Z,
       background: darkMode ? "rgba(5,5,5,0.92)" : navyBar ? HEADER_NAVY : "#FFFFFF",
       // iOS 26 Safari tints the status-bar strip from a solid fixed bar at the
       // top; a backdrop filter makes it ignore the bar (strip went light over

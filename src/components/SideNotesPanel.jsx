@@ -5,6 +5,7 @@ import Icon from "../Icon";
 import { toYmd, parseYmd, inDays, SIDE_CARDS_KEY, cardLayout, moveCard } from "../lib/sideNotes.js";
 import { evalCalcLines, formatCalc } from "../lib/noteCalc.js";
 import { SHEET_COLS, evalSheet, sheetRows } from "../lib/miniSheet.js";
+import { DOCK_Z, dockHost } from "../lib/layers.js";
 import FlipWorkup from "./FlipWorkup.jsx";
 import { highRiskPct, insuranceTrendPct, estimateForCoverage } from "../lib/homeInsurance.js";
 import { SEO_ORIGIN, caInsurancePath } from "../lib/seoPaths.js";
@@ -259,6 +260,7 @@ export default function SideNotesPanel({
  insurance = null,       // home insurance where the property is (California, lib/useHomeInsurance.js), or null
  focus = null,           // { id, at }: a link elsewhere opened the panel at this card
  onJump, onOpenRates, strip = null, onLocal, follow = null, Note,
+ host,                   // the shell's dock layer (lib/layers.js), where a docked panel mounts
 }) {
  const bodyRef = useRef(null);
  const chipsRef = useRef(null);
@@ -889,7 +891,7 @@ export default function SideNotesPanel({
  const panel = (
   <aside aria-label="Side Notes" data-side-notes=""
    style={{ position: "fixed", top: docked ? "var(--bp-header-h, 96px)" : 0, right: 0, bottom: 0, width: docked ? width : "100%",
-    zIndex: docked ? 900 : 1200, background: T.bg, borderLeft: `1px solid ${T.glassBorder || T.separator}`,
+    zIndex: docked ? DOCK_Z : 1200, background: T.bg, borderLeft: `1px solid ${T.glassBorder || T.separator}`,
     boxShadow: darkMode ? "-8px 0 30px rgba(0,0,0,0.35)" : `-8px 0 30px rgba(10,17,32,${squeezes ? 0.10 : 0.22})`,
     display: "flex", flexDirection: "column", fontFamily: FONT, fontSize: 13, lineHeight: 1.4, color: T.text }}>
    {docked && (
@@ -944,5 +946,5 @@ export default function SideNotesPanel({
    </div>
   </aside>
  );
- return createPortal(<Look.Provider value={look}>{panel}</Look.Provider>, document.body);
+ return createPortal(<Look.Provider value={look}>{panel}</Look.Provider>, dockHost(docked, host));
 }
