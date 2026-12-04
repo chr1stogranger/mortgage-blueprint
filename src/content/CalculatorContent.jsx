@@ -1327,8 +1327,8 @@ export default function CalculatorContent(props) {
      action: <button type="button" onClick={() => setLoanPurpose("Purchase Investment")}
        style={{ flexShrink: 0, background: "none", border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "4px 10px", color: T.blue, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Make it Investment</button> },
    { key: "flip-refi", show: isRefi && isFlip(loanType), color: T.red,
-     title: "Fix & Flip is modeled as a purchase",
-     body: "A rehab refinance on a project already underway comes later. Switch to a purchase or another loan type.",
+     title: "A Fix & Flip refinance starts from Purchase",
+     body: "Switch the transaction to Purchase, then pick Refinance in the Flip Deal tab: the as-is value, payoff and cash out go there.",
      action: <button type="button" onClick={() => { setLoanType("Conventional"); userLoanTypeRef.current = "Conventional"; }}
        style={{ flexShrink: 0, background: "none", border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "4px 10px", color: T.blue, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Conventional</button> },
    { key: "flip-rate", show: !isRefi && isFlip(loanType), color: T.blue,

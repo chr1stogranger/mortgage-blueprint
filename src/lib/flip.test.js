@@ -51,7 +51,7 @@ describe("45 Cerritos (Park Place term sheet)", () => {
   it("sells at the ARV for a $363,815 profit (6% to sell)", () => {
     const i = flipInterest({ loan: s.loan, rate: 10.99, months: 12 });
     expect(i.carried).toBeCloseTo(136276, 0);
-    const x = flipExit({ sizing: s, flip: cerritos, interestCarried: i.carried, cashToClose: s.down + ppClosing });
+    const x = flipExit({ sizing: s, flip: { ...cerritos, agentPct: 5, closePct: 1 }, monthlyInterest: i.monthly, cashToClose: s.down + ppClosing });
     expect(x.sellCosts).toBe(132000);
     expect(Math.round(x.profit)).toBe(363815);
   });
@@ -121,15 +121,102 @@ describe("flipPillar", () => {
 describe("normalizeFlip", () => {
   it("fills the defaults and drops nonsense", () => {
     expect(normalizeFlip(null)).toEqual({ ...FLIP_DEFAULTS });
-    const f = normalizeFlip({ rehab: "-5", arv: "abc", months: 400, ltcPct: 150, sellPct: "" });
+    const f = normalizeFlip({ rehab: "-5", arv: "abc", months: 400, ltcPct: 150, sellPct: 6 });
     expect(f.rehab).toBeNull();
     expect(f.arv).toBeNull();
     expect(f.months).toBe(12);
     expect(f.ltcPct).toBe(80);
-    expect(f.sellPct).toBe(6);
+    // A single selling cost saved before the split carries over whole.
+    expect(f.agentPct).toBe(6);
+    expect(f.closePct).toBe(0);
+    expect(normalizeFlip({ sellPct: 7 }).agentPct).toBe(7);
+    expect(normalizeFlip({}).agentPct).toBe(5);
+    expect(normalizeFlip({}).closePct).toBe(1.5);
   });
   it("knows its loan type", () => {
     expect(isFlip("Fix & Flip")).toBe(true);
     expect(isFlip("DSCR")).toBe(false);
+  });
+});
+
+// Kim Silverman's intake form (2026-12-04): the investor picks a down payment
+// and how much of the rehab the lender funds; the limits check the request.
+describe("the investor's request", () => {
+  const deal = { rehab: 150000, arv: 1250000, ltcPct: 90, arvPct: 75 };
+
+  it("builds the loan from 15% down and 100% of the rehab", () => {
+    const s = flipSizing({ price: 880000, flip: { ...deal, downReq: 15 }, state: "California" });
+    expect(s.base).toBe(748000);
+    expect(s.down).toBe(132000);
+    expect(s.loan).toBe(898000);
+    expect((s.ltv * 100).toFixed(1)).toBe("85.0");
+    expect((s.ltc * 100).toFixed(1)).toBe("87.2");
+    expect((s.arvLtv * 100).toFixed(1)).toBe("71.8");
+    expect((s.ltcArv * 100).toFixed(1)).toBe("82.4");
+    expect(Math.round(s.minArv)).toBe(1197333);
+    expect(s.max).toBe(927000);
+    expect(s.room).toBe(29000);
+    expect(s.overMax).toBe(false);
+  });
+
+  it("flags 10% down as over the max and cuts it back", () => {
+    const s = flipSizing({ price: 880000, flip: { ...deal, downReq: 10 }, state: "California" });
+    expect(s.request).toBe(942000);
+    expect(s.overMax).toBe(true);
+    expect(s.short).toBe(15000);
+    expect(s.loan).toBe(927000);
+    expect(s.down).toBe(103000);
+  });
+
+  it("leaves the rehab the lender doesn't fund to the investor", () => {
+    const s = flipSizing({ price: 880000, flip: { ...deal, downReq: 20, rehabFundPct: 80 }, state: "California" });
+    expect(s.lenderRehab).toBe(120000);
+    expect(s.borrowerRehab).toBe(30000);
+    expect(s.loan).toBe(824000);
+    const c = flipCash({ sizing: s, flip: { ...deal, rehabFundPct: 80 }, monthlyInterest: 0, cashToClose: 190000 });
+    expect(c.ownRehab).toBe(30000);
+    expect(c.total).toBe(190000 + 15000 + 30000);
+  });
+
+  it("holds an interest reserve back: brought at closing, those months need no reserve", () => {
+    const s = flipSizing({ price: 880000, flip: { ...deal, downReq: 15, irMonths: 6 }, state: "California", rate: 10 });
+    const monthly = 898000 * 0.1 / 12;
+    expect(s.irHeld).toBeCloseTo(monthly * 6, 6);
+    expect(s.cashAdj).toBeCloseTo(monthly * 6, 6);
+    const c = flipCash({ sizing: s, flip: { ...deal, irMonths: 6 }, monthlyInterest: monthly, cashToClose: 0 });
+    expect(c.reserve).toBe(0);
+  });
+});
+
+describe("refinance after an all-cash purchase", () => {
+  // Bought for $880K cash, as-is now $900K, $150K of rehab left, $1.25M ARV.
+  const refi = { txn: "refi", rehab: 150000, arv: 1250000, origPrice: 880000, payoff: 0, ltcPct: 90, arvPct: 75 };
+
+  it("returns the most the limits allow as cash out", () => {
+    const s = flipSizing({ price: 900000, flip: refi, state: "California" });
+    // 75% of the $900K as-is + $150K = $825K binds (90% of $1.03M cost = $927K).
+    expect(s.binding).toBe("asis");
+    expect(s.loan).toBe(825000);
+    expect(s.base).toBe(675000);
+    expect(s.cashOut).toBe(675000);
+    expect(s.down).toBe(0);
+    expect(s.cashAdj).toBe(-675000);
+  });
+
+  it("pays off a lien and takes the cash out asked for", () => {
+    const s = flipSizing({ price: 900000, flip: { ...refi, payoff: 400000, cashOut: 100000 }, state: "California" });
+    expect(s.base).toBe(500000);
+    expect(s.loan).toBe(650000);
+    expect(s.cashOut).toBe(100000);
+    expect(s.overMax).toBe(false);
+  });
+
+  it("counts the cash already in the house when it sells", () => {
+    const f = { ...refi, cashOut: 600000, agentPct: 5, closePct: 1, holdMonths: 6 };
+    const s = flipSizing({ price: 900000, flip: f, state: "California" });
+    const x = flipExit({ sizing: s, flip: f, monthlyInterest: 0, cashToClose: -600000 + 20000 });
+    // In: $880K paid, $600K back, $20K costs = $300K.
+    expect(x.cashIn).toBe(300000);
+    expect(x.profit).toBe(1250000 - 75000 - 750000 - 300000);
   });
 });

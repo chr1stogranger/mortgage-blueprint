@@ -559,9 +559,21 @@ export default function OverviewTab(props) {
                 style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 9999, border: "none", background: T.cta || T.blue, color: "#fff", fontFamily: FONT, fontSize: 13, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
                 <Icon name="clipboard" size={13} />Open the workup
               </button>
+              {props.openFlipDeal && (
+                <button type="button" onClick={props.openFlipDeal}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 9999, border: `1px solid ${T.inputBorder}`, background: "transparent", color: T.blue, fontFamily: FONT, fontSize: 13, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
+                  Flip Deal tab
+                </button>
+              )}
             </div>
           ) : (
             <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, overflow: "hidden" }}>
+              {props.openFlipDeal && (
+                <button type="button" onClick={props.openFlipDeal}
+                  style={{ display: "block", width: "100%", textAlign: "left", padding: "10px 14px", border: "none", borderBottom: `1px solid ${T.separator}`, background: "transparent", color: T.blue, fontFamily: FONT, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+                  Open the Flip Deal tab: the lender intake and email
+                </button>
+              )}
               <FlipWorkup T={T} flipCalc={props.calc.flip} flip={props.flip} setFlip={props.flipReadOnly ? null : props.setFlip} readOnly={!!props.flipReadOnly}
                 price={salesPrice} rate={props.rate} cashToClose={props.calc.cashToClose || 0} assetsOnFile={props.calc.totalAssetValue || 0} propertyState={propertyState} />
             </div>

@@ -535,8 +535,39 @@
   notes; Escrow, PMI, Income and AMI step aside) and, where there is no Side
   Notes (phones, the Ops panel), the Overview section in DTI's place. Stored
   on the scenario as `flip` (`normalizeFlip`). A borrower reads it.
+- **Flip Deal tab (Chris 2026-12-04)**: Kim Silverman's intake form as a
+  tab (`src/content/FlipDealContent.jsx`), in the sidebar under Overview
+  only while the loan type is Fix & Flip on a purchase (it sends anyone on it
+  back to Overview otherwise). Two steps like hers: Scenario (structure,
+  borrower and experience with a track record, vesting and property, project
+  description, broker comp, Email to lenders) and Deal Analysis (summary,
+  sale and holding assumptions, projected profit). Mockup:
+  `.claude/mockups/flip-deal-tab.html`.
+  - **The request vs the limits.** Down Payment (blank = max loan) and Rehab
+    Funding % are what the investor asks for (`downReq`, `rehabFundPct`);
+    the three limits check it ("Fits. $X of room" / "Over the max by $X",
+    cut back to the max). The rehab the lender doesn't fund is the
+    investor's, counted in assets needed and the profit.
+  - **Interest reserves** (`irMonths`): held back from the loan, so the
+    investor brings them at closing (`cashAdj` in cash to close) and the
+    lender's reserve months drop by as many.
+  - **Refinance** (`txn: "refi"`, the tab's switch on a Purchase scenario;
+    a Blueprint refinance never offers Fix & Flip): the price field is the
+    as-is value, the base loan is payoff + cash out (blank cash out = the
+    most the limits allow), the as-is limit is `refiAsIsPct` (75%), and cash
+    to close goes negative as cash back. Closing costs stay purchase-shaped.
+  - **Shared fields, never copies**: price, rate, credit score, property
+    type, address, COE (closing date) are the Blueprint's; broker points
+    write Originator Comp (an effect keeps it at loan × points, loan
+    officer's device only) and broker fees write Processing Fee.
+  - Selling costs are agent 5% + seller closing 1.5% (`agentPct`,
+    `closePct`; an old single `sellPct` carries over whole as agent fees).
+    Hold period (`holdMonths`, blank = the term) and holding costs a month
+    (`holdingMo`, blank) drive the profit, in the tab and the workup.
+  - The email is `src/lib/flipEmail.js`: never the client's name; "[ ]"
+    marks a blank figure.
 - Phase 2 (lender presets, draw schedule and drawn-only interest, the
-  ground-up / stalled-construction warning, line-item budget, lender email)
+  ground-up / stalled-construction warning, line-item budget)
   and Phase 3 (hold → DSCR refinance, cross-collateral, rehab refinance, deal
   PDF) are in the proposal.
 

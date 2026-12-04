@@ -98,7 +98,7 @@ const IncomeSheet = lazyWithRetry(() => import("./IncomeSheet"));
 const DebtsSheet = lazyWithRetry(() => import("./DebtsSheet"));
 const AssetsSheet = lazyWithRetry(() => import("./AssetsSheet"));
 import { miRemoval } from "./lib/miRemoval.js";
-import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, AmortContent, SellContent, RentVsBuyContent, InvestContent, CostsContent, CalculatorContent, QualifyContent, TaxContent, Prop19Content, TeamContent, CompareContent } from "./content/index.js";
+import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, AmortContent, SellContent, RentVsBuyContent, InvestContent, CostsContent, CalculatorContent, QualifyContent, TaxContent, Prop19Content, TeamContent, CompareContent, FlipDealContent } from "./content/index.js";
 import MyHomeTab from "./components/MyHomeTab";
 import LoanTimelineTab, { LoanTimelineChip, readLiveLoan } from "./components/LoanTimelineTab";
 import NotesTab, { useScenarioNotes } from "./components/NotesTab.jsx";
@@ -1193,12 +1193,12 @@ function WorkspaceHost({ T, isDesktop, sidebarW, incomes, debts, otherIncome, re
 // for MobileTabBar on every keystroke) ═══
 // Core destinations that stay PINNED above the section index. These are real
 // tab switches (not in-page scrolls), in the order Christo specified.
-const CORE_TAB_KEYS = ["overview", "timeline", "myhome", "refi", "refi3", "compare", "workspace", "learn", "team", "notes", "pipeline", "summary", "changes", "settings"];
+const CORE_TAB_KEYS = ["overview", "flipdeal", "timeline", "myhome", "refi", "refi3", "compare", "workspace", "learn", "team", "notes", "pipeline", "summary", "changes", "settings"];
 // ═══ MOBILE BOTTOM TAB BAR (2026-09-06) ═══
 // Five fixed slots, identical for every user and flow (no reflow, no dead
 // buttons). Everything else in TABS lives behind "More". Shared with the
 // desktop drawer's icon map so the More sheet and sidebar agree.
-const NAV_ICONS = { overview: "home", timeline: "activity", myhome: "key", setup: "clipboard", calc: "calculator", costs: "dollar", income: "banknote", debts: "credit-card", assets: "landmark", qualify: "check", tax: "bar-chart", amort: "trending-up", invest: "grid", rentvbuy: "scale", learn: "graduation-cap", workspace: "grid", compare: "bar-chart", team: "users", notes: "edit", pipeline: "activity", summary: "share", changes: "clock", settings: "settings", reo: "home", sell: "dollar", refi: "refresh-cw", refi3: "target", prop19: "landmark" };
+const NAV_ICONS = { overview: "home", flipdeal: "clipboard", timeline: "activity", myhome: "key", setup: "clipboard", calc: "calculator", costs: "dollar", income: "banknote", debts: "credit-card", assets: "landmark", qualify: "check", tax: "bar-chart", amort: "trending-up", invest: "grid", rentvbuy: "scale", learn: "graduation-cap", workspace: "grid", compare: "bar-chart", team: "users", notes: "edit", pipeline: "activity", summary: "share", changes: "clock", settings: "settings", reo: "home", sell: "dollar", refi: "refresh-cw", refi3: "target", prop19: "landmark" };
 // PricePoint takes the raised middle slot (Christo 2026-10-01); Learn moves
 // into the More sheet (moreSheetTabs picks up anything not on the bar).
 const BAR_TAB_KEYS = ["overview", "compare", "summary"];
@@ -1212,7 +1212,7 @@ const MOBILE_BAR_ITEMS = [
  { id: "more",       label: "More",       icon: "more-horizontal" },
 ];
 // Tabs where the sticky payment pill makes sense (numbers pages only).
-const STICKY_PILL_TABS = ["overview", "compare", "refi", "refi3", "invest", "rentvbuy", "sell", "reo", "prop19"];
+const STICKY_PILL_TABS = ["overview", "flipdeal", "compare", "refi", "refi3", "invest", "rentvbuy", "sell", "reo", "prop19"];
 
 // Guided walk: the step a data-field anchor belongs to, and the step each
 // "done" key finishes. Keep in line with the ladder in guidedStep.
@@ -5712,14 +5712,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    : loanAmt * 0.025;
   const sp = s.salesPrice || 1000000;
   // Fix & Flip: the same sizing as the live engine (lib/flip.js).
-  const qFlip = isFlip(s.loanType) && !s.isRefi ? flipSizing({ price: sp, flip: s.flip, state: s.propertyState || propertyState }) : null;
+  const qFlip = isFlip(s.loanType) && !s.isRefi ? flipSizing({ price: sp, flip: s.flip, state: s.propertyState || propertyState, rate: s.rate || 0 }) : null;
   const dp = qFlip ? qFlip.down : sp * (s.downPct || 20) / 100;
   // 1st + HELOC: same split and estimated-rate rule as the live engine.
   const qNonQm = { ...NONQM_DEFAULTS, ...(s.nonQm || {}) };
   const qHelocRate = Number(qNonQm.helocRate) > 0 ? Number(qNonQm.helocRate) : (s.rate || 6.5) + HELOC_RATE_EST_SPREAD;
   const qPiggy = s.loanType === "HELOC" && !s.isRefi ? computePiggyback({ price: sp, downPct: s.downPct || 20, firstLtv: Math.min(80, Number(qNonQm.helocFirstLtv) || 80) / 100 }) : null;
   const helocPmt = qPiggy ? qPiggy.heloc * qHelocRate / 100 / 12 : 0;
-  const baseLoan = qPiggy ? qPiggy.first : sp - dp;
+  const baseLoan = qPiggy ? qPiggy.first : qFlip ? qFlip.base : sp - dp;
   const ltv = sp > 0 ? baseLoan / sp : 0;
   const fhaUp = s.loanType === "FHA" ? baseLoan * 0.0175 : 0;
   const vaFF = s.loanType === "VA" ? baseLoan * 0.023 : 0;
@@ -5743,7 +5743,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // simplified cash to close
   const closingCosts = costsFor(loan, false);
   const prepaids = yearlyTax * 0.4 + (s.annualIns || 1500) + (loan * (s.rate || 6.5) / 100 / 365 * 15);
-  const cashToClose = dp + closingCosts + prepaids - (s.sellerCredit || 0) - (s.realtorCredit || 0);
+  const cashToClose = dp + closingCosts + prepaids - (s.sellerCredit || 0) - (s.realtorCredit || 0) + (qFlip ? qFlip.cashAdj : 0);
   // simplified DTI (including REO with linked debts)
   // Same income rules as the live engine (was summing a nonexistent
   // `inc.monthly`, so every non-active option's DTI read 0 — fixed 2026-09-23).
@@ -7651,7 +7651,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // held back for draws, so the down payment is price − the money at closing,
   // and the loan is that advance plus the holdback.
   const flipOn = isFlip(loanType) && !isRefi;
-  const flipSize = flipOn ? flipSizing({ price: salesPrice, flip, state: propertyState }) : null;
+  const flipSize = flipOn ? flipSizing({ price: salesPrice, flip, state: propertyState, rate }) : null;
   const flipHoldback = flipSize ? flipSize.holdback : 0;
   const dp = flipSize ? flipSize.down : salesPrice * downPct / 100;
   // 1st + HELOC (purchase): the first lien stops at helocFirstLtv (capped at
@@ -7660,7 +7660,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const helocPiggy = loanType === "HELOC" && !isRefi;
   const helocStandalone = loanType === "HELOC" && !!isRefi;
   const piggy = helocPiggy ? computePiggyback({ price: salesPrice, downPct, firstLtv: Math.min(80, Number(nonQm.helocFirstLtv) || 80) / 100 }) : null;
-  const baseLoan = piggy ? piggy.first : salesPrice - dp;
+  // A flip's base is the sizing's own: the purchase advance, or on a flip
+  // refinance the payoff + cash out (the price there is the as-is value).
+  const baseLoan = piggy ? piggy.first : flipSize ? flipSize.base : salesPrice - dp;
   // HELOCs are prime-based and aren't in the live feed. Until the LO enters a
   // quote the rate is an estimate off the first-lien rate, and the UI says so.
   const helocRateEstimated = !(Number(nonQm.helocRate) > 0);
@@ -8436,7 +8438,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const emdAmt = isRefi ? 0 : (!emdLocked && emdFlat > 0 ? emdFlat : salesPrice * (emdPct / 100));
   const emdCredit = (!isRefi && emdPaid) ? emdAmt : 0;
   const totalCredits = (isRefi ? lenderCredit : (sellerCredit + realtorCredit + emdCredit + lenderCredit)) + customFeeSum('CR');
-  const cashToClose = (isRefi ? 0 : dp) + totalClosingCosts + totalPrepaidExp + payoffAtClosing - totalCredits;
+  // Fix & Flip: the interest reserve the lender holds comes in at closing, and a
+  // flip refinance's cash out goes back to the investor (lib/flip.js cashAdj).
+  const cashToClose = (isRefi ? 0 : dp) + totalClosingCosts + totalPrepaidExp + payoffAtClosing - totalCredits + (flipSize ? flipSize.cashAdj : 0);
   const ficoMin = loanType === "FHA" ? 580 : loanType === "Jumbo" ? 700 : loanType === "VA" ? 580
    : loanType === "DSCR" ? DSCR_RULES.minFico : flipOn ? FLIP_MIN_FICO : loanType === "Asset Qualifier" ? AQ_MIN_FICO : loanType === "HELOC" ? HELOC_RULES.minFico : 620;
   const ficoCheck = creditScore > 0 ? (creditScore >= ficoMin ? "Good!" : "Too Low") : "—";
@@ -8783,7 +8787,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const flipInt = flipSize ? flipInterest({ loan, rate, months: normalizeFlip(flip).months }) : null;
   const flipView = flipOn ? {
    sizing: flipSize, interest: flipInt, cash: flipCashNeed,
-   exit: flipSize ? flipExit({ sizing: flipSize, flip, interestCarried: flipInt.carried, cashToClose }) : null,
+   exit: flipSize ? flipExit({ sizing: flipSize, flip, monthlyInterest: flipInt.monthly, cashToClose }) : null,
   } : null;
   const finalDtiCheck = qualMethod === "flip" ? (!flipSize ? "—" : flipSize.overMax ? "Too High" : "Good!")
    : qualMethod === "dscr" ? (dscr.pass === null ? "—" : dscr.pass ? "Good!" : "Too High")
@@ -8904,6 +8908,17 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   refiHasMaturity, refiMaturityDate, refiPayoffDebts, debtFree]);
  // Fix & Flip: the deal sets the down payment (lib/flip.js). Keep the Price /
  // Down card's field in step, so every place that reads downPct agrees.
+ // The Flip Deal tab exists only while the loan type is Fix & Flip.
+ useEffect(() => { if (tab === "flipdeal" && !(isFlip(loanType) && !isRefi)) setTab("overview"); }, [tab, loanType, isRefi]);
+ // Broker points typed in the Flip Deal tab are Costs' Originator Comp, kept
+ // in step with the loan. The loan officer's device writes it; a borrower's
+ // never does.
+ const flipCompTarget = !isBorrower && calc.flip?.sizing && flip?.brokerPts != null
+  ? Math.round(calc.flip.sizing.loan * flip.brokerPts / 100) : null;
+ useEffect(() => {
+  if (flipCompTarget === null || flipCompTarget === originatorComp) return;
+  setOriginatorComp(flipCompTarget);
+ }, [flipCompTarget]); // eslint-disable-line react-hooks/exhaustive-deps
  const flipDownPct = calc.flip?.sizing ? calc.flip.sizing.downPct : null;
  useEffect(() => {
   if (flipDownPct === null || Math.abs(flipDownPct - downPct) < 1e-9) return;
@@ -10078,6 +10093,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  <GuidedNextButton />
  </>);
  const TABS = [["overview","Overview"],
+  // Flip Deal: Kim Silverman's Fix & Flip intake form (Chris 2026-12-04),
+  // there while the loan type is Fix & Flip.
+  ...(isFlip(loanType) && !isRefi ? [["flipdeal","Flip Deal"]] : []),
   // Loan timeline — only once Ops has saved a snapshot of this client's loan
   // in process (liveLoan). Leads and pre-approvals never see it.
   ...(liveLoan ? [["timeline","Loan timeline"]] : []),
@@ -12458,7 +12476,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    SKILL_PRESETS, showCompareHint, setShowCompareHint,
    /* Setup / core loan */
    salesPrice, setSalesPrice, downPct, setDownPct, downMode, setDownMode, loanLock, setLoanLock,
-   rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, loanType, setLoanType, nonQm, setNonQm, flip, setFlip, flipInSide: sideAllowed && isDesktop, flipReadOnly: isBorrower || scenarioReadOnly, openSideNotes: () => openSideNotes(),
+   rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, loanType, setLoanType, nonQm, setNonQm, flip, setFlip, flipInSide: sideAllowed && isDesktop, flipReadOnly: isBorrower || scenarioReadOnly, openSideNotes: () => openSideNotes(), openFlipDeal: () => setTab("flipdeal"),
    insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null,
    propType, setPropType, propTypes: PROP_TYPES, PROP_TYPES, UNIT_COUNT,
    loanPurpose, setLoanPurpose, loanTypes: LOAN_TYPES, LOAN_TYPES,
@@ -12684,6 +12702,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ 3-POINT REFI TEST ═══ */}
 {tab === "refi3" && renderRefi3Section()}
 {/* ═══ INVESTMENT PROPERTY ═══ */}
+{tab === "flipdeal" && isFlip(loanType) && !isRefi && <FlipDealContent {...{T, isDesktop, calc, flip, setFlip: isBorrower || scenarioReadOnly ? null : setFlip, readOnly: isBorrower || scenarioReadOnly,
+  salesPrice, setSalesPrice, rate, setRate, creditScore, setCreditScore: setCreditScoreUi, propType, setPropType, PROP_TYPES, propertyAddress, setPropertyAddress,
+  closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, processingFee, setProcessingFee, propertyState,
+  lo: { name: loanOfficer, nmls: loNmls, company: companyName }, Card, Sec}} />}
 {tab === "invest" && <InvestContent {...{T, isDesktop, calc, fmt, invCalc, invMonthlyRent, setInvMonthlyRent, invVacancy, setInvVacancy, invRentGrowth, setInvRentGrowth, invMgmt, setInvMgmt, invMaintPct, setInvMaintPct, invCapEx, setInvCapEx, hoa, invHoldYears, setInvHoldYears, invSellerComm, setInvSellerComm, invSellClosing, setInvSellClosing, appreciationRate, setAppreciationRate, Hero, Card, Sec, Inp, MRow, GuidedNextButton}} />}
 {/* ═══ RENT VS BUY ═══ */}
 {tab === "rentvbuy" && listingBannerEl}

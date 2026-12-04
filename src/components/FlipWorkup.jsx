@@ -70,7 +70,7 @@ export default function FlipWorkup({ T, flipCalc, flip, setFlip, readOnly, price
   return (
     <div style={{ fontFamily: FONT, fontSize: 13, lineHeight: 1.4, color: T.text }}>
       {group("The deal")}
-      <div style={row}><span style={lab}>Purchase price</span><span style={val}>{price > 0 ? usd(price) : "Not set"}</span></div>
+      <div style={row}><span style={lab}>{s && s.refi ? "As-is value" : "Purchase price"}</span><span style={val}>{price > 0 ? usd(price) : "Not set"}</span></div>
       <div style={row}><span style={lab}>Rehab budget</span><Field T={T} money value={f.rehab} onSet={(n) => set({ rehab: n })} aria="Rehab budget" readOnly={!set} /></div>
       <div style={row}><span style={lab}>After-repair value <span style={{ color: T.textTertiary, fontSize: 12 }}>ARV</span></span><Field T={T} money value={f.arv} onSet={(n) => set({ arv: n })} aria="After-repair value" readOnly={!set} /></div>
       {(set || f.asIs > 0) && (
@@ -118,10 +118,10 @@ export default function FlipWorkup({ T, flipCalc, flip, setFlip, readOnly, price
             <span><strong>{usdK(s.advance)}</strong> <span style={{ color: T.textSecondary }}>at closing</span></span>
             <span><strong>{usdK(s.holdback)}</strong> <span style={{ color: T.textSecondary }}>in rehab draws</span></span>
           </div>
-          {(set || s.asked) && (
+          {!s.refi && (set || s.asked) && (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 8 }}>
               <span style={{ fontSize: 12, color: s.overMax ? T.red : T.textSecondary }}>{s.overMax ? "Asked for more than the max" : "Smaller loan, if asked"}</span>
-              <Field T={T} money value={f.loanReq} onSet={(n) => set({ loanReq: n || null })} placeholder={Math.round(s.max).toLocaleString("en-US")} aria="Loan asked for" readOnly={!set} />
+              <Field T={T} money value={f.loanReq} onSet={(n) => set({ loanReq: n || null, downReq: null })} placeholder={Math.round(s.max).toLocaleString("en-US")} aria="Loan asked for" readOnly={!set} />
             </div>
           )}
         </div>
@@ -129,8 +129,13 @@ export default function FlipWorkup({ T, flipCalc, flip, setFlip, readOnly, price
 
       {s && cash && (<>
         {group("Cash the investor needs")}
-        <div style={row}><span style={lab}>Down payment</span><span style={val}>{usd(s.down)}</span></div>
-        <div style={row}><span style={lab}>Closing costs and prepaids</span><span style={val}>{usd(Math.max(0, cashToClose - s.down))}</span></div>
+        {s.refi
+          ? <div style={row}><span style={lab}>{cashToClose < 0 ? "Cash back at closing" : "Cash to close"}</span><span style={val}>{usd(Math.abs(cashToClose))}</span></div>
+          : (<>
+            <div style={row}><span style={lab}>Down payment</span><span style={val}>{usd(s.down)}</span></div>
+            <div style={row}><span style={lab}>{s.irHeld > 0 ? "Closing costs, prepaids, interest reserve" : "Closing costs and prepaids"}</span><span style={val}>{usd(Math.max(0, cashToClose - s.down))}</span></div>
+          </>)}
+        {cash.ownRehab > 0 && <div style={row}><span style={lab}>Rehab the lender doesn't fund</span><span style={val}>{usd(cash.ownRehab)}</span></div>}
         <div style={row}><span style={{ ...lab, display: "inline-flex", alignItems: "center", gap: 5 }}><Field T={T} value={f.reserveMonths} suffix="" width={22} onSet={(n) => set({ reserveMonths: n })} aria="Months of interest in reserve" readOnly={!set} />months of interest</span><span style={val}>{usd(cash.reserve)}</span></div>
         <div style={row}><span style={{ ...lab, display: "inline-flex", alignItems: "center", gap: 5 }}>{pctField("contingencyPct", "Rehab contingency percent")} rehab contingency</span><span style={val}>{usd(cash.contingency)}</span></div>
         <div style={{ ...row, background: T.subFoot, fontWeight: 700 }}><span>Total assets needed</span><span style={{ fontWeight: 800, color: T.sumNum || T.text }}>{usd(cash.total)}</span></div>
@@ -145,12 +150,14 @@ export default function FlipWorkup({ T, flipCalc, flip, setFlip, readOnly, price
       </>)}
 
       {s && exit && interest && (<>
-        {group(`If it sells at the ARV in ${f.months} months`)}
+        {group(`If it sells at the ARV in ${exit.hold} months`)}
         <div style={row}><span style={lab}>Sale price</span><span style={val}>{usd(exit.sale)}</span></div>
-        <div style={row}><span style={{ ...lab, display: "inline-flex", alignItems: "center", gap: 5 }}>{pctField("sellPct", "Selling costs percent")} to sell</span><span style={val}>{`−${usd(exit.sellCosts)}`}</span></div>
+        <div style={row}><span style={{ ...lab, display: "inline-flex", alignItems: "center", gap: 5 }}>{pctField("agentPct", "Agent fees percent")} agent fees</span><span style={val}>{`−${usd(exit.agent)}`}</span></div>
+        <div style={row}><span style={{ ...lab, display: "inline-flex", alignItems: "center", gap: 5 }}>{pctField("closePct", "Seller closing costs percent")} seller closing</span><span style={val}>{`−${usd(exit.closing)}`}</span></div>
         <div style={row}><span style={lab}>Loan payoff</span><span style={val}>{`−${usd(exit.payoff)}`}</span></div>
-        <div style={row}><span style={lab}>{`Interest, ${f.months} months`}</span><span style={val}>{`−${usd(exit.interest)}`}</span></div>
-        <div style={row}><span style={lab}>Cash put in at closing</span><span style={val}>{`−${usd(exit.cashIn)}`}</span></div>
+        <div style={row}><span style={lab}>{`Interest, ${exit.hold} months`}</span><span style={val}>{`−${usd(exit.interest)}`}</span></div>
+        {exit.holding > 0 && <div style={row}><span style={lab}>{`Holding costs, ${exit.hold} months`}</span><span style={val}>{`−${usd(exit.holding)}`}</span></div>}
+        <div style={row}><span style={lab}>{s.refi ? "Cash in the house" : "Cash put in"}</span><span style={val}>{`−${usd(exit.cashIn)}`}</span></div>
         <div style={{ ...row, background: T.subFoot, borderBottom: "none" }}>
           <span style={{ fontWeight: 700 }}>Profit{exit.returnOnCash != null ? <span style={{ fontWeight: 500, color: T.textSecondary }}>{` · ${pct0(exit.returnOnCash)} on cash`}</span> : null}</span>
           <span style={{ fontWeight: 800, fontSize: 15, color: exit.profit >= 0 ? (T.sumGood || T.green) : T.red }}>{exit.profit < 0 ? `−${usd(-exit.profit)}` : usd(exit.profit)}</span>
