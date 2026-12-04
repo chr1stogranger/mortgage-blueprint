@@ -42,7 +42,9 @@ export default function EquityCharts({ T, calc, fmt, salesPrice, appreciationRat
   const act = rows[idx];
   const countMs = drawn ? 240 : 1300;
   const show = (v) => (seen ? v : 0);
-  const yearLabel = (y) => (y === 0 ? "Today" : y === last ? `Year ${y} · payoff` : `Year ${y}`);
+  // Extra payments end the loan before the last charted year.
+  const paidOff = rows.find((r) => r.year > 0 && r.bal <= 0.01)?.year ?? last;
+  const yearLabel = (y) => (y === 0 ? "Today" : y === paidOff ? `Year ${y} · payoff` : y > paidOff ? `Year ${y} · paid off` : `Year ${y}`);
 
   // ── Equity chart geometry ──
   const W = Math.max(w, 0), H = Math.round(Math.min(290, Math.max(200, W * 0.5)));
@@ -93,7 +95,13 @@ export default function EquityCharts({ T, calc, fmt, salesPrice, appreciationRat
   const payYear = rows[Math.max(1, idx)];
 
   const stepRate = (d) => setAppreciationRate(Math.min(15, Math.max(0, Math.round((appPct + d) * 10) / 10)));
-  const stepBtn = { background: "none", border: "none", color: T.textSecondary, fontSize: 16, fontWeight: 600, cursor: "pointer", width: 30, height: 28, lineHeight: 1, fontFamily: FONT };
+  // Drawn, not typed: a "−" and a "+" glyph sit at different heights in the font.
+  const stepBtn = { background: "none", border: "none", color: T.textSecondary, cursor: "pointer", width: 38, height: 36, padding: 0, display: "flex", alignItems: "center", justifyContent: "center" };
+  const stepIcon = (plus) => (
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ display: "block" }}>
+      <path d={plus ? "M1 6H11M6 1V11" : "M1 6H11"} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+    </svg>
+  );
   const dot = (c) => ({ width: 8, height: 8, borderRadius: 9999, background: c, display: "inline-block", flex: "none" });
 
   return (
@@ -107,12 +115,12 @@ export default function EquityCharts({ T, calc, fmt, salesPrice, appreciationRat
               <Num value={show(act.equity)} ms={countMs} fmt={fmt} />
             </div>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ fontSize: 11, color: T.textSecondary }}>Appreciation</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 13, color: T.textSecondary, fontWeight: 500 }}>Appreciation</span>
             <div style={{ display: "flex", alignItems: "center", background: T.inputBg, borderRadius: 9999, border: `1px solid ${T.separator}` }}>
-              <button aria-label="Lower appreciation rate" onClick={() => stepRate(-0.5)} style={stepBtn}>−</button>
-              <span style={{ fontSize: 13, fontWeight: 700, color: T.text, minWidth: 38, textAlign: "center", fontFamily: FONT }}>{appPct}%</span>
-              <button aria-label="Raise appreciation rate" onClick={() => stepRate(0.5)} style={stepBtn}>+</button>
+              <button aria-label="Lower appreciation rate" onClick={() => stepRate(-0.5)} style={stepBtn}>{stepIcon(false)}</button>
+              <span style={{ fontSize: 16, fontWeight: 700, color: T.text, minWidth: 44, textAlign: "center", fontFamily: FONT }}>{appPct}%</span>
+              <button aria-label="Raise appreciation rate" onClick={() => stepRate(0.5)} style={stepBtn}>{stepIcon(true)}</button>
             </div>
           </div>
         </div>

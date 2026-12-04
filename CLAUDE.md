@@ -565,6 +565,14 @@
   to the total: "Down payment", or "Down payment, less financed fee" when an
   FHA / VA fee is financed, or "Equity at closing" on a refinance.
 - 0% appreciation is 0% (it used to read as 3%).
+- **Fill the cards (Chris 2026-12-03: not that much white space).** Payoff is
+  a 36px month count with the span and payoff date under it ("25 yr 2 mo ·
+  paid off Apr 2052"); With Extra Payments is two 28px figures side by side;
+  the Appreciation stepper is 36px tall with a drawn minus and plus (typed
+  glyphs sat off centre).
+- `calc.yearlyData` lists the payoff year twice when extra payments end the
+  loan mid-year; `equitySeries` folds it into one row per year, so a row's
+  place in the list is its year.
 
 ## Refinance Review & send: the verdict and one send composer (Chris 2026-12-03)
 - The Refi Summary opens on **the verdict** (`src/components/RefiVerdict.jsx`)

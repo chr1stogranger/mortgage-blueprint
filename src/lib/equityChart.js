@@ -20,8 +20,16 @@ export function equitySeries({ yearly, price, loan, appPct, downPayment }) {
     const homeVal = p * Math.pow(1 + a, year);
     return { year, homeVal, bal, equity: homeVal - bal, start: p - l, prinPaid: l - bal, appreciation: homeVal - p, dp, int, prin };
   };
+  // The schedule lists the payoff year twice when extra payments end the loan
+  // mid-year (once at payoff, once at the year's end): one row per year here,
+  // so a row's place in the list is its year.
+  const byYear = new Map();
+  for (const d of yearly || []) {
+    const had = byYear.get(d.year);
+    byYear.set(d.year, had ? { year: d.year, bal: d.bal, int: had.int + d.int, prin: had.prin + d.prin } : d);
+  }
   const rows = [row(0, l, 0, 0)];
-  for (const d of yearly || []) rows.push(row(d.year, d.bal, d.int, d.prin));
+  for (const d of byYear.values()) rows.push(row(d.year, d.bal, d.int, d.prin));
   return rows;
 }
 

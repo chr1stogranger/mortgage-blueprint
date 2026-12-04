@@ -28,6 +28,13 @@ describe("equityChart", () => {
     expect(startLabel(250000, 0)).toBe("Equity at closing");
   });
 
+  it("keeps one row per year when the schedule repeats the payoff year", () => {
+    const yearly = [{ year: 1, int: 5, prin: 50, bal: 50 }, { year: 2, int: 2, prin: 50, bal: 0 }, { year: 2, int: 0, prin: 0, bal: 0 }, { year: 3, int: 0, prin: 0, bal: 0 }];
+    const rows = equitySeries({ yearly, price: 200, loan: 100, appPct: 0, downPayment: 100 });
+    expect(rows.map((r) => r.year)).toEqual([0, 1, 2, 3]);
+    expect(rows[2]).toMatchObject({ int: 2, prin: 50, bal: 0 });
+  });
+
   it("finds the year principal passes interest", () => {
     const r = (year, int, prin) => ({ year, int, prin });
     expect(crossoverYear([r(0, 0, 0), r(1, 9, 1), r(2, 6, 4), r(3, 4, 6)])).toBe(3);

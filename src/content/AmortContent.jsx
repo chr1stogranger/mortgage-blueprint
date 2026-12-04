@@ -66,6 +66,9 @@ export default function AmortContent(props) {
   const boxed = isDesktop && tableH;
   // The headline counts to its new figure when the loan changes.
   const totalInt = useTween(calc.totalIntWithExtra, 500);
+  const payoffMonths = calc.amortSchedule.length;
+  const payoffSpan = [Math.floor(payoffMonths / 12) > 0 && `${Math.floor(payoffMonths / 12)} yr`, payoffMonths % 12 > 0 && `${payoffMonths % 12} mo`].filter(Boolean).join(" ");
+  const payoffDate = calc.lastPayDate instanceof Date ? calc.lastPayDate.toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "";
   const hasExtra = (Number(extraPayment) || 0) > 0;
   // Opaque green panel: tint composited over the solid card so the
   // blueprint canvas doesn't read through (the old 8%-alpha fill over the
@@ -87,9 +90,10 @@ export default function AmortContent(props) {
  </div>
  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, margin: isDesktop ? "0 0 12px" : "16px 0" }}>
   <Card pad={14} style={{ height: "100%", boxSizing: "border-box", marginBottom: 0 }}>
-   <div style={{ fontSize: 11, color: T.textTertiary, fontWeight: 500 }}>Payoff</div>
-   <div style={{ fontSize: 22, fontWeight: 700, fontFamily: FONT, letterSpacing: "-0.03em" }}>{calc.amortSchedule.length} <span style={{ fontSize: 13, color: T.textTertiary }}>mo</span></div>
-   {calc.monthsSaved > 0 && <div style={{ fontSize: 11, color: T.green, fontWeight: 600 }}>{calc.monthsSaved} months saved</div>}
+   <div style={{ fontSize: 12, color: T.textTertiary, fontWeight: 500 }}>Payoff</div>
+   <div style={{ fontSize: 36, fontWeight: 700, fontFamily: FONT, letterSpacing: "-0.03em", lineHeight: 1.1, marginTop: 2 }}>{payoffMonths} <span style={{ fontSize: 16, fontWeight: 600, color: T.textTertiary, letterSpacing: 0 }}>mo</span></div>
+   <div style={{ fontSize: 12, color: T.textSecondary, marginTop: 4 }}>{payoffSpan}{payoffDate ? ` · paid off ${payoffDate}` : ""}</div>
+   {calc.monthsSaved > 0 && <div style={{ fontSize: 13, color: T.green, fontWeight: 600, marginTop: 4 }}>{calc.monthsSaved} months saved</div>}
   </Card>
   {/* Extra payment — the amount alone drives it (toggle retired
       2026-09-23: $0 already means "no extra payment"). */}
@@ -101,9 +105,15 @@ export default function AmortContent(props) {
  </div>
  {hasExtra && calc.intSaved > 100 && (
   <Card style={{ background: greenPanel, border: `1px solid ${T.green}40` }}>
-   <div style={{ fontSize: 13, fontWeight: 600, color: T.green, marginBottom: 4 }}>With Extra Payments</div>
-   <MRow label="Interest Saved" value={fmt(calc.intSaved)} color={T.green} bold />
-   <MRow label="Time Saved" value={`${calc.monthsSaved} months`} color={T.green} bold />
+   <div style={{ fontSize: 15, fontWeight: 600, color: T.green, marginBottom: 10 }}>With Extra Payments</div>
+   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+    {[["Interest Saved", fmt(calc.intSaved)], ["Time Saved", `${calc.monthsSaved} months`]].map(([label, value]) => (
+     <div key={label} style={{ minWidth: 0 }}>
+      <div style={{ fontSize: 13, color: T.textSecondary, fontWeight: 500 }}>{label}</div>
+      <div style={{ fontSize: 28, fontWeight: 700, color: T.green, fontFamily: FONT, letterSpacing: "-0.03em", lineHeight: 1.15, marginTop: 2 }}>{value}</div>
+     </div>
+    ))}
+   </div>
   </Card>
  )}
  <EquityCharts T={T} calc={calc} fmt={fmt} salesPrice={salesPrice} appreciationRate={appreciationRate} setAppreciationRate={setAppreciationRate} Card={Card} />
