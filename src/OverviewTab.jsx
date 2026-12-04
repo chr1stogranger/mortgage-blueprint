@@ -115,7 +115,11 @@ export default function OverviewTab(props) {
   const [refiShowAll, setRefiShowAll] = useState(() => { try { return localStorage.getItem("bp_refi_show_all") === "1"; } catch { return false; } });
   const setShowAll = (v) => { setRefiShowAll(v); try { localStorage.setItem("bp_refi_show_all", v ? "1" : "0"); } catch { /* storage blocked */ } };
   // Step is per scenario: switching Blueprints starts the next one at step 1.
-  const [stepState, setStepState] = useState({ id: activeScenarioId, step: 0 });
+  // The step lives in MortgageBlueprint (refiStepState) so a trip to the
+  // Share tab and back lands on the same step, not step 1 (Chris 2026-12-03).
+  const [ownStepState, setOwnStepState] = useState({ id: activeScenarioId, step: 0 });
+  const stepState = props.refiStepState || ownStepState;
+  const setStepState = props.setRefiStepState || setOwnStepState;
   const refiStep = stepState.id === activeScenarioId ? stepState.step : 0;
   const setRefiStep = (n) => setStepState({ id: activeScenarioId, step: n });
   const stepMode = isRefi && !refiShowAll;

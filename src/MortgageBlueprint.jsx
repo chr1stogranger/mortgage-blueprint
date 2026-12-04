@@ -1,4 +1,6 @@
 import { FONT, MONO } from "./lib/fonts.js";
+import RefiSteps from "./components/RefiSteps.jsx";
+import { REFI_STEPS } from "./lib/refiSteps.js";
 import { initialThemeMode } from './lib/themeMode.js';
 import { todayLocal } from "./lib/today.js";
 import { fmtPhone } from "./lib/phone.js";
@@ -2441,6 +2443,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // 3-Point Refi Test tab is LO-toggleable per scenario (doc 7.23). Default on
  // so existing scenarios keep the tab.
  const [showRefi3, setShowRefi3] = useState(true);
+ // Which refi step the Overview is on, per scenario. Held here, not in
+ // OverviewTab, so leaving for the Share tab and coming back keeps the step.
+ const [refiStepState, setRefiStepState] = useState({ id: null, step: 0 });
+ // Refi steps drive the docked preview on desktop: the statement beside the
+ // fields on Current loan, the PDF on Review & send (Refi Hunter Phase 3).
+ const onRefiStep = (i) => {
+  if (!isDesktop) return;
+  if (i === 0 && stmtDocs.docs.length) { setRefiPreviewTab('statement'); setRefiPreviewOpen(true); }
+  else if (i === 4) setRefiPreviewTab('summary');
+ };
  // ── Prop 19 Transfer state (CA only) ──
  const [showProp19, setShowProp19] = useState(false);
  const [prop19Eligibility, setProp19Eligibility] = useState("age55"); // "age55" | "disabled" | "disaster"
@@ -11820,6 +11832,19 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 )}
 {/* ═══ SUMMARY ═══ */}
 {tab === "summary" && (() => {
+ // A refinance walked in steps ends on Review & send, whose Share button
+ // lands here. The train comes along so the way back is right there (Chris
+ // 2026-12-03, John Meeney's refi: the train vanished and there was no way
+ // back). Any station returns to that step on the Overview.
+ const refiTrain = isRefi && !(() => { try { return localStorage.getItem("bp_refi_show_all") === "1"; } catch { return false; } })() ? (
+  <RefiSteps T={T} isDesktop={isDesktop} step={REFI_STEPS.length - 1} calc={calc} fmt={fmt}
+   onStep={(i) => {
+    setRefiStepState({ id: activeScenarioId, step: i });
+    onRefiStep(i);
+    setTab("overview");
+    setTimeout(() => { try { window.scrollTo({ top: 0 }); } catch { /* old browsers */ } }, 50);
+   }} />
+ ) : null;
  // ═══ SHARE (redesigned 2026-10-31, Christo: "too many places to click") ═══
  // First principles: this tab answers ONE question per audience.
  //  · LO: how does the client get this? Two answers, side by side:
@@ -11879,6 +11904,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // ── LO ──
  if (isLO) return (
   <div style={{ maxWidth: 1080, margin: "0 auto", paddingTop: 18 }}>
+   {refiTrain}
    <div style={{ marginBottom: 14 }}>
     <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.03em", fontFamily: FONT, color: T.text }}>{firstName ? `Share with ${firstName}` : "Share"}</div>
     <div style={{ fontSize: 13.5, color: T.textSecondary, marginTop: 4, fontFamily: FONT }}>{scenarioName ? <><strong style={{ fontWeight: 600 }}>{scenarioName}</strong>: </> : null}pick how they get it.</div>
@@ -11969,6 +11995,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const canApply = !!(loanOfficer && applyUrl);
  return (
   <div style={{ maxWidth: 1080, margin: "0 auto", paddingTop: 18 }}>
+   {refiTrain}
    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16, alignItems: "start" }}>
     {canApply ? (
      <Card style={{ padding: 18 }}>
@@ -12327,11 +12354,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    refiPreviewOpen, setRefiPreviewOpen, refiStatementNode,
    // Refi steps drive the docked preview on desktop: the statement beside the
    // fields on Current loan, the PDF on Review & send (Refi Hunter Phase 3).
-   onRefiStep: (i) => {
-    if (!isDesktop) return;
-    if (i === 0 && stmtDocs.docs.length) { setRefiPreviewTab('statement'); setRefiPreviewOpen(true); }
-    else if (i === 4) setRefiPreviewTab('summary');
-   },
+   onRefiStep, refiStepState, setRefiStepState,
    refiPayoffDebts, setRefiPayoffDebts,
    /* Live rates */
    liveRates, fetchRates, ratesLoading, ratesError, fredApiKey,
