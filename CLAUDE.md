@@ -390,6 +390,30 @@
   for one person open the one furthest along instead of no link at all. A
   failed lookup retries once.
 
+## Pull the tax bill (Chris 2026-12-04)
+- **No model, no agent.** "Pull the seller's tax bill" at the foot of the Tax
+  breakdown (and beside the seller's taxes in Side Notes) calls
+  `api/tax-bill.js` with the property address. A refinance says "the owner's".
+- **County first:** 27 California counties publish every bill on one shared
+  system (Megabyte, `*.mptsweb.com`) with a search by street address. The bill
+  lists each line with its rate: rated lines add up to the tax rate, unrated
+  lines are the fixed assessments. Hosts come only from
+  `src/data/caTaxBillLookup.js`; five Megabyte counties have no address search
+  (`NO_ADDRESS_SEARCH` in `src/lib/taxBill.js`).
+- **Listing record second** (everywhere else, or no county match): tax paid and
+  assessed value from Zillow's tax history. The total is real; the fixed
+  assessments are the total less assessed value × the city rate, always shown
+  as an estimate, and left alone when that lands outside 0 to 50% of the bill.
+- **What it fills** (`useTaxBill` in `src/lib/useTaxBill.js`): Fixed
+  Assessments, the Base Rate (county bills only), and the seller's yearly taxes
+  in Side Notes (a refinance fills Annual tax bill). It says in one line what
+  it filled and from where, with View the bill and Undo. Typing still wins.
+- **Never a wrong home:** two bills at one address, or a lone bill in another
+  city, ask "which one?" before anything is filled. Nothing found fills nothing.
+- Marin, San Francisco, Los Angeles and San Diego block automated lookups. Do
+  not work around a CAPTCHA; a reader for a dropped bill PDF is the planned
+  third step (needs `ANTHROPIC_API_KEY`).
+
 ## Insurance: the box is always monthly (Chris 2026-12-03)
 - People usually have the annual premium off the quote. The Insurance row in
   Payment Breakdown has a small blue "Annual" link beside the label (blue like

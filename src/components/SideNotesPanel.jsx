@@ -7,6 +7,7 @@ import { evalCalcLines, formatCalc } from "../lib/noteCalc.js";
 import { SHEET_COLS, evalSheet, sheetRows } from "../lib/miniSheet.js";
 import { DOCK_Z, dockHost } from "../lib/layers.js";
 import FlipWorkup from "./FlipWorkup.jsx";
+import TaxBillPull from "./TaxBillPull.jsx";
 import { highRiskPct, insuranceTrendPct, estimateForCoverage } from "../lib/homeInsurance.js";
 import { SEO_ORIGIN, caInsurancePath } from "../lib/seoPaths.js";
 import { useInsUplift, upliftAmount } from "../lib/insUplift.js";
@@ -416,6 +417,7 @@ export default function SideNotesPanel({
       </span>
      )}
     </Row>
+    {!readOnly && tax.bill && <TaxBillPull T={T} taxBill={tax.bill} isRefi={false} compact />}
     {sup ? (<>
      <Row l="Supplemental owed" sub="first 12 months" strong>{fmt2(sup.total)}</Row>
      <Row l="Bill 1 of 2" sub="date set by the county">{fmt2(sup.each)}</Row>

@@ -17,6 +17,7 @@ import { loanLimitsPath } from "../lib/seoPaths.js";
 import { CA_CITY_TAX_INFO } from "../data/caTaxRates.js";
 import { CA_FIXED_ASSESSMENT_CITIES } from "../data/caFixedAssessments.js";
 import { CA_TAX_BILL_LOOKUP } from "../data/caTaxBillLookup.js";
+import TaxBillPull from "../components/TaxBillPull.jsx";
 import { getPMIRate } from "../lib/finance.js";
 import { miRemoval, miKindOf } from "../lib/miRemoval.js";
 import { pmiDropOff } from "../lib/sideNotes.js";
@@ -273,6 +274,7 @@ export default function CalculatorContent(props) {
   taxBaseRateOverride, setTaxBaseRateOverride,
   propTaxExpanded: propTaxExpandedMine, setPropTaxExpanded: setPropTaxExpandedMine,
   fixedAssessments, setFixedAssessments, resetFixedAssessments,
+  taxBill = null,
   CITY_TAX_RATES,
   taxExemptionOverride, setTaxExemptionOverride,
   propTaxCustomize, setPropTaxCustomize,
@@ -1990,6 +1992,7 @@ export default function CalculatorContent(props) {
               No bill entered yet. Using the assessed-value estimate until one lands here or on the Setup tab.
              </div>
             )}
+            <TaxBillPull T={T} taxBill={taxBill} isRefi={isRefi} />
            </div>
           </div>
          );
@@ -2064,6 +2067,8 @@ export default function CalculatorContent(props) {
           {calc.effectiveTaxRate > 0 && (
            <div style={{ fontSize: 10, color: T.textTertiary, marginTop: 4 }}>Effective rate: {(calc.effectiveTaxRate * 100).toFixed(3)}%</div>
           )}
+          {/* The current owner's bill, pulled by address (Chris 2026-12-04). */}
+          <TaxBillPull T={T} taxBill={taxBill} isRefi={isRefi} />
          </div>
          {taxAnyUnlocked && (
           <div style={{ textAlign: "center", marginTop: 6 }}>
