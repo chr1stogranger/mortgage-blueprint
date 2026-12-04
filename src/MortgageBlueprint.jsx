@@ -12361,8 +12361,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      {idx > 0 && <button type="button" {...press} onClick={onBack} style={btn}>← Back</button>}
      <div style={{ flex: 1 }} />
      {quick && step.id === "calc-price" && !step.ready && <button type="button" onMouseDown={(e) => e.preventDefault()}
-      onClick={() => { endQuick("no_price"); setTimeout(() => { try { document.getElementById("overview-afford")?.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { /* old browsers */ } }, 80); }}
-      style={{ ...btn, color: T.blue }}>No price in mind yet?</button>}
+      onClick={() => { endQuick("no_price"); setTimeout(() => { try { document.getElementById("overview-income")?.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { /* old browsers */ } }, 80); }}
+      title="Add your income and savings and What Can I Qualify For? works out a price for you"
+      style={{ ...btn, color: T.blue }}>No price yet? Start with income</button>}
      {step.skip && <button type="button" {...press} onClick={onSkip} style={btn}>Skip for now</button>}
      <button type="button" {...press} onClick={onContinue} disabled={!step.ready}
       title={step.ready ? undefined : "Fill this in first"}

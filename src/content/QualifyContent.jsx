@@ -497,7 +497,9 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
     </div>
    );
    if (!solved.ok && solved.reason === "debts-exceed") return <Card style={{ marginBottom: 0 }}><div style={{ textAlign: "center", padding: 20, color: T.red, fontWeight: 600 }}>Your debts exceed your target DTI at this income level. Reduce debts or increase income.</div></Card>;
-   if (!solved.ok && !(affordDown > 0)) return (
+   // A $0 max with nothing set aside for closing is the same empty state: it
+   // read "You qualify up to $0" (Chris 2026-12-04).
+   if ((!solved.ok || !(solved.maxPrice > 0)) && !(affordDown > 0)) return (
     <div onClick={() => setTab("assets")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer" }}>
      <Note color={T.orange} title="Add cash for closing to see what you qualify for" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Assets tab</Note>
     </div>

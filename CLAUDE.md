@@ -693,7 +693,8 @@
   never writes the saved Standard / Guided setting, which is per device and
   would follow the borrower into their other Blueprints. "Keep going" turns
   Guided on for that visit only and does not reset Purchase / Refinance.
-- **Who gets it:** borrowers on a share link only. Never the loan officer,
+- **Who gets it:** a client looking at the Blueprint their loan officer
+  shared with them (`isBorrower`, however they got in) only. Never the loan officer,
   never in the Ops panel or split pane, never a flyer Blueprint, a refinance,
   a read-only Blueprint or while a loan officer is presenting. It steps aside
   without a word when the loan officer starts presenting or a number changes
@@ -703,7 +704,10 @@
   visitors, and telling the loan officer a lead has started.
 - The first step says who sent it ("Chris set this up for you. Three quick
   answers and you'll see your monthly payment."). The price step has "No price
-  in mind yet?", which closes it and goes to What Can I Qualify For?.
+  yet? Start with income", which closes it and goes to the Income section:
+  What Can I Qualify For? is empty until income and savings are in (Chris
+  2026-12-04), and reads "Add cash for closing" rather than "You qualify up to
+  $0" when nothing is set aside.
 - Counted in `ui_events` as `quick_start` (started, finished, skipped,
   no_price, explore, continued). `/?quick=1` on the dev server previews it
   without a share link.
