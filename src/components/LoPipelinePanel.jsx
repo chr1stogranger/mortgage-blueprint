@@ -23,8 +23,9 @@
  * shows how many people signed in from it. Flyers are not loans, so they are
  * kept out of All.
  *
- * Layout (Grange): glass stat tiles (chrome) up top — Active loans / Leads /
- * Closed YTD / Funded volume YTD — then a SOLID T.card list (dense data
+ * Layout (Grange): glass stat tiles (chrome) up top — Live / Pre-Approved /
+ * Leads / Funded YTD, the same stages and names as the sidebar badges
+ * (lib/clientStage.js, Chris 2026-12-03) — then a SOLID T.card list (dense data
  * stays solid) grouped by milestone. FONT for names + figures (tabular-nums
  * is global), MONO only for the uppercase micro-labels. Pill radius 9999,
  * shared Icon, no emojis.
@@ -33,6 +34,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
 import { fetchMyPipeline, fetchMyFlyers } from "../api.js";
+import { clientStage } from "../lib/clientStage.js";
 import { readPipelineSort, writePipelineSort, splitByRecent, flyerKind, filterFlyers, flyerLeadsLabel } from "../lib/pipelineView.js";
 import PipelineImportModal from "./PipelineImportModal.jsx";
 
@@ -169,16 +171,25 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   // Older deployed Ops has no `leads` array / `class` field — degrade to
   // live-only (missing class counts as "live", leads simply absent).
   const leads = Array.isArray(data?.leads) ? data.leads : [];
-  const rowClass = (l) => l.class || "live";
-  const activeCount = loans.filter((l) => rowClass(l) === "live").length;
+  // One stage per row, the sidebar badge's rule (lib/clientStage.js): Live,
+  // Pre-Approved, Lead (Application / Qualification), Funded.
+  const stageOf = (l) => clientStage({ ...l, class: l.class || "live" });
+  const countOf = (st) => [...loans, ...leads].filter((l) => stageOf(l) === st).length;
+  const liveCount = countOf("live");
+  const preCount = countOf("pre_approved");
+  const leadCount = countOf("lead");
+  const fundedCount = countOf("funded");
+  const PILL_STAGE = { live: "live", pre: "pre_approved", leads: "lead", funded: "funded" };
 
   const q = query.trim().toLowerCase();
   const matches = (l) => !q || String(l.borrower || "").toLowerCase().includes(q);
   // The Flyers pill only exists while the book has flyers; fall back to All.
-  const view = filter === "flyers" && flyers.length === 0 ? "all" : filter;
+  // A pill that has gone away (no flyers, no recently funded) falls back to All.
+  const view = (filter === "flyers" && flyers.length === 0) || (filter === "funded" && fundedCount === 0) ? "all" : filter;
   const onFlyers = view === "flyers";
-  const visibleLoans = view === "leads" || onFlyers ? [] : loans.filter(matches);
-  const visibleLeads = view === "live" || onFlyers ? [] : leads.filter(matches);
+  const inView = (l) => !onFlyers && matches(l) && (view === "all" || stageOf(l) === PILL_STAGE[view]);
+  const visibleLoans = loans.filter(inView);
+  const visibleLeads = leads.filter(inView);
   const visibleFlyers = onFlyers ? filterFlyers(flyers, query) : [];
 
   // Most recently touched first inside each milestone (Christo 2026-09-24):
@@ -269,24 +280,30 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
       {/* Stat tiles — glass (chrome-level summary, not dense data) */}
       <div style={{ display: "flex", gap: 10, flexWrap: isDesktop ? "nowrap" : "wrap", marginBottom: 14 }}>
         {[
-          ["Active Loans", loading && !data ? "…" : String(activeCount)],
-          ["Leads", loading && !data ? "…" : (data && !Array.isArray(data.leads) ? "—" : String(leads.length))],
-          ["Closed YTD", loading && !data ? "…" : String(data?.closedYTD ?? "—")],
-          ["Funded Volume YTD", loading && !data ? "…" : fmtVolume(data?.fundedVolumeYTD)],
-        ].map(([label, value]) => (
+          ["Live", loading && !data ? "…" : String(liveCount)],
+          ["Pre-Approved", loading && !data ? "…" : (data && !Array.isArray(data.leads) ? "—" : String(preCount))],
+          ["Leads", loading && !data ? "…" : (data && !Array.isArray(data.leads) ? "—" : String(leadCount))],
+          ["Funded YTD", loading && !data ? "…" : String(data?.closedYTD ?? "—"), data?.fundedVolumeYTD ? `${fmtVolume(data.fundedVolumeYTD)} volume` : ""],
+        ].map(([label, value, sub]) => (
           <div key={label} style={glassTile}>
             <div style={microLabel}>{label}</div>
-            <div style={{ marginTop: 6, fontFamily: font, fontSize: 24, fontWeight: 700, color: T.text }}>{value}</div>
+            <div style={{ marginTop: 6, display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ fontFamily: font, fontSize: 24, fontWeight: 700, color: T.text }}>{value}</span>
+              {sub ? <span style={{ fontFamily: font, fontSize: 13, fontWeight: 600, color: T.textSecondary }}>{sub}</span> : null}
+            </div>
           </div>
         ))}
       </div>
 
-      {/* Filter pills (All | Live | Leads | Flyers) + search + sort */}
+      {/* Filter pills (All | Live | Pre-Approved | Leads | Funded | Flyers) + search + sort */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
         {[
           ["all", "All", loans.length + leads.length],
-          ["live", "Live", loans.length],
-          ["leads", "Leads", leads.length],
+          ["live", "Live", liveCount],
+          ["pre", "Pre-Approved", preCount],
+          ["leads", "Leads", leadCount],
+          // Files funded recently are in the list too; their own pill once there are any.
+          ...(fundedCount > 0 ? [["funded", "Funded", fundedCount]] : []),
           // Shown only when the book has a flyer with a property link.
           ...(flyers.length > 0 ? [["flyers", "Flyers", flyers.length]] : []),
         ].map(([key, label, count]) => {
@@ -381,12 +398,14 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
       {/* Empty states */}
       {!loading && !error && data && !onFlyers && visibleCount === 0 && (
         q
-          ? emptyCard("search", "No matches", `Nothing in ${view === "all" ? "your pipeline" : view === "live" ? "live loans" : "leads"} matches "${query.trim()}".`)
+          ? emptyCard("search", "No matches", `Nothing in ${({ all: "your pipeline", live: "live loans", pre: "pre-approved files", leads: "leads", funded: "funded loans" })[view] || "your pipeline"} matches "${query.trim()}".`)
           : view === "leads"
-            ? emptyCard("user", "No leads right now", "Arive leads assigned to you (Application, Qualification, Pre-Approved) will show up here.")
-            : view === "live"
-              ? emptyCard("clipboard", "No active loans right now", "New Arive files assigned to you will show up here automatically.")
-              : emptyCard("clipboard", "Nothing in your pipeline yet", "Arive loans and leads assigned to you will show up here automatically.")
+            ? emptyCard("user", "No leads right now", "Arive files assigned to you at Application or Qualification will show up here.")
+            : view === "pre"
+              ? emptyCard("user", "No pre-approved files right now", "Arive files assigned to you at Pre-Approved will show up here.")
+              : view === "live"
+                ? emptyCard("clipboard", "No live loans right now", "Arive files from Submitted through Clear to Close will show up here.")
+                : emptyCard("clipboard", "Nothing in your pipeline yet", "Arive loans and leads assigned to you will show up here automatically.")
       )}
 
       {/* Flyers: the book's flyers with a property link. Each opens what a
@@ -454,7 +473,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
           <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 14, overflow: "hidden" }}>
             {list.map((l, i) => {
               const sc = statusColor(l.status, T);
-              const isLead = rowClass(l) === "lead";
+              const isLead = (l.class || "live") === "lead";
               // A row imported this session flips to the Blueprint pill via
               // importedIds without waiting for the next server refetch.
               const bpId = l.bpClientId || importedIds[l.id] || null;

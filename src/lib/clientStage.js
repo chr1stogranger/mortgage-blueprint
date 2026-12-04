@@ -13,9 +13,11 @@
 //
 // `row` is the client's My Pipeline row (pipelineRowFor in api.js) or null.
 
+// `short` is the sidebar badge, where a row has little room (Pre-Approved
+// took a third of it, Chris 2026-12-03); `label` everywhere else.
 export const STAGES = {
   lead: { label: 'Lead', color: '#8b7bf0' },
-  pre_approved: { label: 'Pre-Approved', color: '#0ea5a4' },
+  pre_approved: { label: 'Pre-Approved', short: 'Pre-Appr', color: '#0ea5a4' },
   live: { label: 'Live', color: '#3B6BF5' },
   funded: { label: 'Funded', color: '#12a150' },
 };

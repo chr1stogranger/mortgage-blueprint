@@ -70,7 +70,8 @@ export default function SidebarSwitcher({
       : pipeline === null ? (entry.status === 'lead' ? 'lead' : '')
       : clientStage(pipelineRowFor(pipeline, { id: entry.borrowerId, name: entry.borrowerName }), entry.status);
     const statusColor = STAGES[stage]?.color || textTer;
-    const statusLabel = STAGES[stage]?.label || '';
+    const statusLabel = STAGES[stage]?.short || STAGES[stage]?.label || '';
+    const statusTitle = STAGES[stage]?.label || '';
     const pinnedNow = isPinned ? isPinned(entry.borrowerId) : false;
     return (
       <div
@@ -96,7 +97,7 @@ export default function SidebarSwitcher({
           {entry.borrowerName || 'Client'}
         </div>
         {statusLabel && (
-          <span style={{
+          <span title={statusTitle} style={{
             flexShrink: 0, fontFamily: MONO, fontSize: 9, fontWeight: 600,
             textTransform: 'uppercase', letterSpacing: 0.6,
             color: statusColor, background: `${statusColor}16`,
