@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildRefiEmailHtml, buildRefiEmailText, defaultRefiMessage, defaultRefiSubject,
   fillRefiTemplate, refiEmailFigures, splitOpening,
+  defaultPurchaseMessage, defaultPurchaseSubject, purchaseEmailFigures,
 } from "./refiEmail.js";
 
 const calc = {
@@ -89,5 +90,30 @@ describe("wording", () => {
     const text = buildRefiEmailText({ message: "Hi", figures: [{ label: "Monthly savings", value: "$593/mo" }], loInfo: { loanOfficer: "Chris Granger" } });
     expect(text).toContain("Monthly savings: $593/mo");
     expect(text).toContain("Chris Granger");
+  });
+});
+
+describe("purchase worksheet email", () => {
+  it("reads payment, cash, rate and loan off the engine", () => {
+    const f = purchaseEmailFigures({ calc: { housingPayment: 6899.2, cashToClose: 224171, loan: 800000 }, rate: 7.44, term: 30, loanType: "Conventional", salesPrice: 1000000 });
+    expect(f.map((x) => [x.label, x.value])).toEqual([
+      ["Monthly payment", "$6,899/mo"],
+      ["Cash to close", "$224,171"],
+      ["Rate", "7.440%"],
+      ["Loan amount", "$800,000"],
+    ]);
+    expect(f[3].sub).toBe("On a $1,000,000 purchase");
+  });
+
+  it("is empty with no price", () => {
+    expect(purchaseEmailFigures({ calc: { housingPayment: 500 }, salesPrice: 0 })).toEqual([]);
+  });
+
+  it("carries its own heading and attachment note", () => {
+    const html = buildRefiEmailHtml({ message: defaultPurchaseMessage({ firstName: "Ana" }), overline: "Purchase fees worksheet", attachmentName: "FeesWorksheet-Lee-Dec3.pdf", attachmentNote: "Your payment, closing costs and cash to close." });
+    expect(html).toContain("Purchase fees worksheet");
+    expect(html).toContain("Your payment, closing costs and cash to close.");
+    expect(html).not.toContain("savings summary on one page");
+    expect(defaultPurchaseSubject({ firstName: "Ana" })).toBe("Ana, your purchase fees worksheet");
   });
 });

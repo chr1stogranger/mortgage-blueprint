@@ -612,6 +612,16 @@
   Borrower/public: Get pre-approved, Keep a copy, People with access. No
   numbers recap there (header + their own tabs have them). The header's
   single LO **Share** pill opens this tab.
+- **The loan officer's Share tab is a composer, already open (Chris
+  2026-12-03).** Two picks across the top, Live Blueprint | the PDF (fees
+  worksheet, or the savings summary on a refinance; `shareSend`), and under
+  them the email for the pick: fields on the left, the email as it arrives on
+  the right, one Send. Live is `SendBlueprintModal` drawn `inline` (Copy the
+  link / Text it / Preview as them are quiet links under Send); the PDF is
+  `RefiSendComposer` (`docKind` "refi" or "fees", wording in
+  `lib/refiEmail.js`). No window opens from this tab. People with access and
+  the folded permissions sit below. Without Gmail or Outlook it falls back to
+  the plain buttons.
 - **LO identity + email signature flow from Ops on every load** (marketing
   profile → roster → Signature Studio via `?_route=signatures`). Settings →
   Your profile shows them read-only with Edit in Ops; only the 1003 link,

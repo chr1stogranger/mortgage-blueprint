@@ -30,11 +30,11 @@ import {
  computeTaxSavings, computeRentalTaxEffect, computePassiveLossAllowance, buildAmortization, computeProp19,
  VA_FUNDING_FEES, FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax, longTermGainFedTax, gainNIIT,
 } from "./lib/finance.js";
-import SendWorksheetModal, { downloadWorksheetPdf, BorrowerSendModal } from "./components/SendWorksheetModal.jsx";
+import SendWorksheetModal, { downloadWorksheetPdf, renderWorksheetBlob, BorrowerSendModal } from "./components/SendWorksheetModal.jsx";
 import SendBlueprintModal from "./components/SendBlueprintModal.jsx";
 import RefiSendComposer from "./components/RefiSendComposer.jsx";
 import RefiVerdict from "./components/RefiVerdict.jsx";
-import { refiEmailFigures } from "./lib/refiEmail.js";
+import { refiEmailFigures, purchaseEmailFigures } from "./lib/refiEmail.js";
 import { firstNameOf } from "./lib/blueprintEmail.js";
 import PlacesAddressInput, { STATE_MAP } from "./components/AddressAutocomplete.jsx";
 import ListingBanner, { ListingNotice } from "./components/ListingBanner.jsx";
@@ -2405,6 +2405,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // "Edit permissions & history" section.
  const [shareLinkCopied, setShareLinkCopied] = useState(false);
  const [shareMoreOpen, setShareMoreOpen] = useState(false);
+ // Share tab (loan officer): which of the two the composer on screen sends.
+ const [shareSend, setShareSend] = useState("live");
  const [showWorksheetModal, setShowWorksheetModal] = useState(false); // Fees Worksheet preview → Gmail send (LO)
  const [showBorrowerSend, setShowBorrowerSend] = useState(false); // "Email me this worksheet" (borrower/local via Resend)
  // Email the live Blueprint from inside the app (2026-12-01): null, or
@@ -11957,55 +11959,127 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  );
 
  // ── LO ──
+ const pdfTitle = isRefi ? "Savings summary PDF" : "Fees worksheet PDF";
+ const phoneOk = toPhone.replace(/\D/g, "").length >= 10;
+ const quietLink = { background: "none", border: "none", padding: 0, color: T.blue, fontWeight: 600, fontSize: 12.5, cursor: "pointer", fontFamily: FONT, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5 };
+ const sendPick = (key, icon, title, sub) => {
+  const on = shareSend === key;
+  return (
+   <button key={key} type="button" role="radio" aria-checked={on} onClick={() => setShareSend(key)}
+    style={{ display: "flex", gap: 12, alignItems: "flex-start", textAlign: "left", padding: "14px 16px", borderRadius: 16, cursor: "pointer", fontFamily: FONT,
+     background: T.card, color: T.text, border: `1.5px solid ${on ? T.blue : T.cardBorder}`, boxShadow: on ? `0 0 0 3px ${T.blue}22` : "none" }}>
+    <span style={{ width: 36, height: 36, borderRadius: 11, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: on ? T.blue : `${T.blue}14`, color: on ? "#fff" : T.blue }}><Icon name={icon} size={17} /></span>
+    <span style={{ minWidth: 0, flex: 1 }}>
+     <span style={{ display: "block", fontSize: 15.5, fontWeight: 700, letterSpacing: "-0.01em", color: T.text }}>{title}</span>
+     <span style={{ display: "block", fontSize: 12.5, color: T.textSecondary, lineHeight: 1.5, marginTop: 2 }}>{sub}</span>
+    </span>
+    <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: 9999, flexShrink: 0, marginTop: 2, border: `1.5px solid ${on ? T.blue : T.separator}`, background: on ? T.blue : "transparent", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}>{on && <Icon name="check" size={11} />}</span>
+   </button>
+  );
+ };
+ // The other ways the live Blueprint gets to them, under the Send button.
+ const liveLinks = shareUrl ? (
+  <div style={{ marginTop: 14 }}>
+   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 16px" }}>
+    <button type="button" onClick={copyShareUrl} style={quietLink}><Icon name={shareLinkCopied ? "check" : "copy"} size={13} />{shareLinkCopied ? "Link copied" : "Copy the link"}</button>
+    {phoneOk && <button type="button" onClick={textShareUrl} title={`Text ${activeBorrower.phone}`} style={quietLink}><Icon name="phone" size={13} />Text it</button>}
+    <a href={previewUrl} target="_blank" rel="noopener noreferrer" title="Open it the way they'll see it" style={quietLink}><Icon name="eye" size={13} />Preview as {firstName || "them"}</a>
+   </div>
+   {(!toEmail || !phoneOk) && (
+    <div style={{ fontSize: 12, color: T.textTertiary, marginTop: 8, fontFamily: FONT }}>
+     {!toEmail && !phoneOk ? "No email or phone on file" : !toEmail ? "No email on file" : "No phone on file"}: add it on <button type="button" onClick={() => setTab("team")} style={{ ...quietLink, fontSize: 12 }}>Deal Team</button>.
+    </div>
+   )}
+  </div>
+ ) : null;
+ // A purchase has no PDF dock: the worksheet opens in its own tab.
+ const viewWorksheetPdf = () => {
+  const w = window.open("", "_blank");
+  renderWorksheetBlob(buildWorksheetProps(), "fees").then((blob) => {
+   const u = URL.createObjectURL(blob);
+   if (w) w.location.href = u; else window.open(u, "_blank");
+  }).catch((e) => { console.error("Worksheet preview failed:", e); try { w?.close(); } catch { /* already gone */ } alert("Could not generate the PDF. Please try again."); });
+ };
  if (isLO) return (
   <div style={{ maxWidth: 1080, margin: "0 auto", paddingTop: 18 }}>
    {refiTrain}
    <div style={{ marginBottom: 14 }}>
     <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.03em", fontFamily: FONT, color: T.text }}>{firstName ? `Share with ${firstName}` : "Share"}</div>
-    <div style={{ fontSize: 13.5, color: T.textSecondary, marginTop: 4, fontFamily: FONT }}>{scenarioName ? <><strong style={{ fontWeight: 600 }}>{scenarioName}</strong>: </> : null}pick how they get it.</div>
+    <div style={{ fontSize: 13.5, color: T.textSecondary, marginTop: 4, fontFamily: FONT }}>{scenarioName ? <><strong style={{ fontWeight: 600 }}>{scenarioName}</strong>: </> : null}pick what they get. The email is ready below.</div>
    </div>
-   {!activeBorrower ? (
-    <Card>
-     {optionHead("user", "Open a client first", "The live Blueprint lives on a client's file. Pick one from the client picker above, or create one for this scenario.")}
-     <button onClick={() => setCreateClientOpen(true)} style={pill(true)}><Icon name="plus" size={14} />New client</button>
-    </Card>
-   ) : (
-   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16, alignItems: "start" }}>
-    {/* ── Option 1: the live Blueprint ── */}
-    <div>
-     <Card style={{ padding: 18 }}>
-      {optionHead("link", "Live Blueprint", `Shared with ${toEmail || "the email on file"}, like a shared Google Sheet. They sign in at blueprint.realstack.app and it opens, with every scenario. There is no copy: you both work in the same file.`)}
-      {shareUrl ? (<>
-       <div style={{ display: "flex", gap: 8, alignItems: "center", background: T.inputBg, border: `1px solid ${T.inputBorder}`, borderRadius: 9999, padding: "4px 4px 4px 14px", marginBottom: 12 }}>
-        <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: T.textSecondary, fontFamily: FONT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>blueprint.realstack.app</span>
-        <button onClick={copyShareUrl} style={{ ...pill(true), padding: "8px 16px" }}><Icon name={shareLinkCopied ? "check" : "copy"} size={13} />{shareLinkCopied ? "Copied" : "Copy"}</button>
-       </div>
-       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <button onClick={emailShareUrl} disabled={!toEmail} title={toEmail ? `Email ${toEmail}` : "No email on file"} style={pill(false, !toEmail)}><Icon name="mail" size={14} />Email</button>
-        <button onClick={textShareUrl} disabled={toPhone.replace(/\D/g, "").length < 10} title={toPhone ? `Text ${activeBorrower.phone}` : "No phone on file"} style={pill(false, toPhone.replace(/\D/g, "").length < 10)}><Icon name="phone" size={14} />Text</button>
-        <a href={previewUrl} target="_blank" rel="noopener noreferrer" title="Open it the way they'll see it" style={pill(false)}><Icon name="eye" size={14} />Preview as {firstName || "them"}</a>
-       </div>
-       {(!toEmail || toPhone.replace(/\D/g, "").length < 10) && (
-        <div style={{ fontSize: 12, color: T.textTertiary, marginTop: 10, fontFamily: FONT }}>
-         {!toEmail && toPhone.replace(/\D/g, "").length < 10 ? "No email or phone on file" : !toEmail ? "No email on file" : "No phone on file"}: add it on <button onClick={() => setTab("team")} style={{ background: "none", border: "none", padding: 0, color: T.blue, fontWeight: 600, fontSize: 12, cursor: "pointer", fontFamily: FONT }}>Deal Team</button>.
-        </div>
-       )}
-      </>) : (
-       <div style={{ fontSize: 13, color: T.textSecondary, fontFamily: FONT }}>This client isn't set up to share yet. Reopen them from the client picker.</div>
-      )}
+   {/* Which one goes out. The composer for the pick is already open under
+       it, with the email as it arrives (Chris 2026-12-03). */}
+   <div role="radiogroup" aria-label="What to send" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12, marginBottom: 4 }}>
+    {sendPick("live", "link", "Live Blueprint", "The file itself, like a shared Google Sheet. They sign in and it opens, with every scenario, and it updates as you do.")}
+    {sendPick("pdf", "file", pdfTitle, isRefi ? "A snapshot of today's savings and closing costs to print or forward. It won't update when you do." : "A snapshot of today's numbers and fees to print or forward. It won't update when you do.")}
+   </div>
+   {shareSend === "live" ? (
+    !activeBorrower ? (
+     <Card style={{ marginTop: 12 }}>
+      {optionHead("user", "Open a client first", "The live Blueprint lives on a client's file. Pick one from the client picker above, or create one for this scenario.")}
+      <button onClick={() => setCreateClientOpen(true)} style={pill(true)}><Icon name="plus" size={14} />New client</button>
      </Card>
-     {shareUrl && <ShareAccessCard key={activeBorrower.id} T={T} Card={Card} isBorrower={false} borrowerId={activeBorrower.id} shareToken={activeBorrower.share_token} hideCopy />}
-    </div>
-    {/* ── Option 2: a PDF snapshot ── */}
-    <Card style={{ padding: 18 }}>
-     {optionHead("file", "PDF worksheet", "A snapshot of today's numbers and fees to print or forward. It won't update when you do.")}
+    ) : !shareUrl ? (
+     <Card style={{ marginTop: 12 }}>
+      <div style={{ fontSize: 13, color: T.textSecondary, fontFamily: FONT }}>This client isn't set up to share yet. Reopen them from the client picker.</div>
+     </Card>
+    ) : isSignedInLO ? (
+     <div style={{ marginTop: 12 }}>
+      <SendBlueprintModal key={activeBorrower.id} inline open T={T}
+       borrowerId={activeBorrower.id}
+       defaultTo={toEmail ? [toEmail] : []}
+       firstName={firstName}
+       borrowerName={activeBorrower?.name || ""}
+       isRefi={isRefi}
+       shareUrl={OPEN_URL}
+       loInfo={{ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls }}
+       signature={loSignature}
+       realtorPartner={realtorPartner}
+       authEmail={auth?.user?.email || ""}
+       onSent={markHunterOfferSent}
+       footer={liveLinks}
+      />
+     </div>
+    ) : (
+     <Card style={{ padding: 18, marginTop: 12 }}>
+      {optionHead("link", "Live Blueprint", `Shared with ${toEmail || "the email on file"}. They sign in at blueprint.realstack.app and it opens. There is no copy: you both work in the same file.`)}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+       <button onClick={emailShareUrl} disabled={!toEmail} title={toEmail ? `Email ${toEmail}` : "No email on file"} style={pill(true, !toEmail)}><Icon name="mail" size={14} />Email</button>
+      </div>
+      {liveLinks}
+     </Card>
+    )
+   ) : isSignedInLO ? (
+    <RefiSendComposer key={`share:${activeScenarioId || "local"}:${scenarioName}:${isRefi ? "refi" : "fees"}`} T={T}
+     docKind={isRefi ? "refi" : "fees"}
+     firstName={firstName || firstNameOf(borrowerName)} borrowerName={borrowerName} scenarioName={scenarioName}
+     defaultTo={toEmail || borrowerEmail}
+     figures={isRefi
+      ? refiEmailFigures({ calc, rate, term, loanType, currentRate: calc.refiCurTotalDebt > calc.refiEffBalance && calc.refiBlendedRate > 0 ? calc.refiBlendedRate : calc.refiCurRateEff })
+      : purchaseEmailFigures({ calc, rate, term, loanType, salesPrice })}
+     loInfo={{ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls }}
+     signature={loSignature}
+     borrowerId={activeBorrower?.id || null} authEmail={auth?.user?.email || ""} realtorPartner={realtorPartner}
+     buildPdfProps={isRefi ? buildRefiSummaryProps : () => buildWorksheetProps()}
+     includeFees={isRefi ? refiSendFees : false}
+     onIncludeFees={isRefi ? setRefiSendFees : undefined}
+     attachExtra={isRefi && householdPdfEligible ? householdPdfToggle(false) : null}
+     onViewPdf={isRefi ? () => openRefiSummaryPdf(false, refiSendFees) : viewWorksheetPdf}
+     onDownloadPdf={isRefi ? () => downloadRefiSummaryPdf(refiSendFees) : handleDownloadWorksheet}
+     onPrintPdf={isRefi ? () => openRefiSummaryPdf(true, refiSendFees) : undefined}
+     pdfBusy={isRefi ? refiPdfBusy : false}
+     onSent={(list) => { if (!borrowerEmail.trim() && list[0]) setBorrowerEmail(list[0]); if (isRefi) markHunterOfferSent(); }}
+    />
+   ) : (
+    <Card style={{ padding: 18, marginTop: 12 }}>
+     {optionHead("file", pdfTitle, "A snapshot of today's numbers and fees to print or forward. It won't update when you do.")}
      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-      <button onClick={handleEmailWorksheet} style={pill(true)}><Icon name="send" size={14} />Email worksheet</button>
+      <button onClick={handleEmailWorksheet} style={pill(true)}><Icon name="send" size={14} />Email it</button>
       <button onClick={handleSaveScenarioPdf} style={pill(false)}><Icon name="download" size={14} />Download PDF</button>
      </div>
     </Card>
-   </div>
    )}
+   {activeBorrower && shareUrl && <ShareAccessCard key={activeBorrower.id} T={T} Card={Card} isBorrower={false} borrowerId={activeBorrower.id} shareToken={activeBorrower.share_token} hideCopy />}
    {/* ── Folded: what the borrower can edit + version history ── */}
    {activeScenarioId && (
     <div style={{ marginTop: 16 }}>

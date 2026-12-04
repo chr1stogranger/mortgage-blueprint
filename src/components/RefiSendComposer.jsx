@@ -26,34 +26,53 @@ import { MAX_B64_CHARS, blobToBase64, renderWorksheetBlob, worksheetFileName } f
 import {
   buildRefiEmailHtml, buildRefiEmailText, clearRefiTemplate, defaultRefiMessage, defaultRefiSubject,
   fillRefiTemplate, loadRefiTemplate, saveRefiTemplate,
+  defaultPurchaseMessage, defaultPurchaseSubject,
 } from "../lib/refiEmail.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TWO_COL_MIN = 720;
 
+// What changes between the two documents it can send. "refi" is the Refi
+// Summary (Review & send and the Share tab); "fees" is a purchase's fees
+// worksheet (Share tab).
+const COPY = {
+  refi: {
+    subject: defaultRefiSubject, message: defaultRefiMessage, overline: "Refinance savings summary",
+    title: "Send the summary", note: null, tile: (fees) => (fees ? "Savings summary and closing costs" : "Savings summary"),
+  },
+  fees: {
+    subject: defaultPurchaseSubject, message: defaultPurchaseMessage, overline: "Purchase fees worksheet",
+    title: "Send the worksheet", note: "Your payment, closing costs and cash to close on one page.", tile: () => "Fees worksheet",
+  },
+};
+
 export default function RefiSendComposer({
   T,
+  docKind = "refi",         // "refi" | "fees": which PDF, and the wording that goes with it
   firstName = "", borrowerName = "", scenarioName = "",
   defaultTo = "",
   figures = [],             // refiEmailFigures(...)
   loInfo = {},              // { loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls }
   signature = "",           // Ops signature (HTML) or a plain-text one
   borrowerId, authEmail, realtorPartner,
-  buildPdfProps,            // (includeFees) => RefiSummaryDoc props
+  footer,                   // optional node under the quiet links
+  buildPdfProps,            // (includeFees) => the PDF document's props
   includeFees, onIncludeFees,
   attachExtra,              // optional node beside the attachment toggles (household rate)
   onViewPdf, onDownloadPdf, onPrintPdf, pdfBusy = false,
   onSent,                   // (recipients[]) => void once it has gone out
 }) {
+  const copy = COPY[docKind] || COPY.refi;
+  const isRefiDoc = docKind === "refi";
   const [wrapRef, width] = useWidth();
   const twoCol = width >= TWO_COL_MIN;
   // Seeded once per mount: the page remounts it per scenario (key on the parent).
   const [seed] = useState(() => {
-    const tpl = loadRefiTemplate();
-    return { saved: !!tpl, message: tpl ? fillRefiTemplate(tpl, { firstName }) : defaultRefiMessage({ firstName }) };
+    const tpl = loadRefiTemplate(docKind);
+    return { saved: !!tpl, message: tpl ? fillRefiTemplate(tpl, { firstName }) : COPY[docKind].message({ firstName }) };
   });
   const [to, setTo] = useState(defaultTo || "");
-  const [subject, setSubject] = useState(() => defaultRefiSubject({ firstName }));
+  const [subject, setSubject] = useState(() => (COPY[docKind] || COPY.refi).subject({ firstName }));
   const [message, setMessage] = useState(seed.message);
   const [showFigures, setShowFigures] = useState(true);
   const [usingSaved, setUsingSaved] = useState(seed.saved);
@@ -70,21 +89,21 @@ export default function RefiSendComposer({
   const linked = !!getStoredGmailToken();
   const busy = phase === "sending";
   const ready = toValid && message.trim().length > 0;
-  const fileName = worksheetFileName(borrowerName, scenarioName, "refi");
+  const fileName = worksheetFileName(borrowerName, scenarioName, docKind);
   const shownFigures = showFigures ? figures : [];
-  const subjectLine = subject.trim() || defaultRefiSubject({ firstName });
+  const subjectLine = subject.trim() || copy.subject({ firstName });
 
-  const emailArgs = { message, figures: shownFigures, attachmentName: fileName, includeFees, signature, loInfo };
+  const emailArgs = { message, figures: shownFigures, attachmentName: fileName, includeFees, overline: copy.overline, attachmentNote: copy.note || "", signature, loInfo };
   const previewHtml = useMemo(
     () => buildRefiEmailHtml(emailArgs),
-    [message, shownFigures, fileName, includeFees, signature, loInfo], // eslint-disable-line react-hooks/exhaustive-deps
+    [message, shownFigures, fileName, includeFees, docKind, signature, loInfo], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const handleSend = async () => {
     if (!ready || busy) return;
     setPhase("sending"); setError(null);
     try {
-      const blob = await renderWorksheetBlob(buildPdfProps(includeFees), "refi");
+      const blob = await renderWorksheetBlob(buildPdfProps(includeFees), docKind);
       const contentBase64 = await blobToBase64(blob);
       if (contentBase64.length > MAX_B64_CHARS) {
         throw new Error("The PDF is too large to attach. Download it and send it from your mail app.");
@@ -123,13 +142,13 @@ export default function RefiSendComposer({
   };
 
   const saveDefault = () => {
-    saveRefiTemplate({ message, firstName });
+    saveRefiTemplate({ message, firstName, kind: docKind });
     setUsingSaved(true);
     setSavedNote("Saved as your default on this device");
   };
   const resetDefault = () => {
-    clearRefiTemplate();
-    setMessage(defaultRefiMessage({ firstName }));
+    clearRefiTemplate(docKind);
+    setMessage(copy.message({ firstName }));
     setUsingSaved(false);
     setSavedNote("Back to the built-in wording");
   };
@@ -154,7 +173,7 @@ export default function RefiSendComposer({
     <div ref={wrapRef} id="refi-send" style={{ background: T.card, color: T.text, border: `1px solid ${T.cardBorder}`, borderRadius: 18, boxShadow: T.cardShadow, overflow: "hidden", marginTop: 12, marginBottom: 12, scrollMarginTop: 120 }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: "4px 16px", padding: "14px 20px", background: T.subHead, borderBottom: `1px solid ${T.subHeadBorder}` }}>
         <div style={{ fontFamily: FONT, fontSize: 17, fontWeight: 700, letterSpacing: "-0.01em", color: T.subHeadText }}>
-          {firstName ? `Send it to ${firstName}` : "Send the summary"}
+          {firstName ? `Send it to ${firstName}` : copy.title}
         </div>
         <div style={{ fontFamily: FONT, fontSize: 12.5, color: T.textSecondary }}>
           From your {mailName()}{loInfo.loEmail ? `, ${loInfo.loEmail}` : ""}, with your Ops signature
@@ -200,9 +219,11 @@ export default function RefiSendComposer({
                   <Icon name={showFigures ? "check" : "plus"} size={12} />Headline figures
                 </button>
               )}
-              <button type="button" aria-pressed={!!includeFees} onClick={() => onIncludeFees?.(!includeFees)} title={includeFees ? "Attach the summary only" : "Attach the closing costs page too"} style={chip(!!includeFees)}>
-                <Icon name={includeFees ? "check" : "plus"} size={12} />Closing costs page
-              </button>
+              {isRefiDoc && (
+                <button type="button" aria-pressed={!!includeFees} onClick={() => onIncludeFees?.(!includeFees)} title={includeFees ? "Attach the summary only" : "Attach the closing costs page too"} style={chip(!!includeFees)}>
+                  <Icon name={includeFees ? "check" : "plus"} size={12} />Closing costs page
+                </button>
+              )}
               {attachExtra}
             </div>
           </div>
@@ -239,10 +260,11 @@ export default function RefiSendComposer({
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: "6px 10px", marginTop: 14 }}>
             <button type="button" onClick={onDownloadPdf} disabled={pdfBusy} style={{ ...quiet, opacity: pdfBusy ? 0.6 : 1 }}>{pdfBusy ? "Generating…" : "Download the PDF"}</button>
             {dot}
-            <button type="button" onClick={onPrintPdf} disabled={pdfBusy} style={{ ...quiet, opacity: pdfBusy ? 0.6 : 1 }}>Print</button>
-            {dot}
+            {onPrintPdf && <button type="button" onClick={onPrintPdf} disabled={pdfBusy} style={{ ...quiet, opacity: pdfBusy ? 0.6 : 1 }}>Print</button>}
+            {onPrintPdf && dot}
             <button type="button" onClick={handleMailApp} disabled={!toValid} title="Plain text, and your mail app can't take the PDF from here: download it and attach it" style={{ ...quiet, color: T.textSecondary, opacity: toValid ? 1 : 0.6 }}>Use my mail app</button>
           </div>
+          {footer}
         </div>
 
         {/* ── The email as it arrives ── */}
@@ -269,7 +291,7 @@ export default function RefiSendComposer({
                 <span aria-hidden="true" style={{ flexShrink: 0, width: 30, height: 36, borderRadius: 5, background: "#fff", border: "1px solid #DDE2EA", display: "inline-flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: 4, boxSizing: "border-box", fontFamily: MONO, fontSize: 8, fontWeight: 700, letterSpacing: "0.06em", color: "#C2362B" }}>PDF</span>
                 <span style={{ minWidth: 0 }}>
                   <span style={{ display: "block", fontFamily: FONT, fontSize: 13, fontWeight: 600, color: "#111827", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fileName}</span>
-                  <span style={{ display: "block", fontFamily: FONT, fontSize: 11.5, color: "#6B7280" }}>{includeFees ? "Savings summary and closing costs" : "Savings summary"} · View</span>
+                  <span style={{ display: "block", fontFamily: FONT, fontSize: 11.5, color: "#6B7280" }}>{copy.tile(includeFees)} · View</span>
                 </span>
               </button>
             </div>
