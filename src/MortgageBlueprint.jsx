@@ -2451,7 +2451,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const onRefiStep = (i) => {
   if (!isDesktop) return;
   if (i === 0 && stmtDocs.docs.length) { setRefiPreviewTab('statement'); setRefiPreviewOpen(true); }
-  else if (i === 4) setRefiPreviewTab('summary');
+  else if (i === 4) setRefiPreviewTab((t) => (t === 'fees' ? t : 'summary'));
  };
  // ── Prop 19 Transfer state (CA only) ──
  const [showProp19, setShowProp19] = useState(false);
@@ -5999,6 +5999,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // first lien plus a HELOC), flipped between with chips, and readable by
  // Claude to autofill the current-loan fields.
  const [refiPreviewTab, setRefiPreviewTab] = useState('summary');
+ // "Summary + Fees" (Chris 2026-12-03): the same PDF with the closing costs
+ // page after it, the one Send worksheet attaches with "Closing costs page".
+ const refiPreviewFees = refiPreviewTab === 'fees';
  const [stmtDocs, setStmtDocs] = useState({ status: 'idle', docs: [], activeId: null }); // idle|loading|ready|error
  const [stmtBlob, setStmtBlob] = useState({ id: null, blob: null, type: '' }); // active doc's bytes
  const [stmtBusy, setStmtBusy] = useState(''); // '' | 'uploading' | 'extracting'
@@ -6127,11 +6130,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   alert("Could not generate the PDF. Try again.");
  };
  // Open the summary in a tab (browser PDF viewer = preview + its own print).
- const openRefiSummaryPdf = async (autoPrint) => {
+ const openRefiSummaryPdf = async (autoPrint, includeFees = false) => {
   if (refiPdfBusy) return;
   setRefiPdfBusy(true);
   try {
-   const blob = await renderRefiSummaryBlob(false);
+   const blob = await renderRefiSummaryBlob(!!includeFees);
    const url = URL.createObjectURL(blob);
    const w = window.open(url, "_blank");
    if (autoPrint && w) { try { w.addEventListener("load", () => { try { w.print(); } catch { /* viewer print button remains */ } }); } catch { /* ignore */ } }
@@ -8759,15 +8762,15 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const refiPreviewFingerprint = useMemo(() => {
   // No Refi Summary for a standalone HELOC — the first mortgage isn't replaced.
   if (!refiPreviewOpen || !isRefi || loanType === "HELOC") return "";
-  try { return JSON.stringify(buildRefiSummaryProps(false)); } catch { return ""; }
+  try { return JSON.stringify(buildRefiSummaryProps(refiPreviewFees)); } catch { return ""; }
   // eslint-disable-next-line react-hooks/exhaustive-deps
- }, [refiPreviewOpen, isRefi, loanType, calc, refiShowTaxIns, refiPdfHousehold, borrowerName, scenarioName]);
+ }, [refiPreviewOpen, isRefi, loanType, calc, refiShowTaxIns, refiPdfHousehold, borrowerName, scenarioName, refiPreviewFees]);
  useEffect(() => {
   if (!refiPreviewOpen || !isRefi || !refiPreviewFingerprint) return;
   let stale = false;
   const t = setTimeout(async () => {
    try {
-    const blob = await renderRefiSummaryBlob(false);
+    const blob = await renderRefiSummaryBlob(refiPreviewFees);
     if (stale) return;
     // The blob object itself, never a blob: URL — the prod CSP's connect-src
     // has no blob:, so anything that must FETCH the URL (pdfjs's worker)
@@ -10404,9 +10407,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
         cloud scenario, the left microline becomes the Summary ⇄ Statement
         toggle so the actual mortgage statement can sit beside the numbers. */}
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "12px 16px 8px 20px", flexShrink: 0 }}>
-     {stmtAvailable ? (
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-       {[['summary', 'Summary'], ['statement', 'Statement']].map(([k, label]) => (
+     {/* Summary · Summary + Fees · Statement (the last only with a cloud
+         scenario). */}
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+       {[['summary', 'Summary'], ['fees', 'Summary + Fees'], ...(stmtAvailable ? [['statement', 'Statement']] : [])].map(([k, label]) => (
         <button key={k} onClick={() => setRefiPreviewTab(k)} style={{
          background: refiPreviewTab === k ? `${T.blue}1f` : "none",
          border: `1px solid ${refiPreviewTab === k ? T.blue : T.separator}`,
@@ -10416,9 +10420,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
         }}>{label}</button>
        ))}
       </div>
-     ) : (
-      <span style={{ fontSize: 10, fontWeight: 700, fontFamily: MONO, letterSpacing: 1.2, textTransform: "uppercase", color: T.textTertiary }}>Live Preview: US Letter</span>
-     )}
      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       {refiPreviewTab === 'statement' && stmtAvailable && stmtDocs.docs.length > 0 && (
        <>
@@ -10429,7 +10430,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       )}
       {(refiPreviewTab !== 'statement' || !stmtAvailable) && householdPdfToggle(true)}
       {(refiPreviewTab !== 'statement' || !stmtAvailable) && (
-       <button onClick={() => openRefiSummaryPdf(false)} title="Open in a new tab" style={{ background: "none", border: `1px solid ${T.separator}`, borderRadius: 9999, color: T.textSecondary, cursor: "pointer", fontSize: 10, fontWeight: 600, padding: "3px 10px", fontFamily: FONT }}>Open ↗</button>
+       <button onClick={() => openRefiSummaryPdf(false, refiPreviewFees)} title="Open in a new tab" style={{ background: "none", border: `1px solid ${T.separator}`, borderRadius: 9999, color: T.textSecondary, cursor: "pointer", fontSize: 10, fontWeight: 600, padding: "3px 10px", fontFamily: FONT }}>Open ↗</button>
       )}
       <button aria-label="Close preview" onClick={() => setRefiPreviewOpen(false)} title="Close preview" style={{ background: "none", border: "none", color: T.textTertiary, cursor: "pointer", fontSize: 15, lineHeight: 1, padding: 2, fontFamily: FONT }}>✕</button>
      </div>
