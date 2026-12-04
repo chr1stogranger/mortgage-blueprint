@@ -23,7 +23,7 @@ describe("refiEmailFigures", () => {
       ["Cash to close", "$6,919"],
     ]);
     expect(f[0].tone).toBe("good");
-    expect(f[1].sub).toBe("Today 7.500% · 30-year · Conventional");
+    expect(f[1].sub).toBe("Current loan 7.500% · 30-year · Conventional");
     expect(f[3].tone).toBeUndefined();
   });
 

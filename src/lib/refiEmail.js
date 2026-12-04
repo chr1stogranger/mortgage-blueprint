@@ -68,7 +68,7 @@ export function refiEmailFigures({ calc = {}, rate, term, loanType, currentRate 
     out.push({
       label: "New rate",
       value: `${r.toFixed(3)}%`,
-      sub: [was > 0 && Math.abs(was - r) >= 0.001 ? `Today ${was.toFixed(3)}%` : "", term ? `${term}-year` : "", loanType || ""].filter(Boolean).join(" · "),
+      sub: [was > 0 && Math.abs(was - r) >= 0.001 ? `Current loan ${was.toFixed(3)}%` : "", term ? `${term}-year` : "", loanType || ""].filter(Boolean).join(" · "),
     });
   }
   const be = Number(calc.refiBreakevenMonths) || 0;
