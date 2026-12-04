@@ -699,9 +699,11 @@ footer.site p { color: var(--text3); }
   .in-panel .hub-stat + .hub-stat { padding-left: 10px; }
   .in-panel .hub-answer { padding: 12px 12px 10px; }
   .in-panel .hub-fields { grid-template-columns: minmax(0, 1fr); }
-  .in-panel .m-stamp { width: 150px; padding: 8px 11px 9px; }
-  .in-panel .m-stamp strong { font-size: 32px; }
-  .in-panel .m-stamp span, .in-panel .m-stamp small { font-size: 10.5px; }
+  /* Beside the calculator the map is narrow: the stamp keeps the year and gives up its caption (the pill under the headline says it), so it clears the legend. */
+  .in-panel .m-stamp { width: auto; padding: 8px 11px 9px; }
+  .in-panel .m-stamp strong { font-size: 30px; }
+  .in-panel .m-stamp span { font-size: 10.5px; }
+  .in-panel .m-stamp small { display: none; }
 }
 @media (scripting: none) {
   .hub-stage { grid-template-columns: minmax(0, 640px); justify-content: center; }
