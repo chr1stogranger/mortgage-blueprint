@@ -7,6 +7,8 @@ import { evalCalcLines, formatCalc } from "../lib/noteCalc.js";
 import { SHEET_COLS, evalSheet, sheetRows } from "../lib/miniSheet.js";
 import FlipWorkup from "./FlipWorkup.jsx";
 import { highRiskPct, insuranceTrendPct, estimateForCoverage } from "../lib/homeInsurance.js";
+import { SEO_ORIGIN, caInsurancePath } from "../lib/seoPaths.js";
+import { canFrameTaxSite, openTaxSitePanel } from "./TaxSitePanel.jsx";
 
 // ── Side Notes — the docked right panel (Chris 2026-12-01) ──
 // The old spreadsheet's "Side Notes" column: reference cards that sit beside
@@ -863,8 +865,9 @@ export default function SideNotesPanel({
      </div>
     )}
     <div style={{ ...smallPrint, display: "flex", flexWrap: "wrap", gap: "4px 14px" }}>
-     {/* The public ZIP map, opened on this ZIP. A full address, so it also works from the phone app. */}
-     <a href={`https://blueprint.realstack.app/home-insurance/california/?zip=${ins.zip}`} target="_blank" rel="noopener noreferrer" style={{ ...link, fontWeight: 700 }}>See {ins.zip} on the insurance map</a>
+     {/* The public ZIP map, opened on this ZIP in the panel the tax site uses (it sits over Side Notes); a new tab where it can't be framed (the phone app). */}
+     <a href={SEO_ORIGIN + caInsurancePath(ins.zip)} target="_blank" rel="noopener noreferrer" style={{ ...link, fontWeight: 700 }}
+      onClick={(e) => { if (canFrameTaxSite()) { e.preventDefault(); openTaxSitePanel("ins"); } }}>See {ins.zip} on the insurance map</a>
      <a href="https://osfm.fire.ca.gov/fhsz" target="_blank" rel="noopener noreferrer" style={link}>CAL FIRE hazard map</a>
      <a href="https://www.insurance.ca.gov/01-consumers/200-wrr/Safer-from-Wildfires.cfm" target="_blank" rel="noopener noreferrer" style={link}>Wildfire discounts</a>
      {verdict?.level === "hard" && <a href="https://www.cfpnet.com/" target="_blank" rel="noopener noreferrer" style={link}>FAIR Plan</a>}

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon";
-import { CA_TAX_HUB_PATH, SEO_ORIGIN, caCityTaxUrl } from "../lib/seoPaths.js";
+import { CA_TAX_HUB_PATH, SEO_ORIGIN, caCityTaxUrl, caInsurancePath, loanLimitsPath } from "../lib/seoPaths.js";
 import { controlFor, keyFor, findByKey, outlineBoxFor, initialsOf, presenceColor } from "../lib/fieldPresence";
 
 // ── Property-tax site in a docked right panel (Christo 2026-11-29) ──
@@ -15,22 +15,49 @@ import { controlFor, keyFor, findByKey, outlineBoxFor, initialsOf, presenceColor
 // full-screen overlay. The pages only allow same-origin framing (vercel.json
 // frame-ancestors / frame-src 'self'), so callers check canFrameTaxSite()
 // first and fall back to the in-app sheet elsewhere (native app, localhost).
+//
+// Three sites share the panel (Chris 2026-12-03): property tax, the home
+// insurance map and the loan limit pages, with a switch between them in the
+// header. Which one is showing is the panel's `view` ("hub" / "city" are the
+// tax pages, "ins", "limits"), so it follows a presenter like the tax tabs do.
+// Tax and insurance are California pages; loan limits are every state.
 
 export const canFrameTaxSite = () => {
  try { return window.location.origin === SEO_ORIGIN; } catch { return false; }
 };
 
-/** Ask the shell (MortgageBlueprint) to open the docked panel. */
-export const openTaxSitePanel = () => {
- try { window.dispatchEvent(new CustomEvent("bp:open-tax-site")); } catch { /* ignore */ }
+/** Ask the shell (MortgageBlueprint) to open the docked panel, on "tax", "ins" or "limits". */
+export const openTaxSitePanel = (site = "tax") => {
+ try { window.dispatchEvent(new CustomEvent("bp:open-tax-site", { detail: { site } })); } catch { /* ignore */ }
 };
+/**
+ * Open one of the three sites: in the panel where the pages can be framed,
+ * else in a new tab (the phone app, localhost).
+ */
+export const openSite = (site, path) => {
+ if (canFrameTaxSite()) { openTaxSitePanel(site); return; }
+ try { window.open(SEO_ORIGIN + path, "_blank", "noopener"); } catch { /* ignore */ }
+};
+const SITES = [
+ { id: "tax", label: "Property tax", title: "California property tax rates" },
+ { id: "ins", label: "Insurance", title: "California home insurance map" },
+ { id: "limits", label: "Loan limits", title: "Loan limits by county" },
+];
+const siteOf = (view) => (view === "ins" || view === "limits" ? view : "tax");
 
 export const TAX_PANEL_MIN_W = 380;
 export const TAX_PANEL_MAX_W = 1100;
 
-export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeowner, docked, squeezes, width, setWidth, onLocal, follow, others = [] }) {
+export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeowner, zip, state, county, downPct, california = true, want = null, docked, squeezes, width, setWidth, onLocal, follow, others = [] }) {
  const cityUrl = caCityTaxUrl(city);
- const [view, setView] = useState("hub");
+ // want = { site, n }: the site a link asked for (n counts the asks, so asking
+ // for the same one twice still switches back to it).
+ const startView = (site) => (site === "ins" || site === "limits" ? site : "hub");
+ const [view, setView] = useState(() => startView(california ? want?.site : "limits"));
+ useEffect(() => { if (want?.n) setView(startView(want.site)); }, [want?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+ // Outside California only the loan limit pages apply.
+ useEffect(() => { if (!california && view !== "limits") setView("limits"); }, [california, view]);
+ const site = siteOf(view);
  const frameRef = useRef(null);
  // ── Live co-editing (Chris 2026-11-29) ──
  // onLocal({ view, scroll }) reports where I am in the panel (scroll as a 0–1
@@ -150,7 +177,17 @@ export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeow
   return () => clearTimeout(t);
  }, [wantQuery, query]);
  const base = view === "city" && cityUrl ? cityUrl.replace(SEO_ORIGIN, "") : CA_TAX_HUB_PATH;
- const src = base + query;
+ // The loan limit page takes the price and down payment the same way, and
+ // waits for the typing to stop like the tax page does.
+ const wantLimits = loanLimitsPath(state, county, { price, downPct });
+ const [limitsSrc, setLimitsSrc] = useState(wantLimits);
+ useEffect(() => {
+  if (wantLimits === limitsSrc) return;
+  const t = setTimeout(() => setLimitsSrc(wantLimits), 900);
+  return () => clearTimeout(t);
+ }, [wantLimits, limitsSrc]);
+ const src = site === "ins" ? caInsurancePath(zip) : site === "limits" ? limitsSrc : base + query;
+ const meta = SITES.find((x) => x.id === site);
 
  const startResize = (e) => {
   e.preventDefault();
@@ -166,16 +203,16 @@ export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeow
   window.addEventListener("pointerup", up);
  };
 
- const tab = (v, label) => (
-  <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
+ const tab = (v, label, on = view === v) => (
+  <button key={`${v}-${label}`} type="button" onClick={() => setView(v)} aria-pressed={on}
    style={{ border: "none", cursor: "pointer", borderRadius: 9999, padding: "5px 12px", fontSize: 12, fontWeight: 600, fontFamily: FONT,
-    background: view === v ? (T.cta || T.blue) : "transparent", color: view === v ? "#fff" : T.textSecondary, whiteSpace: "nowrap" }}>
+    background: on ? (T.cta || T.blue) : "transparent", color: on ? "#fff" : T.textSecondary, whiteSpace: "nowrap" }}>
    {label}
   </button>
  );
 
  const panel = (
-  <aside aria-label="California property tax rates"
+  <aside aria-label={meta.title}
    style={{ position: "fixed", top: docked ? "var(--bp-header-h, 96px)" : 0, right: 0, bottom: 0, width: docked ? width : "100%",
     zIndex: docked ? 900 : 1200, background: T.card, borderLeft: `1px solid ${T.glassBorder || T.separator}`,
     boxShadow: darkMode ? "-8px 0 30px rgba(0,0,0,0.35)" : `-8px 0 30px rgba(10,17,32,${squeezes ? 0.10 : 0.22})`, display: "flex", flexDirection: "column" }}>
@@ -184,26 +221,34 @@ export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeow
      style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 7, cursor: "col-resize", zIndex: 2, background: dragging ? `${T.blue}33` : "transparent" }} />
    )}
    <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px 10px 16px", borderBottom: `1px solid ${T.separator}`, fontFamily: FONT }}>
-    <div style={{ flex: 1, minWidth: 0 }}>
-     <div style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", color: T.textTertiary }}>CALIFORNIA</div>
-     <div style={{ fontSize: 15, fontWeight: 700, color: T.text, whiteSpace: "nowrap" }}>Property tax rates</div>
+    <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+     {california ? (
+      <div role="group" aria-label="What to look up" style={{ display: "flex", gap: 2, background: T.pillBg || T.bg, borderRadius: 9999, padding: 2 }}>
+       {SITES.map((x) => tab(x.id === "tax" ? (view === "city" ? "city" : "hub") : x.id, x.label, site === x.id))}
+      </div>
+     ) : (
+      <div>
+       <div style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", color: T.textTertiary }}>{String(state || "").toUpperCase()}</div>
+       <div style={{ fontSize: 15, fontWeight: 700, color: T.text, whiteSpace: "nowrap" }}>Loan limits</div>
+      </div>
+     )}
+     {site === "tax" && cityUrl && (
+      <div style={{ display: "flex", gap: 2, background: T.pillBg || T.bg, borderRadius: 9999, padding: 2, minWidth: 0 }}>
+       {tab("hub", "All cities")}{tab("city", city)}
+      </div>
+     )}
     </div>
-    {cityUrl && (
-     <div style={{ display: "flex", gap: 2, background: T.pillBg || T.bg, borderRadius: 9999, padding: 2, minWidth: 0 }}>
-      {tab("hub", "All cities")}{tab("city", city)}
-     </div>
-    )}
     <a href={src} target="_blank" rel="noopener noreferrer" title="Open in a new tab"
      style={{ display: "inline-flex", padding: 6, color: T.textSecondary, borderRadius: 8 }}>
      <Icon name="external-link" size={16} />
     </a>
-    <button type="button" onClick={onClose} aria-label="Close property tax panel" title="Close"
+    <button type="button" onClick={onClose} aria-label="Close panel" title="Close"
      style={{ border: "none", background: "none", cursor: "pointer", padding: 6, color: T.textSecondary, display: "inline-flex" }}>
      <Icon name="x" size={18} />
     </button>
    </div>
    {/* While dragging, the frame would swallow pointer events and stall the resize. */}
-   <iframe key={src} ref={frameRef} onLoad={onFrameLoad} src={src} title="California property tax rates"
+   <iframe key={src} ref={frameRef} onLoad={onFrameLoad} src={src} title={meta.title}
     style={{ flex: 1, width: "100%", border: "none", background: "#fff", pointerEvents: dragging ? "none" : "auto" }} />
    {targets.length > 0 && boxes.map(b => (
     <div key={b.email} aria-hidden="true" style={{

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { caCityTaxUrl, caCountyTaxUrl, CA_TAX_HUB_URL, SEO_ORIGIN } from "./seoPaths.js";
+import { caCityTaxUrl, caCountyTaxUrl, CA_TAX_HUB_URL, SEO_ORIGIN, caInsurancePath, loanLimitsPath } from "./seoPaths.js";
 import { CA_TAX_COUNTIES } from "../data/caTaxRates.js";
 import { buildSite, parseLimitSource } from "../../scripts/seo-data/model.js";
 
@@ -31,5 +31,21 @@ describe("in-app links to the SEO pages", () => {
   it("uses the production origin (works inside the native app)", () => {
     expect(caCityTaxUrl("Fremont")).toBe(`${SEO_ORIGIN}/property-tax/california/fremont/`);
     expect(caCountyTaxUrl("Contra Costa")).toBe(`${SEO_ORIGIN}/property-tax/california/contra-costa-county/`);
+  });
+});
+
+describe("side panel sites", () => {
+  const paths = new Set(site.pages.map((p) => p.path));
+  it("the insurance map opens on a ZIP, or plain", () => {
+    expect(caInsurancePath("94611")).toBe("/home-insurance/california/?zip=94611");
+    expect(caInsurancePath("")).toBe("/home-insurance/california/");
+    expect(paths.has(caInsurancePath(""))).toBe(true);
+  });
+  it("loan limits open on the state's page, the county and the buyer's numbers", () => {
+    expect(loanLimitsPath("California", "Alameda", { price: 630000, downPct: 10 })).toBe("/loan-limits/california/?county=alameda-county&price=630000&down=10");
+    expect(loanLimitsPath("Louisiana", "Orleans Parish")).toBe("/loan-limits/louisiana/?county=orleans-parish");
+    expect(loanLimitsPath("Texas", "")).toBe("/loan-limits/texas/");
+    expect(loanLimitsPath("", "")).toBe("/loan-limits/");
+    for (const p of ["/loan-limits/", "/loan-limits/california/", "/loan-limits/texas/"]) expect(paths.has(p)).toBe(true);
   });
 });

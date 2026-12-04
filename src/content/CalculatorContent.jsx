@@ -12,7 +12,8 @@ import { devCheckProps } from "../lib/devPropCheck.js";
 import { refiStructureTargets, activeRefiStructure } from "../lib/refiStructures.js";
 import { NV_CITY_TAX_RATES } from "../citiesData.js";
 import CityTaxRatesSheet from "../components/CityTaxRatesSheet.jsx";
-import { canFrameTaxSite, openTaxSitePanel } from "../components/TaxSitePanel.jsx";
+import { canFrameTaxSite, openTaxSitePanel, openSite } from "../components/TaxSitePanel.jsx";
+import { loanLimitsPath } from "../lib/seoPaths.js";
 import { CA_CITY_TAX_INFO } from "../data/caTaxRates.js";
 import { CA_FIXED_ASSESSMENT_CITIES } from "../data/caFixedAssessments.js";
 import { CA_TAX_BILL_LOOKUP } from "../data/caTaxBillLookup.js";
@@ -1120,7 +1121,15 @@ export default function CalculatorContent(props) {
          : calc.vaFundingFee > 0 ? { t: `${fmt(calc.loan)} with VA fee` }
          : fixedFirst ? { t: "first lien" }
          : calc.loanCategory && calc.loanCategory !== "Conforming" ? { t: calc.loanCategory } : null;
-        const label = (<>Loan Amount{salesPrice > 0 && <span style={{ marginLeft: 4, fontWeight: 700, color: T.text }}>· {flipS ? `${pct(flipS.ltc, 0)} LTC` : `${pct(calc.ltv, 0)} LTV`}</span>}</>);
+        // "Limits" opens the county's loan limits beside the Blueprint, in the
+        // panel the tax site uses (Chris 2026-12-03).
+        const limitsLink = (
+         <button type="button" onClick={() => openSite("limits", loanLimitsPath(propertyState, propertyCounty))} title="Conforming, high-balance and FHA loan limits for the county"
+          style={{ marginLeft: loanThree ? "auto" : 10, background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 12, fontWeight: 600, fontFamily: FONT, color: T.blue, whiteSpace: "nowrap" }}>
+          Limits
+         </button>
+        );
+        const label = (<>Loan Amount{salesPrice > 0 && <span style={{ marginLeft: 4, fontWeight: 700, color: T.text }}>· {flipS ? `${pct(flipS.ltc, 0)} LTC` : `${pct(calc.ltv, 0)} LTV`}</span>}{limitsLink}</>);
         const labelStyle = { display: "flex", alignItems: "center", fontSize: 13, fontWeight: 500, color: T.textSecondary, fontFamily: FONT, whiteSpace: "nowrap" };
         const tagStyle = { fontSize: 11.5, fontWeight: 600, lineHeight: "14px", color: (tag && tag.c) || T.textTertiary, fontFamily: FONT, whiteSpace: "nowrap" };
         const box = <Inp value={base} onChange={setLoanAmt} prefix="$" step={1000} max={salesPrice > 0 ? salesPrice : 0} readOnly={fixedFirst || !(salesPrice > 0)} rightSlot={lockBtn} ariaLabel="Loan amount" />;

@@ -6088,12 +6088,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // "All cities' rates", stays open across tabs and reloads until closed.
  const [taxPanelOpen, setTaxPanelOpen] = useState(() => { try { return localStorage.getItem('bp_tax_panel_open') === '1'; } catch { return false; } });
  useEffect(() => { try { localStorage.setItem('bp_tax_panel_open', taxPanelOpen ? '1' : '0'); } catch { /* ignore */ } }, [taxPanelOpen]);
+ const [taxPanelWant, setTaxPanelWant] = useState({ site: "tax", n: 0 });
  const [taxPanelW, setTaxPanelW] = useState(() => {
   try { const w = parseInt(localStorage.getItem('bp_tax_panel_w'), 10); if (w >= TAX_PANEL_MIN_W && w <= TAX_PANEL_MAX_W) return w; } catch { /* ignore */ }
   try { return Math.min(620, Math.max(TAX_PANEL_MIN_W, Math.round(window.innerWidth * 0.4))); } catch { return 560; }
  });
  useEffect(() => {
-  const open = () => { setTaxPanelOpen(true); setRefiPreviewOpen(false); };
+  // detail.site: "tax", "ins" (the insurance map) or "limits" (loan limits).
+  const open = (e) => { setTaxPanelWant((w) => ({ site: e?.detail?.site || "tax", n: w.n + 1 })); setTaxPanelOpen(true); setRefiPreviewOpen(false); };
   window.addEventListener('bp:open-tax-site', open);
   return () => window.removeEventListener('bp:open-tax-site', open);
  }, []);
@@ -10444,7 +10446,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       (Christo 2026-08-04). Flush to the edge, full height, drag the left rail
       to resize; the main container gets matching right padding. Desktop only. */}
   {taxPanelShown && (
-   <TaxSitePanel T={T} darkMode={darkMode} onClose={() => setTaxPanelOpen(false)} city={propertyState === "California" ? city : ""} price={salesPrice} homeowner={calc.exemption > 0} docked={isDesktop} squeezes={taxDocked} width={taxDocked ? taxDockW : Math.min(taxPanelW, Math.round(taxWinW * 0.5))} setWidth={setTaxPanelW}
+   <TaxSitePanel T={T} darkMode={darkMode} onClose={() => setTaxPanelOpen(false)} city={propertyState === "California" ? city : ""} price={salesPrice} homeowner={calc.exemption > 0}
+     zip={propertyZip} state={propertyState} county={propertyCounty} downPct={downPct} california={propertyState === "California"} want={taxPanelWant} docked={isDesktop} squeezes={taxDocked} width={taxDocked ? taxDockW : Math.min(taxPanelW, Math.round(taxWinW * 0.5))} setWidth={setTaxPanelW}
      onLocal={(p) => sync.setPresenceInfo({ ...(p.view ? { tax_view: p.view } : {}), ...(typeof p.scroll === "number" ? { tax_scroll: p.scroll } : {}), ...(p.field ? { tax_field: p.field, tax_field_active: !!p.field_active } : {}) })}
      follow={leader?.tax_panel ? { view: leader.tax_view, scroll: leader.tax_scroll } : null}
      others={shownUsers.filter(u => u.tax_panel && u.tax_field && u.scenario_id === activeScenarioId).map(u => ({ email: u.email, name: u.name, field: u.tax_field, active: u.tax_field_active, view: u.tax_view }))} />

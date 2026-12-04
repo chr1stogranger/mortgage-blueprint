@@ -254,6 +254,13 @@ function init(form) {
   price.addEventListener("blur", () => { price.value = commas(num(price.value)); render(); });
   down.addEventListener("blur", () => { down.value = String(Math.min(100, Math.max(0, Math.round(num(down.value) * 10) / 10))); render(); });
   form.classList.add("live");
+  // ?price=&down= (Blueprint's side panel) start the checker on the buyer's own numbers.
+  {
+    const q = new URLSearchParams(location.search);
+    const p = num(q.get("price") || ""), d = q.get("down");
+    if (p > 0) price.value = commas(p);
+    if (d != null && d !== "" && Number.isFinite(num(d))) down.value = String(Math.min(100, Math.max(0, Math.round(num(d) * 10) / 10)));
+  }
   // Until the data loads, the pre-rendered county still answers price and unit changes.
   cur = { fips: form.dataset.fips, name: form.dataset.name, st: form.dataset.st, std: JSON.parse(form.dataset.std), limits: JSON.parse(form.dataset.limits) };
 

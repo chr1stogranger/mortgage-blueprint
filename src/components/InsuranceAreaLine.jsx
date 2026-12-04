@@ -7,6 +7,8 @@
 import React from "react";
 import { FONT } from "../lib/fonts.js";
 import { highRiskPct, insuranceTrendPct } from "../lib/homeInsurance.js";
+import { caInsurancePath } from "../lib/seoPaths.js";
+import { openSite } from "./TaxSitePanel.jsx";
 
 export function verdictColor(T, level) {
   return level === "hard" ? T.red : level === "shop" ? T.orange : T.green;
@@ -48,12 +50,15 @@ export default function InsuranceAreaLine({ T, area, monthly, onUse, onMore, fmt
             </button>
           )}
         </div>
-        {(sub || (verdict && verdict.level !== "easy") || onMore) && (
+        {(
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 5, fontSize: 11, color: T.textTertiary }}>
             {verdict && verdict.level !== "easy" && <Chip color={verdictColor(T, verdict.level)}>{verdict.label}</Chip>}
             {sub && <span>{sub}</span>}
             {onMore && <span role="button" tabIndex={0} onClick={onMore} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onMore(); } }}
               style={{ color: T.blue, fontWeight: 600, cursor: "pointer" }}>Insurance notes</span>}
+            {/* The public map beside the Blueprint, opened on this ZIP (Chris 2026-12-03). */}
+            <span role="button" tabIndex={0} onClick={() => openSite("ins", caInsurancePath(ins.zip))} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSite("ins", caInsurancePath(ins.zip)); } }}
+              style={{ color: T.blue, fontWeight: 600, cursor: "pointer" }}>Insurance map</span>
           </div>
         )}
       </div>

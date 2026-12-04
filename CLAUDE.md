@@ -605,6 +605,22 @@
 - On Review & send the page's big "Share This Blueprint" button is a quiet
   link to the Share tab (`onReview` in `OverviewTab.jsx`).
 
+## Three sites in the right panel (Chris 2026-12-03)
+- The docked panel that shows the property tax site (`TaxSitePanel.jsx`) shows
+  three: **Property tax | Insurance | Loan limits**, a switch in its header.
+  Which one is showing is the panel's `view` (`hub` / `city` / `ins` /
+  `limits`), so a follower's panel switches with the presenter's (`tax_view`).
+  Outside California only Loan limits applies, and the switch gives way to a
+  title.
+- Open it with `openSite(site, path)`: the panel on blueprint.realstack.app, a
+  new tab where the pages can't be framed (the phone app, localhost). Entry
+  points: Tax's "All cities' rates", "Insurance map" in the Insurance Annual
+  line and the Side Notes Insurance card, and **Limits** on the Loan Amount
+  label.
+- Each page opens on the scenario (`src/lib/seoPaths.js`): tax `?city=&price=
+  &ex=`, insurance `?zip=`, loan limits `/loan-limits/<state>/?county=&price=
+  &down=`. Price changes reload it after the typing stops.
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;
