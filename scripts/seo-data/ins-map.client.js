@@ -431,7 +431,7 @@ async function initMap(el, data, { onPick }) {
     selBox = p ? p.getBBox() : null;
     // A picked ZIP fills about a tenth of the map; the opening view shows its
     // region, and is set at once (nothing to glide from).
-    if (p && doFrame) frameBox(selBox, doFrame === "region" ? 28 : 9, doFrame !== "region");
+    if (p && doFrame) frameBox(selBox, doFrame === "region" ? 28 : 9, doFrame === true);
     else apply();
   }
 
@@ -449,8 +449,11 @@ export async function initInsurance(form) {
   const el = form.querySelector("[data-insmap]");
   if (el) {
     map = await initMap(el, data, { onPick: (zip) => panel.show(zip) });
+    // ?zip=94611 (the link in Blueprint's Side Notes) opens on that ZIP, up close.
+    const asked = new URLSearchParams(location.search).get("zip");
     const start = form.querySelector("[name=zip]")?.value;
-    if (start && data.zips[start]) map.select(start, { frame: "region" });
+    if (asked && data.zips[asked]) { panel.show(asked); map.select(asked, { frame: "zip" }); }
+    else if (start && data.zips[start]) map.select(start, { frame: "region" });
   }
 }
 

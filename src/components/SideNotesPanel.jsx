@@ -863,6 +863,8 @@ export default function SideNotesPanel({
      </div>
     )}
     <div style={{ ...smallPrint, display: "flex", flexWrap: "wrap", gap: "4px 14px" }}>
+     {/* The public ZIP map, opened on this ZIP. A full address, so it also works from the phone app. */}
+     <a href={`https://blueprint.realstack.app/home-insurance/california/?zip=${ins.zip}`} target="_blank" rel="noopener noreferrer" style={{ ...link, fontWeight: 700 }}>See {ins.zip} on the insurance map</a>
      <a href="https://osfm.fire.ca.gov/fhsz" target="_blank" rel="noopener noreferrer" style={link}>CAL FIRE hazard map</a>
      <a href="https://www.insurance.ca.gov/01-consumers/200-wrr/Safer-from-Wildfires.cfm" target="_blank" rel="noopener noreferrer" style={link}>Wildfire discounts</a>
      {verdict?.level === "hard" && <a href="https://www.cfpnet.com/" target="_blank" rel="noopener noreferrer" style={link}>FAIR Plan</a>}
