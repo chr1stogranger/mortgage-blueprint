@@ -2197,6 +2197,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [maxDtiOverrides, setMaxDtiOverrides] = useState({});
  // Tri-merge bureau scores + pull dates (lib/creditReport.js); null until entered.
  const [creditReport, setCreditReport] = useState(null);
+ // Where the Middle FICO came from, when an import set it: { src: "arive",
+ // score }. Only believed while the score still equals it (Chris 2026-12-03).
+ const [creditScoreFrom, setCreditScoreFrom] = useState(null);
  const [vaFundingFeeLocked, setVaFundingFeeLocked] = useState(true);
  const [vaFundingFeeOverride, setVaFundingFeeOverride] = useState(0);
  const [extraPayment, setExtraPayment] = useState(0);
@@ -2921,7 +2924,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   sellPrice, sellMortgagePayoff, sellCommission, sellTransferTaxCity,
   sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct, sellProration,
   sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned, sellLinkedReoId,
-  incomes, otherIncome, otherIncome2, assets, creditScore, creditReport, pmiRateLocked, pmiRateOverride, pmiChartOverrides, maxDtiOverrides, vaFundingFeeLocked, vaFundingFeeOverride, extraPayment, payExtra: extraPayment > 0, debtFree, autoJumboSwitch,
+  incomes, otherIncome, otherIncome2, assets, creditScore, creditScoreFrom, creditReport, pmiRateLocked, pmiRateOverride, pmiChartOverrides, maxDtiOverrides, vaFundingFeeLocked, vaFundingFeeOverride, extraPayment, payExtra: extraPayment > 0, debtFree, autoJumboSwitch,
   // Borrower roster travels with the scenario so a 2-borrower file (Arive
   // import, or a manually added co-borrower) reopens with both cards.
   numBorrowers, borrowerNames, otherIncomeItems,
@@ -3128,6 +3131,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // Always set: a scenario saved without one must not inherit the last scenario's cap.
   setMaxDtiOverrides(s.maxDtiOverrides || {});
   setCreditReport(s.creditReport || null);
+  setCreditScoreFrom(s.creditScoreFrom || null);
   if (s.vaFundingFeeLocked !== undefined) setVaFundingFeeLocked(s.vaFundingFeeLocked);
   if (s.vaFundingFeeOverride !== undefined) setVaFundingFeeOverride(s.vaFundingFeeOverride);
   if (s.extraPayment !== undefined) setExtraPayment(s.extraPayment);
@@ -4309,7 +4313,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   prepaidDays, coeDays, debts, married, taxState, appreciationRate, taxIncomeOverride, sellPrice, sellMortgagePayoff,
   sellCommission, sellTransferTaxCity, sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct,
   sellProration, sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned,
-  incomes, otherIncome, otherIncome2, otherIncomeItems, assets, creditScore, creditReport, extraPayment, payExtra, maxDtiOverrides,
+  incomes, otherIncome, otherIncome2, otherIncomeItems, assets, creditScore, creditScoreFrom, creditReport, extraPayment, payExtra, maxDtiOverrides,
   hasSellProperty, ownsProperties, isRefi, firstTimeBuyer, loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls, borrowerName, realtorName, reos,
   propertyAddress, propertyTBD, propertyZip, propertyCounty, addressMode, addressInput,
   refiCurrentRate, refiCurrentBalance, refiCurrentPayment, refiCurPrinOverride, refiCurIntOverride, refiRemainingMonths, refiCashOut,
@@ -5354,7 +5358,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const freshScenarioState = () => ({ salesPrice: 1000000, downPct: 20, rate: 6.5, term: 30, loanType: "Conventional",
    propType: "Single Family", loanPurpose: "Purchase Primary", city: "Alameda", propertyState: "California", hoa: 0, annualIns: defaultAnnualIns(1000000, "Single Family"), annualInsAuto: true,
    includeEscrow: true, escrowInsWaived: false, discountPts: 0, sellerCredit: 0, realtorCredit: 0, emd: 0, debts: [], incomes: [],
-   otherIncome: 0, otherIncome2: 0, assets: [], creditScore: 0, creditReport: null, extraPayment: 0, payExtra: false,
+   otherIncome: 0, otherIncome2: 0, assets: [], creditScore: 0, creditReport: null, creditScoreFrom: null, extraPayment: 0, payExtra: false,
    hasSellProperty: false, ownsProperties: false, isRefi: null, showInvestor: false, showProp19: false, darkMode, themeMode });
  const createScenario = async (name, opts = {}) => {
   // Borrower "New scenario" starts from a copy of the one on screen (a blank
@@ -11865,7 +11869,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ ASSETS ═══ */}
 {tab === "assets" && <LockedSection locked={!!borrowerLocks.assets} T={T} label="Assets"><AssetsContent {...{T, isDesktop, calc, fmt, assets, addAsset, updateAsset, removeAsset, openMismoImport, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, setAllAssetsClosing, Hero, Card, Progress, Sec, TextInp, Inp, Sel, Note, RESERVE_FACTORS, ASSET_TYPES, getReserveFactor, loanType, guideField, isPulse, GuidedNextButton, ClusterContinue}} /></LockedSection>}
 {/* ═══ DEBTS ═══ */}
-{tab === "debts" && <LockedSection locked={!!borrowerLocks.debts} T={T} label="Credit & Debts"><DebtsContent {...{T, isDesktop, calc, fmt, creditReport, setCreditReport, canEditCredit: !isBorrower, creditScore, setCreditScore: setCreditScoreUi, loanType, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, debts, debtFree, setDebtFree, openMismoImport, ownsProperties, setOwnsProperties, reos, setReos, syncDebtBalance, syncDebtPayment, guideTouched, markTouched, isPulse, Hero, Card, Sec, TextInp, Inp, Sel, Note, Progress, DEBT_TYPES, PAYOFF_OPTIONS, GuidedNextButton, ClusterContinue}} /></LockedSection>}
+{tab === "debts" && <LockedSection locked={!!borrowerLocks.debts} T={T} label="Credit & Debts"><DebtsContent {...{T, isDesktop, calc, fmt, creditReport, setCreditReport, creditScoreFrom, canEditCredit: !isBorrower, creditScore, setCreditScore: setCreditScoreUi, loanType, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, debts, debtFree, setDebtFree, openMismoImport, ownsProperties, setOwnsProperties, reos, setReos, syncDebtBalance, syncDebtPayment, guideTouched, markTouched, isPulse, Hero, Card, Sec, TextInp, Inp, Sel, Note, Progress, DEBT_TYPES, PAYOFF_OPTIONS, GuidedNextButton, ClusterContinue}} /></LockedSection>}
 {/* ═══ REO (Real Estate Owned) ═══ */}
 {tab === "reo" && <ReoContent {...{T, isDesktop, calc, fmt, reos, addReo, updateReo, removeReo, syncReoPayment, syncReoBalance, debts, setReos, debtFree, hasSellProperty, setHasSellProperty, sellLinkedReoId, setSellLinkedReoId, sellPrice, setSellPrice, sellMortgagePayoff, setSellMortgagePayoff, sellCommission, setSellCommission, sellTransferTaxCity, setSellTransferTaxCity, sellEscrow, setSellEscrow, sellTitle, setSellTitle, sellOther, setSellOther, sellSellerCredit, setSellSellerCredit, sellSellerCreditPct, setSellSellerCreditPct, sellCostBasis, setSellCostBasis, sellImprovements, setSellImprovements, sellYearsOwned, setSellYearsOwned, sellPrimaryRes, setSellPrimaryRes, married, taxState, TT_CITY_NAMES, getTTForCity, MRow, ownsProperties, setOwnsProperties, Hero, Card, Sec, Inp, Sel, TextInp, Note, Progress, REO_PROPERTY_TYPES, REO_OCCUPANCY_TYPES, isPulse, markTouched, GuidedNextButton}} />}
 {/* ═══ QUALIFY ═══ */}
@@ -12350,7 +12354,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    allGood, someGood, purchPillarCount, refiPillarCount, dpOk, refiLtvCheck,
    affordIncome, affordDebts, affordDown, affordTerm, affordRate, affordLoanType,
    affordTargetDTI, setAffordTargetDTI, confirmAffordApply, setConfirmAffordApply,
-   maxDtiOverrides, setMaxDtiOverrides, canEditMaxDti: isCloud && !isBorrower, creditReport, setCreditReport, canEditCredit: !isBorrower,
+   maxDtiOverrides, setMaxDtiOverrides, canEditMaxDti: isCloud && !isBorrower, creditReport, setCreditReport, creditScoreFrom, canEditCredit: !isBorrower,
    handlePillarClick, isTabUnlocked, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch,
    getHighBalLimit: getCountyHighBal,
    /* Debts */

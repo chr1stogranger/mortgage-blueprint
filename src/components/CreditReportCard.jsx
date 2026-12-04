@@ -16,7 +16,7 @@ const fmtShort = (d) => d.toLocaleDateString("en-US", { month: "numeric", day: "
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const parse = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
 
-export default function CreditReportCard({ T, isDesktop, Sec, Card, creditReport, setCreditReport, canEdit, creditScore, setCreditScore, ficoMin, loanType, borrowerNames }) {
+export default function CreditReportCard({ T, isDesktop, Sec, Card, creditReport, setCreditReport, canEdit, creditScore, setCreditScore, creditScoreFrom = null, ficoMin, loanType, borrowerNames }) {
   const [draft, setDraft] = React.useState(null);
   const editing = draft !== null;
   const report = creditReport || null;
@@ -80,9 +80,26 @@ export default function CreditReportCard({ T, isDesktop, Sec, Card, creditReport
       <Sec title="Credit Report">
         <Card>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-            <div style={{ fontSize: 13, color: T.textSecondary, fontFamily: FONT, lineHeight: 1.5, flex: "1 1 220px" }}>
-              List the score from each bureau and the date it was pulled. The middle FICO becomes the qualifying score.
-            </div>
+            {creditScore > 0 ? (
+              // A score is on file with no bureaus behind it (Chris 2026-12-03):
+              // say so instead of looking like nothing is known. Arive gives one
+              // loan-level FICO and never says which bureau it was.
+              <div style={{ flex: "1 1 220px", minWidth: 0, fontFamily: FONT }}>
+                <div style={{ fontSize: 15, color: T.text, fontWeight: 700 }}>
+                  {creditScore}
+                  <span style={{ fontSize: 13, fontWeight: 500, color: T.textSecondary }}>
+                    {creditScoreFrom?.src === "arive" && Number(creditScoreFrom.score) === Number(creditScore) ? " from Arive, bureau not given" : " in Middle FICO, bureau not given"}
+                  </span>
+                </div>
+                <div style={{ fontSize: 12.5, color: T.textTertiary, lineHeight: 1.5, marginTop: 2 }}>
+                  Add each bureau's score and pull date to show where it comes from.
+                </div>
+              </div>
+            ) : (
+              <div style={{ fontSize: 13, color: T.textSecondary, fontFamily: FONT, lineHeight: 1.5, flex: "1 1 220px" }}>
+                List the score from each bureau and the date it was pulled. The middle FICO becomes the qualifying score.
+              </div>
+            )}
             <button onClick={startEdit} style={pill(true)}><Icon name="plus" size={14} />Add bureau scores</button>
           </div>
         </Card>

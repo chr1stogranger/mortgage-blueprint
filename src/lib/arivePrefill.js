@@ -174,6 +174,10 @@ export function normalizeArivePrefill(prefill) {
   // First-time buyer is a purchase question; a refi file never answers it.
   if (pf.isRefi) delete pf.firstTimeBuyer;
 
+  // The one score Arive gives: the loan's FICO, no bureau and no borrower.
+  // Remember where it came from so the Credit Report card can say so.
+  if (n(pf.creditScore) > 0) pf.creditScoreFrom = { src: "arive", score: n(pf.creditScore) };
+
   return pf;
 }
 
