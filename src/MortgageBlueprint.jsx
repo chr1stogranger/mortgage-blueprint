@@ -6095,7 +6095,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [taxPanelWant, setTaxPanelWant] = useState({ site: "tax", n: 0 });
  const [taxPanelW, setTaxPanelW] = useState(() => {
   try { const w = parseInt(localStorage.getItem('bp_tax_panel_w'), 10); if (w >= TAX_PANEL_MIN_W && w <= TAX_PANEL_MAX_W) return w; } catch { /* ignore */ }
-  try { return Math.min(620, Math.max(TAX_PANEL_MIN_W, Math.round(window.innerWidth * 0.4))); } catch { return 560; }
+  // Wide enough for the map beside the calculator (700px, Chris 2026-12-03); the
+  // dock still gives the page its 760px first, so a small window gets less.
+  try { return Math.min(820, Math.max(TAX_PANEL_MIN_W, Math.round(window.innerWidth * 0.45))); } catch { return 760; }
  });
  useEffect(() => {
   // detail.site: "tax", "ins" (the insurance map) or "limits" (loan limits).

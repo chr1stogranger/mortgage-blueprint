@@ -527,7 +527,10 @@ footer.site p { color: var(--text3); }
 .hub-sw input:checked + u::after { transform: translateX(12px); }
 .hub-sw input:focus-visible + u { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hub-answer { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; margin: 0 8px 8px; padding: 12px 18px 10px; border: 1px solid rgba(8, 129, 129, 0.14); border-radius: 12px; color: var(--hub-ink); background: var(--hub-tile); }
-.hub-stats { flex: 1; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: center; gap: 14px; }
+/* The two figures share three rows (label, figure, note), so the labels sit on one line and the figures on another however the labels wrap. */
+.hub-stats { flex: 1; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); grid-template-rows: repeat(3, auto); align-content: center; gap: 0 14px; }
+.hub-stat { display: grid; grid-row: span 3; grid-template-rows: subgrid; }
+.hub-stat strong { align-self: end; }
 .hub-stat + .hub-stat { padding-left: 16px; border-left: 1px solid rgba(11, 37, 69, 0.16); }
 .hub-stat .k { display: block; font-family: ${MONO}; font-size: 10px; letter-spacing: 0.13em; text-transform: uppercase; color: var(--accent-hover); }
 .hub-stat strong { display: block; margin-top: 3px; font-size: 34px; line-height: 1.08; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
@@ -695,7 +698,7 @@ footer.site p { color: var(--text3); }
   .in-panel .hub-map { height: auto; }
   .in-panel .taxhub .taxmap { position: absolute; inset: 0; height: auto; }
   .in-panel .hub-stat strong { font-size: 26px; }
-  .in-panel .hub-stats { gap: 10px; }
+  .in-panel .hub-stats { gap: 0 10px; }
   .in-panel .hub-stat + .hub-stat { padding-left: 10px; }
   .in-panel .hub-answer { padding: 12px 12px 10px; }
   .in-panel .hub-fields { grid-template-columns: minmax(0, 1fr); }
