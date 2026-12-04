@@ -29,7 +29,8 @@ export default function CashToCloseSummary({
   // Breakdown's open Advanced ladder. The card ends at its total band instead
   // of stretching, so the band stays level with Total Payment.
   outsideReserve = 0,
-  // No purchase price yet: the total reads "--" (QA 2026-10-27).
+  // No purchase price yet: the total reads "--" (QA 2026-10-27), and so do
+  // closing costs and prepaids, which would be figured on a $0 house.
   empty = false,
 }) {
   const total = isRefi
@@ -117,7 +118,7 @@ export default function CashToCloseSummary({
                 fontWeight: 600,
                 color: T.text,
                 textAlign: "right",
-              }}>{fmt(r.value)}</span>
+              }}>{empty && (r.label === "Closing Costs" || r.label === "Prepaid Expenses") ? "--" : fmt(r.value)}</span>
             </div>
           </div>
         ))}

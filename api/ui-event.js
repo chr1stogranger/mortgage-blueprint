@@ -10,6 +10,8 @@ import { getSupabaseAdmin } from './_handoffs.js';
 
 const EVENTS = {
   pp_price_check: ['shown', 'tap', 'dismiss'],
+  // The three-step start on an empty Blueprint (src/lib/quickStart.js).
+  quick_start: ['started', 'finished', 'skipped', 'no_price', 'explore', 'continued'],
 };
 const pick = (v, allowed) => (allowed.includes(v) ? v : null);
 

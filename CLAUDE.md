@@ -650,6 +650,38 @@
 - One year in hand drives both charts, as in Equity. Monthly Cost Comparison
   is two bars (`RentBuyBars`).
 
+## Quick start on an empty Blueprint (Chris 2026-12-04)
+- A borrower who opens a shared Blueprint with no ZIP and no price gets a
+  three-step start on the normal page: ZIP, price, down payment, then their
+  monthly payment (council: `council/council-report-2026-12-04-first-entry.html`).
+  The full 18-step Guided walk as a cold open read as a loan application; it
+  is offered after the payment, by choice ("Keep going", which picks the walk
+  up at the credit score step).
+- **It is not Guided mode.** It runs on the guided ring and step bar
+  (`quickOn` in `MortgageBlueprint.jsx`; rules in `src/lib/quickStart.js`) and
+  never writes the saved Standard / Guided setting, which is per device and
+  would follow the borrower into their other Blueprints. "Keep going" turns
+  Guided on for that visit only and does not reset Purchase / Refinance.
+- **Who gets it:** borrowers on a share link only. Never the loan officer,
+  never in the Ops panel or split pane, never a flyer Blueprint, a refinance,
+  a read-only Blueprint or while a loan officer is presenting. It steps aside
+  without a word when the loan officer starts presenting or a number changes
+  that the borrower did not type (no pointer, key or input event in the last
+  six seconds). Left or finished, it stays away on that Blueprint on that
+  device (`bp_quick_start_seen`). Not built yet: a refinance start, public
+  visitors, and telling the loan officer a lead has started.
+- The first step says who sent it ("Chris set this up for you. Three quick
+  answers and you'll see your monthly payment."). The price step has "No price
+  in mind yet?", which closes it and goes to What Can I Qualify For?.
+- Counted in `ui_events` as `quick_start` (started, finished, skipped,
+  no_price, explore, continued). `/?quick=1` on the dev server previews it
+  without a share link.
+- **No made-up numbers on a $0 house:** with no purchase price, Tax and
+  Insurance in the payment legend and Payment Breakdown, and Closing Costs and
+  Prepaid Expenses in Cash to Close, read "--" (`noPrice` in
+  `CalculatorContent.jsx`, `empty` on `CashToCloseSummary`). They were starting
+  assumptions and made an empty Blueprint look broken.
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;

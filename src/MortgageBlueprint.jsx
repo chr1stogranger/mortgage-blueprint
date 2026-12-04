@@ -9,6 +9,8 @@ import AppBackground from "./components/AppBackground.jsx";
 import BackgroundPicker from "./components/BackgroundPicker.jsx";
 import EmbedPanelControls from "./components/EmbedPanelControls.jsx";
 import { EMBED, OPS_ORIGIN, postToHost } from "./lib/embed.js";
+import { quickStartEligible, quickStartField, quickStartLadder, quickStartSeen, markQuickStartSeen, QUICK_CARRY_KEYS } from "./lib/quickStart.js";
+import { logUiEvent } from "./lib/uiEvent.js";
 import { SIDEBAR_W, clampSidebarW } from "./lib/layout.js";
 import { backgroundById, readBgChoice, BG_CHOICE_KEY } from "./lib/backgrounds.js";
 import RateLadderSummary from "./components/RateLadderSummary.jsx";
@@ -7070,10 +7072,90 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   try { localStorage.setItem(guideKey, JSON.stringify([...guideTouched])); } catch { /* storage full/blocked */ }
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [guideTouched]);
+ // ── Quick start (council 2026-12-04) ──
+ // A borrower who opens an empty Blueprint gets three steps on the normal
+ // page (ZIP, price, down payment) and then sees a payment. It runs on the
+ // guided ring and step bar but is not Guided mode: the saved Standard /
+ // Guided setting is never touched. Rules in lib/quickStart.js.
+ const [quickOn, setQuickOn] = useState(false);
+ // Dev server only: /?quick=1 previews it without a share link.
+ const [quickDevPreview] = useState(() => { try { return import.meta.env.DEV && new URLSearchParams(window.location.search).get("quick") === "1"; } catch { return false; } });
+ const [quickPayoff, setQuickPayoff] = useState(false);
+ const quickKey = activeScenarioId || "";
+ const quickCanStart = loaded && consentGiven && appMode === "blueprint" && tab === "overview" && skillLevel !== "guided" && !quickOn && !quickPayoff
+  && quickStartEligible({ isBorrower: isBorrower || quickDevPreview, embed: EMBED, flyer: !!(listing || listingToken), presenting: !!presenterAny, readOnly: scenarioReadOnly,
+   isRefi, zip: propertyZip, price: salesPrice, guided: false, seen: quickStartSeen(quickKey) });
+ // It has to stay empty for a moment first: a Blueprint still loading in
+ // reads as empty for a beat.
+ useEffect(() => {
+  if (!quickCanStart) return;
+  const t = setTimeout(() => {
+   setGuideTouched(new Set());
+   setQuickOn(true);
+   logUiEvent("quick_start", "started", { audience: "borrower" });
+   try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch { /* old browsers */ }
+  }, 1200);
+  return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [quickCanStart, quickKey]);
+ const endQuick = (action) => {
+  setQuickOn(false); setQuickPayoff(false);
+  markQuickStartSeen(quickKey);
+  if (action) logUiEvent("quick_start", action, { audience: "borrower" });
+ };
+ // Another Blueprint, another tab, the loan officer presenting or Guided
+ // switched on: it steps aside without a word.
+ useEffect(() => {
+  if (!quickOn && !quickPayoff) return;
+  if (presenterAny || skillLevel === "guided" || appMode !== "blueprint" || isRefi === true) endQuick(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [quickOn, quickPayoff, presenterAny, skillLevel, appMode, isRefi]);
+ useEffect(() => { setQuickOn(false); setQuickPayoff(false); }, [quickKey]);
+ // So does a number that changes while this person is not typing: the loan
+ // officer is filling the Blueprint in from their side.
+ const quickInputAtRef = useRef(0);
+ useEffect(() => {
+  if (!quickOn) return;
+  const mark = () => { quickInputAtRef.current = Date.now(); };
+  // "input" covers paste, autofill and phone keyboards; a number the loan
+  // officer sends over fires none of these.
+  const evs = ["pointerdown", "keydown", "input"];
+  evs.forEach(e => document.addEventListener(e, mark, true));
+  return () => evs.forEach(e => document.removeEventListener(e, mark, true));
+ }, [quickOn]);
+ const quickValsRef = useRef("");
+ useEffect(() => {
+  const sig = `${propertyZip}|${salesPrice}|${downPct}`;
+  const was = quickValsRef.current; quickValsRef.current = sig;
+  if (!quickOn || !was || was === sig) return;
+  if (Date.now() - quickInputAtRef.current > 6000) endQuick(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [propertyZip, salesPrice, downPct, quickOn]);
+ const quickField = quickOn ? quickStartField({ zip: propertyZip, price: salesPrice, downPct, loanType, touched: guideTouched }) : null;
+ // All three answered: the bar gives way to the payment.
+ useEffect(() => {
+  if (!quickOn || quickField) return;
+  setQuickOn(false); setQuickPayoff(true);
+  markQuickStartSeen(quickKey);
+  logUiEvent("quick_start", "finished", { audience: "borrower" });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [quickOn, quickField]);
+ // "Keep going": the full walk, picked up where the quick start left off
+ // (credit score is next). For this visit only: the saved Standard / Guided
+ // setting stays as it was, and Purchase / Refinance is not reset.
+ const quickKeepGoing = () => {
+  logUiEvent("quick_start", "continued", { audience: "borrower" });
+  setQuickOn(false); setQuickPayoff(false);
+  if (isRefi === null) setIsRefi(false);
+  setGuideTouched(new Set(QUICK_CARRY_KEYS));
+  setSkillLevel("guided");
+  setGameMode(true);
+ };
  // Computes which single field should pulse on the current tab.
  // Returns a string matching a data-field attribute, or null if all fields are filled.
  // CRITICAL PATH ONLY — highlights the single most important next field
  const guideField = (() => {
+  if (quickOn) return tab === "overview" ? quickField : null;
   // Only show guide highlights for "guided" tier
   if (skillLevel !== "guided") return null;
   // Highlights run on the Setup tab AND the Overview tab — guided users
@@ -7200,6 +7282,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // guidedStep — "Step X of N" descriptor for the guided progress strip.
  // Mirrors the guideField ladder; conditional steps are filtered per scenario.
  const guidedStep = (() => {
+  if (quickOn) {
+   if (!guideField) return null;
+   const ladder = quickStartLadder({ zip: propertyZip, price: salesPrice, downPct, loanType });
+   const idx = ladder.findIndex(s => s.id === guideField);
+   return idx === -1 ? null : { current: idx + 1, total: ladder.length, label: ladder[idx].label, done: false, ladder, idx, step: ladder[idx], quick: true };
+  }
   if (skillLevel !== "guided") return null;
   // keys: the guideTouched entries that mark the step done (Continue/Skip
   // add them, Back removes them). ready: Continue is allowed. skip: offer
@@ -7212,7 +7300,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      hint: isRefi ? "Type the 5-digit ZIP code of the home you're refinancing."
       : "Type the 5-digit ZIP code where you want to buy. It sets local taxes and loan limits." },
    { id: "fico-input", label: "Credit score", on: true, keys: ["fico-input-done"], ready: creditScore >= 300,
-     hint: "Type your credit score (300 to 850). Not sure? Use the score from your bank or card app."
+     hint: "Type your credit score (300 to 850). A rough guess is fine, and nothing here checks your credit. Not sure? Use the score from your bank or card app."
       + (isRefi ? " Next you'll walk through your current loan." : "") },
    // Everything below is purchase only: a refinance stops after the score (see
    // guideField) and its own four steps take over.
@@ -12206,8 +12294,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     buttons that sat off-screen (closing costs, prepaids, credits) and makes
     optional steps (savings, income) skippable. Docked at the bottom, above
     the phone tab bar; hidden while the phone keyboard is up. */}
-{tab === "overview" && skillLevel === "guided" && guidedStep && !guidedStep.done && guidedStep.step && !(keyboardOpen && !isDesktop) && (() => {
- const { step, ladder, idx, current, total } = guidedStep;
+{tab === "overview" && (skillLevel === "guided" || quickOn) && guidedStep && !guidedStep.done && guidedStep.step && !(keyboardOpen && !isDesktop) && (() => {
+ const { step, ladder, idx, current, total, quick } = guidedStep;
+ const quickLo = (loanOfficer || "").trim().split(/\s+/)[0];
  const addKeys = (keys) => setGuideTouched(prev => { const n = new Set(prev); keys.forEach(k => n.add(k)); return n; });
  const pressed = () => {
   const id = guideBarPressRef.current; guideBarPressRef.current = null;
@@ -12243,19 +12332,47 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      <div style={{ flex: 1, height: 3, background: T.separator, borderRadius: 2, overflow: "hidden" }}>
       <div style={{ height: "100%", width: `${Math.round(((current - 1) / total) * 100)}%`, background: T.cta || T.blue, borderRadius: 2, transition: "width 0.4s ease" }} />
      </div>
-     {idx > 0 && <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onReset} title="Start the guide over at step 1. Your numbers stay."
+     {quick && <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => endQuick("skipped")} title="Close these steps and look around on your own"
+      style={{ ...btn, minHeight: 0, padding: "2px 4px", fontSize: 12, fontWeight: 500, textDecoration: "underline", textUnderlineOffset: 3, whiteSpace: "nowrap" }}>I'll look around</button>}
+     {!quick && idx > 0 && <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onReset} title="Start the guide over at step 1. Your numbers stay."
       style={{ ...btn, minHeight: 0, padding: "2px 4px", fontSize: 12, fontWeight: 500, textDecoration: "underline", textUnderlineOffset: 3 }}>Reset</button>}
     </div>
+    {quick && idx === 0 && <div style={{ fontSize: 15, fontWeight: 700, color: T.text, lineHeight: 1.35, marginBottom: 4 }}>{quickLo ? `${quickLo} set this up for you. ` : ""}Three quick answers and you'll see your monthly payment.</div>}
     <div style={{ fontSize: 13.5, color: T.text, lineHeight: 1.45, marginBottom: 8 }}>{step.hint}</div>
     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
      {idx > 0 && <button type="button" {...press} onClick={onBack} style={btn}>← Back</button>}
      <div style={{ flex: 1 }} />
+     {quick && step.id === "calc-price" && !step.ready && <button type="button" onMouseDown={(e) => e.preventDefault()}
+      onClick={() => { endQuick("no_price"); setTimeout(() => { try { document.getElementById("overview-afford")?.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { /* old browsers */ } }, 80); }}
+      style={{ ...btn, color: T.blue }}>No price in mind yet?</button>}
      {step.skip && <button type="button" {...press} onClick={onSkip} style={btn}>Skip for now</button>}
      <button type="button" {...press} onClick={onContinue} disabled={!step.ready}
       title={step.ready ? undefined : "Fill this in first"}
       style={{ ...btn, background: step.ready ? (T.cta || T.blue) : T.pillBg, color: step.ready ? "#fff" : T.textTertiary, cursor: step.ready ? "pointer" : "not-allowed", padding: "8px 18px" }}>
-      {current === total && !isRefi ? "Finish" : "Continue"}
+      {quick ? (current === total ? "See my payment" : "Continue") : current === total && !isRefi ? "Finish" : "Continue"}
      </button>
+    </div>
+   </div>
+  </div>
+ );
+})()}
+{/* ── Quick start payoff (2026-12-04): the three answers are in, so the bar
+    turns into the payment and one offer: carry on into the full walk. */}
+{quickPayoff && tab === "overview" && appMode === "blueprint" && !(keyboardOpen && !isDesktop) && (() => {
+ const btn = { border: "none", cursor: "pointer", fontFamily: FONT, fontWeight: 600, fontSize: 13, borderRadius: 9999, minHeight: 36, padding: "8px 14px", background: "transparent", color: T.textSecondary };
+ return (
+  <div style={{ position: "fixed", left: isDesktop ? (sidebarCollapsed ? 56 : sidebarWidth) : 0, right: 0, bottom: isDesktop ? 16 : `calc(${MOBILE_TAB_BAR_HEIGHT}px + env(safe-area-inset-bottom, 0px) + var(--bp-team-strip-h, 0px) + 8px)`, zIndex: 40, padding: "0 12px", pointerEvents: "none" }}>
+   <div role="region" aria-label="Your estimated payment" style={{ maxWidth: 640, margin: "0 auto", pointerEvents: "auto", background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, boxShadow: "0 10px 30px rgba(15,23,41,0.18)", padding: isDesktop ? "14px 16px" : "12px 12px", fontFamily: FONT }}>
+    <div style={{ fontFamily: MONO, fontSize: 10.5, letterSpacing: "0.12em", textTransform: "uppercase", color: T.green, fontWeight: 600, marginBottom: 4 }}>Your estimated payment</div>
+    <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 6 }}>
+     <span style={{ fontSize: 26, fontWeight: 700, color: T.text, letterSpacing: "-0.02em" }}>{fmt(calc.displayPayment)}</span>
+     <span style={{ fontSize: 13, color: T.textTertiary }}>/mo</span>
+    </div>
+    <div style={{ fontSize: 13.5, color: T.text, lineHeight: 1.45, marginBottom: 10 }}>An estimate from your three answers; everything on the page can be changed. Next is your credit score (a rough guess is fine, nothing here checks your credit), then what you can qualify for.</div>
+    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+     <button type="button" onClick={() => endQuick("explore")} style={btn}>I'll look around</button>
+     <div style={{ flex: 1 }} />
+     <button type="button" onClick={quickKeepGoing} style={{ ...btn, background: T.cta || T.blue, color: "#fff", padding: "8px 18px" }}>Keep going</button>
     </div>
    </div>
   </div>
@@ -12523,7 +12640,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    /* Shared UI components */
    PayRing, StopLight, Progress, Hero, Card, Sec, MRow,
    Inp, Sel, TextInp, Note, SearchSelect, InfoTip, Icon, Tab, FieldLabel,
-   GuidedNextButton, ClusterContinue, guidedStep,
+   GuidedNextButton, ClusterContinue, guidedStep, quickBar: quickOn || quickPayoff,
   }} />
  </Suspense>
 )}

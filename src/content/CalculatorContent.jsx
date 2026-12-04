@@ -300,6 +300,9 @@ export default function CalculatorContent(props) {
   const [propTaxExpanded, setPropTaxExpanded] = useSharedOpen("pay.tax", false, [propTaxExpandedMine, setPropTaxExpandedMine]);
   const [pmiExpanded, setPmiExpanded] = useSharedOpen("pay.pmiCalc");
   const [cityRatesOpen, setCityRatesOpen] = useState(false);
+  // No purchase price yet: the tax, insurance and cost figures would be
+  // starting assumptions against a $0 house, so they read "--" (2026-12-04).
+  const noPrice = !isRefi && !(salesPrice > 0);
   const [piExpanded, setPiExpanded] = useSharedOpen("pay.piSplit"); // Principal & Interest split disclosure
   // A ?listing= flyer opens with its buydown already mapped out — show the
   // year table instead of a collapsed "Details" link (MortgageBlueprint sets
@@ -1529,7 +1532,7 @@ export default function CalculatorContent(props) {
         <div key={i} title={row.separate ? "Paid yourself, not in the mortgage payment" : undefined} style={{ display: "flex", alignItems: "center", gap: roomyDonut ? 9 : 7, fontSize: legendFont, color: row.separate ? T.textTertiary : T.textSecondary, fontFamily: FONT }}>
          <span style={{ width: roomyDonut ? 10 : 9, height: roomyDonut ? 10 : 9, borderRadius: 5, background: row.color, flexShrink: 0 }} />
          <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.label}{row.separate ? <span style={{ fontSize: "0.7em", marginLeft: 6 }}>separate</span> : null}</span>
-         <span style={{ marginLeft: "auto", fontWeight: 700, color: row.separate ? T.textTertiary : T.text }}>{fmt(row.value)}</span>
+         <span style={{ marginLeft: "auto", fontWeight: 700, color: row.separate ? T.textTertiary : T.text }}>{noPrice ? "--" : fmt(row.value)}</span>
         </div>
        ))}
        {/* Rate + product + APR under the legend, so one screenshot carries
@@ -1563,7 +1566,7 @@ export default function CalculatorContent(props) {
        <div key={i} title={row.separate ? "Paid yourself, not in the mortgage payment" : undefined} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: row.separate ? T.textTertiary : T.textSecondary, fontFamily: FONT }}>
         <span style={{ width: 8, height: 8, borderRadius: 4, background: row.color, flexShrink: 0 }} />
         <span>{row.label}{row.separate ? " (separate)" : ""}</span>
-        <span style={{ fontFamily: FONT, fontWeight: 600, color: row.separate ? T.textTertiary : T.text }}>{fmt(row.value)}</span>
+        <span style={{ fontFamily: FONT, fontWeight: 600, color: row.separate ? T.textTertiary : T.text }}>{noPrice ? "--" : fmt(row.value)}</span>
        </div>
       ))}
      </div>
@@ -1852,11 +1855,11 @@ export default function CalculatorContent(props) {
           <span title="Estimated purchase-style ('bought in the last year' mode). Open 'How it's calculated' to switch back to the actual bill." style={{ fontSize: 9, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: T.orange, background: `${T.orange}18`, border: `1px solid ${T.orange}38`, borderRadius: 99, padding: "1px 7px", fontFamily: FONT, whiteSpace: "nowrap" }}>Est · recent purchase</span>
          )}
         </div>
-        {row.editable
+        {row.editable && !(noPrice && row.label === "Insurance")
          ? <InlineEditValue value={row.value} onChange={row.onChange} T={T} />
          : (
           <div style={{ display: "inline-flex", alignItems: "baseline", gap: 3 }}>
-           <span style={{ fontSize: 14, fontWeight: 600, color: row.excluded ? T.textTertiary : T.text, fontFamily: FONT }}>{fmt(row.value)}</span>
+           <span style={{ fontSize: 14, fontWeight: 600, color: row.excluded ? T.textTertiary : T.text, fontFamily: FONT }}>{noPrice ? "--" : fmt(row.value)}</span>
            <span style={{ fontSize: 11, color: T.textTertiary, fontFamily: FONT }}>/mo</span>
           </div>
          )
