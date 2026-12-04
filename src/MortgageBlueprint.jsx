@@ -4733,6 +4733,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // A refi deep link is mid-import: the boot "reopen last client" restore must
  // not land on top of it (the URL params are stripped before the fetch ends).
  const refiDeepLinkBusyRef = useRef(false);
+ // Set by the refresh restore so reopening the last client keeps the page
+ // where it was instead of jumping to Monthly Payment (see the effect by
+ // jumpToSection).
+ const skipClientTopRef = useRef(false);
  useEffect(() => {
   if (bootRestoreConsumedRef.current) return;
   if (!isCloud || isBorrower || !borrowerList.length) return;
@@ -4751,6 +4755,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   try { saved = JSON.parse(localStorage.getItem('bp_last_client') || 'null'); } catch { /* ignore */ }
   if (!saved?.borrowerId) return;
   const b = borrowerList.find(x => String(x.id) === String(saved.borrowerId));
+  skipClientTopRef.current = true;
   if (b) { openClient({ borrowerId: b.id, borrowerName: b.name, status: b.status }, { preferScenarioId: saved.scenarioId }); return; }
   // The list holds active clients only (and the first 500 of them). A lead
   // is not in it, so ask Ops for the one record before giving up; a deleted
@@ -10074,6 +10079,33 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (tab !== "overview") { setTab("overview"); setTimeout(() => tryScroll(10), 90); }
   else tryScroll(10);
  };
+ // Switching clients lands on the Overview at the top of Monthly Payment
+ // (Chris 2026-12-03), once the new client's scenario has loaded. Not for the
+ // refresh restore, a borrower's own view or the split-view pane.
+ const clientTopPendingRef = useRef(false);
+ const clientTopPrevRef = useRef(null);
+ React.useEffect(() => {
+  const id = activeBorrower?.id ?? null;
+  if (id === clientTopPrevRef.current) return;
+  clientTopPrevRef.current = id;
+  if (id == null || isBorrower || EMBED === "pane") return;
+  if (skipClientTopRef.current) { skipClientTopRef.current = false; return; }
+  clientTopPendingRef.current = true;
+ }, [activeBorrower?.id, isBorrower]);
+ React.useEffect(() => {
+  if (!clientTopPendingRef.current || borrowerScenariosLoading || !activeBorrower?.id) return;
+  clientTopPendingRef.current = false;
+  if (!isDesktop) setMobileMenuOpen(false);
+  try { window.dispatchEvent(new CustomEvent("bp:show-section", { detail: { id: "overview-payment" } })); } catch { /* old browser */ }
+  const tryScroll = (attempts) => {
+   const el = document.getElementById("overview-payment");
+   if (el) { el.scrollIntoView({ behavior: "auto", block: "start" }); return; }
+   if (attempts > 0) setTimeout(() => tryScroll(attempts - 1), 80);
+  };
+  if (tab !== "overview") setTab("overview");
+  setTimeout(() => tryScroll(15), 120);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [borrowerScenariosLoading, activeBorrower?.id]);
  // ── Mobile chrome effects (2026-09-06) ──
  // Sticky payment pill: hide on scroll-down, show on scroll-up, always shown
  // near the top. 8px hysteresis so momentum jitter doesn't flicker it.
