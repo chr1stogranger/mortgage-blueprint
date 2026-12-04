@@ -547,6 +547,25 @@
   it (`LO_ONLY_TABS`), the version-history hook is off for borrowers, and
   migration 029 removed the borrower read/insert policies on the table.
 
+## Equity section charts (Chris 2026-12-03)
+- The Equity section's left column is `src/components/EquityCharts.jsx`: the
+  equity chart (home value over loan balance, the gap is the equity), "What
+  that equity is made of" and "Where each year's payments go" (principal and
+  interest bars, with the year principal passes interest). The math and
+  shapes are pure, in `src/lib/equityChart.js`.
+- **One year is in hand at a time.** Moving over either chart, dragging on a
+  phone or tapping a Year 5 / 10 / payoff chip picks it, and the headline, the
+  breakdown and both charts follow. Nothing picked shows the last year. The
+  pick is the person's own for the visit: not saved, not sent to a follower.
+- **Motion** comes from `src/lib/useTween.js`: the charts draw in the first
+  time they are on screen (`useSeen`), figures count, and shapes glide when a
+  number behind them changes. Reduced motion gets all of it still, and a tab
+  that is not drawing frames gets the final value from a timer.
+- The breakdown's first part is price less loan, so the three always add up
+  to the total: "Down payment", or "Down payment, less financed fee" when an
+  FHA / VA fee is financed, or "Equity at closing" on a refinance.
+- 0% appreciation is 0% (it used to read as 3%).
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;

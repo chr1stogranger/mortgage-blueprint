@@ -262,6 +262,26 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
   .bp-pillar-pulse { animation: none; box-shadow: 0 0 0 2px var(--pp, #22C55E); }
 }
 
+/* ── Equity charts (components/EquityCharts.jsx) ──
+   The drawing-in and the gliding are done in the component; these are the
+   small touches: a ring breathing on the year in hand, bars dimming around
+   it, the breakdown bar re-dividing. */
+@keyframes bpEqHalo {
+  0% { transform: scale(1); opacity: 0.45; }
+  100% { transform: scale(3); opacity: 0; }
+}
+.bp-eq-halo { transform-box: fill-box; transform-origin: center; animation: bpEqHalo 2.2s ease-out infinite; }
+.bp-eq-bar { transition: opacity 0.2s ease; }
+.bp-eq-seg { transition: flex-basis 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.bp-eq-seg:first-child { border-radius: 9999px 0 0 9999px; }
+.bp-eq-chip { transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease; }
+.bp-eq-chip:hover { transform: translateY(-1px); }
+@media (prefers-reduced-motion: reduce) {
+  .bp-eq-halo { animation: none; opacity: 0; }
+  .bp-eq-bar, .bp-eq-seg, .bp-eq-chip { transition: none; }
+  .bp-eq-chip:hover { transform: none; }
+}
+
 /* ── Pre-Qualified house (components/PillarHouse.jsx) ──
    Each part switches on with its stage; the component sets transition-delay
    so several stages play in order. */
