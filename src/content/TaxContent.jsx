@@ -5,6 +5,8 @@ import { devCheckProps } from "../lib/devPropCheck.js";
 import NetPaymentLadder from "../components/NetPaymentLadder";
 import SchedEInputs from "../components/SchedEInputs";
 import PassiveLossNote from "../components/PassiveLossNote";
+import { TaxHero, WriteOffExample, CapMeter, ReturnCard, RateTiles, Rise } from "../components/TaxShow";
+import { useWidth } from "../lib/useWidth.js";
 
 
 export default function TaxContent(props) {
@@ -27,6 +29,10 @@ export default function TaxContent(props) {
   Hero, Card, Sec, Inp, Sel, Note, MRow, InfoTip,
   GuidedNextButton,
 } = props;
+  // Columns go by the section's own width, not the window: a docked panel
+  // (Side Notes, the live PDF) can leave a desktop a phone's worth of room.
+  const [rootRef, rootW] = useWidth();
+  const wide = rootW ? rootW >= 760 : !!isDesktop;
 
   return (<>
 
@@ -192,8 +198,6 @@ export default function TaxContent(props) {
  // components/NetPaymentLadder.jsx, fed by the calc memo. The local copy used
  // unclamped savings and no HOH state brackets, so it drifted from
  // computeTaxSavings — and from the same ladder shown under Payment Breakdown.
- const mFedSav = fedSav / 12;
- const mStateSav = stateSav / 12;
 
  const FILING_LABELS = { Single: "Single", MFJ: "Married, Joint", MFS: "Married, Separate", HOH: "Head of Household" };
  // Tax-only income override (Filing Status card). The pill beside every
@@ -236,89 +240,43 @@ export default function TaxContent(props) {
   effective: `Effective rate = total tax divided by total income, the average across all brackets, not your top bracket. Owning lowers your effective rate because deductions shrink taxable income. Your marginal bracket (the rate on your next dollar) is usually higher than this.`,
  };
 
- return (<div style={{ marginTop: 20 }}>
+ const saltBucket = calc.saltUncapped ?? calc.yearlyTax ?? 0;
+ const fedLoanCap = calc.mortIntDeductLimit || (married === "MFS" ? 375000 : 750000);
+
+ return (<div ref={rootRef} className="bp-tax" style={{ marginTop: 20 }}>
 
   {/* 1. Hero — kept */}
   {/* "Year 1": interest is computed on the full starting balance, so savings
       decline slightly each year as the loan amortizes (audit M-5). */}
   {/* A rental primary nets both schedules: Schedule A on the occupied share,
       plus the rented share's Schedule E result (same figure as the ladder). */}
-  {calc.isRentalPrimary && (calc.schedETaxableNow || 0) !== 0 ? (() => {
-   const yr = (calc.ladderTaxSavings || 0) * 12;
-   return <Hero value={fmt(Math.abs(yr))} label={yr >= 0 ? "Year-1 Tax Savings" : "Year-1 Added Tax"} color={yr >= 0 ? T.green : T.orange}
-    sub={`Schedule A ${fmt(calc.totalTaxSavings)} ${(calc.rentalTaxEffect || 0) >= 0 ? "+" : "−"} Schedule E ${fmt(Math.abs(calc.rentalTaxEffect || 0))} · ${fmt(Math.abs(yr) / 12)}/mo`} />;
-  })() : (
-   <Hero value={fmt(calc.totalTaxSavings)} label="Year-1 Tax Savings" color={T.green} sub={`${fmt(calc.monthlyTaxSavings)}/mo · first-year estimate`} />
-  )}
+  {(() => {
+   const rental = calc.isRentalPrimary && (calc.schedETaxableNow || 0) !== 0;
+   const yr = rental ? (calc.ladderTaxSavings || 0) * 12 : (calc.totalTaxSavings || 0);
+   const bill = calc.yearlyInc > 0 ? (calc.fedTaxBefore || 0) + (calc.stateTaxBefore || 0) : 0;
+   return <TaxHero T={T} fmt={fmt} wide={wide} good={yr >= 0}
+    label={yr >= 0 ? "Year-1 Tax Savings" : "Year-1 Added Tax"}
+    amount={Math.abs(yr)} monthly={Math.abs(yr) / 12}
+    before={bill} after={bill > 0 ? Math.max(0, bill - yr) : 0}
+    chips={(rental ? [
+     { label: "Schedule A", value: calc.totalTaxSavings || 0 },
+     { label: "Schedule E", value: calc.rentalTaxEffect || 0 },
+    ] : calc.yearlyInc > 0 ? [
+     { label: "Federal", value: Math.max(0, calc.fedSavings || 0) },
+     hasStateIncomeTax && { label: taxState, value: Math.max(0, calc.stateSavings || 0) },
+    ] : []).filter(Boolean)} />;
+  })()}
   <Note>Estimates only, for planning. Assumes W2-type income, no AMT, and no California mental health tax on taxable income over $1M. Federal figures are 2026 (IRS Rev. Proc. 2025-32){calc.stateTaxYear ? `; ${taxState} figures are ${calc.stateTaxYear}, the latest published` : ""}. Confirm with your CPA.</Note>
 
   {/* 2. Educational example: how write-offs work (hardcoded teaching numbers) */}
-  <Sec title="Example: How Tax Write-offs Work">
+  <Rise><Sec title="Example: How Tax Write-offs Work">
    <Card>
-    {/* Under 600px the 7-column grid (minWidth 620) is unreadable without a
-        side-scroll, so it swaps for one stacked card per tax year. 600-719px
-        can still overflow the card, so the swipe hint lives there only. */}
-    <style>{`
-      .tax-ex-cards { display: none; }
-      .tax-ex-hint { display: none; }
-      @media (max-width: 599px) {
-        .tax-ex-table { display: none; }
-        .tax-ex-cards { display: grid; }
-      }
-      @media (min-width: 600px) and (max-width: 719px) {
-        .tax-ex-hint { display: block; }
-      }
-    `}</style>
-    {(() => {
-     const COLS = ["Income", "Write-offs", "Taxable Inc.", "Eff. Rate", "Taxes Owed"];
-     const YEARS = [
-      { label: "Year 1", vals: ["$100,000", "$0", "$100,000", "25%", "$25,000"] },
-      { label: "Year 2", vals: ["$100,000", "$30,000", "$70,000", "25%", "$17,500"] },
-     ];
-     const DELTA = "$7,500";
-     const th = { fontWeight: 700, color: T.textTertiary, padding: "8px 6px", borderBottom: `1px solid ${T.separator}`, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", fontSize: 10 };
-     const td = { padding: "10px 6px", textAlign: "right", fontFamily: FONT, fontWeight: 600 };
-     return (<>
-      <div className="tax-ex-table" style={{ overflowX: "auto" }}>
-       <div style={{ display: "grid", gridTemplateColumns: "90px repeat(6, 1fr)", gap: 0, fontSize: 12, minWidth: 620 }}>
-        <div style={th}>Tax Year</div>
-        {COLS.map(c => <div key={c} style={{ ...th, textAlign: "right" }}>{c}</div>)}
-        <div style={{ ...th, textAlign: "right" }}>Delta</div>
-        {YEARS.map((y, yi) => (<React.Fragment key={y.label}>
-         <div style={{ padding: "10px 6px", color: T.text, fontWeight: 600 }}>{y.label}</div>
-         {y.vals.map((v, i) => <div key={i} style={td}>{v}</div>)}
-         {yi === 0 && <div style={{ ...td, fontWeight: 800, color: T.green, gridRow: "span 2", display: "flex", alignItems: "center", justifyContent: "flex-end", fontSize: 14 }}>{DELTA}</div>}
-        </React.Fragment>))}
-       </div>
-      </div>
-      <div className="tax-ex-hint" style={{ fontSize: 9, color: T.textTertiary, fontFamily: FONT, fontWeight: 600, letterSpacing: 1.2, textTransform: "uppercase", marginTop: 6, textAlign: "right" }}>Swipe to see more →</div>
-      <div className="tax-ex-cards" style={{ gap: 10 }}>
-       {YEARS.map(y => (
-        <div key={y.label} style={{ border: `1px solid ${T.separator}`, borderRadius: 12, padding: "10px 12px" }}>
-         <div style={{ ...th, padding: "0 0 6px", marginBottom: 4 }}>{y.label}</div>
-         {COLS.map((c, i) => (
-          <div key={c} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "5px 0", fontSize: 12 }}>
-           <span style={{ color: T.textSecondary }}>{c}</span>
-           <span style={{ fontFamily: FONT, fontWeight: 600, color: T.text }}>{y.vals[i]}</span>
-          </div>
-         ))}
-        </div>
-       ))}
-       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 12px 0", fontSize: 12 }}>
-        <span style={{ ...th, padding: 0, borderBottom: "none" }}>Delta (Year 2 vs Year 1)</span>
-        <span style={{ fontFamily: FONT, fontWeight: 800, color: T.green, fontSize: 14 }}>{DELTA}</span>
-       </div>
-      </div>
-     </>);
-    })()}
-    <div style={{ fontSize: 12, color: T.textSecondary, marginTop: 12, lineHeight: 1.6, fontStyle: "italic" }}>
-     Same income, but Year 2 has $30K in write-offs. That extra deduction lowers taxable income and saves $7,500 in taxes at the 25% bracket.
-    </div>
+    <WriteOffExample T={T} wide={wide} />
    </Card>
-  </Sec>
+  </Sec></Rise>
 
   {/* 3. Write-Offs Due to Home Ownership */}
-  <Sec title="Write-Offs Due to Home Ownership">
+  <Rise><Sec title="Write-Offs Due to Home Ownership">
    <Card>
     <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr", columnGap: 8, fontSize: 10, color: T.textTertiary, fontWeight: 700, paddingBottom: 4, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase" }}>
      <span></span>
@@ -357,11 +315,18 @@ export default function TaxContent(props) {
     </div>
     {calc.deductibleLoanPct < 1 && <Note color={T.orange}>Federal mortgage interest limited to first {married === "MFS" ? "$375K" : "$750K"} of loan balance. Your loan ({fmt(calc.loan)}) exceeds this: only {(calc.deductibleLoanPct * 100).toFixed(1)}% of interest is federally deductible.</Note>}
     {saltIsCapped && <Note color={T.orange}>Your SALT bucket ({fmt(calc.saltUncapped)}) exceeds the federal cap. Only {fmt(calc.fedSalt)} counts federally{calc.fedPropTax <= 0 ? ", and state income tax alone fills it, so your property tax adds no federal deduction" : ""}. {taxState} still allows the full property tax.</Note>}
-    <Note color={T.blue}>
-     <span style={{ display: "inline-flex", alignItems: "center" }}>SALT cap (Federal): {fmt(calc.saltCap)}{InfoTip && <InfoTip text={TIPS.saltCap} />}</span>
-     {saltPhasing ? ` (phasing out: income above ${married === "MFS" ? "$252,500" : "$505,000"}, floor ${married === "MFS" ? "$5,000" : "$10,000"})` : ` (phases out above ${married === "MFS" ? "$252,500" : "$505,000"} of income, floor ${married === "MFS" ? "$5,000" : "$10,000"})`}
-     {" · Mortgage interest cap: "}{married === "MFS" ? "$375K" : "$750K"} loan (Fed){stateCapLabel}.
-    </Note>
+    {/* The two federal caps as meters: how much of each is used, and what
+        spills past it. */}
+    <div style={{ display: "grid", gridTemplateColumns: wide ? "1fr 1fr" : "1fr", gap: wide ? 28 : 18, marginTop: 16, paddingTop: 16, borderTop: `1px solid ${T.separator}` }}>
+     <CapMeter T={T} InfoTip={InfoTip} label="SALT against the federal cap" tip={TIPS.saltCap}
+      value={saltBucket} cap={calc.saltCap || 0} capText={`cap ${fmt(calc.saltCap || 0)}`}
+      valueText={saltIsCapped ? `${fmt(saltBucket - (calc.saltCap || 0))} over the cap` : `${fmt(saltBucket)} of ${fmt(calc.saltCap || 0)}`}
+      note={saltPhasing ? `Phasing out: income is above ${married === "MFS" ? "$252,500" : "$505,000"}, floor ${married === "MFS" ? "$5,000" : "$10,000"}.` : `The cap phases out above ${married === "MFS" ? "$252,500" : "$505,000"} of income, floor ${married === "MFS" ? "$5,000" : "$10,000"}.`} />
+     <CapMeter T={T} InfoTip={InfoTip} label="Loan against the interest cap" tip={TIPS.mortInt}
+      value={calc.loan || 0} cap={fedLoanCap} capText={`cap ${fmtCap(fedLoanCap)}`}
+      valueText={calc.deductibleLoanPct < 1 ? `${(calc.deductibleLoanPct * 100).toFixed(1)}% of interest deductible` : `${fmt(calc.loan || 0)} loan, all of it deductible`}
+      note={`Federal interest cap: ${fmtCap(fedLoanCap)} of loan${stateCapLabel}.`} />
+    </div>
     {calc.yearlyInc > 0 && hasStateIncomeTax && (
      <div style={{ marginTop: 10, padding: "10px 12px", background: `${calc.propTaxFedValue > 0 ? T.green : T.orange}10`, borderRadius: 10, border: `1px solid ${calc.propTaxFedValue > 0 ? T.green : T.orange}22`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
       <div style={{ minWidth: 0 }}>
@@ -375,10 +340,10 @@ export default function TaxContent(props) {
      </div>
     )}
    </Card>
-  </Sec>
+  </Sec></Rise>
 
   {/* 4. Filing Status pill */}
-  <Sec title="Filing Status">
+  <Rise><Sec title="Filing Status">
    <Card>
     <div data-field="tax-filing" className={isPulse("tax-filing")} onClick={() => markTouched("tax-filing")} style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
      {["Single", "MFJ", "MFS", "HOH"].map(opt => (
@@ -420,154 +385,29 @@ export default function TaxContent(props) {
      </div>
     )}
    </Card>
-  </Sec>
+  </Sec></Rise>
 
-  {/* 5. Tax Savings — Before vs After (Federal | State side-by-side) */}
+  {/* 5. Tax Savings: renting vs owning, one card per tax return. The cards
+      share a grid row, so both stretch to one height and their Total rows
+      line up at the foot (Christo 2026-09-24). */}
   {calc.yearlyInc > 0 ? (
-   <Sec title="Tax Savings: Before vs After">
-    <div style={isDesktop ? { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 } : { display: "flex", flexDirection: "column", gap: 12 }}>
-     {/* Federal card — flex column stretched to the state card's height, so
-         its Total Annual Savings band pins to the bottom and lines up with the
-         state band (Christo 2026-09-24). Card's built-in marginBottom would
-         leave the cards 12px uneven in the grid row. */}
-     <Card style={isDesktop ? { marginBottom: 0, display: "flex", flexDirection: "column" } : undefined}>
-      <div style={{ fontSize: 11, fontWeight: 700, color: T.textTertiary, fontFamily: FONT, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 12 }}>Federal (2026) Tax Savings: Before & After</div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
-       <div style={{ background: `${T.orange}08`, borderRadius: 10, padding: "10px 12px", border: `1px solid ${T.orange}22` }}>
-        <div style={{ fontSize: 10, color: T.orange, fontWeight: 700, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>Year 1: Before Owning</div>
-        {incomeLabel()}
-        <div style={{ fontSize: 14, fontWeight: 700, fontFamily: FONT }}>{fmt(calc.yearlyInc)}</div>
-        <div style={{ fontSize: 11, color: T.textSecondary, marginTop: 4, display: "flex", alignItems: "center", flexWrap: "wrap" }}>{fedRenterItemizes ? `Best Deduction (itemized: ${taxState} tax)` : "Best Deduction (standard)"}{InfoTip && <InfoTip text={TIPS.bestDeduction} />}</div>
-        <div style={{ fontSize: 13, fontWeight: 600, fontFamily: FONT, color: T.textSecondary }}>−{fmt(fedDeductionBefore)}</div>
-        <div style={{ fontSize: 11, color: T.textSecondary, marginTop: 6, paddingTop: 6, borderTop: `1px solid ${T.orange}22` }}>Est. Taxable</div>
-        <div style={{ fontSize: 14, fontWeight: 700, fontFamily: FONT, color: T.text }}>{fmt(fedTaxableBefore)}</div>
-       </div>
-       <div style={{ background: `${T.green}08`, borderRadius: 10, padding: "10px 12px", border: `1px solid ${T.green}22` }}>
-        <div style={{ fontSize: 10, color: T.green, fontWeight: 700, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>Year 2: After Owning</div>
-        {incomeLabel()}
-        <div style={{ fontSize: 14, fontWeight: 700, fontFamily: FONT }}>{fmt(calc.yearlyInc)}</div>
-        <div style={{ fontSize: 11, color: T.textSecondary, marginTop: 4 }}>{calc.fedItemizes ? "Itemized Deduction" : "Standard Deduction"}</div>
-        <div style={{ fontSize: 13, fontWeight: 600, fontFamily: FONT, color: T.textSecondary }}>−{fmt(fedDeductionAfter)}</div>
-        <div style={{ fontSize: 11, color: T.textSecondary, marginTop: 6, paddingTop: 6, borderTop: `1px solid ${T.green}22` }}>Adj. Taxable</div>
-        <div style={{ fontSize: 14, fontWeight: 700, fontFamily: FONT, color: T.text }}>{fmt(fedTaxableAfter)}</div>
-        <div style={{ fontSize: 11, color: T.green, fontWeight: 700, marginTop: 4 }}>Difference: {fmt(fedTaxableBefore - fedTaxableAfter)}</div>
-       </div>
-      </div>
-      <div style={{ overflowX: "auto", ...(isDesktop ? { flex: 1, display: "flex", flexDirection: "column" } : {}) }}>
-       <div style={{ display: "grid", gridTemplateColumns: "1.4fr 0.6fr 1fr 1fr 0.9fr", gap: 0, fontSize: 10, color: T.textTertiary, fontWeight: 700, paddingBottom: 6, borderBottom: `1px solid ${T.separator}`, fontFamily: FONT, letterSpacing: 0.5, textTransform: "uppercase" }}>
-        <span>Bracket</span>
-        <span style={{ textAlign: "right" }}>Rate</span>
-        <span style={{ textAlign: "right" }}>Before</span>
-        <span style={{ textAlign: "right" }}>After</span>
-        <span style={{ textAlign: "right" }}>Savings</span>
-       </div>
-       {fedBefore.rows.map((row, i) => {
-        const after = fedAfter.rows[i] || row;
-        const sav = row.tax - after.tax;
-        return (
-         <div key={i} style={{ display: "grid", gridTemplateColumns: "1.4fr 0.6fr 1fr 1fr 0.9fr", gap: 0, padding: "5px 0", borderBottom: `1px solid ${T.separator}`, fontSize: 11 }}>
-          <span style={{ color: T.textSecondary, fontFamily: FONT }}>{fmt(row.from)}–{row.to === Infinity ? "∞" : fmt(row.to)}</span>
-          <span style={{ textAlign: "right", color: T.textSecondary, fontFamily: FONT }}>{(row.rate * 100).toFixed(0)}%</span>
-          <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 500 }}>{fmt(row.tax)}</span>
-          <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 500 }}>{fmt(after.tax)}</span>
-          <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700, color: sav > 0 ? T.green : T.textTertiary }}>{sav > 0 ? fmt(sav) : "—"}</span>
-         </div>
-        );
-       })}
-       <div style={{ display: "grid", gridTemplateColumns: "1.4fr 0.6fr 1fr 1fr 0.9fr", gap: 0, padding: "8px 0 4px", fontSize: 12, fontWeight: 700 }}>
-        <span style={{ color: T.text }}>Total Taxes</span>
-        <span></span>
-        <span style={{ textAlign: "right", fontFamily: FONT }}>{fmt(fedBefore.total)}</span>
-        <span style={{ textAlign: "right", fontFamily: FONT }}>{fmt(fedAfter.total)}</span>
-        <span style={{ textAlign: "right", fontFamily: FONT, color: T.green }}>{fmt(fedSav)}</span>
-       </div>
-       {isDesktop && <div style={{ minHeight: 8, flexShrink: 0 }} />}
-       <div style={{ marginTop: isDesktop ? "auto" : 8, padding: "10px 12px", background: `${T.green}10`, borderRadius: 10, border: `1px solid ${T.green}22`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div>
-         <div style={{ fontSize: 11, color: T.textSecondary }}>Total Annual Savings</div>
-         <div style={{ fontSize: 18, fontWeight: 800, color: T.green, fontFamily: FONT, letterSpacing: "-0.02em" }}>{fmt(fedSav)}</div>
-        </div>
-        <div style={{ textAlign: "right" }}>
-         <div style={{ fontSize: 11, color: T.textSecondary }}>Monthly</div>
-         <div style={{ fontSize: 16, fontWeight: 700, color: T.green, fontFamily: FONT }}>{fmt(mFedSav)}/mo</div>
-        </div>
-       </div>
-      </div>
-     </Card>
-
-     {/* State card */}
-     <Card style={isDesktop ? { marginBottom: 0 } : undefined}>
-      <div style={{ fontSize: 11, fontWeight: 700, color: T.textTertiary, fontFamily: FONT, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 12 }}>{taxState}{calc.stateTaxYear ? ` (${calc.stateTaxYear})` : ""} Tax Savings: Before & After</div>
-      {stateInfo.type === "none" ? (
-       <div style={{ padding: "20px 12px", textAlign: "center" }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: T.blue, marginBottom: 4 }}>{taxState} has no state income tax</div>
-        <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.6 }}>You still get the federal benefit shown on the left.</div>
-       </div>
-      ) : (<>
-       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
-        <div style={{ background: `${T.orange}08`, borderRadius: 10, padding: "10px 12px", border: `1px solid ${T.orange}22` }}>
-         <div style={{ fontSize: 10, color: T.orange, fontWeight: 700, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>Year 1: Before Owning</div>
-         {incomeLabel()}
-         <div style={{ fontSize: 14, fontWeight: 700, fontFamily: FONT }}>{fmt(calc.yearlyInc)}</div>
-         <div style={{ fontSize: 11, color: T.textSecondary, marginTop: 4 }}>Standard Deduction</div>
-         <div style={{ fontSize: 13, fontWeight: 600, fontFamily: FONT, color: T.textSecondary }}>−{fmt(calc.stStdDeduction)}</div>
-         <div style={{ fontSize: 11, color: T.textSecondary, marginTop: 6, paddingTop: 6, borderTop: `1px solid ${T.orange}22` }}>Est. Taxable</div>
-         <div style={{ fontSize: 14, fontWeight: 700, fontFamily: FONT, color: T.text }}>{fmt(stateTaxableBefore)}</div>
-        </div>
-        <div style={{ background: `${T.green}08`, borderRadius: 10, padding: "10px 12px", border: `1px solid ${T.green}22` }}>
-         <div style={{ fontSize: 10, color: T.green, fontWeight: 700, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 }}>Year 2: After Owning</div>
-         {incomeLabel()}
-         <div style={{ fontSize: 14, fontWeight: 700, fontFamily: FONT }}>{fmt(calc.yearlyInc)}</div>
-         <div style={{ fontSize: 11, color: T.textSecondary, marginTop: 4 }}>{calc.stateItemizes ? "Itemized Deduction" : "Standard Deduction"}</div>
-         <div style={{ fontSize: 13, fontWeight: 600, fontFamily: FONT, color: T.textSecondary }}>−{fmt(stateDeductionAfter)}</div>
-         <div style={{ fontSize: 11, color: T.textSecondary, marginTop: 6, paddingTop: 6, borderTop: `1px solid ${T.green}22` }}>Adj. Taxable</div>
-         <div style={{ fontSize: 14, fontWeight: 700, fontFamily: FONT, color: T.text }}>{fmt(stateTaxableAfter)}</div>
-         <div style={{ fontSize: 11, color: T.green, fontWeight: 700, marginTop: 4 }}>Difference: {fmt(stateTaxableBefore - stateTaxableAfter)}</div>
-        </div>
-       </div>
-       <div style={{ overflowX: "auto" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1.4fr 0.6fr 1fr 1fr 0.9fr", gap: 0, fontSize: 10, color: T.textTertiary, fontWeight: 700, paddingBottom: 6, borderBottom: `1px solid ${T.separator}`, fontFamily: FONT, letterSpacing: 0.5, textTransform: "uppercase" }}>
-         <span>Bracket</span>
-         <span style={{ textAlign: "right" }}>Rate</span>
-         <span style={{ textAlign: "right" }}>Before</span>
-         <span style={{ textAlign: "right" }}>After</span>
-         <span style={{ textAlign: "right" }}>Savings</span>
-        </div>
-        {stateBefore.rows.map((row, i) => {
-         const after = stateAfter.rows[i] || row;
-         const sav = row.tax - after.tax;
-         return (
-          <div key={i} style={{ display: "grid", gridTemplateColumns: "1.4fr 0.6fr 1fr 1fr 0.9fr", gap: 0, padding: "5px 0", borderBottom: `1px solid ${T.separator}`, fontSize: 11 }}>
-           <span style={{ color: T.textSecondary, fontFamily: FONT }}>{fmt(row.from)}{row.to === Infinity ? "+" : `–${fmt(row.to)}`}</span>
-           <span style={{ textAlign: "right", color: T.textSecondary, fontFamily: FONT }}>{(row.rate * 100).toFixed(2)}%</span>
-           <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 500 }}>{fmt(row.tax)}</span>
-           <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 500 }}>{fmt(after.tax)}</span>
-           <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700, color: sav > 0 ? T.green : T.textTertiary }}>{sav > 0 ? fmt(sav) : "—"}</span>
-          </div>
-         );
-        })}
-        <div style={{ display: "grid", gridTemplateColumns: "1.4fr 0.6fr 1fr 1fr 0.9fr", gap: 0, padding: "8px 0 4px", fontSize: 12, fontWeight: 700 }}>
-         <span style={{ color: T.text }}>Total Taxes</span>
-         <span></span>
-         <span style={{ textAlign: "right", fontFamily: FONT }}>{fmt(stateBefore.total)}</span>
-         <span style={{ textAlign: "right", fontFamily: FONT }}>{fmt(stateAfter.total)}</span>
-         <span style={{ textAlign: "right", fontFamily: FONT, color: T.green }}>{fmt(stateSav)}</span>
-        </div>
-        <div style={{ marginTop: 8, padding: "10px 12px", background: `${T.green}10`, borderRadius: 10, border: `1px solid ${T.green}22`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-         <div>
-          <div style={{ fontSize: 11, color: T.textSecondary }}>Total Annual Savings</div>
-          <div style={{ fontSize: 18, fontWeight: 800, color: T.green, fontFamily: FONT, letterSpacing: "-0.02em" }}>{fmt(stateSav)}</div>
-         </div>
-         <div style={{ textAlign: "right" }}>
-          <div style={{ fontSize: 11, color: T.textSecondary }}>Monthly</div>
-          <div style={{ fontSize: 16, fontWeight: 700, color: T.green, fontFamily: FONT }}>{fmt(mStateSav)}/mo</div>
-         </div>
-        </div>
-       </div>
-      </>)}
-     </Card>
+   <Rise><Sec title="Tax Savings: Before vs After">
+    <div style={wide ? { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 12 } : { display: "flex", flexDirection: "column", gap: 12, marginBottom: 12 }}>
+     <ReturnCard T={T} fmt={fmt} Card={Card} InfoTip={InfoTip} wide={wide}
+      title="Federal · 2026" incomeLabel={incomeLabel()} income={calc.yearlyInc}
+      before={{ taxable: fedTaxableBefore, deduction: fedDeductionBefore, label: fedRenterItemizes ? `itemized (${taxState} income tax)` : "standard deduction", tip: TIPS.bestDeduction }}
+      after={{ taxable: fedTaxableAfter, deduction: fedDeductionAfter, label: calc.fedItemizes ? "itemized deduction" : "standard deduction" }}
+      rows={fedBefore.rows.map((r, k) => ({ from: r.from, to: r.to, rate: r.rate, before: r.tax, after: (fedAfter.rows[k] || r).tax }))}
+      total={{ before: fedBefore.total, after: fedAfter.total }} savings={fedSav} rateDigits={0} openEnded="–∞" />
+     <ReturnCard T={T} fmt={fmt} Card={Card} InfoTip={InfoTip} wide={wide}
+      title={`${taxState}${calc.stateTaxYear ? ` · ${calc.stateTaxYear}` : ""}`} incomeLabel={incomeLabel()} income={calc.yearlyInc}
+      none={stateInfo.type === "none" ? `${taxState} has no state income tax` : null}
+      before={{ taxable: stateTaxableBefore, deduction: calc.stStdDeduction, label: "standard deduction" }}
+      after={{ taxable: stateTaxableAfter, deduction: stateDeductionAfter, label: calc.stateItemizes ? "itemized deduction" : "standard deduction" }}
+      rows={stateBefore.rows.map((r, k) => ({ from: r.from, to: r.to, rate: r.rate, before: r.tax, after: (stateAfter.rows[k] || r).tax }))}
+      total={{ before: stateBefore.total, after: stateAfter.total }} savings={stateSav} rateDigits={2} openEnded="+" />
     </div>
-   </Sec>
+   </Sec></Rise>
   ) : (
    <div data-field="tax-needs-income" className={isPulse("tax-needs-income")} onClick={() => setTab("income")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer", marginTop: 16 }}>
     <Note color={T.orange} title="Add income to see tax savings" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Income tab</Note>
@@ -576,33 +416,23 @@ export default function TaxContent(props) {
 
   {/* 6. Effective Tax Rates */}
   {calc.yearlyInc > 0 && (
-   <Sec title="Effective Tax Rates">
+   <Rise><Sec title="Effective Tax Rates">
     <Card>
-     <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr 1fr 1fr", gap: 0, fontSize: 11, color: T.textTertiary, fontWeight: 700, paddingBottom: 8, borderBottom: `1px solid ${T.separator}`, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase" }}>
-      <span style={{ display: "flex", alignItems: "center", textTransform: "none", letterSpacing: 0 }}>{InfoTip && <InfoTip text={TIPS.effective} />}</span>
-      <span style={{ textAlign: "right" }}>Federal</span>
-      <span style={{ textAlign: "right" }}>{taxState}</span>
-      <span style={{ textAlign: "right" }}>Combined</span>
-     </div>
-     <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr 1fr 1fr", gap: 0, padding: "10px 0", borderBottom: `1px solid ${T.separator}`, fontSize: 14 }}>
-      <span style={{ color: T.text, fontWeight: 600 }}>Before (renting)</span>
-      <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600 }}>{(fedEffBefore * 100).toFixed(1)}%</span>
-      <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600 }}>{(stEffBefore * 100).toFixed(2)}%</span>
-      <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700 }}>{(combBefore * 100).toFixed(1)}%</span>
-     </div>
-     <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr 1fr 1fr", gap: 0, padding: "10px 0", fontSize: 14 }}>
-      <span style={{ color: T.text, fontWeight: 600 }}>After (owning)</span>
-      <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600, color: T.green }}>{(fedEffAfter * 100).toFixed(1)}%</span>
-      <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600, color: T.green }}>{(stEffAfter * 100).toFixed(2)}%</span>
-      <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700, color: T.green }}>{(combAfter * 100).toFixed(1)}%</span>
+     <RateTiles T={T} wide={wide} items={[
+      { label: "Federal", before: fedEffBefore, after: fedEffAfter, digits: 1 },
+      hasStateIncomeTax && { label: taxState, before: stEffBefore, after: stEffAfter, digits: 2 },
+      hasStateIncomeTax && { label: "Combined", before: combBefore, after: combAfter, digits: 1, strong: true },
+     ].filter(Boolean)} />
+     <div style={{ fontSize: 11.5, color: T.textTertiary, lineHeight: 1.6, marginTop: 14, paddingTop: 12, borderTop: `1px solid ${T.separator}`, display: "flex", alignItems: "center", flexWrap: "wrap" }}>
+      Total tax divided by total income: the average across every bracket, not your top one.{InfoTip && <InfoTip text={TIPS.effective} />}
      </div>
     </Card>
-   </Sec>
+   </Sec></Rise>
   )}
 
   {/* 7. Adjusted Housing Expense walkdown — same component, same numbers as
       the Advanced disclosure under Payment Breakdown at the top of the app. */}
-  <Sec title="Adjusted Housing Expense">
+  <Rise><Sec title="Adjusted Housing Expense">
    <Card>
     <NetPaymentLadder
      T={T}
@@ -614,7 +444,7 @@ export default function TaxContent(props) {
      variant="full"
     />
    </Card>
-  </Sec>
+  </Sec></Rise>
 
   {/* 7b. Schedule E — owner-occupied rental (ADU or 2–4 unit primary).
       The borrower lives in part of the building and rents the rest, so the
