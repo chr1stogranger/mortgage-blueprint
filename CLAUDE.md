@@ -1242,5 +1242,7 @@ Work that no user would notice (refactors, fixes that restore the described beha
 - A purchase still has three states (both, tax only, neither): insurance is
   escrowed only along with tax, so the insurance switch follows tax out and
   brings tax back (`pickEscrow`). A refinance has both flags free.
+- The orange "Insurance not escrowed" note is gone except on Fix & Flip: the
+  pocket says it, and the escrow line adds that it still counts in DTI.
 - The payment card's ring tops out at `k` 1.2 (was 1.4): Chris found the card
   too tall beside the right column.

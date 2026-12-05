@@ -713,7 +713,7 @@ export default function CalculatorContent(props) {
   };
   const escrowPockets = !escrowAvail ? null : (
    <EscrowPockets T={T} fmt={fmt} lender={noPrice ? 0 : (calc.displayPayment || 0)} locked={escrowLockedBy} onPick={pickEscrow}
-    note={!isRefi && !escTax ? "Here insurance is escrowed only along with tax." : ""}
+    note={[!isRefi && !escTax ? "Here insurance is escrowed only along with tax." : "", (!escTax && dispTax > 0) || (!escIns && dispIns > 0) ? "What you pay yourself still counts in your DTI." : ""].filter(Boolean).join(" ")}
     bills={[{ k: "tax", label: "Property tax", short: "Tax", monthly: noPrice ? 0 : dispTax, color: T.orange, escrowed: escTax }, { k: "ins", label: "Home insurance", short: "Insurance", monthly: noPrice ? 0 : dispIns, color: INS_COLOR, escrowed: escIns }]}
     extras={noPrice ? [] : [{ label: "HOA", monthly: outHoa }]}
     inPayment={legendRows.filter((r) => r.value > 0.5 && !r.separate).map((r, i) => (i === 0 || /^[A-Z]{2,}/.test(r.label) ? r.label : r.label.toLowerCase()))} />
@@ -1469,7 +1469,9 @@ export default function CalculatorContent(props) {
    { key: "three-pct", show: !isRefi && loanType === "Conventional" && !calc.threePctPath && downPct >= 3 && downPct < 5, color: T.orange,
      title: "3% down needs HomeReady or a first-time buyer",
      body: `Conforming primary purchase, plus FTHB or income ≤ 80% of area median${calc.homeReadyLimit > 0 ? ` (${fmt(calc.homeReadyLimit)}/yr here)` : ""}. Or go to 5%.` },
-   { key: "escrow-off", show: (!escTax || !escIns) && loanType !== "FHA" && loanType !== "VA", color: T.orange,
+   // Only Fix & Flip keeps this note (Chris 2026-12-05): everywhere else the
+   // escrow card's "You pay this yourself" pocket already says it.
+   { key: "escrow-off", show: isFlip(loanType) && (!escTax || !escIns), color: T.orange,
      title: `${!escTax && !escIns ? "Escrow off" : !escTax ? "Taxes not escrowed" : "Insurance not escrowed"} · ${fmt(excludedEscrowAmt)}/mo ${!escTax && !escIns ? "tax + ins" : !escTax ? "tax" : "insurance"}`,
      body: isFlip(loanType) ? "Fix & Flip lenders don't escrow · paid separately" : "Paid separately · still counted in DTI" },
    { key: "escrow-required", show: loanType === "FHA" || loanType === "VA", color: T.blue,
