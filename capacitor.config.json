@@ -3,7 +3,7 @@
   "appName": "Mortgage Blueprint",
   "webDir": "dist",
   "ios": {
-    "contentInset": "automatic",
+    "contentInset": "never",
     "allowsLinkPreview": false,
     "scrollEnabled": true
   },
