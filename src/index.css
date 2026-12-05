@@ -428,11 +428,13 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
 .bp-pay.narrow .ps-cl { font-size: 10px; gap: 4px; }
 .bp-pay.narrow .ps-cl em { display: none; }
 .bp-pay.narrow .ps-cv { font-size: 13.5px; }
-.bp-pay.tiny .ps-chips { --gap: 4px; }
-.bp-pay.tiny .ps-chip { padding: 5px 4px 6px; }
-.bp-pay.tiny .ps-cl { font-size: 9px; gap: 3px; letter-spacing: -.01em; }
-.bp-pay.tiny .ps-cl > i { width: 5px; height: 5px; }
-.bp-pay.tiny .ps-cv { font-size: 12px; letter-spacing: -.02em; }
+.bp-pay .ps-chips.tight { --gap: 4px; }
+.bp-pay .ps-chips.tight .ps-chip { padding: 5px 4px 6px; }
+.bp-pay .ps-chips.tight .ps-cl { font-size: 9px; gap: 3px; letter-spacing: -.01em; }
+.bp-pay .ps-chips.tight .ps-cl > i { width: 5px; height: 5px; }
+/* six across on a big phone: the dot gives its room to the name (the bar keeps the color) */
+.bp-pay .ps-chips.tight[data-cols="6"] .ps-cl > i { display: none; }
+.bp-pay .ps-chips.tight .ps-cv { font-size: 12px; letter-spacing: -.02em; }
 .bp-pay .ps-cl span { overflow: hidden; text-overflow: ellipsis; }
 .bp-pay .ps-cv { white-space: nowrap; font-size: max(14px, calc(15px * var(--k, 1))); font-weight: 700; margin-top: 2px; color: var(--ps-ink); }
 .bp-pay .ps-chip u { display: block; height: 3px; border-radius: 2px; background: var(--ps-soft); margin-top: 5px; overflow: hidden; text-decoration: none; }

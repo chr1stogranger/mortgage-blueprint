@@ -315,9 +315,10 @@ function createShow(root) {
       ch.bar.style.width = (vals[i] / tot * 100 * clamp(ce)).toFixed(1) + "%";
     }
     // chips: one line when they fit (four always do), never more than two
-    const nCh = pcs.filter((pc, i) => !(vals[i] < 1 && pc.value < 1)).length, per = W < 470 ? 4 : Math.max(4, Math.floor((W + 8) / (102 * G.k)));
+    const nCh = pcs.filter((pc, i) => !(vals[i] < 1 && pc.value < 1)).length, per = W < 470 ? Math.max(4, Math.floor((W + 4) / 60)) : Math.max(4, Math.floor((W + 8) / (102 * G.k)));
     const cols = Math.max(1, nCh <= per ? nCh : Math.ceil(nCh / 2));
-    if (arcS.cols !== cols) { arcS.cols = cols; R.chips.style.setProperty("--cols", cols); }
+    if (arcS.cols !== cols) { arcS.cols = cols; R.chips.style.setProperty("--cols", cols); R.chips.dataset.cols = cols; }
+    R.chips.classList.toggle("tight", W < 470 && (W + 4) / cols < 80); // small type when a phone row is crowded
     // tick ring: drawn in behind the spark, then a slow wave keeps travelling it
     const wave = running ? hf : ((now / 5200) % 1.5) - 0.25, hr = hov.i >= 0 ? arcS.ranges[hov.i] : null;
     ticks.forEach((t, i) => {

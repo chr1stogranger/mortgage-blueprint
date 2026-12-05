@@ -559,11 +559,13 @@
   so it never floats in white space (Chris 2026-12-04). Behind it, the
   graph-paper grid and a very faint tint (round 6 strength; the stronger
   corner glows were "too aggressive"). The switch's selected pill is white.
-- **Chips fit one line, two at most** (Chris 2026-12-04): the four that are
-  always there (principal, interest, tax, insurance) share one row on any
-  phone; five or six (PMI, HOA) split 3 + 2 or 3 + 3. `--cols` is set in
-  `drawToday`; `.narrow` (under 470px) and `.tiny` (under 290px) tighten the
-  type. Test 320, 375 and 430 wide before changing chip sizes.
+- **Chips fit one line when they can, two at most** (Chris 2026-12-04):
+  the four that are always there (principal, interest, tax, insurance) share
+  one row on any phone. A phone row holds one chip per 60px (`per` in
+  `drawToday`): five across at 375 wide, six across at 430; six at 375 is
+  3 + 3, because six across there is 47px a chip and unreadable. A crowded
+  row gets the small type (`.tight`, under 80px a chip). Test 320, 375 and
+  430 wide with 4, 5 and 6 pieces before changing chip sizes.
 - **Over time:** blue = loan paid down, aqua = interest, mint / green =
   anything gained. Tax, insurance and HOA are a band each above the loan
   payment in the colors Today uses (orange, violet, slate; Chris 2026-12-04,
