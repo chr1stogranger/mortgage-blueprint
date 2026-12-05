@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { megabyteCounty, parseStreet, situsTerms, matchSitus, parseMegabyteBill, zillowTaxYear, taxYearLabel, billToFields, alamedaTerm, matchAlameda, parseAlamedaBill, contraCostaQuery, contraCostaApn, parseContraCostaBill, billFromReading, BILL_READING_SCHEMA } from "./taxBill.js";
+import { megabyteCounty, parseStreet, situsTerms, matchSitus, parseMegabyteBill, zillowTaxYear, taxYearLabel, billToFields, alamedaTerm, matchAlameda, parseAlamedaBill, contraCostaQuery, contraCostaApn, parseContraCostaBill, billFromReading, BILL_READING_SCHEMA, billNoteText, upsertBillNote, revertBillNote } from "./taxBill.js";
 
 const line = (code, desc, rate, total) => `
   <dl class="dl-horizontal">
@@ -238,5 +238,53 @@ describe("billFromReading (a dropped bill)", () => {
   });
   it("asks for every field, so a blank is a null and never left out", () => {
     expect(BILL_READING_SCHEMA.required.sort()).toEqual(Object.keys(BILL_READING_SCHEMA.properties).sort());
+  });
+});
+
+describe("the pull on the Notes page", () => {
+  const now = new Date(2026, 11, 4);
+  const bill = { source: "county", county: "Napa", year: 2026, situs: "12 OAK ST, NAPA CA", apn: "048-123-45", total: 10252.5, ratePct: 1.1315, fixed: 1200.5, taxable: 800000, billUrl: "https://example.test/bill",
+    lines: [{ desc: "PROP 13", rate: 1, total: 8000 }, { desc: "MOSQUITO", rate: 0, total: 24 }, { desc: "STORM WATER", rate: 0, total: 1176.5 }] };
+  const fields = billToFields(bill);
+  it("says what the bill said, line by line, and where it came from", () => {
+    expect(billNoteText(bill, fields, now)).toBe([
+      "Tax bill 2026-27 · 12 OAK ST, NAPA CA · APN 048-123-45",
+      "$10,252.50 a year · rate 1.1315% · fixed assessments $1,200.50 · taxable value $800,000",
+      "Fixed assessments: MOSQUITO $24.00; STORM WATER $1,176.50",
+      "Source: Napa County's bill, pulled Dec 4, 2026",
+      "https://example.test/bill",
+    ].join("\n"));
+  });
+  it("marks a listing record's fixed assessments as worked out, and a read bill as read", () => {
+    const z = { source: "zillow", year: 2025, situs: "2034 BEACH ST", total: 12000, assessed: 900000 };
+    const t = billNoteText(z, billToFields(z, { cityRatePct: 1.2 }), now);
+    expect(t).toContain("Tax record 2025 · 2034 BEACH ST");
+    expect(t).toContain("fixed assessments about $1,200 (worked out, not on the record)");
+    expect(t).not.toContain("rate ");
+    const u = { ...bill, source: "upload", fixed: null, ratePct: null, lines: [] };
+    const tu = billNoteText(u, billToFields(u), now);
+    expect(tu).toContain("read by software");
+    expect(tu).not.toContain("fixed assessments");
+    expect(tu).not.toContain("https://");
+    expect(billNoteText(null, null)).toBe("");
+  });
+  it("adds one block per bill, rewrites it on a second pull, and Undo takes it back", () => {
+    const mine = { id: "a", type: "text", text: "call the agent" };
+    const t1 = billNoteText(bill, fields, now);
+    const first = upsertBillNote([mine], t1, "n1");
+    expect(first.blocks).toEqual([mine, { id: "n1", type: "text", text: t1 }]);
+    const t2 = billNoteText(bill, fields, new Date(2026, 11, 9));
+    const second = upsertBillNote(first.blocks, t2, "n2");
+    expect(second.blocks).toHaveLength(2);
+    expect(second.blocks[1]).toEqual({ id: "n1", type: "text", text: t2 });
+    expect(revertBillNote(second.blocks, second.was, t2)[1].text).toBe(t1);
+    expect(revertBillNote(first.blocks, first.was, t1)).toEqual([mine]);
+  });
+  it("leaves a block the person has edited since", () => {
+    const t1 = billNoteText(bill, fields, now);
+    const { blocks, was } = upsertBillNote([], t1, "n1");
+    const edited = blocks.map((b) => ({ ...b, text: `${b.text}\nseller says the sewer line is paid off` }));
+    expect(revertBillNote(edited, was, t1)).toBe(edited);
+    expect(revertBillNote(blocks, null, t1)).toBe(blocks);
   });
 });

@@ -10,7 +10,8 @@ import { billToFields, parseStreet } from "./taxBill.js";
  *   enabled      the person may edit the tax fields
  *   cityRatePct  the Blueprint's own rate for the city (to estimate with)
  *   snapshot()   → the fields as they are now, kept for Undo
- *   apply(fields, bill) / restore(snapshot)  write to the scenario
+ *   apply(fields, bill) / restore(snapshot)  write to the scenario; apply
+ *                answers { noted } when it also kept the pull on the Notes page
  *
  * A bill in hand can be dropped in instead (`read(file)`, a PDF or a photo):
  * /api/tax-bill-read copies the figures off it. `canRead` is false until that
@@ -82,8 +83,8 @@ export function useTaxBill({ address, city, county, state, enabled, cityRatePct,
         const fields = billToFields(data, { cityRatePct: live.current.cityRatePct });
         if (!fields) return setSt({ where: at, status: "miss" });
         const before = live.current.snapshot?.() ?? null;
-        live.current.apply?.(fields, data);
-        return setSt({ where: at, status: "done", bill: data, fields, before });
+        const out = live.current.apply?.(fields, data);
+        return setSt({ where: at, status: "done", bill: data, fields, before, noted: !!out?.noted });
       }
       if (data.reason === "pick" && Array.isArray(data.candidates) && data.candidates.length) {
         return setSt({ where: at, status: "pick", candidates: data.candidates.slice(0, 6), county: data.county });
@@ -99,8 +100,8 @@ export function useTaxBill({ address, city, county, state, enabled, cityRatePct,
     const fields = billToFields(data, { cityRatePct: live.current.cityRatePct });
     if (!fields) return setSt({ where: at, status: "unread", why: "unclear" });
     const before = live.current.snapshot?.() ?? null;
-    live.current.apply?.(fields, data);
-    return setSt({ where: at, status: "done", bill: data, fields, before });
+    const out = live.current.apply?.(fields, data);
+    return setSt({ where: at, status: "done", bill: data, fields, before, noted: !!out?.noted });
   };
 
   const read = useCallback(async (file) => {
@@ -143,6 +144,6 @@ export function useTaxBill({ address, city, county, state, enabled, cityRatePct,
 
   return {
     canPull, status: cur.status, bill: cur.bill || null, fields: cur.fields || null, candidates: cur.candidates || [], pull, undo, canUndo: cur.status === "done" && !!cur.before,
-    canRead: canPull && canRead, read, confirm, why: cur.why || "",
+    canRead: canPull && canRead, read, confirm, why: cur.why || "", noted: !!cur.noted,
   };
 }

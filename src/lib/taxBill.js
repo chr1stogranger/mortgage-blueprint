@@ -382,3 +382,62 @@ export function billToFields(bill, { cityRatePct } = {}) {
   }
   return { sellerTaxes, fixed, ratePct: null, estimate: true };
 }
+
+// ── The pull, kept on the Notes page (Chris 2026-12-04) ──
+// Each pull by the loan officer leaves a text block on the scenario's Notes
+// page: what the bill said, the fixed assessments line by line, where it came
+// from and when. Figures only, a few hundred bytes; the file itself is never
+// kept. Pulling the same bill again rewrites its block instead of adding one.
+const usd2 = (n) => `$${Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const usd0 = (n) => `$${Math.round(Number(n)).toLocaleString("en-US")}`;
+
+/** The note for a pulled bill. Its first line names the bill and is how a
+ *  later pull of the same bill finds it. */
+export function billNoteText(bill, fields, now = new Date()) {
+  if (!bill || !fields) return "";
+  const day = now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const record = bill.source === "zillow";
+  const head = [record ? `Tax record ${bill.year || ""}`.trim() : `Tax bill ${taxYearLabel(bill.year)}`.trim(), bill.situs, bill.apn ? `APN ${bill.apn}` : ""].filter(Boolean).join(" · ");
+  const figures = [
+    `${usd2(bill.total)} a year`,
+    fields.ratePct ? `rate ${fields.ratePct.toFixed(4)}%` : "",
+    record
+      ? (fields.fixed !== null ? `fixed assessments about ${usd0(fields.fixed)} (worked out, not on the record)` : "")
+      : (bill.fixed != null ? `fixed assessments ${usd2(bill.fixed)}` : ""),
+    record ? (bill.assessed ? `assessed value ${usd0(bill.assessed)}` : "") : (bill.taxable ? `taxable value ${usd0(bill.taxable)}` : ""),
+  ].filter(Boolean).join(" · ");
+  const fixedLines = (Array.isArray(bill.lines) ? bill.lines : []).filter((l) => !(l.rate > 0) && l.total > 0).slice(0, 40);
+  const from = bill.source === "county" ? `${bill.county} County's bill`
+    : bill.source === "upload" ? "a bill added here, read by software (check it against the bill)"
+    : "the listing record's tax history";
+  return [
+    head,
+    figures,
+    fixedLines.length ? `Fixed assessments: ${fixedLines.map((l) => `${l.desc} ${usd2(l.total)}`).join("; ")}` : "",
+    `Source: ${from}, pulled ${day}`,
+    bill.source === "county" && bill.billUrl ? bill.billUrl : "",
+  ].filter(Boolean).join("\n");
+}
+
+const firstLine = (t) => String(t || "").split("\n")[0].trim();
+
+/** Put the note on the page: over the block for the same bill when there is
+ *  one, else at the end. `was` is what Undo needs to take it back. */
+export function upsertBillNote(blocks, text, id) {
+  const list = Array.isArray(blocks) ? blocks : [];
+  const head = firstLine(text);
+  if (!head) return { blocks: list, was: null };
+  const i = list.findIndex((b) => b?.type === "text" && firstLine(b.text) === head);
+  if (i >= 0) return { blocks: list.map((b, k) => (k === i ? { ...b, text } : b)), was: { id: list[i].id, text: list[i].text } };
+  return { blocks: [...list, { id, type: "text", text }], was: { id, text: null } };
+}
+
+/** Undo: the block goes, or gets back the text it had. A block the person
+ *  has edited since is left alone. */
+export function revertBillNote(blocks, was, text) {
+  const list = Array.isArray(blocks) ? blocks : [];
+  if (!was) return list;
+  const b = list.find((x) => x?.id === was.id);
+  if (!b || b.text !== text) return list;
+  return was.text === null ? list.filter((x) => x.id !== was.id) : list.map((x) => (x.id === was.id ? { ...x, text: was.text } : x));
+}

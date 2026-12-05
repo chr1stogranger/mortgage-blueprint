@@ -28,7 +28,7 @@ const usd = (n) => `$${Math.round(Number(n) || 0).toLocaleString("en-US")}`;
 
 export default function TaxBillPull({ T, taxBill, isRefi, compact = false }) {
   if (!taxBill?.canPull) return null;
-  const { status, bill, fields, candidates, pull, undo, canUndo, canRead, read, confirm, why } = taxBill;
+  const { status, bill, fields, candidates, pull, undo, canUndo, canRead, read, confirm, why, noted } = taxBill;
   const picker = useRef(null);
   const [over, setOver] = useState(false);
   const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 11, fontWeight: 600, fontFamily: FONT, color: T.blue, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 4, textDecoration: "none" };
@@ -101,6 +101,7 @@ export default function TaxBillPull({ T, taxBill, isRefi, compact = false }) {
           {read2
             ? ` Filled in above${isRefi ? "" : ", and as the seller's taxes in Side Notes"}.${upload ? ` ${fields.fixed === null || !fields.ratePct ? "The rest did not add up on the page, so it was left alone. " : ""}Read by software: check it against the bill.` : ""}`
             : ` ${fields.fixed !== null ? "The fixed assessments are worked out from the total, not read off a bill" : "This record does not show the fixed assessments"}: check them against ${whose} bill.`}
+          {noted ? " Kept on the Notes page." : ""}
         </div>
         <div style={{ display: "flex", gap: 12, marginTop: 4, flexWrap: "wrap" }}>
           {county && bill.billUrl && (

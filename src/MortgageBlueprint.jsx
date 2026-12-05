@@ -71,6 +71,7 @@ import { FLIP, isFlip, FLIP_MIN_FICO, normalizeFlip, flipSizing, flipInterest, f
 import { nextNewKeys, seenKey, NEW_SETTLE_MS } from "./lib/newTabs.js";
 import { useHomeInsurance } from "./lib/useHomeInsurance.js";
 import { useTaxBill } from "./lib/useTaxBill.js";
+import { billNoteText, upsertBillNote, revertBillNote } from "./lib/taxBill.js";
 import { SIDE_NOTES_DEFAULTS, normalizeSideNotes, escrowSchedule, supplementalEstimate, keyDates, pmiByDown, pmiDropOff } from "./lib/sideNotes.js";
 import MobileTabBar, { MOBILE_TAB_BAR_HEIGHT, useKeyboardOpen } from "./components/MobileTabBar.jsx";
 import { logTeamTap, setTeamTapContext } from "./lib/teamTap.js";
@@ -10465,22 +10466,39 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // where it can be read, else the listing record's tax history, which is
  // shown as an estimate. A typed figure still wins afterwards, and Undo puts
  // back what was there. Rules in lib/taxBill.js; the lookup is api/tax-bill.js.
+ // A loan officer's pull also leaves a block on this scenario's Notes page
+ // (figures, the fixed assessments line by line, source and date). Undo takes
+ // it back. Nobody else can write Notes, so their pulls leave nothing there.
+ const taxNoteRef = useRef(null);
  const taxBill = useTaxBill({
   address: propertyTBD ? "" : propertyAddress, city, county: propertyCounty, state: propertyState,
   enabled: !scenarioReadOnly && appMode === "blueprint",
   cityRatePct: (calc.autoTaxRate || 0) * 100,
   snapshot: () => ({ fixedAssessments, fixedAssessmentsAuto, taxRateLocked, taxBaseRateOverride, sellerTaxes: sideNotes.sellerTaxes, refiAnnualTax }),
-  apply: (f) => {
+  apply: (f, bill) => {
    if (f.fixed !== null) setFixedAssessmentsManual(f.fixed);
    if (f.ratePct) { setTaxRateLocked(false); setTaxBaseRateOverride(f.ratePct); }
    if (isRefi) setRefiAnnualTax(f.sellerTaxes);
    else setSideNotes(prev => normalizeSideNotes({ ...prev, sellerTaxes: f.sellerTaxes }));
+   taxNoteRef.current = null;
+   const text = isCloud && !isBorrower && !notesApi.readOnly && notesApi.status === "ready" ? billNoteText(bill, f) : "";
+   if (!text) return { noted: false };
+   const id = `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+   notesApi.update(n => {
+    const r = upsertBillNote(n.blocks, text, id);
+    taxNoteRef.current = { was: r.was, text };
+    return { ...n, blocks: r.blocks };
+   });
+   return { noted: true };
   },
   restore: (b) => {
    setFixedAssessments(b.fixedAssessments); setFixedAssessmentsAuto(b.fixedAssessmentsAuto);
    setTaxRateLocked(b.taxRateLocked); setTaxBaseRateOverride(b.taxBaseRateOverride);
    if (isRefi) setRefiAnnualTax(b.refiAnnualTax);
    else setSideNotes(prev => normalizeSideNotes({ ...prev, sellerTaxes: b.sellerTaxes }));
+   const note = taxNoteRef.current;
+   taxNoteRef.current = null;
+   if (note) notesApi.update(n => ({ ...n, blocks: revertBillNote(n.blocks, note.was, note.text) }));
   },
  });
  // ── PricePoint's Add to Blueprint (Chris 2026-12-04) ──

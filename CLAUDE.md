@@ -464,6 +464,16 @@
   Cost is a fraction of a cent a bill; the route allows 4 a minute per person
   and stops at 300 a day per warm instance. Never give the model a tool or let
   it decide a figure: it transcribes, the code checks.
+- **Each pull is kept on the Notes page (Chris 2026-12-04).** A loan
+  officer's pull, from any of the three sources, leaves one text block on the
+  open scenario's Notes page: the bill's year, address and parcel number, the
+  figures, the fixed assessments line by line where the bill itemizes them,
+  the source and the date (`billNoteText` in `src/lib/taxBill.js`). Pulling
+  the same bill again rewrites that block (matched by its first line); Undo
+  takes it back unless the block has been edited since. Figures only: never
+  store the file, which can carry the seller's name. Only someone who can
+  write Notes gets a block, so a borrower's or visitor's pull leaves none.
+  With "Visible to client" on, the client sees it like any other note.
 - Marin, San Francisco, Los Angeles and San Diego block automated lookups. Do
   not work around a CAPTCHA: those counties are what the dropped bill is for.
 
