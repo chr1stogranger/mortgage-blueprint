@@ -248,7 +248,7 @@ function createShow(root) {
     G.cy = Math.round(Math.max(G.R + 48 * k, room >= Ro ? 0 : room > 0 ? 40 + Math.sqrt(Ro * Ro - room * room) : Ro + 44));
     const h = Math.round(G.cy + G.R * 0.7072 + 15 * k);
     put(arcSvg, { width: W, height: h, viewBox: `0 0 ${W} ${h}` });
-    R.ctr.style.top = (G.cy - 12 * k) + "px"; R.num.style.fontSize = Math.round(54 * k) + "px"; comet.setAttribute("r", 5.5 * k);
+    R.ctr.style.top = (G.cy - 12 * k) + "px"; arcS.fs = 0; comet.setAttribute("r", 5.5 * k);
     const d = arcD(G.cx, G.cy, G.R, A0, A0 + SW);
     track.setAttribute("d", d); glint.setAttribute("d", d); glint.setAttribute("stroke-width", 9 * k);
     guide.setAttribute("d", arcD(G.cx, G.cy, G.R + 11 * k, A0, A0 + SW));
@@ -342,6 +342,9 @@ function createShow(root) {
     // centre
     const c = eo(seg(p, 0.12, 0.4)), H = hov.i >= 0 ? pcs[hov.i] : null;
     R.ctr.style.opacity = c; R.ctr.style.transform = `translate(-50%,-50%) translateZ(44px) scale(${0.9 + 0.1 * back(seg(p, 0.12, 0.5))})`;
+    // the total never runs into the arc: a long figure ($12,165 on a phone) steps the type down to fit inside the ring
+    const ems = [...money(P.total)].reduce((x, ch) => x + (ch === "," ? 0.3 : 0.6), 0), fs = Math.round(Math.min(54 * G.k, (2 * (RR - sw / 2) * 0.86 - 6) / ems));
+    if (arcS.fs !== fs) { arcS.fs = fs; R.num.style.fontSize = fs + "px"; }
     R.over.textContent = H ? H.label : (P.label || "Monthly payment");
     if (P.empty) { odo.clear(); R.num.textContent = "--"; arcS.rolled = false; }
     else if (p > 0 && !arcS.rolled) { arcS.rolled = true; odo(money(P.total), "", STILL ? 0 : 60); }
