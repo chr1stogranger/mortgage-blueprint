@@ -64,7 +64,7 @@ import Icon from "./Icon";
 import { CA_TAX_HUB_URL } from "./lib/seoPaths.js";
 import TaxSitePanel, { TAX_PANEL_MIN_W, TAX_PANEL_MAX_W, canFrameTaxSite, openTaxSitePanel } from "./components/TaxSitePanel.jsx";
 import SideNotesPanel, { SIDE_PANEL_MIN_W, SIDE_PANEL_MAX_W, SIDE_PANEL_W_KEY } from "./components/SideNotesPanel.jsx";
-import { isAio, normalizeAio, aioRate, aioCompare, aioMaxLtv } from "./lib/aio.js";
+import { isAio, normalizeAio, aioRate, aioCompare, aioMaxLtv, AIO_RULES } from "./lib/aio.js";
 import { FLIP, isFlip, FLIP_MIN_FICO, normalizeFlip, flipSizing, flipInterest, flipCash, flipExit } from "./lib/flip.js";
 import { nextNewKeys, seenKey, NEW_SETTLE_MS } from "./lib/newTabs.js";
 import { useHomeInsurance } from "./lib/useHomeInsurance.js";
@@ -8455,7 +8455,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // flip refinance's cash out goes back to the investor (lib/flip.js cashAdj).
   const cashToClose = (isRefi ? 0 : dp) + totalClosingCosts + totalPrepaidExp + payoffAtClosing - totalCredits + (flipSize ? flipSize.cashAdj : 0);
   const ficoMin = loanType === "FHA" ? 580 : loanType === "Jumbo" ? 700 : loanType === "VA" ? 580
-   : loanType === "DSCR" ? DSCR_RULES.minFico : flipOn ? FLIP_MIN_FICO : loanType === "Asset Qualifier" ? AQ_MIN_FICO : loanType === "HELOC" ? HELOC_RULES.minFico : 620;
+   : loanType === "DSCR" ? DSCR_RULES.minFico : aioOn ? AIO_RULES.minFico : flipOn ? FLIP_MIN_FICO : loanType === "Asset Qualifier" ? AQ_MIN_FICO : loanType === "HELOC" ? HELOC_RULES.minFico : 620;
   const ficoCheck = creditScore > 0 ? (creditScore >= ficoMin ? "Good!" : "Too Low") : "—";
   // 3% down conventional — two Fannie Mae paths, both 1-unit primary purchase
   // on a conforming (NOT high-balance) loan (Christo 2026-09-24):
@@ -8488,7 +8488,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // DSCR purchases top out at 80% LTV; the most generous asset program (UHM)
   // and a 1st + HELOC both reach 90% CLTV.
   // Fix & Flip: the deal sets the down payment, so there is no minimum to miss.
-  const minDPpct = flipOn ? 0 : aioOn ? 100 - aioMaxLtv(loanPurpose === "Purchase Investment") : loanType === "VA" ? 0 : loanType === "FHA" ? 3.5 : loanType === "Jumbo" ? 20
+  const minDPpct = flipOn ? 0 : aioOn ? 100 - aioMaxLtv(loanPurpose === "Purchase Investment", creditScore) : loanType === "VA" ? 0 : loanType === "FHA" ? 3.5 : loanType === "Jumbo" ? 20
    : loanType === "DSCR" ? Math.round((1 - DSCR_RULES.maxLtvPurchase) * 100)
    : loanType === "Asset Qualifier" || loanType === "HELOC" ? 10
    : threePctPath ? 3 : 5;
@@ -12819,7 +12819,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {tab === "refi3" && renderRefi3Section()}
 {/* ═══ INVESTMENT PROPERTY ═══ */}
 {tab === "aio" && isAio(loanType) && <AioContent {...{T, isDesktop, aio, setAio: scenarioReadOnly ? null : setAio, readOnly: scenarioReadOnly, canPrice: !isBorrower, view: aioView,
-  loanAmount: aioLoanAmt, homeValue: isRefi ? refiHomeValue : salesPrice, investment: aioInvestment, marketRate: aioMarket, isRefi, Card, Sec, Note}} />}
+  loanAmount: aioLoanAmt, homeValue: isRefi ? refiHomeValue : salesPrice, investment: aioInvestment, fico: creditScore, marketRate: aioMarket, isRefi, Card, Sec, Note}} />}
 {tab === "flipdeal" && isFlip(loanType) && !isRefi && <FlipDealContent {...{T, isDesktop, calc, flip, setFlip: isBorrower || scenarioReadOnly ? null : setFlip, readOnly: isBorrower || scenarioReadOnly,
   salesPrice, setSalesPrice, rate, setRate, creditScore, setCreditScore: setCreditScoreUi, propType, setPropType, PROP_TYPES, propertyAddress, setPropertyAddress,
   closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, processingFee, setProcessingFee, propertyState,

@@ -44,6 +44,21 @@ export const AIO_RULES = Object.freeze({
   flatMonths: 120,
   maxLtv: 80,
   maxLtvInvestment: 75,
+  // From the lender's wholesale rate sheet (published 2025-12-01, the newest
+  // one on file). It prices eligibility, not underwriting: it has no DTI,
+  // qualifying-payment or reserve rule, so none is set here.
+  rulesAsOf: "2025-12-01",
+  minFico: 700,             // the lowest score the sheet prices
+  highLtvFico: 720,         // the score a primary home needs to go past 80%
+  maxLtvHigh: 90,           // primary home, 720+, with one-time mortgage insurance
+  maxLine: 3000000,         // no pricing above it ($2.5M to $3M needs an exception)
+  exceptionLine: 2500000,
+  // One-time, borrower-paid mortgage insurance above 80%: % of the whole line.
+  // Rows: [LTV over, LTV to, [[score from, %], ...]].
+  upfrontMi: [
+    [80, 85, [[760, 0.43], [740, 0.47], [720, 0.5]]],
+    [85, 90, [[760, 0.56], [740, 0.71], [720, 0.86]]],
+  ],
 });
 
 export const AIO_TRENDS = [
@@ -113,8 +128,29 @@ export function aioRate({ aio, investment = false } = {}) {
 }
 const round3 = (n) => Math.round(n * 1000) / 1000;
 
-/** The most the line can be, by occupancy: a percent of the home's value. */
-export const aioMaxLtv = (investment) => (investment ? AIO_RULES.maxLtvInvestment : AIO_RULES.maxLtv);
+/**
+ * The most the line can be, as a percent of the home's value. An investment
+ * property stops at 75%. A primary home goes to 80%, and to 90% with a 720
+ * score (one-time mortgage insurance above 80%, `aioUpfrontMi`). With no
+ * score on file it is the 80% everyone gets.
+ */
+export const aioMaxLtv = (investment, fico = 0) =>
+  investment ? AIO_RULES.maxLtvInvestment
+    : num(fico) >= AIO_RULES.highLtvFico ? AIO_RULES.maxLtvHigh : AIO_RULES.maxLtv;
+
+/**
+ * The one-time mortgage insurance on a line above 80% of the home's value:
+ * { pct, amount }, charged on the whole line. Null at 80% or under, and null
+ * where the sheet has no price (over 90%, or a score under 720).
+ */
+export function aioUpfrontMi({ ltv, fico, line } = {}) {
+  const l = num(ltv), f = num(fico);
+  if (!(l > 80.005)) return null;
+  const row = AIO_RULES.upfrontMi.find(([over, to]) => l > over + 0.005 && l <= to + 0.005);
+  const tier = row && row[2].find(([from]) => f >= from);
+  if (!tier) return null;
+  return { pct: tier[1], amount: round2(num(line) * tier[1] / 100) };
+}
 
 /**
  * The rate for each of the 360 months. The index walks toward the trend's

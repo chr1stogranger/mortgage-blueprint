@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import { useWidth } from "../lib/useWidth.js";
-import { normalizeAio, aioSpan, aioMaxLtv, AIO_RULES, AIO_TRENDS, AIO_FREQS, AIO_COMP_TERMS } from "../lib/aio.js";
+import { normalizeAio, aioSpan, aioMaxLtv, aioUpfrontMi, AIO_RULES, AIO_TRENDS, AIO_FREQS, AIO_COMP_TERMS } from "../lib/aio.js";
 
 // ── All In One tab (Chris 2026-12-04) ──
 // The comparison simulator for the All In One loan type: a first-lien home
@@ -107,7 +107,7 @@ function PaydownChart({ T, years, hasComp }) {
 
 export default function AioContent({
   T, isDesktop, aio, setAio, readOnly, canPrice = true, view,
-  loanAmount = 0, homeValue = 0, investment = false, marketRate = 0, isRefi = false,
+  loanAmount = 0, homeValue = 0, investment = false, fico = 0, marketRate = 0, isRefi = false,
   Card, Sec, Note,
 }) {
   const [ref, width] = useWidth();
@@ -121,7 +121,8 @@ export default function AioContent({
   const comp = v.comp || null;
   const sim = v.sim || null;
   const ltv = homeValue > 0 && loanAmount > 0 ? (loanAmount / homeValue) * 100 : null;
-  const maxLtv = aioMaxLtv(investment);
+  const maxLtv = aioMaxLtv(investment, fico);
+  const mi = ltv != null && ltv <= maxLtv + 0.005 ? aioUpfrontMi({ ltv, fico, line: loanAmount }) : null;
   const leftover = a.deposits ? a.deposits - (a.spending || 0) : null;
   const priceOff = ro || !canPrice;
   const col = { display: "flex", flexDirection: "column", minWidth: 0 };
@@ -298,11 +299,34 @@ export default function AioContent({
   ) : null;
 
   const notes = (<>
-    {ltv != null && ltv > maxLtv + 0.005 && (
-      <Note color={T.orange} title={`Over ${maxLtv}% of the home's value`}>
-        The All In One goes to {maxLtv}% {investment ? "on an investment property" : "on a primary or second home"}. This loan is {ltv.toFixed(1)}%.
+    {fico > 0 && fico < AIO_RULES.minFico && (
+      <Note color={T.orange} title={`Credit score under ${AIO_RULES.minFico}`}>
+        The All In One starts at a {AIO_RULES.minFico} score. The score on this Blueprint is {fico}.
       </Note>
     )}
+    {ltv != null && ltv > maxLtv + 0.005 && (
+      <Note color={T.orange} title={`Over ${maxLtv}% of the home's value`}>
+        {investment
+          ? `The All In One goes to ${maxLtv}% on an investment property.`
+          : maxLtv < AIO_RULES.maxLtvHigh
+            ? `The All In One goes to ${maxLtv}% on a primary home, and to ${AIO_RULES.maxLtvHigh}% with a ${AIO_RULES.highLtvFico} score.`
+            : `The All In One goes to ${maxLtv}% on a primary home.`} This loan is {ltv.toFixed(1)}%.
+      </Note>
+    )}
+    {mi && (
+      <Note color={T.blue} title="One-time mortgage insurance above 80%">
+        About {usd(mi.amount)} at closing ({mi.pct.toFixed(2)}% of the line), paid once. There is no monthly mortgage insurance. It is not in Cash to Close yet: add it under Costs.
+      </Note>
+    )}
+    {loanAmount > AIO_RULES.maxLine ? (
+      <Note color={T.orange} title={`Over the ${usdK(AIO_RULES.maxLine)} maximum line`}>
+        The All In One stops at {usdK(AIO_RULES.maxLine)}. This line is {usd(loanAmount)}.
+      </Note>
+    ) : loanAmount > AIO_RULES.exceptionLine ? (
+      <Note color={T.orange} title={`A line over ${usdK(AIO_RULES.exceptionLine)} needs an exception`}>
+        Lines from {usdK(AIO_RULES.exceptionLine)} to {usdK(AIO_RULES.maxLine)} are approved case by case.
+      </Note>
+    ) : null}
     {ready && !paysOff && (
       <Note color={T.orange} title="The household spends what it brings in">
         {leftover <= 0

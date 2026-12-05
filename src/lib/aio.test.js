@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { AIO, isAio, AIO_RULES, normalizeAio, aioRate, aioRatePath, aioLimit, aioSimulate, aioCompLoan, aioCompare, aioSpan, aioMaxLtv } from "./aio.js";
+import { AIO, isAio, AIO_RULES, normalizeAio, aioRate, aioRatePath, aioLimit, aioSimulate, aioCompLoan, aioCompare, aioSpan, aioMaxLtv, aioUpfrontMi } from "./aio.js";
 
 const START = new Date(Date.UTC(2027, 0, 1));
 const flat = (rate) => Array(360).fill(rate);
@@ -25,6 +25,22 @@ describe("All In One: rate", () => {
   it("limits by occupancy", () => {
     expect(aioMaxLtv(false)).toBe(80);
     expect(aioMaxLtv(true)).toBe(75);
+  });
+  it("a primary home goes to 90% with a 720 score; an investment property never does", () => {
+    expect(aioMaxLtv(false, 719)).toBe(80);
+    expect(aioMaxLtv(false, 720)).toBe(90);
+    expect(aioMaxLtv(true, 800)).toBe(75);
+    expect(AIO_RULES.minFico).toBe(700);
+  });
+  it("one-time mortgage insurance above 80%, on the whole line", () => {
+    expect(aioUpfrontMi({ ltv: 80, fico: 780, line: 800000 })).toBeNull();
+    expect(aioUpfrontMi({ ltv: 85, fico: 725, line: 850000 })).toEqual({ pct: 0.5, amount: 4250 });
+    expect(aioUpfrontMi({ ltv: 85, fico: 745, line: 850000 }).pct).toBe(0.47);
+    expect(aioUpfrontMi({ ltv: 90, fico: 760, line: 900000 })).toEqual({ pct: 0.56, amount: 5040 });
+    expect(aioUpfrontMi({ ltv: 88, fico: 730, line: 880000 }).pct).toBe(0.86);
+    // No price: a score under 720, or past 90%.
+    expect(aioUpfrontMi({ ltv: 85, fico: 710, line: 850000 })).toBeNull();
+    expect(aioUpfrontMi({ ltv: 92, fico: 800, line: 920000 })).toBeNull();
   });
 });
 

@@ -814,11 +814,18 @@
   `CalculatorContent.jsx`) instead of a field and today's rate tiles. Leaving
   All In One puts the rate back on the market.
 - **Payment** is interest only on the loan at the starting rate (`pi`,
-  `refiNewPi`), no MI, APR reads the note rate. Minimum down is 20% (25%
-  investment), the simulator's limits. DTI still uses that interest-only
-  payment and the FICO floor is the default 620: the lender's qualifying
-  payment, credit and reserve rules were not in the resource center. Ask
-  Chris before changing either.
+  `refiNewPi`), no monthly MI, APR reads the note rate.
+- **Limits are the lender's wholesale rate sheet** (published 2025-12-01,
+  from Chris's email, loaded 2026-12-04; `AIO_RULES`, `aioMaxLtv`,
+  `aioUpfrontMi`): minimum score 700; a primary home to 80%, to 90% with a
+  720 score; an investment property to 75%; lines to $3M, an exception past
+  $2.5M. Above 80% there is one-time mortgage insurance (0.43% to 0.86% of
+  the line by score and LTV): the tab shows it in a note, it is not added to
+  Cash to Close. Refresh these when a newer sheet arrives.
+- **Not sourced yet:** the qualifying payment for DTI and the reserve rule.
+  The rate sheet says it is not the guidelines, and neither the emails nor
+  the resource center have them (they are in the lender's broker portal).
+  DTI still uses the interest-only payment. Ask Chris before changing it.
 - **The All In One tab** (`src/content/AioContent.jsx`, tab key `aio`, there
   while the loan type is All In One) is the comparison simulator: the
   household (deposits, how often, spending, savings moved in, a one-time
