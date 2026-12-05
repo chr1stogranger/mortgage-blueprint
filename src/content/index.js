@@ -22,3 +22,4 @@ export const VaResidualContent = lazyWithRetry(() => import("./VaResidualContent
 export const TeamContent = lazyWithRetry(() => import("./TeamContent"));
 export const CompareContent = lazyWithRetry(() => import("./CompareContent"));
 export const FlipDealContent = lazyWithRetry(() => import("./FlipDealContent"));
+export const AioContent = lazyWithRetry(() => import("./AioContent"));

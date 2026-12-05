@@ -24,6 +24,7 @@ import { pmiDropOff } from "../lib/sideNotes.js";
 import { downPctForLoan, unevenPct } from "../lib/loanLock.js";
 import { repayPillar, HELOC_RULES } from "../lib/nonQm.js";
 import { FLIP, isFlip } from "../lib/flip.js";
+import { isAio, AIO_RULES } from "../lib/aio.js";
 import { DscrPanel, AssetQualifierInputs, HelocPanel } from "../components/NonQmPanels.jsx";
 
 
@@ -258,7 +259,7 @@ export default function CalculatorContent(props) {
   rateAdj = 0, rateAdjReason = "", rateAdjSetAt = "", rateAdjs = null, setRateAdjustment, canAdjustRate = false, rateAdjLo = null,
   userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch,
   LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE,
-  nonQm = null, setNonQm = null, setTab = null, flip = null, setFlip = null,
+  nonQm = null, setNonQm = null, setTab = null, flip = null, setFlip = null, aio = null, setAio = null, aioView = null,
   getHighBalLimit, UNIT_COUNT,
   propType, setPropType, PROP_TYPES,
   subjectRentalIncome, setSubjectRentalIncome,
@@ -834,6 +835,30 @@ export default function CalculatorContent(props) {
   // officer's adjustment, APR) and whether it follows the market. Right:
   // today's rates as a 3 x 2 grid. Under 560px of card the panels stack.
   const TILE_LONG = { "30yr": "30yr fixed", "15yr": "15yr fixed" };
+  // All In One: the rate is not typed or picked off today's rates. It is the
+  // index plus the margin (lib/aio.js), set on the All In One tab.
+  const aioRatePanel = () => {
+   const r = (aioView && aioView.rate) || null;
+   const row = { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, padding: "3px 2px", fontSize: 12.5, lineHeight: 1.3, color: T.textSecondary, fontFamily: FONT };
+   const fig = { fontWeight: 600, color: T.text, whiteSpace: "nowrap" };
+   return (
+    <div ref={rateCardRef} style={{ display: "flex", flexWrap: "wrap", gap: "12px 22px", alignItems: "stretch", fontFamily: FONT }}>
+     <div style={{ background: T.subFoot, borderRadius: 12, padding: "11px 14px", minWidth: 150 }}>
+      <div style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary }}>Starting rate</div>
+      <div aria-label="Starting rate, index plus margin" style={{ fontSize: 22, fontWeight: 700, color: T.text, marginTop: 4 }}>{Number(rate).toFixed(3)}%</div>
+      <div style={{ fontSize: 11.5, color: T.textTertiary, marginTop: 2 }}>Variable · changes monthly</div>
+     </div>
+     <div style={{ flex: 1, minWidth: 200, display: "flex", flexDirection: "column", justifyContent: "center" }}>
+      {r && <>
+       <div style={row}><span>{AIO_RULES.indexName}</span><span style={fig}>{r.index.toFixed(3)}%</span></div>
+       <div style={row}><span>Margin, fixed for the life of the loan</span><span style={fig}>+{r.margin.toFixed(3)}%</span></div>
+       <div style={row}><span>Floor · lifetime cap</span><span style={fig}>{r.floor.toFixed(3)}% · {r.cap.toFixed(3)}%</span></div>
+      </>}
+      {setTab && <div style={{ marginTop: 6 }}><button type="button" onClick={() => setTab("aio")} style={linkBtn}>{setAio ? "Set the margin and run the comparison" : "See the comparison"}</button></div>}
+     </div>
+    </div>
+   );
+  };
   const rateTwoPanel = () => {
    const stacked = rateCardW > 0 && rateCardW < 560;
    // The rate panel is one more column the size of a rate tile, not a hero
@@ -1267,7 +1292,8 @@ export default function CalculatorContent(props) {
      }
      // Leaving Fix & Flip: its 10% (or the lender's quote) means nothing for
      // the new product, so go back to today's rate for it.
-     if (loanType === FLIP && v !== FLIP && applyMarketRate) {
+     // Leaving All In One is the same: its index + margin is not the new product's rate.
+     if (((loanType === FLIP && v !== FLIP) || (isAio(loanType) && !isAio(v))) && applyMarketRate) {
       const m = liveRates ? liveRateFor(liveRates, v, term) : null;
       applyMarketRate(m || 0); // 0: back on the market; the auto-apply lands it once rates load
      }
@@ -1277,6 +1303,9 @@ export default function CalculatorContent(props) {
      {isFlip(loanType) && flip && setFlip ? (
       // Fix & Flip runs in months, interest-only (lib/flip.js).
       <Sel label="Term" value={flip.months} onChange={v => setFlip({ months: parseInt(v) })} options={[6, 9, 12, 13, 18, 24].map(m => ({ value: m, label: `${m} Months` }))} req sm={!isDesktop} />
+     ) : isAio(loanType) ? (
+      // All In One is one product: a 30-year line (lib/aio.js).
+      <Sel label="Term" value={30} onChange={() => {}} options={[{ value: 30, label: "30-Year Line" }]} req sm={!isDesktop} />
      ) : <Sel label="Term" value={term} onChange={v => setTerm(parseInt(v))} options={[30, 25, 20, 15, 10, ...Array.from({length: 26}, (_, i) => 30 - i).filter(y => ![30, 25, 20, 15, 10].includes(y))].map(y => ({value: y, label: `${y} Year${y === 1 ? "" : "s"}`}))} req sm={!isDesktop} />}
     </div>
    </div>
@@ -1336,6 +1365,9 @@ export default function CalculatorContent(props) {
    { key: "flip-rate", show: !isRefi && isFlip(loanType), color: T.blue,
      title: "Fix & Flip rate: enter your lender's quote",
      body: calc.flip?.sizing ? "Interest-only, usually 10–13%. Points go in Costs." : "Interest-only, usually 10–13%. Add the rehab budget and after-repair value in the Fix & Flip workup to size the loan." },
+   { key: "aio-rate", show: isAio(loanType), color: T.blue,
+     title: "All In One: a 30-year line with checking built in",
+     body: "Interest only, on each day's balance. The rate is the index plus the margin and changes monthly. The payoff comparison is on the All In One tab." },
    { key: "nonqm-rate", show: loanType === "DSCR" || loanType === "Asset Qualifier", color: T.blue,
      title: `${loanType} rate: enter your lender's quote`,
      body: "Non-QM pricing isn't in the live rate feed. It usually runs 1.00–1.50% above conventional." },
@@ -1548,7 +1580,7 @@ export default function CalculatorContent(props) {
          <span style={{ fontSize: roomyDonut ? 14.5 : 13, fontWeight: 700, color: T.text, fontFamily: FONT }}>{(helocAlone ? calc.heloc.rate : (Number(rate) || 0)).toFixed(3)}%</span>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 6, fontSize: isDesktop ? (roomyDonut ? 12.5 : 11.5) : 10.5, color: T.textTertiary, fontFamily: FONT, marginTop: isDesktop ? 2 : 1 }}>
-         <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{helocAlone ? `HELOC · variable${calc.heloc.rateEstimated ? " · est." : ""}` : isFlip(loanType) && flip ? `${flip.months}-mo interest-only · ${loanType}` : `${term}-yr · ${loanType === "Conventional" ? "Conv." : loanType}`}</span>
+         <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{helocAlone ? `HELOC · variable${calc.heloc.rateEstimated ? " · est." : ""}` : isFlip(loanType) && flip ? `${flip.months}-mo interest-only · ${loanType}` : isAio(loanType) ? "30-yr line · interest-only · variable" : `${term}-yr · ${loanType === "Conventional" ? "Conv." : loanType}`}</span>
          {calc.apr > 0 && !helocAlone && <span style={{ whiteSpace: "nowrap" }}>APR {calc.apr.toFixed(2)}%</span>}
         </div>
        </div>
@@ -1753,7 +1785,7 @@ export default function CalculatorContent(props) {
       // Principal & Interest merged into one PITI-style line; the volatile
       // month-1 P-vs-I split lives behind the "Split" chevron below. Donut
       // keeps its two separate segments (Christo, 2026-07-07).
-      { label: "Principal & Interest", value: dispPI, color: T.blue, pi: true },
+      { label: isAio(loanType) ? "Interest" : "Principal & Interest", value: dispPI, color: T.blue, pi: !isAio(loanType) },
       // Escrow OFF still renders Tax + Insurance — dimmed and tagged "not
       // escrowed" — instead of deleting them. The borrower still owes them and
       // the underwriter still counts them in DTI, so hiding them was the wrong
@@ -2535,12 +2567,12 @@ export default function CalculatorContent(props) {
        directly below so changes flow naturally into the rate context. */}
    {isDesktop && priceCard}
    {isDesktop && renderAlerts(["down-min", "three-pct", "jumbo", "conv-over-limit", "escrow-off", "escrow-required"], { marginBottom: 12 })}
-   {renderAlerts(["dscr-occupancy", "dscr-refi", "investment", "nonqm-rate", "heloc-rate"], { marginBottom: isDesktop ? 12 : 8 })}
+   {renderAlerts(["dscr-occupancy", "dscr-refi", "investment", "aio-rate", "nonqm-rate", "heloc-rate"], { marginBottom: isDesktop ? 12 : 8 })}
    {/* With loan structure in Quick Start, Rate is the right column's last
        card, so it flexes to meet the payment card's bottom edge (Christo
        2026-10-12) and centers its row in the extra height. */}
    <Card style={isDesktop ? (loanStructureInQuickStart ? { marginBottom: 0, flex: 1 } : { marginBottom: 12 }) : { marginBottom: 8, padding: "10px 14px" }}>
-    {rateRow ? rateTwoPanel() : (<>
+    {isAio(loanType) ? aioRatePanel() : rateRow ? rateTwoPanel() : (<>
     <div style={{ display: "flex", gap: 12, alignItems: isDesktop ? "flex-start" : "flex-end", marginBottom: isDesktop ? 0 : 6 }}>
      <div style={{ flex: 1 }}>
       <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>

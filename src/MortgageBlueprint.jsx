@@ -64,6 +64,7 @@ import Icon from "./Icon";
 import { CA_TAX_HUB_URL } from "./lib/seoPaths.js";
 import TaxSitePanel, { TAX_PANEL_MIN_W, TAX_PANEL_MAX_W, canFrameTaxSite, openTaxSitePanel } from "./components/TaxSitePanel.jsx";
 import SideNotesPanel, { SIDE_PANEL_MIN_W, SIDE_PANEL_MAX_W, SIDE_PANEL_W_KEY } from "./components/SideNotesPanel.jsx";
+import { isAio, normalizeAio, aioRate, aioCompare, aioMaxLtv } from "./lib/aio.js";
 import { FLIP, isFlip, FLIP_MIN_FICO, normalizeFlip, flipSizing, flipInterest, flipCash, flipExit } from "./lib/flip.js";
 import { nextNewKeys, seenKey, NEW_SETTLE_MS } from "./lib/newTabs.js";
 import { useHomeInsurance } from "./lib/useHomeInsurance.js";
@@ -101,7 +102,7 @@ const IncomeSheet = lazyWithRetry(() => import("./IncomeSheet"));
 const DebtsSheet = lazyWithRetry(() => import("./DebtsSheet"));
 const AssetsSheet = lazyWithRetry(() => import("./AssetsSheet"));
 import { miRemoval } from "./lib/miRemoval.js";
-import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, AmortContent, SellContent, RentVsBuyContent, InvestContent, CostsContent, CalculatorContent, QualifyContent, TaxContent, Prop19Content, TeamContent, CompareContent, FlipDealContent } from "./content/index.js";
+import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, AmortContent, SellContent, RentVsBuyContent, InvestContent, CostsContent, CalculatorContent, QualifyContent, TaxContent, Prop19Content, TeamContent, CompareContent, FlipDealContent, AioContent } from "./content/index.js";
 import MyHomeTab from "./components/MyHomeTab";
 import LoanTimelineTab, { LoanTimelineChip, readLiveLoan } from "./components/LoanTimelineTab";
 import NotesTab, { useScenarioNotes } from "./components/NotesTab.jsx";
@@ -241,7 +242,7 @@ const MAX_DTI = { Conventional: 0.50, FHA: 0.57, Jumbo: 0.43, VA: 0.60, USDA: 0.
 // DSCR / Asset Qualifier / HELOC added 2026-10-21 (lib/nonQm.js). DSCR and
 // Asset Qualifier don't qualify on DTI at all; HELOC means 1st + HELOC on a
 // purchase and a standalone HELOC behind the current first on a refi.
-const LOAN_TYPES = ["Conventional", "FHA", "VA", "Jumbo", "USDA", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC"];
+const LOAN_TYPES = ["Conventional", "FHA", "VA", "Jumbo", "USDA", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC", "All In One"];
 // Per-scenario inputs for those products, persisted as one `nonQm` object.
 //   borrowerAge / householdSize / dependents / otherFinancedHomes → Asset Qualifier tests
 //   helocFirstLtv → 1st + HELOC split (first lien %, capped at 80)
@@ -1196,12 +1197,12 @@ function WorkspaceHost({ T, isDesktop, sidebarW, incomes, debts, otherIncome, re
 // for MobileTabBar on every keystroke) ═══
 // Core destinations that stay PINNED above the section index. These are real
 // tab switches (not in-page scrolls), in the order Christo specified.
-const CORE_TAB_KEYS = ["overview", "flipdeal", "timeline", "myhome", "refi", "refi3", "compare", "workspace", "learn", "team", "notes", "pipeline", "summary", "changes", "settings"];
+const CORE_TAB_KEYS = ["overview", "flipdeal", "aio", "timeline", "myhome", "refi", "refi3", "compare", "workspace", "learn", "team", "notes", "pipeline", "summary", "changes", "settings"];
 // ═══ MOBILE BOTTOM TAB BAR (2026-09-06) ═══
 // Five fixed slots, identical for every user and flow (no reflow, no dead
 // buttons). Everything else in TABS lives behind "More". Shared with the
 // desktop drawer's icon map so the More sheet and sidebar agree.
-const NAV_ICONS = { overview: "home", flipdeal: "clipboard", timeline: "activity", myhome: "key", setup: "clipboard", calc: "calculator", costs: "dollar", income: "banknote", debts: "credit-card", assets: "landmark", qualify: "check", tax: "bar-chart", amort: "trending-up", invest: "grid", rentvbuy: "scale", learn: "graduation-cap", workspace: "grid", compare: "bar-chart", team: "users", notes: "edit", pipeline: "activity", summary: "share", changes: "clock", settings: "settings", reo: "home", sell: "dollar", refi: "refresh-cw", refi3: "target", prop19: "landmark" };
+const NAV_ICONS = { overview: "home", flipdeal: "clipboard", aio: "landmark", timeline: "activity", myhome: "key", setup: "clipboard", calc: "calculator", costs: "dollar", income: "banknote", debts: "credit-card", assets: "landmark", qualify: "check", tax: "bar-chart", amort: "trending-up", invest: "grid", rentvbuy: "scale", learn: "graduation-cap", workspace: "grid", compare: "bar-chart", team: "users", notes: "edit", pipeline: "activity", summary: "share", changes: "clock", settings: "settings", reo: "home", sell: "dollar", refi: "refresh-cw", refi3: "target", prop19: "landmark" };
 // PricePoint takes the raised middle slot (Christo 2026-10-01); Learn moves
 // into the More sheet (moreSheetTabs picks up anything not on the bar).
 const BAR_TAB_KEYS = ["overview", "compare", "summary"];
@@ -1215,7 +1216,7 @@ const MOBILE_BAR_ITEMS = [
  { id: "more",       label: "More",       icon: "more-horizontal" },
 ];
 // Tabs where the sticky payment pill makes sense (numbers pages only).
-const STICKY_PILL_TABS = ["overview", "flipdeal", "compare", "refi", "refi3", "invest", "rentvbuy", "sell", "reo", "prop19"];
+const STICKY_PILL_TABS = ["overview", "flipdeal", "aio", "compare", "refi", "refi3", "invest", "rentvbuy", "sell", "reo", "prop19"];
 
 // Guided walk: the step a data-field anchor belongs to, and the step each
 // "done" key finishes. Keep in line with the ladder in guidedStep.
@@ -2122,6 +2123,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // the scenario; the price, rate and closing costs are the Blueprint's own.
  const [flip, setFlipRaw] = useState(() => normalizeFlip(null));
  const setFlip = (patch) => setFlipRaw(prev => normalizeFlip({ ...prev, ...patch }));
+ // All In One inputs (lib/aio.js): the household's deposits and spending, the
+ // line's margin and index, the traditional loan beside it. Saved with the scenario.
+ const [aio, setAioRaw] = useState(() => normalizeAio(null));
+ const setAio = (patch) => setAioRaw(prev => normalizeAio({ ...prev, ...patch }));
  const [prepaidDays, setPrepaidDays] = useState(15);
  const [coeDays, setCoeDays] = useState(30);
  const [debts, setDebts] = useState([]);
@@ -2926,7 +2931,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   salesPrice, downPct, loanLock, rate, rateCustom, rateAdjs, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, annualInsAuto, includeEscrow, escrowInsWaived, subjectRentalIncome,
   propTaxMode, taxBaseRateOverride, fixedAssessments, fixedAssessmentsAuto, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
-  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip,
+  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip, aio,
   prepaidDays, coeDays, closingMonth, closingDay, closingYear, propertyTaxesInstallment, sellersProratedTaxCredit, debts, married, taxState, appreciationRate, taxIncomeOverride,
   sellPrice, sellMortgagePayoff, sellCommission, sellTransferTaxCity,
   sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct, sellProration,
@@ -3090,6 +3095,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // Same rule for the flip deal: no key, a blank deal; undefined, keep it.
   if (!("flip" in s)) setFlipRaw(normalizeFlip(null));
   else if (s.flip !== undefined) setFlipRaw(normalizeFlip(s.flip));
+  if (!("aio" in s)) setAioRaw(normalizeAio(null));
+  else if (s.aio !== undefined) setAioRaw(normalizeAio(s.aio));
   if (s.prepaidDays !== undefined) setPrepaidDays(s.prepaidDays);
   if (s.coeDays !== undefined) setCoeDays(s.coeDays);
   if (s.closingMonth !== undefined) setClosingMonth(s.closingMonth);
@@ -4316,7 +4323,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  }, [salesPrice, downPct, loanLock, rate, rateCustom, rateAdjs, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, includeEscrow, escrowInsWaived, subjectRentalIncome, rentMode, unitRents, occupiedUnits,
   propTaxMode, taxBaseRateOverride, fixedAssessments, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
-  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip,
+  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip, aio,
   prepaidDays, coeDays, debts, married, taxState, appreciationRate, taxIncomeOverride, sellPrice, sellMortgagePayoff,
   sellCommission, sellTransferTaxCity, sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct,
   sellProration, sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned,
@@ -5401,7 +5408,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   setScenarioName(name);
   setSalesPrice(1000000); setDownPct(20); _setRateRaw(6.5); setRateCustom(false); setRateAdjs({}); setTerm(30);
   setLoanType("Conventional"); userLoanTypeRef.current = "Conventional"; setAutoJumboSwitch(false); setPropType("Single Family"); setLoanPurpose("Purchase Primary");
-  setNonQmRaw(NONQM_DEFAULTS); setFlipRaw(normalizeFlip(null));
+  setNonQmRaw(NONQM_DEFAULTS); setFlipRaw(normalizeFlip(null)); setAioRaw(normalizeAio(null));
   setCity("Alameda"); setPropertyState("California"); setHoa(0); setAnnualIns(defaultAnnualIns(1000000, "Single Family")); setAnnualInsAuto(true); setDiscountPts(0);
   setSellerCredit(0); setRealtorCredit(0); setEmd(0); setEmdPct(3); setEmdPaid(false); setDebts([]); setIncomes([]);
   setOtherIncome(0); setOtherIncome2(0); setAssets([]); setCreditScore(0); setCreditReport(null); setExtraPayment(0); setPayExtra(false);
@@ -5728,7 +5735,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const vaFF = s.loanType === "VA" ? baseLoan * 0.023 : 0;
   const loan = baseLoan + fhaUp + vaFF + (qFlip ? qFlip.holdback : 0);
   const n = (s.term || 30) * 12;
-  const pi = isFlip(s.loanType) && !s.isRefi ? loan * (s.rate || 6.5) / 1200 : calcPI(loan, s.rate || 6.5, s.term || 30); // shared engine (re-audit L-1, was inline dup)
+  const pi = (isFlip(s.loanType) && !s.isRefi) || isAio(s.loanType) ? loan * (s.rate || 6.5) / 1200 : calcPI(loan, s.rate || 6.5, s.term || 30); // shared engine (re-audit L-1, was inline dup)
   const qAutoRate = getAutoTaxRate(s.propertyState || propertyState, s.city || city);
   const qTaxRate = taxBaseRateOverride > 0 ? taxBaseRateOverride / 100 : qAutoRate;
   const qLP = s.loanPurpose || loanPurpose;
@@ -5739,7 +5746,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const ins = (s.annualIns || 1500) / 12;
   let mi = 0;
   if (s.loanType === "FHA") mi = loan * 0.0055 / 12;
-  else if (!["VA", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC"].includes(s.loanType) && ltv > 0.8) mi = loan * 0.005 / 12;
+  else if (!["VA", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC", "All In One"].includes(s.loanType) && ltv > 0.8) mi = loan * 0.005 / 12;
   const hoaM = s.hoa || 0;
   const monthlyPayment = pi + monthlyTax + ins + mi + hoaM + helocPmt;
   const totalInt = pi * n - loan;
@@ -7654,6 +7661,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // held back for draws, so the down payment is price − the money at closing,
   // and the loan is that advance plus the holdback.
   const flipOn = isFlip(loanType) && !isRefi;
+  // All In One (lib/aio.js): a first-lien line. Interest only, on what is
+  // owed; the rate (index + margin) is kept in the rate field by an effect.
+  const aioOn = isAio(loanType);
   const flipSize = flipOn ? flipSizing({ price: salesPrice, flip, state: propertyState, rate }) : null;
   const flipHoldback = flipSize ? flipSize.holdback : 0;
   const dp = flipSize ? flipSize.down : salesPrice * downPct / 100;
@@ -7681,7 +7691,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const loan = baseLoan + fhaUp + vaFundingFee + usdaFee + flipHoldback;
   const mr = rate / 100 / 12, np = term * 12;
   // Fix & Flip is interest-only on the whole loan from closing.
-  const pi = flipOn ? flipInterest({ loan, rate, months: 1 }).monthly : calcPI(loan, rate, term);
+  const pi = flipOn ? flipInterest({ loan, rate, months: 1 }).monthly : aioOn ? loan * rate / 1200 : calcPI(loan, rate, term);
   // ── Property Tax Calculator ──
   const autoTaxRate = getAutoTaxRate(propertyState, city);
   const taxRate = taxBaseRateOverride > 0 ? taxBaseRateOverride / 100 : autoTaxRate;
@@ -8478,7 +8488,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // DSCR purchases top out at 80% LTV; the most generous asset program (UHM)
   // and a 1st + HELOC both reach 90% CLTV.
   // Fix & Flip: the deal sets the down payment, so there is no minimum to miss.
-  const minDPpct = flipOn ? 0 : loanType === "VA" ? 0 : loanType === "FHA" ? 3.5 : loanType === "Jumbo" ? 20
+  const minDPpct = flipOn ? 0 : aioOn ? 100 - aioMaxLtv(loanPurpose === "Purchase Investment") : loanType === "VA" ? 0 : loanType === "FHA" ? 3.5 : loanType === "Jumbo" ? 20
    : loanType === "DSCR" ? Math.round((1 - DSCR_RULES.maxLtvPurchase) * 100)
    : loanType === "Asset Qualifier" || loanType === "HELOC" ? 10
    : threePctPath ? 3 : 5;
@@ -8599,7 +8609,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const adjustedHousingExpense = afterTaxPayment - monthlyPrinReduction;
   const netPostSaleExpense = adjustedHousingExpense - monthlyAppreciation;
   const refiNewMr = mr;
-  const refiNewPi = calcPI(refiNewLoanAmt, rate, term);
+  const refiNewPi = aioOn ? refiNewLoanAmt * rate / 1200 : calcPI(refiNewLoanAmt, rate, term);
   // Bill-first: the county reassessed at their purchase, so the actual annual
   // bill / 12 is the truth. refiTaxAssessedMode (bought in the last year — not
   // reassessed yet) falls back to the purchase-style estimate.
@@ -8802,7 +8812,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // Excluded per TILA: appraisal, title, escrow, recording, credit report, flood cert
   const aprFinanceCharges = (pointsCost || 0) + (fhaUp || 0) + (vaFundingFee || 0) + (usdaFee || 0) + (underwritingFee || 0) + (adminFee || 0) + (lenderWireFee || 0) + (processingFee || 0);
   // A business-purpose flip loan has no amortizing APR to show: it reads the note rate.
-  const apr = flipOn ? rate : calcAPR(loan, rate, term, aprFinanceCharges);
+  const apr = flipOn || aioOn ? rate : calcAPR(loan, rate, term, aprFinanceCharges);
   // No toggle (retired 2026-09-23): any positive amount is an extra payment.
   const extra = extraPayment > 0 ? extraPayment : 0;
   // Amortization engine extracted to lib/finance.js (audit M-1).
@@ -8913,6 +8923,22 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Down card's field in step, so every place that reads downPct agrees.
  // The Flip Deal tab exists only while the loan type is Fix & Flip.
  useEffect(() => { if (tab === "flipdeal" && !(isFlip(loanType) && !isRefi)) setTab("overview"); }, [tab, loanType, isRefi]);
+ // All In One (lib/aio.js): the rate is the index plus the margin, so the
+ // rate field follows them, and the line runs 30 years. The All In One tab
+ // exists only while the loan type is All In One.
+ const aioInvestment = loanPurpose === "Purchase Investment";
+ useEffect(() => {
+  if (!isAio(loanType) || scenarioReadOnly) return;
+  const r = aioRate({ aio, investment: aioInvestment }).rate;
+  if (Math.abs(r - Number(rate)) > 0.0005) setRate(r);
+  if (term !== 30) setTerm(30);
+ }, [loanType, aio.margin, aio.index, aioInvestment, rate, term, scenarioReadOnly]);
+ useEffect(() => { if (tab === "aio" && !isAio(loanType)) setTab("overview"); }, [tab, loanType]);
+ const aioLoanAmt = isRefi ? calc.refiNewLoanAmt : calc.loan;
+ const aioMarket = (liveRates && liveRateFor(liveRates, "Conventional", 30)) || 0;
+ const aioView = useMemo(
+  () => (isAio(loanType) ? aioCompare({ loan: aioLoanAmt, aio, investment: aioInvestment, marketRate: aioMarket }) : null),
+  [loanType, aioLoanAmt, aio, aioInvestment, aioMarket]);
  // Broker points typed in the Flip Deal tab are Costs' Originator Comp, kept
  // in step with the loan. The loan officer's device writes it; a borrower's
  // never does.
@@ -10130,6 +10156,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // Flip Deal: Kim Silverman's Fix & Flip intake form (Chris 2026-12-04),
   // there while the loan type is Fix & Flip.
   ...(isFlip(loanType) && !isRefi ? [["flipdeal","Flip Deal"]] : []),
+  // All In One: the comparison simulator, there while the loan type is All In One.
+  ...(isAio(loanType) ? [["aio","All In One"]] : []),
   // Loan timeline — only once Ops has saved a snapshot of this client's loan
   // in process (liveLoan). Leads and pre-approvals never see it.
   ...(liveLoan ? [["timeline","Loan timeline"]] : []),
@@ -12066,7 +12094,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 <TabIntro id={tab} />
 <Suspense fallback={null}>
 {/* ═══ CALCULATOR ═══ */}
-{tab === "calc" && <CalculatorContent {...{T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, flip, setFlip, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), taxBill, CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
+{tab === "calc" && <CalculatorContent {...{T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, flip, setFlip, aio, setAio, aioView, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), taxBill, CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
 {tab === "amort" && <AmortContent {...{T, isDesktop, calc, fmt, payExtra, setPayExtra, extraPayment, setExtraPayment: setExtraPaymentByUser, amortView, setAmortView, term, rate, salesPrice, appreciationRate, setAppreciationRate, isPulse, markTouched, Hero, Card, Inp, Tab, MRow, GuidedNextButton}} />}
 {/* ═══ COSTS ═══ */}
 {tab === "costs" && <CostsContent {...{T, isDesktop, calc, fmt, fmt2, isRefi, downPct, underwritingFee, setUnderwritingFee, processingFee, setProcessingFee, adminFee, setAdminFee, lenderWireFee, setLenderWireFee, discountPts, setDiscountPts, originatorComp, setOriginatorComp, appraisalFee, setAppraisalFee, creditReportFee, setCreditReportFee, floodCertFee, setFloodCertFee, mersFee, setMersFee, taxServiceFee, setTaxServiceFee, escrowFee, setEscrowFee: setEscrowFeeManual, courierFee, setCourierFee, loanTieInFee, setLoanTieInFee, notaryFee, setNotaryFee, envProtectionLien, setEnvProtectionLien, titleInsurance, setTitleInsurance: setTitleInsuranceManual, titleSearch, setTitleSearch, settlementFee, setSettlementFee, transferTaxCity, setTransferTaxCity, transferTaxSplit, setTransferTaxSplit, transferTaxCountySplit, setTransferTaxCountySplit, city, propertyState, propertyCounty, salesPrice, getTTCitiesForState, getTTForCity, recordingFee, setRecordingFee, ownersTitleIns, setOwnersTitleIns, homeWarranty, setHomeWarranty, hoa, hoaTransferFee, setHoaTransferFee, buyerPaysComm, setBuyerPaysComm, buyerCommPct, setBuyerCommPct, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, propertyTaxesInstallment, setPropertyTaxesInstallment, sellersProratedTaxCredit, setSellersProratedTaxCredit, annualIns, setAnnualIns: setAnnualInsManual, includeEscrow, setIncludeEscrow, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, setRefiNewEscrowIns: setRefiNewEscrowInsManual, lenderCredit, setLenderCredit, sellerCredit, setSellerCredit, sellerCreditPct, setSellerCreditPct, realtorCredit, setRealtorCredit, emd, setEmd, emdPct, setEmdPct, emdPaid, setEmdPaid, emdLocked, setEmdLocked, emdFlat, setEmdFlat, customFees, setCustomFees, hiddenFees, setHiddenFees, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton, skillLevel, isPulse, markTouched, ClusterContinue}} />}
@@ -12564,7 +12592,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    SKILL_PRESETS, showCompareHint, setShowCompareHint,
    /* Setup / core loan */
    salesPrice, setSalesPrice, downPct, setDownPct, downMode, setDownMode, loanLock, setLoanLock,
-   rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, loanType, setLoanType, nonQm, setNonQm, flip, setFlip, flipInSide: sideAllowed && isDesktop, flipReadOnly: isBorrower || scenarioReadOnly, openSideNotes: () => openSideNotes(), openFlipDeal: () => setTab("flipdeal"),
+   rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, loanType, setLoanType, nonQm, setNonQm, flip, setFlip, aio, setAio, aioView, flipInSide: sideAllowed && isDesktop, flipReadOnly: isBorrower || scenarioReadOnly, openSideNotes: () => openSideNotes(), openFlipDeal: () => setTab("flipdeal"),
    insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null,
    propType, setPropType, propTypes: PROP_TYPES, PROP_TYPES, UNIT_COUNT,
    loanPurpose, setLoanPurpose, loanTypes: LOAN_TYPES, LOAN_TYPES,
@@ -12790,6 +12818,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ 3-POINT REFI TEST ═══ */}
 {tab === "refi3" && renderRefi3Section()}
 {/* ═══ INVESTMENT PROPERTY ═══ */}
+{tab === "aio" && isAio(loanType) && <AioContent {...{T, isDesktop, aio, setAio: scenarioReadOnly ? null : setAio, readOnly: scenarioReadOnly, canPrice: !isBorrower, view: aioView,
+  loanAmount: aioLoanAmt, homeValue: isRefi ? refiHomeValue : salesPrice, investment: aioInvestment, marketRate: aioMarket, isRefi, Card, Sec, Note}} />}
 {tab === "flipdeal" && isFlip(loanType) && !isRefi && <FlipDealContent {...{T, isDesktop, calc, flip, setFlip: isBorrower || scenarioReadOnly ? null : setFlip, readOnly: isBorrower || scenarioReadOnly,
   salesPrice, setSalesPrice, rate, setRate, creditScore, setCreditScore: setCreditScoreUi, propType, setPropType, PROP_TYPES, propertyAddress, setPropertyAddress,
   closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, processingFee, setProcessingFee, propertyState,

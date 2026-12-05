@@ -797,6 +797,53 @@
   from Ops or a wider window are not news, and nothing is new for 2s after a
   file, client or scenario changes. Session only, not saved.
 
+## All In One loan type (Chris 2026-12-04, Phase 1)
+- **A loan type after HELOC**, purchase or refinance: a first-lien, 30-year
+  home equity line with a checking account built in. The name on screen is
+  "All In One", never the lender's. The math is one pure file,
+  `src/lib/aio.js` (`aioRate`, `aioRatePath`, `aioLimit`, `aioSimulate`,
+  `aioCompLoan`, `aioCompare`), pinned in `aio.test.js`. The rules come from
+  the lender's broker resource center and its comparison simulator, read
+  2026-12-04; the header of `aio.js` lists them.
+- **Rate = the 30-Day Average SOFR + a margin** (2.50 to 4.00, fixed for
+  life), floor 3.75% (4.75% investment), lifetime cap the starting rate + 6.
+  The index is `AIO_RULES.index` (3.93, read 2026-12-04) until one is typed
+  on the tab: update it when the published figure moves; never guess it. An
+  effect in `MortgageBlueprint.jsx` keeps the scenario's `rate` and `term`
+  (30) in step, so the Rate card shows a read-only panel (`aioRatePanel` in
+  `CalculatorContent.jsx`) instead of a field and today's rate tiles. Leaving
+  All In One puts the rate back on the market.
+- **Payment** is interest only on the loan at the starting rate (`pi`,
+  `refiNewPi`), no MI, APR reads the note rate. Minimum down is 20% (25%
+  investment), the simulator's limits. DTI still uses that interest-only
+  payment and the FICO floor is the default 620: the lender's qualifying
+  payment, credit and reserve rules were not in the resource center. Ask
+  Chris before changing either.
+- **The All In One tab** (`src/content/AioContent.jsx`, tab key `aio`, there
+  while the loan type is All In One) is the comparison simulator: the
+  household (deposits, how often, spending, savings moved in, a one-time
+  deposit and expense), the line (index, margin, where rates go) and the
+  traditional loan beside it (today's 30-year fixed until a rate is typed).
+  Stored on the scenario as `aio` (`normalizeAio`). **No made-up household
+  figures:** nothing is simulated until deposits are typed in. Anyone who can
+  edit the scenario types the household; only the loan officer sets the index
+  and margin (`canPrice`).
+- **The simulation is day by day:** deposits land on the balance on payday,
+  spending is spread across the month, interest is the day's balance × rate ÷
+  365, added up monthly and drafted from the line on the 21st. The limit
+  holds 10 years, then steps down 1/240th a month; a balance over it has to
+  be paid in (`forcedTotal`), which is the "household spends what it brings
+  in" note.
+- **The fair comparison stays on the page:** under the results, a note works
+  out the same leftover paid toward the traditional loan instead
+  (`aioCompare().same`). At a higher rate the All In One can cost more
+  interest than that; its case is that the money stays available. Don't
+  remove the note to make the product look better.
+- Not built yet: Texas homestead terms, matching the lender's simulator to
+  the dollar (theirs has its own pay-day conventions), the Refi Summary and
+  PDFs wording for an interest-only line, a live index feed, more than one
+  one-time deposit or expense.
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;

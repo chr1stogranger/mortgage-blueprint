@@ -9,7 +9,7 @@
 // (Workspace) is not news, and nothing is new while a file is loading in.
 
 export const ADDON_TABS = Object.freeze([
-  "flipdeal", "refi", "refi3", "reo", "sell", "invest", "rentvbuy", "prop19",
+  "flipdeal", "aio", "refi", "refi3", "reo", "sell", "invest", "rentvbuy", "prop19",
 ]);
 export const ADDON_SECTIONS = Object.freeze([
   "overview-refi", "overview-refi3", "overview-reo", "overview-seller", "overview-varesidual",
