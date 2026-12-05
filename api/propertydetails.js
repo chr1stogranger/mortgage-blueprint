@@ -530,6 +530,12 @@ export default async function handler(req, res) {
     const lotSize = d.lotAreaValue ? (d.lotAreaUnit === "acres" ? Math.round(d.lotAreaValue * 43560) : Math.round(d.lotAreaValue)) : null;
     const homeType = d.homeType || null;
     const taxAssessedValue = d.taxAssessedValue || null;
+    // Monthly HOA dues as the listing states them (PricePoint's Add to
+    // Blueprint carries them over). Null when the listing does not say:
+    // never a guess.
+    const hoaRaw = d.monthlyHoaFee ?? d.resoFacts?.hoaFeeTotal ?? null;
+    const hoaNum = typeof hoaRaw === "number" ? hoaRaw : parseFloat(String(hoaRaw ?? "").replace(/[^0-9.]/g, ""));
+    const hoaMonthly = Number.isFinite(hoaNum) && hoaNum > 0 && hoaNum < 20000 ? Math.round(hoaNum) : null;
     const datePosted = d.datePosted || d.dateSold || null;
 
     // Extract list price (critical for sold listings where search API doesn't include it).
@@ -632,6 +638,7 @@ export default async function handler(req, res) {
       lotSize,
       homeType,
       taxAssessedValue,
+      hoaMonthly,
       datePosted,
       lastSoldDate,
       // Listed → under contract. daysToPending is the real signal; daysToSold

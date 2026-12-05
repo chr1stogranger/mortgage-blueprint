@@ -192,6 +192,7 @@ function redfinPendingToListing(item, i) {
     city: a.city || "", state: a.state || "CA", zip,
     beds: h.beds || 0, baths: h.baths ?? h.fullBaths ?? 0, sqft,
     lotSqft: Number(h.lotSize?.amount) || 0,
+    hoaMonthly: Number(h.hoaDues?.amount) > 0 ? Math.round(Number(h.hoaDues.amount)) : null,
     yearBuilt: h.yearBuilt?.yearBuilt || null,
     propertyType: REDFIN_TYPES[h.propertyType] || "Single Family",
     listPrice: price, zestimate: null, soldPrice: null, soldDate: null,

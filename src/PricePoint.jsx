@@ -1148,6 +1148,8 @@ const TWO_COL_MAX = 1760;
 const TWO_COL_GAP = 16;
 const twoColRail = (w) => (w >= 1500 ? 460 : w >= 1180 ? 410 : 380);
 const TWO_COL_MAP_MIN = 220;
+// The split-view pane switches to the desktop views from this width.
+const PANE_DESKTOP_MIN = 600;
 
 // ── Photo Carousel ──
 // MODULE SCOPE ON PURPOSE (2026-07-19). This used to be declared inside
@@ -1210,7 +1212,7 @@ const PhotoCarouselBase = ({ photos, fallbackPhoto, badge, badgeColor, accent, p
       {contain && allPhotos[idx] && !isMapSlide && (
         <div aria-hidden style={{ position: "absolute", inset: -32, backgroundImage: `url(${JSON.stringify(allPhotos[idx])})`, backgroundSize: "cover", backgroundPosition: "center", filter: "blur(28px) brightness(0.62) saturate(1.15)" }} />
       )}
-      <img src={allPhotos[idx] || NO_PHOTO} alt={isMapSlide ? "Property location map" : ""} loading={idx === 0 ? "eager" : "lazy"} decoding="async"
+      <img key={allPhotos[idx] || "none"} className={isDesktop ? "pp-photo-in" : undefined} src={allPhotos[idx] || NO_PHOTO} alt={isMapSlide ? "Property location map" : ""} loading={idx === 0 ? "eager" : "lazy"} decoding="async"
         onClick={() => { if (isMapSlide && onMapOpen) onMapOpen(); else setZoomed(true); }}
         style={{ width: "100%", height: photoHeight || (IS_MOBILE ? "clamp(160px, calc(100vh - 625px), 400px)" : (isDesktop ? "100%" : 260)), objectFit: contain && !isMapSlide ? "contain" : "cover", display: "block", transition: "opacity 0.25s", cursor: "zoom-in", ...(contain ? { position: "relative" } : {}) }}
         onError={onPhotoError} />
@@ -1247,8 +1249,8 @@ const PhotoCarouselBase = ({ photos, fallbackPhoto, badge, badgeColor, accent, p
       {/* Prev / Next arrows */}
       {count > 1 && (
         <>
-          <button aria-label="Previous photo" onClick={() => go("prev")} style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", width: 32, height: 32, borderRadius: "50%", background: "rgba(0,0,0,0.45)", border: "none", color: "#fff", fontSize: 16, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)" }}><Icon name="chevron-left" size={16} /></button>
-          <button aria-label="Next photo" onClick={() => go("next")} style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 32, height: 32, borderRadius: "50%", background: "rgba(0,0,0,0.45)", border: "none", color: "#fff", fontSize: 16, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)" }}><Icon name="chevron-right" size={16} /></button>
+          <button className="pp-nav-btn" aria-label="Previous photo" onClick={() => go("prev")} style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", width: 32, height: 32, borderRadius: "50%", background: "rgba(0,0,0,0.45)", border: "none", color: "#fff", fontSize: 16, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)" }}><Icon name="chevron-left" size={16} /></button>
+          <button className="pp-nav-btn" aria-label="Next photo" onClick={() => go("next")} style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 32, height: 32, borderRadius: "50%", background: "rgba(0,0,0,0.45)", border: "none", color: "#fff", fontSize: 16, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)" }}><Icon name="chevron-right" size={16} /></button>
         </>
       )}
       {/* Dot indicators */}
@@ -1333,7 +1335,18 @@ const onKeyActivate = (fn) => (e) => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(e); }
 };
 
-export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlotId = null, navyBar = false, onRunNumbers, onBackToBlueprint, onOpenMarkets, realtorPartner, appMode, setAppMode, sidebarTab, sidebarTabKey, onTabChange, homeZip, soldPreset }) {
+export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = false, topBarSlotId = null, navyBar = false, onRunNumbers, onBackToBlueprint, onOpenMarkets, realtorPartner, appMode, setAppMode, sidebarTab, sidebarTabKey, onTabChange, homeZip, soldPreset }) {
+  // availW = the width PricePoint's parent gives it (the window minus the
+  // sidebar, or the split-view pane), which decides the two-column wide card.
+  // Not the root's own width: that is capped per view, and the cap depends on
+  // this. The split pane starts from a guess (half the window) so the first
+  // paint is already the right layout.
+  const [availW, setAvailW] = useState(() => (fill && typeof window !== "undefined" ? Math.round(window.innerWidth / 2) : 0));
+  // The split-view pane (`fill`) is a desktop surface too (Chris 2026-12-04):
+  // with PANE_DESKTOP_MIN of room it gets the desktop views, so the whole card
+  // sits on one screen beside Blueprint instead of a phone layout stretched
+  // wide. A pane dragged narrower than that falls back to the phone layout.
+  const isDesktop = shellDesktop || (fill && availW >= PANE_DESKTOP_MIN);
   // Run migration BEFORE any useState initializers read localStorage
   const [needsFreshFetch] = useState(() => migrateLocalStorage());
 
@@ -4194,8 +4207,42 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
   // The home on screen, as Blueprint should see it. Price = what the player
   // can already see: list price on For Sale; on a Sold card the sold price
   // only once it's revealed, else the list price (never the hidden answer).
+  // Add to Blueprint (Chris 2026-12-04): the home goes over with what the
+  // listing states: price, address, property type and the monthly HOA dues
+  // when the listing gives them (never a guess). Blueprint estimates the
+  // insurance from the price and type and looks up the tax bill itself.
+  const blueprintHome = (l, price) => l ? {
+    price: price || null, address: l.address || "", city: l.city || "", state: l.state || "", zip: l.zip || "",
+    propertyType: l.propertyType || "",
+    hoa: (l.zpid && propertyDetails[l.zpid]?.hoaMonthly) || l.hoaMonthly || null,
+  } : null;
+  const [bpAdded, setBpAdded] = useState(null);
+  useEffect(() => {
+    if (!bpAdded) return undefined;
+    const t = setTimeout(() => setBpAdded(null), 8000);
+    return () => clearTimeout(t);
+  }, [bpAdded]);
+  const addToBlueprint = (l, price) => {
+    const home = blueprintHome(l, price);
+    if (!home || !onRunNumbers) return;
+    const undo = onRunNumbers({ ...home, tab: "overview" });
+    setBpAdded({ address: home.address, hoa: home.hoa, undo: typeof undo === "function" ? undo : null });
+  };
+  // The button: a quiet link beside the listing link, or a pill on the card.
+  const renderAddToBlueprint = (l, price, variant = "pill") => {
+    if (!onRunNumbers || !l?.address) return null;
+    const link = variant === "link";
+    return (
+      <button className="pp-add-bp" onClick={() => addToBlueprint(l, price)} title="Bring this home's price, address, type and HOA dues into Blueprint"
+        style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0, cursor: "pointer", fontFamily: FONT, fontWeight: 700, whiteSpace: "nowrap",
+          ...(link ? { background: "none", border: "none", padding: 0, fontSize: 12, color: T.blue }
+            : { background: `${T.blue}12`, border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "7px 14px", fontSize: 12.5, color: T.blue }) }}>
+        <Icon name="home" size={13} /> Add to Blueprint
+      </button>
+    );
+  };
   const homeForBlueprint = () => {
-    const pick = (l, price) => l ? { price: price || null, address: l.address || "", city: l.city || "", state: l.state || "", zip: l.zip || "" } : null;
+    const pick = blueprintHome;
     const lp = (l) => (l?.listPrice && l.listPrice !== l.soldPrice ? l.listPrice : null);
     if (view === "live" || view === "livePicker") {
       const l = livePrediction || liveSearchListing || liveListings[liveIdx];
@@ -4245,12 +4292,8 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
   const wideFillRef = useRef(null);
   const ppRootRef = useRef(null);
   const [wideFillH, setWideFillH] = useState(null);
-  // availW = the width PricePoint's parent gives it (the window minus the
-  // sidebar), which decides the two-column wide card. Not the root's own
-  // width: that is capped per view, and the cap depends on this.
-  const [availW, setAvailW] = useState(0);
   // Two-column wide card: only with real room beside the sidebar.
-  const twoCol = isDesktop && !fill && availW >= TWO_COL_MIN;
+  const twoCol = isDesktop && availW >= TWO_COL_MIN;
   const [, setVpTick] = useState(0);
   useEffect(() => {
     const bump = () => setVpTick(t => t + 1);
@@ -4359,9 +4402,9 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
 
   const PillButton = useMemo(() =>
     function PillButton({ children, onClick, disabled, accent, secondary, tealAccent, style: s }) {
-      return <button onClick={onClick} disabled={disabled} style={{
+      return <button className="pp-cta" onClick={onClick} disabled={disabled} style={{
         width: "100%", padding: "14px", borderRadius: 9999, fontSize: 15, fontWeight: 700,
-        cursor: disabled ? "not-allowed" : "pointer", fontFamily: FONT, transition: "all 0.2s",
+        cursor: disabled ? "not-allowed" : "pointer", fontFamily: FONT,
         border: secondary ? `1px solid ${T.cardBorder}` : "none",
         background: disabled ? T.inputBg : tealAccent ? "linear-gradient(135deg, #38c6c6, #3B6BF5)" : accent ? "linear-gradient(135deg, #3B6BF5, #2B4FCE)" : secondary ? "transparent" : "linear-gradient(135deg, #3B6BF5, #2B4FCE)",
         color: disabled ? T.textTertiary : secondary ? T.textSecondary : "#fff",
@@ -4451,7 +4494,7 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
           {stat("Level", `Lv.${currentLevel.level}`, { sub: currentLevel.name, icon: currentLevel.icon, color: B.accent })}
           {stat("Wins", wins, { icon: "trophy", color: B.gold })}
           {stat("Hits", hits, { icon: "target", color: B.green })}
-          {roomy && stat("Badges", earnedBadges.length, { sub: `of ${badges.length}`, icon: "award", color: B.accent })}
+          {(roomy || availW >= 760) && stat("Badges", earnedBadges.length, { sub: `of ${badges.length}`, icon: "award", color: B.accent })}
           {stat("XP", xp.toLocaleString("en-US"), { sub: nextLevel ? `/ ${nextLevel.req.toLocaleString("en-US")}` : "max level" })}
         </div>
         {/* XP toward the next level: the bar's own bottom edge. */}
@@ -4781,7 +4824,7 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
       const pillBase = { height: pillH, borderRadius: 9999, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", boxSizing: "border-box", fontFamily: FONT };
       const liveMap = isForSale && MAP_ENABLED && cardMap;
       const mapPanel = (style) => mapUrl && (
-        <div style={{ position: "relative", borderRadius: 16, overflow: "hidden", border: `1px solid ${T.cardBorder}`, background: "#e8eef2", ...style }}>
+        <div className="pp-lift" style={{ position: "relative", borderRadius: 16, overflow: "hidden", border: `1px solid ${T.cardBorder}`, background: "#e8eef2", ...style }}>
           {liveMap ? (
             <Suspense fallback={null}>
               <div style={{ position: "absolute", inset: 0 }}>
@@ -4802,7 +4845,7 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
       // the map on a short window; the read card scrolls inside the rail, so
       // the page itself never does. ──
       if (twoCol) {
-        const box = { background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16 };
+        const box = { background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, boxShadow: "0 1px 2px rgba(11,37,69,0.05), 0 14px 32px -18px rgba(11,37,69,0.28)" };
         const tileH = 62;
         const tile = { ...pillBase, height: tileH, borderRadius: 14 };
         const priceReadEl = view === "live" && valuePool ? renderPriceRead(listing, valuePool, details, T) : null;
@@ -4875,6 +4918,7 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
                 {!priorCall && (
                   <div style={{ textAlign: "center", fontSize: 12, color: T.textSecondary, marginTop: 7, fontFamily: FONT, minHeight: 16, visibility: guess ? "visible" : "hidden" }}>{feedbackText}</div>
                 )}
+                {isForSale && showAddress && <div style={{ display: "flex", justifyContent: "center", marginTop: 10 }}>{renderAddToBlueprint(listing, displayLp)}</div>}
                 {showZillowLink && listing.detailUrl && (
                   <a href={listing.detailUrl.startsWith("http") ? listing.detailUrl : `https://www.zillow.com${listing.detailUrl}`} target="_blank" rel="noopener noreferrer"
                     style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "10px 16px", marginTop: 10, borderRadius: 10, border: `1px solid ${T.cardBorder}`, background: T.inputBg, textDecoration: "none", color: T.textSecondary, fontSize: 12, fontWeight: 600, fontFamily: FONT }}>
@@ -4901,7 +4945,9 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
       }
       // One column of room (900px up to the two-column switch): photo | map
       // across the top. The row never grows taller than a 4:3 photo, so a tall
-      // window can't stretch the photo box into a crop.
+      // window can't stretch the photo box into a crop. The split-view pane is
+      // tall and narrow, so there the row takes all the height that is left
+      // and shows the whole photo over a blurred copy of itself instead.
       const midW = Math.min(availW || 1060, 1060) - 32;
       const midMediaMax = availW ? Math.round((mapUrl ? (midW - WIDE_GAP) * 0.6 : midW) * 0.75) : undefined;
       return (
@@ -4909,13 +4955,13 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
         // to growing + page scroll): the media row takes the slack, and when
         // space runs out the remarks | signals row scrolls inside the panel.
         <div ref={wideFillRef} style={{ display: "flex", flexDirection: "column", minHeight: wideFillH || undefined, height: wideFillH >= WIDE_FILL_FIXED_MIN ? wideFillH : undefined }}>
-          <div className="pp-wide-media" style={{ display: "grid", gridTemplateColumns: mapUrl ? WIDE_COLS : "1fr", gap: WIDE_GAP, flex: "1 1 auto", minHeight: wideFillH ? WIDE_MEDIA_MIN : WIDE_MEDIA_H, maxHeight: midMediaMax && midMediaMax > WIDE_MEDIA_MIN ? midMediaMax : undefined }}>
-            <div style={{ position: "relative", borderRadius: 16, overflow: "hidden", border: `1px solid ${T.cardBorder}`, background: "#0d1424" }}>
-              <div style={{ position: "absolute", inset: 0 }}>{carousel(true)}</div>
+          <div className="pp-wide-media" style={{ display: "grid", gridTemplateColumns: mapUrl ? WIDE_COLS : "1fr", gap: WIDE_GAP, flex: "1 1 auto", minHeight: wideFillH ? WIDE_MEDIA_MIN : WIDE_MEDIA_H, maxHeight: !fill && midMediaMax && midMediaMax > WIDE_MEDIA_MIN ? midMediaMax : undefined }}>
+            <div className="pp-lift" style={{ position: "relative", borderRadius: 16, overflow: "hidden", border: `1px solid ${T.cardBorder}`, background: "#0d1424" }}>
+              <div style={{ position: "absolute", inset: 0 }}>{carousel(true, fill)}</div>
             </div>
             {mapPanel()}
           </div>
-          <div style={{ marginTop: WIDE_GAP, background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: "20px 24px 22px", flex: "0 1 auto", minHeight: 0, display: "flex", flexDirection: "column" }}>
+          <div className="pp-lift" style={{ marginTop: WIDE_GAP, background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: "20px 24px 22px", flex: "0 1 auto", minHeight: 0, display: "flex", flexDirection: "column" }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: T.textSecondary, textAlign: "center", marginBottom: 10, fontFamily: FONT }}>{labelOverrides?.guessLabel || "What do you think it sold for?"}</div>
             <div style={{ display: "grid", gridTemplateColumns: displayLp ? "repeat(3, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))", gap: 12 }}>
               {displayLp && (
@@ -4954,16 +5000,19 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
             {/* Address + who's already called it (names only, never numbers —
                 those unlock after you lock your own). */}
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div style={{ fontSize: 20, fontWeight: 700, color: T.text, letterSpacing: "-0.02em", fontFamily: FONT, flexShrink: 0 }}>{showAddress ? listing.address : resolveNeighborhood(listing)}</div>
+            <div style={{ fontSize: 20, fontWeight: 700, color: T.text, letterSpacing: "-0.02em", fontFamily: FONT, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{showAddress ? listing.address : resolveNeighborhood(listing)}</div>
+            {isForSale && showAddress && <div style={{ marginLeft: "auto" }}>{renderAddToBlueprint(listing, displayLp)}</div>}
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 3 }}>
+            <div style={{ fontSize: 13, color: T.textSecondary, fontFamily: FONT, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {showAddress ? `${resolveNeighborhood(listing)} · ${listing.city}, ${listing.state} ${listing.zip}` : `${listing.city}, ${listing.state} ${listing.zip}`}{showType && listing.propertyType ? ` · ${listing.propertyType}` : ""}
+            </div>
             {fieldPill && (
               <div style={{ marginLeft: "auto", flexShrink: 1, minWidth: 0, display: "inline-flex", alignItems: "center", gap: 4, color: T.textTertiary }}>
                 <Icon name="users" size={11} style={{ flexShrink: 0 }} />
                 <span style={{ fontSize: 11.5, fontWeight: 500, fontFamily: FONT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{fieldPill}</span>
               </div>
             )}
-            </div>
-            <div style={{ fontSize: 13, color: T.textSecondary, marginTop: 3, fontFamily: FONT }}>
-              {showAddress ? `${resolveNeighborhood(listing)} · ${listing.city}, ${listing.state} ${listing.zip}` : `${listing.city}, ${listing.state} ${listing.zip}`}{showType && listing.propertyType ? ` · ${listing.propertyType}` : ""}
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8, marginTop: 12 }}>
               {specs.map(([v, l], i) => (
@@ -5386,6 +5435,21 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
         .pp-vs-fill > div:first-child { flex: 1; margin-top: 0 !important; }
         .pp-rail-read > div { margin-top: 0 !important; flex-shrink: 0; }
         .pp-search-input::placeholder { color: var(--pp-ph, #6B7280) !important; opacity: 1 !important; font-weight: 400 !important; }
+        /* Desktop cards sit a little off the page; one soft, offset shadow. */
+        .pp-lift { box-shadow: 0 1px 2px rgba(11,37,69,0.05), 0 14px 32px -18px rgba(11,37,69,0.28); }
+        /* A photo settles in when it changes (the one authored motion). */
+        .pp-photo-in { animation: ppPhotoIn 0.55s cubic-bezier(0.16,1,0.3,1); }
+        @keyframes ppPhotoIn { from { opacity: 0.35; transform: scale(1.025); filter: blur(6px) } to { opacity: 1; transform: none; filter: none } }
+        @keyframes ppToastIn { from { opacity: 0; transform: translate(-50%, 14px) } to { opacity: 1; transform: translate(-50%, 0) } }
+        .pp-cta { transition: transform 0.18s cubic-bezier(0.16,1,0.3,1), filter 0.18s, box-shadow 0.18s; }
+        .pp-cta:not(:disabled):hover { transform: translateY(-1px); filter: brightness(1.06); }
+        .pp-cta:not(:disabled):active { transform: translateY(0) scale(0.985); }
+        .pp-add-bp { transition: background 0.15s, border-color 0.15s; }
+        .pp-add-bp:hover { text-decoration: underline; text-underline-offset: 3px; }
+        .pp-nav-btn { transition: background 0.15s, transform 0.18s cubic-bezier(0.16,1,0.3,1); }
+        .pp-nav-btn:hover { background: rgba(0,0,0,0.68) !important; transform: translateY(-50%) scale(1.08) !important; }
+        .pp-rail-read, .pp-scroll { scrollbar-width: thin; scrollbar-color: ${T.cardBorder} transparent; }
+        @media (prefers-reduced-motion: reduce) { .pp-photo-in, .pp-cta, .pp-nav-btn { animation: none; transition: none; } }
         @keyframes ppSpin { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }
         @keyframes ppFadeIn { from { opacity: 0 } to { opacity: 1 } }
         @keyframes ppSlideUp { from { opacity: 0; transform: translateY(24px) } to { opacity: 1; transform: translateY(0) } }
@@ -6329,6 +6393,71 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
             <>
               {PropertyCard({ listing: liveListings[liveIdx], guess: liveGuessInput, onGuessChange: handleLiveGuessInput, onGuess: handleLiveGuess, badge: "FOR SALE", badgeColor: T.red || "#e5484d", accentColor: T.red || "#e5484d", showExtras: true, showAddress: true, showLastSold: true, labelOverrides: { guessLabel: "Your Prediction", buttonLabel: "Lock In Prediction" }, guessPlaceholder: "Your price?", onShare: () => shareListing(liveListings[liveIdx]), fieldPill: liveFieldPill(liveListings[liveIdx]), priorCall: priorLiveCall(liveListings[liveIdx]), details: propertyDetails[liveListings[liveIdx]?.zpid] || null, isLoadingDetails: detailsLoading === liveListings[liveIdx]?.zpid, valuePool: liveListings })}
             </>
+          ) : livePrediction && isDesktop ? (
+            /* Desktop and the split-view pane (Chris 2026-12-04): the locked
+               call fills the screen like the card it came from. The whole
+               photo on top, taking the height that is left; the call, how it
+               sits against the list price, and what to do next under it. */
+            (() => { const lockedPhoto = (livePrediction.zpid && propertyDetails[livePrediction.zpid]?.photos?.[0]) || livePrediction.photo || NO_PHOTO; return (
+            <div ref={wideFillRef} style={{ maxWidth: 980, margin: "0 auto", display: "flex", flexDirection: "column", gap: WIDE_GAP, minHeight: wideFillH || undefined }}>
+              <div className="pp-lift" style={{ position: "relative", flex: "1 0 240px", borderRadius: 16, overflow: "hidden", border: `1px solid ${T.cardBorder}`, background: "#0d1424" }}>
+                <div aria-hidden style={{ position: "absolute", inset: -32, backgroundImage: `url(${JSON.stringify(lockedPhoto)})`, backgroundSize: "cover", backgroundPosition: "center", filter: "blur(28px) brightness(0.62) saturate(1.15)" }} />
+                <img className="pp-photo-in" src={lockedPhoto} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", display: "block" }} onError={onPhotoError} />
+                <div style={{ position: "absolute", top: 12, left: 12, display: "flex", alignItems: "center", gap: 6, background: "rgba(11,37,69,0.82)", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)", borderRadius: 8, padding: "5px 12px", fontSize: 11, fontWeight: 700, color: "#fff", fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase" }}>
+                  <Icon name="lock" size={12} /> Prediction locked
+                </div>
+                <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "56px 20px 16px", background: "linear-gradient(transparent, rgba(6,14,30,0.82))", color: "#fff", fontFamily: FONT, pointerEvents: "none" }}>
+                  <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.025em", lineHeight: 1.15 }}>{livePrediction.address || livePrediction.neighborhood || "Your call"}</div>
+                  <div style={{ fontSize: 13, color: "rgba(255,255,255,0.84)", marginTop: 4 }}>
+                    {[[livePrediction.city, livePrediction.state].filter(Boolean).join(", "), livePrediction.beds ? `${livePrediction.beds} bd` : null, livePrediction.baths ? `${livePrediction.baths} ba` : null, livePrediction.sqft > 0 ? `${Number(livePrediction.sqft).toLocaleString("en-US")} sf` : null].filter(Boolean).join(" · ")}
+                  </div>
+                </div>
+              </div>
+              <div className="pp-lift" style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: "20px 24px 18px", flexShrink: 0 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.5fr) repeat(3, minmax(0, 1fr))", gap: 8, alignItems: "stretch" }}>
+                  <div style={{ background: T.inputBg, border: `2px solid ${T.accent}`, borderRadius: 14, padding: "12px 16px", minWidth: 0 }}>
+                    <OverlineLabel>Your prediction</OverlineLabel>
+                    <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: "-0.03em", color: T.text, fontFamily: FONT, lineHeight: 1.1, whiteSpace: "nowrap" }}>{fmt(livePrediction.guess)}</div>
+                  </div>
+                  {[
+                    ["List price", livePrediction.listPrice ? fmt(livePrediction.listPrice) : "—", T.text],
+                    ["vs list", livePrediction.vsListPct ? (livePrediction.vsListPct >= 0 ? "+" : "") + livePrediction.vsListPct.toFixed(1) + "%" : "—", livePrediction.vsListPct >= 0 ? T.orange : T.green],
+                    ["Status", livePrediction.status === "pending" ? "Pending" : "Active", livePrediction.status === "pending" ? T.orange : T.green],
+                  ].map(([l, v, c]) => (
+                    <div key={l} style={{ background: T.inputBg, border: `1px solid ${T.cardBorder}`, borderRadius: 14, padding: "12px 14px", minWidth: 0, display: "flex", flexDirection: "column", justifyContent: "center" }}>
+                      <OverlineLabel>{l}</OverlineLabel>
+                      <div style={{ fontSize: 19, fontWeight: 700, letterSpacing: "-0.02em", color: c, fontFamily: FONT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v}</div>
+                    </div>
+                  ))}
+                </div>
+                {propCalls && propCalls.count >= 2 && <div style={{ marginTop: 12 }}>{renderCallsBoard(livePrediction.listPrice)}</div>}
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 8, margin: "14px 2px 14px", fontSize: 13, color: T.textSecondary, fontFamily: FONT, lineHeight: 1.5 }}>
+                  <Icon name="bell" size={14} style={{ color: T.accent, flexShrink: 0, marginTop: 3 }} />
+                  <span>
+                    {propCalls && propCalls.count >= 2
+                      ? `${propCalls.count} calls locked on this one. Closest to the sold price wins. We'll notify you when it closes.`
+                      : "You're the first call on this one. Send it to friends. Closest to the sold price wins. We'll notify you when it closes."}
+                  </span>
+                </div>
+                {renderNotifyCapture()}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+                  <PillButton onClick={() => shareLiveChallenge(livePrediction, liveListings[liveIdx])} accent style={{ height: 50, padding: "0 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                    <Icon name="send" size={16} /> Challenge a Friend
+                  </PillButton>
+                  <PillButton onClick={liveNextProperty} secondary style={{ height: 50, padding: "0 16px" }}>Next Property</PillButton>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 18, marginTop: 12, flexWrap: "wrap" }}>
+                  {renderAddToBlueprint(livePrediction, livePrediction.listPrice, "link")}
+                  {livePrediction.detailUrl && (
+                    <a href={livePrediction.detailUrl.startsWith("http") ? livePrediction.detailUrl : `https://www.zillow.com${livePrediction.detailUrl}`} target="_blank" rel="noopener noreferrer"
+                      style={{ display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none", color: T.textSecondary, fontSize: 12, fontWeight: 600, fontFamily: FONT }}>
+                      <Icon name="external-link" size={13} /> View full listing on {String(livePrediction.detailUrl).includes("redfin.com") ? "Redfin" : "Zillow"}
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+            ); })()
           ) : livePrediction ? (
             <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, overflow: "hidden", ...(isDesktop ? { maxWidth: 560, margin: "0 auto" } : {}) }}>
               <img src={livePrediction.photo || NO_PHOTO} alt="" style={{ width: "100%", height: isDesktop ? 240 : 160, objectFit: "cover", display: "block" }} onError={onPhotoError} />
@@ -7144,6 +7273,25 @@ export default function PricePoint({ T, isDesktop, FONT, fill = false, topBarSlo
             style={{ position: "absolute", top: 12, left: 12, zIndex: 3, display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 9999, border: `1px solid ${T.cardBorder}`, background: T.card, color: T.text, fontSize: 13, fontWeight: 600, fontFamily: FONT, cursor: "pointer", boxShadow: "0 2px 10px rgba(0,0,0,0.18)" }}>
             <Icon name="x" size={14} /> Close
           </button>
+        </div>
+      )}
+
+      {/* Add to Blueprint went through: what came over, and Undo. */}
+      {bpAdded && (
+        <div role="status" style={{ position: "fixed", left: "50%", bottom: MOBILE_TAB_BAR_HEIGHT + 20, transform: "translateX(-50%)", zIndex: 120, width: "max-content", maxWidth: "calc(100% - 32px)", boxSizing: "border-box",
+          display: "flex", alignItems: "center", gap: 12, padding: "10px 12px 10px 16px", borderRadius: 16, background: "#0B2545", color: "#fff", fontFamily: FONT,
+          boxShadow: "0 2px 6px rgba(6,14,30,0.18), 0 18px 40px -12px rgba(6,14,30,0.45)", animation: "ppToastIn 0.45s cubic-bezier(0.16,1,0.3,1)" }}>
+          <span style={{ width: 28, height: 28, borderRadius: 9999, background: "rgba(124,240,180,0.16)", color: "#7CF0B4", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon name="check" size={15} /></span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{bpAdded.address || "This home"} is in Blueprint</div>
+            <div style={{ fontSize: 12, color: "rgba(255,255,255,0.74)", marginTop: 1 }}>
+              Price, address, type{bpAdded.hoa ? `, HOA ${fmt(bpAdded.hoa)}/mo` : ""} and estimated insurance. Blueprint looks up the tax bill.
+            </div>
+          </div>
+          {bpAdded.undo && (
+            <button onClick={() => { bpAdded.undo(); setBpAdded(null); }} style={{ background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.28)", borderRadius: 9999, padding: "6px 12px", color: "#fff", fontSize: 12, fontWeight: 700, fontFamily: FONT, cursor: "pointer", flexShrink: 0 }}>Undo</button>
+          )}
+          <button aria-label="Dismiss" onClick={() => setBpAdded(null)} style={{ background: "none", border: "none", padding: 4, color: "rgba(255,255,255,0.7)", cursor: "pointer", display: "flex", flexShrink: 0 }}><Icon name="x" size={14} /></button>
         </div>
       )}
 

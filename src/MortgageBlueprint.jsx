@@ -10483,6 +10483,49 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    else setSideNotes(prev => normalizeSideNotes({ ...prev, sellerTaxes: b.sellerTaxes }));
   },
  });
+ // ── PricePoint's Add to Blueprint (Chris 2026-12-04) ──
+ // The home on PricePoint's screen comes into the open scenario: price,
+ // address, ZIP (and so the county), property type, and the HOA dues when the
+ // listing states them. Insurance goes back to the estimate for this price
+ // and type, and the tax bill is pulled for the address once it is in. With
+ // PricePoint in the split pane Blueprint stays where it is; full screen, it
+ // opens. Returns an undo that puts every field back.
+ const ppBillPullRef = useRef("");
+ const addHomeFromPricePoint = ({ price, state, city: toCity, zip, address, propertyType, hoa: hoaDues, tab: toTab }) => {
+  if (scenarioReadOnly) { setAppMode("blueprint"); return null; }
+  const before = { salesPrice, propertyState, city, propertyZip, propertyCounty, propertyAddress, addressInput, propertyTBD, propType, hoa, annualIns, annualInsAuto };
+  const z = zip && String(zip).length === 5 ? lookupZip(String(zip)) : null;
+  if (price) setSalesPrice(price);
+  if (z) { setPropertyState(z.state); setCity(z.city); setPropertyCounty(z.county); }
+  else { if (state) setPropertyState(state); if (toCity) setCity(toCity); }
+  if (zip) setPropertyZip(zip);
+  if (address) {
+   const newHome = address !== propertyAddress || propertyTBD;
+   setPropertyAddress(address); setAddressInput(address); setPropertyTBD(false);
+   const pt = { "Single Family": "Single Family", Condo: "Condo", Townhouse: "Townhouse" }[propertyType];
+   if (pt) setPropType(pt);
+   // The dues the listing states; a different home never keeps the last one's.
+   if (hoaDues > 0) setHoa(hoaDues); else if (newHome) setHoa(0);
+   if (!isRefi) setAnnualInsAuto(true);
+   ppBillPullRef.current = address;
+  }
+  const paneIsPricePoint = splitMode && splitApp === "pricepoint";
+  if (!paneIsPricePoint) setAppMode("blueprint");
+  setTab(toTab || "calc");
+  return () => {
+   ppBillPullRef.current = "";
+   setSalesPrice(before.salesPrice); setPropertyState(before.propertyState); setCity(before.city); setPropertyZip(before.propertyZip); setPropertyCounty(before.propertyCounty);
+   setPropertyAddress(before.propertyAddress); setAddressInput(before.addressInput); setPropertyTBD(before.propertyTBD);
+   setPropType(before.propType); setHoa(before.hoa); setAnnualInsAuto(before.annualInsAuto); setAnnualIns(before.annualIns);
+  };
+ };
+ useEffect(() => {
+  const want = ppBillPullRef.current;
+  if (!want || propertyTBD || propertyAddress !== want || !taxBill.canPull) return;
+  ppBillPullRef.current = "";
+  taxBill.pull();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [propertyAddress, propertyTBD, propertyCounty, taxBill.canPull]);
  // ── Side Notes: what the panel reads ──
  // Views of figures the Blueprint already has; the only stored inputs are
  // the few under sideNotes (lib/sideNotes.js).
@@ -13621,17 +13664,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      sidebarTab={ppSidebarTab}
      sidebarTabKey={ppSidebarTabCounter}
      onTabChange={setPpCurrentTab}
-     onRunNumbers={({ price, state, city, zip, address, tab: toTab }) => {
-      if (price) setSalesPrice(price);
-      if (state) setPropertyState(state);
-      if (city) setCity(city);
-      if (zip) setPropertyZip(zip);
-      // PricePoint's Blueprint button hands over the home itself too.
-      if (address) { setPropertyAddress(address); setAddressInput(address); setPropertyTBD(false); }
-      if (splitMode && splitApp === "blueprint") { /* Blueprint pane will react to state changes */ }
-      else { setAppMode("blueprint"); }
-      setTab(toTab || "calc");
-     }}
+     onRunNumbers={addHomeFromPricePoint}
      onBackToBlueprint={() => setAppMode("blueprint")}
      onOpenMarkets={() => setAppMode("markets")}
      homeZip={propertyZip}
@@ -13689,13 +13722,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        realtorPartner={realtorPartner}
        appMode={null}
        setAppMode={null}
-       onRunNumbers={({ price, state, city, zip }) => {
-        if (price) setSalesPrice(price);
-        if (state) setPropertyState(state);
-        if (city) setCity(city);
-        if (zip) setPropertyZip(zip);
-        setTab("calc");
-       }}
+       onRunNumbers={addHomeFromPricePoint}
        onBackToBlueprint={() => { closeSplit(); setAppMode("blueprint"); }}
        onOpenMarkets={() => { closeSplit(); setAppMode("markets"); }}
       />

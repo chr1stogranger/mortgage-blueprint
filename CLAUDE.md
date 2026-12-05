@@ -313,6 +313,35 @@
   full-width dashed bar. The empty table keeps its big button. The Fannie Mae
   3.4 import link (loan officers) sits on the right of that row.
 
+## PricePoint in the split pane, and Add to Blueprint (Chris 2026-12-04)
+- **The split-view pane is a desktop surface.** PricePoint in the right pane
+  (`fill`) used to be the phone layout stretched wide: a cropped strip of
+  photo and half a screen of nothing. It now decides by its own measured
+  width (`availW`): from `PANE_DESKTOP_MIN` (600px) it gets the desktop
+  views, the two-column card from `TWO_COL_MIN`, and the phone layout only
+  when the pane is dragged narrower. In the pane the photo | map row takes
+  all the spare height and shows the whole photo over a blurred copy
+  (`contain`); the full window keeps its 4:3 cap. The whole card fits one
+  screen beside Blueprint: never bring back a page scroll there.
+- **Prediction locked** on desktop and in the pane is a full-height screen
+  (the whole photo on top with the address on it; the call, list price, vs
+  list and status; Challenge a Friend | Next Property). Phones keep the
+  small card.
+- **Add to Blueprint** (`renderAddToBlueprint` / `blueprintHome` in
+  `PricePoint.jsx`, `addHomeFromPricePoint` in `MortgageBlueprint.jsx`): on a
+  For Sale card and on the locked screen. It fills the open scenario with the
+  price, address, ZIP (so the county), property type and the HOA dues **when
+  the listing states them** (`hoaMonthly` from `api/propertydetails.js` /
+  the Redfin rows; never a guess, and a different home never keeps the last
+  one's dues). Insurance goes back to the estimate for that price and type,
+  and the tax bill is pulled for the address (`useTaxBill`). In the split
+  pane Blueprint stays put and a toast offers Undo; full screen, Blueprint
+  opens. The tab bar's Blueprint button uses the same handler. It never makes
+  a new scenario (open question with Chris). "Multi Family" has no unit
+  count, so the property type is left alone.
+- Local testing: `vite.local.config.js` in a clone should answer non-GET
+  `/api/*` itself, or a test guess is written to the live board.
+
 ## Rate: follows the market, plus the loan officer's adjustment (2026-12-02)
 - The rate follows today's published rate for the loan type and term until
   someone types one (`rateCustom`, saved per scenario). A product tile puts it
