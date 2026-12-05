@@ -110,20 +110,26 @@
 - `gmailAuth.js` returns an `ms:`-prefixed Graph token for these LOs, and Ops' `/api/gmail` sends it through Outlook. Tokens stay under separate keys, so a leftover Gmail token can't send for an Outlook sign-in.
 - Live co-editing needs a Supabase session from `signInWithIdToken({ provider: 'azure' })`. The Supabase Azure provider is on (2026-11-15): client ID = the RealStack Entra app, Tenant URL left blank (= common, so any company plus personal accounts), secret "Supabase" in Entra expires 2028-11. Never set a Tenant URL, it would refuse every other tenant's tokens.
 
-## Google sign-in never picks the account for you (Chris 2026-12-05)
-- Chris kept landing in his personal Gmail on his phone: Google reuses
-  whichever account the browser last used, and Blueprint accepted it.
-- **"Continue with Google" always shows Google's account list**
-  (`GOOGLE_PICK` = `prompt: 'select_account'` on every `signInWithOAuth` in
-  `src/lib/supabaseClient.js`). Never remove it to save a tap.
+## Google sign-in always asks which account (Chris 2026-12-05)
+- Every Google sign-in through Supabase (`signInWithGoogle` in
+  `src/lib/supabaseClient.js`: page redirect, the framed popup, the native
+  app) sends `prompt=select_account` (`GOOGLE_PICK_ACCOUNT`), like Microsoft
+  already did. Without it Google signs a phone with one remembered account
+  straight back in: Chris signed in with a personal Gmail, signed out, even
+  deleted the account, and could not get to his Xpert account. Never drop it.
+- `AccountSheet` picks what to draw from sign-in state first (`view`), then
+  `phase`. `phase` outlives the state it was set under (the delete
+  confirmation after the account is gone), which drew a sheet with a title
+  and nothing under it. A new phase needs a `view` it maps to.
 - **A silent sign-back-in is only for the address that was signed in**
-  (`src/BlueprintAuth.jsx`): the lapsed session's email goes to Google as
+  (`src/BlueprintAuth.jsx`, Google One Tap, separate from the Supabase
+  sign-in above): the lapsed loan officer session's email goes to Google as
   `login_hint`, and a credential Google picked on its own (`select_by`
   contains "auto", `isAutoPick`) for any other address is dropped. The daily
   refresh of the stored sign-in writes it only when the email matches too.
-  An account the person taps themselves is always accepted.
-- A device already on the wrong account: sign out, then Continue with Google
-  and pick the right one.
+  Several of Chris's addresses are on the team, so a wrong pick would sign
+  in cleanly as the wrong one. A tap on Sign in turns auto-select off and
+  takes whichever account the person picks.
 
 ## Phone status bar on a home-screen install (Chris 2026-12-05)
 - `apple-mobile-web-app-status-bar-style` is **`default`, never
