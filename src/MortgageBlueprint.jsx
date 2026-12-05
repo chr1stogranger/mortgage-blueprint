@@ -1,3 +1,4 @@
+import { getUwmPmiRate } from "./lib/uwmPmi.js";
 import { FONT, MONO } from "./lib/fonts.js";
 import RefiSteps from "./components/RefiSteps.jsx";
 import { REFI_STEPS } from "./lib/refiSteps.js";
@@ -2210,6 +2211,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // LO-edited PMI chart: { [ltvBucket 97|95|90|85]: annual % }. Overrides the
  // Radian matrix for that LTV bucket (Christo 2026-07-05, PMI advanced chart).
  const [pmiChartOverrides, setPmiChartOverrides] = useState({});
+ // Which PMI card the auto rate reads: "radian" (Radian's 2021 card, the
+ // default) or "uwm" (UWM's own pricing, src/lib/uwmPmi.js; Chris 2026-12-04).
+ const [pmiSource, setPmiSource] = useState("radian");
  // LO's max DTI per loan type on this scenario, as percents (AUS caps a file lower).
  const [maxDtiOverrides, setMaxDtiOverrides] = useState({});
  // Tri-merge bureau scores + pull dates (lib/creditReport.js); null until entered.
@@ -2941,7 +2945,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   sellPrice, sellMortgagePayoff, sellCommission, sellTransferTaxCity,
   sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct, sellProration,
   sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned, sellLinkedReoId,
-  incomes, otherIncome, otherIncome2, assets, creditScore, creditScoreFrom, creditReport, pmiRateLocked, pmiRateOverride, pmiChartOverrides, maxDtiOverrides, vaFundingFeeLocked, vaFundingFeeOverride, extraPayment, payExtra: extraPayment > 0, debtFree, autoJumboSwitch,
+  incomes, otherIncome, otherIncome2, assets, creditScore, creditScoreFrom, creditReport, pmiRateLocked, pmiRateOverride, pmiChartOverrides, pmiSource, numBorrowers, maxDtiOverrides, vaFundingFeeLocked, vaFundingFeeOverride, extraPayment, payExtra: extraPayment > 0, debtFree, autoJumboSwitch,
   // Borrower roster travels with the scenario so a 2-borrower file (Arive
   // import, or a manually added co-borrower) reopens with both cards.
   numBorrowers, borrowerNames, otherIncomeItems,
@@ -3149,6 +3153,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (s.pmiRateLocked !== undefined) setPmiRateLocked(s.pmiRateLocked);
   if (s.pmiRateOverride !== undefined) setPmiRateOverride(s.pmiRateOverride);
   if (s.pmiChartOverrides !== undefined) setPmiChartOverrides(s.pmiChartOverrides || {});
+  setPmiSource(s.pmiSource === "uwm" ? "uwm" : "radian");
   // Always set: a scenario saved without one must not inherit the last scenario's cap.
   setMaxDtiOverrides(s.maxDtiOverrides || {});
   setCreditReport(s.creditReport || null);
@@ -7717,7 +7722,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const pmiLtvPct = ltv * 100;
   const pmiBucket = pmiLtvPct > 95 ? 97 : pmiLtvPct > 90 ? 95 : pmiLtvPct > 85 ? 90 : 85;
   const pmiChartRate = pmiChartOverrides && pmiChartOverrides[pmiBucket] > 0 ? pmiChartOverrides[pmiBucket] / 100 : 0;
-  const autoPmiRate = ltv > 0.80 ? (pmiChartRate || getPMIRate(ltv, creditScore)) : 0;
+  // The card behind the auto rate: Radian's (default) or UWM's, per scenario.
+  const pmiCardRate = (l) => pmiSource === "uwm"
+   ? getUwmPmiRate({ ltv: l, fico: creditScore, borrowers: numBorrowers, termYears: term, occupancy: loanPurpose === "Purchase Investment" ? "investment" : "primary" })
+   : getPMIRate(l, creditScore);
+  const autoPmiRate = ltv > 0.80 ? (pmiChartRate || pmiCardRate(ltv)) : 0;
   const pmiRate = (!pmiRateLocked && pmiRateOverride > 0) ? pmiRateOverride / 100 : autoPmiRate;
   const monthlyPMI = loanType === "Conventional" ? (baseLoan * pmiRate) / 12 : 0;
   // FHA MIP: own HUD schedule (not the Radian PMI matrix). Rate by base
@@ -8637,7 +8646,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     const bktPct = rLtv * 100;
     const bkt = bktPct > 95 ? 97 : bktPct > 90 ? 95 : bktPct > 85 ? 90 : 85;
     const chart = pmiChartOverrides && pmiChartOverrides[bkt] > 0 ? pmiChartOverrides[bkt] / 100 : 0;
-    const auto = chart || getPMIRate(rLtv, creditScore);
+    const auto = chart || pmiCardRate(rLtv);
     return (!pmiRateLocked && pmiRateOverride > 0) ? pmiRateOverride / 100 : auto;
    }
    if (loanType === "FHA") return getFHAMipRate(refiNewLoanAmt, rLtv);
@@ -8850,7 +8859,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ? calcTempBuydown(loan, rate, term, buydownType)
    : null;
   return {
-   dp, baseLoan, loan, fhaUp, vaFundingFee, autoVAFF, vaFFRate, usdaFee, ltv, pi, ins, yearlyTax, monthlyTax, pmiRate, autoPmiRate, monthlyPMI, monthlyMIP, fhaMipRate, usdaMI, monthlyMI,
+   dp, baseLoan, loan, fhaUp, vaFundingFee, autoVAFF, vaFFRate, usdaFee, ltv, pi, ins, yearlyTax, monthlyTax, pmiRate, autoPmiRate, pmiCardRate, monthlyPMI, monthlyMIP, fhaMipRate, usdaMI, monthlyMI,
    taxRate, autoTaxRate, taxableValue, baseTax, yearlyFixedAssess, effectiveTaxRate, exemption,
    housingPayment, displayPayment: finalDisplayPayment, escrowAmount, purchEscTax, purchEscIns, monthlyIncome, employmentMonthlyIncome: totalIncomeFromEntries, incomeRows, qualifyingIncome, reoPositiveIncome, reoNegativeDebt, reoPrimaryDebt, reoInvestmentNet, annualIncome, totalAssetValue: totalAssetValueAll, totalForClosing: totalForClosingAll, totalReserves, saleProceedsAsset, saleAfterOk, sellsAfterClosing, afterSale: afterSaleView,
    subjectRent75, investRentalOffset, multiUnitRentalIncome, effectiveHousingForDTI, isInvestment, isMultiUnitPrimary, isRentalPrimary, rentalUnits,
@@ -8927,7 +8936,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   sellPrice, sellMortgagePayoff, sellCommission, sellTransferTaxCity,
   sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct, sellProration,
   sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned, saleAfter, liveRates, sellLinkedReoId, hasSellProperty,
-  incomes, otherIncome, otherIncome2, assets, payExtra, extraPayment, creditScore, pmiRateLocked, pmiRateOverride, pmiChartOverrides, maxDtiOverrides, vaFundingFeeLocked, vaFundingFeeOverride,
+  incomes, otherIncome, otherIncome2, assets, payExtra, extraPayment, creditScore, pmiRateLocked, pmiRateOverride, pmiChartOverrides, pmiSource, numBorrowers, maxDtiOverrides, vaFundingFeeLocked, vaFundingFeeOverride,
   isRefi, reos, refiCurrentRate, refiCurrentBalance, refiCurrentPayment, refiRemainingMonths, refiCashOut,
   refiCurrentEscrow, refiCurrentMI, refiCurrentLoanType, refiHomeValue, refiOriginalAmount, refiOriginalTerm, refiPurpose,
   refiClosedDate, refiExtraPaid, refiAnnualTax, refiAnnualIns, refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiEscrowBalance, refiSkipMonths, refiNewLoanAmtOverride, insEffectiveDate, refiCurrentRateType, refiArmStartRate, refiArmAdjustedDate, refiArmCaps, refiArmView, refiLastPaymentDate, refiClosingPmtOverride, refiPayoffFees, refiCurPrinOverride, refiCurIntOverride,
@@ -10511,10 +10520,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     : `No monthly mortgage insurance on ${/^[AEIOU]/.test(loanType) ? "an" : "a"} ${loanType} loan.`,
    loan: miLoan, ltv: miLtv, rate: miRate, monthly: miMonthly,
    fico: creditScore > 0 ? creditScore : 700, ficoNote: creditScore > 0 ? null : "assumed until a score is entered",
-   rateNote: miKind !== "pmi" ? null : pmiCustom ? "your custom rate" : pmiChart(miLtv) ? "from your PMI chart" : "from the rate card",
+   rateNote: miKind !== "pmi" ? null : pmiCustom ? "your custom rate" : pmiChart(miLtv) ? "from your PMI chart" : pmiSource === "uwm" ? "from UWM's rate card" : "from the rate card",
    // What more down would save: purchases only, and not under a custom rate,
    // which is one number for this loan, not a card.
-   byDown: miKind === "pmi" && !isRefi && !pmiCustom ? pmiByDown({ price: salesPrice, rateFor: (l) => pmiChart(l) || getPMIRate(l, creditScore) }) : null,
+   byDown: miKind === "pmi" && !isRefi && !pmiCustom ? pmiByDown({ price: salesPrice, rateFor: (l) => pmiChart(l) || (calc.pmiCardRate ? calc.pmiCardRate(l) : getPMIRate(l, creditScore)) }) : null,
    // The row this loan sits in. Under 3% down there isn't one.
    curDown: miLtv > 0.9701 ? null : { 97: 3, 95: 5, 90: 10, 85: 15 }[miBucket(miLtv)],
    removal: miKind !== "none" ? miRemoval({ kind: miKind, ltv: miLtv, termYears: term }) : null,
@@ -12111,7 +12120,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 <TabIntro id={tab} />
 <Suspense fallback={null}>
 {/* ═══ CALCULATOR ═══ */}
-{tab === "calc" && <CalculatorContent {...{T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, flip, setFlip, aio, setAio, aioView, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), taxBill, CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
+{tab === "calc" && <CalculatorContent {...{T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, flip, setFlip, aio, setAio, aioView, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), taxBill, CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, pmiSource, setPmiSource, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
 {tab === "amort" && <AmortContent {...{T, isDesktop, calc, fmt, payExtra, setPayExtra, extraPayment, setExtraPayment: setExtraPaymentByUser, amortView, setAmortView, term, rate, salesPrice, appreciationRate, setAppreciationRate, isPulse, markTouched, Hero, Card, Inp, Tab, MRow, GuidedNextButton}} />}
 {/* ═══ COSTS ═══ */}
 {tab === "costs" && <CostsContent {...{T, isDesktop, calc, fmt, fmt2, isRefi, downPct, underwritingFee, setUnderwritingFee, processingFee, setProcessingFee, adminFee, setAdminFee, lenderWireFee, setLenderWireFee, discountPts, setDiscountPts, originatorComp, setOriginatorComp, appraisalFee, setAppraisalFee, creditReportFee, setCreditReportFee, floodCertFee, setFloodCertFee, mersFee, setMersFee, taxServiceFee, setTaxServiceFee, escrowFee, setEscrowFee: setEscrowFeeManual, courierFee, setCourierFee, loanTieInFee, setLoanTieInFee, notaryFee, setNotaryFee, envProtectionLien, setEnvProtectionLien, titleInsurance, setTitleInsurance: setTitleInsuranceManual, titleSearch, setTitleSearch, settlementFee, setSettlementFee, transferTaxCity, setTransferTaxCity, transferTaxSplit, setTransferTaxSplit, transferTaxCountySplit, setTransferTaxCountySplit, city, propertyState, propertyCounty, salesPrice, getTTCitiesForState, getTTForCity, recordingFee, setRecordingFee, ownersTitleIns, setOwnersTitleIns, homeWarranty, setHomeWarranty, hoa, hoaTransferFee, setHoaTransferFee, buyerPaysComm, setBuyerPaysComm, buyerCommPct, setBuyerCommPct, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, propertyTaxesInstallment, setPropertyTaxesInstallment, sellersProratedTaxCredit, setSellersProratedTaxCredit, annualIns, setAnnualIns: setAnnualInsManual, includeEscrow, setIncludeEscrow, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, setRefiNewEscrowIns: setRefiNewEscrowInsManual, lenderCredit, setLenderCredit, sellerCredit, setSellerCredit, sellerCreditPct, setSellerCreditPct, realtorCredit, setRealtorCredit, emd, setEmd, emdPct, setEmdPct, emdPaid, setEmdPaid, emdLocked, setEmdLocked, emdFlat, setEmdFlat, customFees, setCustomFees, hiddenFees, setHiddenFees, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton, skillLevel, isPulse, markTouched, ClusterContinue}} />}
@@ -12730,7 +12739,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    STATE_PROPERTY_TAX_RATES, CITY_TAX_RATES,
    /* PMI pill + advanced chart */
    pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride,
-   pmiChartOverrides, setPmiChartOverrides,
+   pmiChartOverrides, setPmiChartOverrides, pmiSource, setPmiSource,
    /* VA Funding Fee */
    vaUsage, setVaUsage, VA_USAGE,
    vaFundingFeeLocked, setVaFundingFeeLocked,

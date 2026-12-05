@@ -282,6 +282,7 @@ export default function CalculatorContent(props) {
   pmiRateLocked, setPmiRateLocked,
   pmiRateOverride, setPmiRateOverride,
   pmiChartOverrides, setPmiChartOverrides,
+  pmiSource = "radian", setPmiSource,
   annualIns, setAnnualIns, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode,
   refiNewEscrowTax, setRefiNewEscrowTax, refiNewEscrowIns, setRefiNewEscrowIns,
   hoa, setHoa,
@@ -2162,7 +2163,7 @@ export default function CalculatorContent(props) {
              ))}
              <div style={trStyle}>
               <span style={labStyle}>
-               PMI Rate ({pmiRateLocked ? "Radian matrix" : "custom"})
+               PMI Rate ({pmiRateLocked ? (pmiSource === "uwm" ? "UWM" : "Radian matrix") : "custom"})
                <button aria-label={pmiRateLocked ? "Unlock and edit" : "Lock value"} onClick={togglePmiLock} title={pmiRateLocked ? "Unlock to edit" : "Lock to auto-sync"}
                 style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "inline-flex", alignItems: "center" }}>
                 <Icon name={pmiRateLocked ? "lock" : "unlock"} size={12} style={{ color: pmiRateLocked ? T.textTertiary : T.blue }} />
@@ -2176,6 +2177,26 @@ export default function CalculatorContent(props) {
               <span style={labStyle}>Annual Premium</span>
               <span style={valStyle}>{fmt(monthlyMI * 12)}</span>
              </div>
+             {/* Which card the rate comes from: Radian's (default) or UWM's own
+                 pricing (lib/uwmPmi.js, Chris 2026-12-04). Choosing one drops a
+                 custom rate so the card's figure shows. */}
+             {setPmiSource && (() => {
+              const pick = (src) => { setPmiSource(src); if (!pmiRateLocked) { setPmiRateLocked(true); setPmiRateOverride(0); } };
+              return pmiSource === "uwm" ? (
+               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "8px 0 4px" }}>
+                <span style={{ fontSize: 12, color: T.textSecondary, display: "inline-flex", alignItems: "center", gap: 5 }}>
+                 <Icon name="check" size={12} style={{ color: T.blue }} />Using UWM's PMI
+                </span>
+                <button type="button" onClick={() => pick("radian")}
+                 style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 12, fontWeight: 600, color: T.blue, fontFamily: FONT }}>Use Radian's card</button>
+               </div>
+              ) : (
+               <div style={{ padding: "10px 0 4px" }}>
+                <button type="button" onClick={() => pick("uwm")}
+                 style={{ padding: "7px 16px", borderRadius: 9999, border: "none", background: T.cta || T.blue, color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Use UWM's PMI</button>
+               </div>
+              );
+             })()}
             </>
            );
           })()}
@@ -2216,7 +2237,7 @@ export default function CalculatorContent(props) {
                </div>
                {buckets.map((b) => {
                 const override = (pmiChartOverrides || {})[b.key] || 0;
-                const basePct = parseFloat((getPMIRate(b.ltv, score) * 100).toFixed(3));
+                const basePct = parseFloat(((calc.pmiCardRate ? calc.pmiCardRate(b.ltv) : getPMIRate(b.ltv, score)) * 100).toFixed(3));
                 const pctVal = override > 0 ? override : basePct;
                 const loanAmt = salesPrice * (1 - b.down / 100);
                 const monthly = (loanAmt * (pctVal / 100)) / 12;
@@ -2233,7 +2254,7 @@ export default function CalculatorContent(props) {
                 );
                })}
                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 5 }}>
-                <span style={{ fontSize: 9.5, color: T.textTertiary, fontFamily: FONT }}>Edited rates override the Radian matrix for that LTV bucket.</span>
+                <span style={{ fontSize: 9.5, color: T.textTertiary, fontFamily: FONT }}>Edited rates override {pmiSource === "uwm" ? "UWM's card" : "the Radian matrix"} for that LTV bucket.</span>
                 {anyOverride && (
                  <span onClick={() => setPmiChartOverrides({})} style={{ fontSize: 10, color: T.textTertiary, cursor: "pointer", textDecoration: "underline", fontFamily: FONT }}>Reset chart</span>
                 )}
@@ -2246,7 +2267,7 @@ export default function CalculatorContent(props) {
           <div style={{ fontSize: 10, color: T.textTertiary, marginTop: 8, lineHeight: 1.5 }}>
            {loanType === "FHA"
             ? "FHA charges MIP on every loan regardless of down payment. The annual rate is set by base loan amount and LTV (HUD schedule, eff. 3/1/2023): base loan over $726,200 → 0.70–0.75%, at or below → 0.50–0.55%. MIP runs the life of the loan unless LTV is 90% or below at origination (then 11 years). A 1.75% upfront MIP also applies, financed into the loan."
-            : "PMI required when LTV > 80%. Auto-cancels at 78% LTV (lender-initiated) or request removal at 80%. Rate from Radian matrix by LTV bucket and FICO score."}
+            : "PMI required when LTV > 80%. Auto-cancels at 78% LTV (lender-initiated) or request removal at 80%. Rate from " + (pmiSource === "uwm" ? "UWM's pricing by LTV, FICO, term (20 years or less is cheaper), number of borrowers and occupancy." : "Radian matrix by LTV bucket and FICO score.")}
           </div>
          </div>
         </div>
