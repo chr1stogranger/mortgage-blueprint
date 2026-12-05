@@ -25,6 +25,11 @@ import { downPctForLoan, unevenPct } from "../lib/loanLock.js";
 import { repayPillar, HELOC_RULES } from "../lib/nonQm.js";
 import { FLIP, isFlip } from "../lib/flip.js";
 import { isAio, AIO_RULES } from "../lib/aio.js";
+import PaymentShow from "../components/PaymentShow.jsx";
+import { amortPayment } from "../lib/payoffSim.js";
+
+// Dark mode, read off the theme: light type means a dark ground.
+const isDarkTheme = (T) => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(String(T && T.text || "").replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i, "#$1$1$2$2$3$3")); const r = m ? m.slice(1).map((h) => parseInt(h, 16)) : (String(T && T.text || "").match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(Number); return (r[0] * 299 + r[1] * 587 + r[2] * 114) / 1000 > 150; };
 import { DscrPanel, AssetQualifierInputs, HelocPanel } from "../components/NonQmPanels.jsx";
 
 
@@ -609,6 +614,9 @@ export default function CalculatorContent(props) {
   // borrower pays each month in every escrow mode. Tax / insurance that
   // aren't escrowed and HOA join the ring as their own segments, and the
   // mortgage payment sits small under the total whenever the two differ.
+  // Insurance is violet and HOA slate (Chris 2026-12-04: the green read as
+  // "good news" beside the mint that means money saved).
+  const INS_COLOR = T.purple || "#8B7BF0", HOA_COLOR = "#94A3B8";
   const outTax = !helocAlone && !escTax && dispTax > 0 ? dispTax : 0;
   const outIns = !helocAlone && !escIns && dispIns > 0 ? dispIns : 0;
   const outHoa = !helocAlone && hoa > 0 ? hoa : 0;
@@ -616,8 +624,8 @@ export default function CalculatorContent(props) {
   const ringSegs = [
    ...paySegs,
    ...(outTax ? [{ v: outTax, c: T.orange, l: "Tax" }] : []),
-   ...(outIns ? [{ v: outIns, c: T.green, l: "Insurance" }] : []),
-   ...(outHoa ? [{ v: outHoa, c: T.purple || T.blue, l: "HOA" }] : []),
+   ...(outIns ? [{ v: outIns, c: INS_COLOR, l: "Insurance" }] : []),
+   ...(outHoa ? [{ v: outHoa, c: HOA_COLOR, l: "HOA" }] : []),
   ];
   const ringProps = outsideTotal > 0
    ? { segments: ringSegs, total: calc.displayPayment + outsideTotal, label: "TOTAL MONTHLY", sub: `Mortgage ${fmt(calc.displayPayment)}` }
@@ -628,10 +636,10 @@ export default function CalculatorContent(props) {
   const bandOutside = [outTax ? `${fmt(outTax)} tax` : null, outIns ? `${fmt(outIns)} insurance` : null, outHoa ? `${fmt(outHoa)} HOA` : null].filter(Boolean);
   const bandNote = helocAlone || !bandOutside.length ? "" : `Mortgage ${fmt(calc.displayPayment)} + ${bandOutside.join(" + ")} paid yourself`;
   const legendRows = [
-    { label: "Principal", value: dispPrin, color: T.cyan || T.blue },
-    { label: "Interest",  value: dispPI - dispPrin, color: T.blue },
+    { k: "prin", label: "Principal", value: dispPrin, color: T.blue },
+    { k: "int", label: "Interest",  value: dispPI - dispPrin, color: T.cyan || "#38c6c6" },
     ...(escTax || outTax ? [{ label: "Tax",       value: dispTax, color: T.orange, separate: !escTax }] : []),
-    ...(escIns || outIns ? [{ label: "Insurance", value: dispIns, color: T.green, separate: !escIns }] : []),
+    ...(escIns || outIns ? [{ label: "Insurance", value: dispIns, color: INS_COLOR, separate: !escIns }] : []),
     ...(helocEscrow > 0 ? [{ label: "Escrow", value: helocEscrow, color: T.orange }] : []),
     ...(dispMI > 0 ? [
       { label: loanType === "FHA" ? "MIP" : "PMI", value: dispMI, color: T.red },
@@ -640,8 +648,36 @@ export default function CalculatorContent(props) {
     // HOA (and tax / insurance when not escrowed) is paid outside the
     // mortgage, so its row carries the "separate" tag, but it is still in
     // the ring and the all-in total (Christo 2026-11-30).
-    ...(hoa > 0 ? [{ label: "HOA", value: hoa, color: T.purple || T.blue, separate: true }] : []),
+    ...(hoa > 0 ? [{ label: "HOA", value: hoa, color: HOA_COLOR, separate: true }] : []),
   ];
+  // The payment card (components/PaymentShow.jsx). Over time needs a plain
+  // amortizing first mortgage: the loan is read back off this month's
+  // interest, and the view is offered only when the level payment for that
+  // loan is the payment shown. Interest-only, a HELOC beside it, a buydown
+  // year or a flip fail that test and keep Today only.
+  const showRate = helocAlone ? 0 : (Number(rate) || 0);
+  const showLoan = showRate > 0 ? (dispPI - dispPrin) / (showRate / 1200) : 0;
+  const showMonths = Math.round((Number(term) || 0) * 12);
+  const showTimeOk = !noPrice && !helocAlone && !(helocPmt > 0) && !isFlip(loanType) && !isAio(loanType)
+    && showLoan > 0 && showMonths >= 12 && Math.abs(amortPayment(showLoan, showRate, showMonths) - dispPI) < 1.5;
+  const showValue = isRefi ? (calc.refiNewLTV > 0 ? showLoan / calc.refiNewLTV : 0) : (Number(salesPrice) || 0);
+  const showMi = !(dispMI > 0) ? null
+    : loanType === "FHA" ? (showValue > 0 && showLoan / showValue <= 0.9 ? { monthly: dispMI, mode: "months", months: 132 } : { monthly: dispMI, mode: "life" })
+    : loanType === "USDA" ? { monthly: dispMI, mode: "life" }
+    : showValue > 0 ? { monthly: dispMI, mode: "ltv", value: showValue } : { monthly: dispMI, mode: "life" };
+  const showTotal = (calc.displayPayment || 0) + outsideTotal;
+  const showOtherParts = [dispTax > 0 && (escTax || outTax) ? "TAX" : null, dispIns > 0 && (escIns || outIns) ? "INSURANCE" : null, outHoa ? "HOA" : null].filter(Boolean);
+  const showProduct = helocAlone ? `HELOC · variable${calc.heloc.rateEstimated ? " · est." : ""}` : isFlip(loanType) && flip ? `${flip.months}-mo interest-only · ${loanType}` : isAio(loanType) ? "30-yr line · interest-only · variable" : `${term}-yr · ${loanType === "Conventional" ? "Conv." : loanType}`;
+  const showProps = {
+    pieces: legendRows.filter((r) => r.value > 0.5).map((r) => ({ k: r.k || r.label, label: r.label, value: r.value, color: r.color, separate: !!r.separate })),
+    total: showTotal, label: outsideTotal > 0 ? "Total monthly" : "Monthly payment",
+    sub: `${(helocAlone ? calc.heloc.rate : showRate).toFixed(3)}% · ${showProduct}`,
+    sub2: [calc.apr > 0 && !helocAlone ? `APR ${calc.apr.toFixed(2)}%` : null, outsideTotal > 0 ? `Mortgage ${fmt(calc.displayPayment)}` : null].filter(Boolean).join(" · "),
+    loan: showLoan, rate: showRate, months: showMonths, mi: showMi,
+    other: Math.max(0, showTotal - dispPI - dispMI), otherLabel: showOtherParts.join(" + "),
+    firstPay: calc.firstPayDate ? new Date(calc.firstPayDate) : null,
+    timeOk: showTimeOk, empty: noPrice, dark: isDarkTheme(T),
+  };
   // Desktop legend type scales with how many rows it holds (Christo
   // 2026-10-12): two rows (escrow off, no PMI/HOA) read big, six step down.
   const nLeg = legendRows.length;
@@ -1559,34 +1595,8 @@ export default function CalculatorContent(props) {
     {/* Ring + stacked legend + rate — the phone layout, now on desktop too
         (Christo 2026-10-01), just larger there. */}
     {true ? (
-     <div ref={donutSlotRef} style={{ display: "flex", alignItems: "center", gap: roomyDonut ? 28 : 14, marginTop: 2, ...(isDesktop ? { flex: 1, padding: roomyDonut ? "4px 8px" : 0 } : {}), ...(isDesktop && donutStacked ? { flexDirection: "column", justifyContent: "center", gap: 16 } : {}) }}>
-      <div style={{ flexShrink: 0 }}>
-       <PayRing empty={!isRefi && !(salesPrice > 0)} {...ringProps} size={isDesktop ? donutSize : Math.max(116, Math.min(140, ((donutSlotW || 340) - 14) * 0.44))} hideLegend />
-      </div>
-      <div style={{ flex: isDesktop && donutStacked ? "0 0 auto" : 1, ...(isDesktop && donutStacked ? { alignSelf: "stretch" } : {}), minWidth: 0, display: "flex", flexDirection: "column", gap: legendGap }}>
-       {legendRows.map((row, i) => (
-        <div key={i} title={row.separate ? "Paid yourself, not in the mortgage payment" : undefined} style={{ display: "flex", alignItems: "center", gap: roomyDonut ? 9 : 7, fontSize: legendFont, color: row.separate ? T.textTertiary : T.textSecondary, fontFamily: FONT }}>
-         <span style={{ width: roomyDonut ? 10 : 9, height: roomyDonut ? 10 : 9, borderRadius: 5, background: row.color, flexShrink: 0 }} />
-         <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.label}{row.separate ? <span style={{ fontSize: "0.7em", marginLeft: 6 }}>separate</span> : null}</span>
-         <span style={{ marginLeft: "auto", fontWeight: 700, color: row.separate ? T.textTertiary : T.text }}>{noPrice ? "--" : fmt(row.value)}</span>
-        </div>
-       ))}
-       {/* Rate + product + APR under the legend, so one screenshot carries
-           the payment, its breakdown and the rate. Phones since 2026-10-01;
-           back on desktop too (Christo 2026-10-12). */}
-       <div style={{ marginTop: isDesktop ? 2 : 4, paddingTop: isDesktop ? 10 : 7, borderTop: `1px solid ${T.separator}` }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-         <span style={{ fontSize: isDesktop ? (roomyDonut ? 14 : 12.5) : 11.5, fontWeight: 600, color: T.textSecondary, fontFamily: FONT }}>Rate</span>
-         {/* Present but quiet: same weight as the legend amounts, so the eye
-             stays on the payment (Christo 2026-10-01). */}
-         <span style={{ fontSize: roomyDonut ? 14.5 : 13, fontWeight: 700, color: T.text, fontFamily: FONT }}>{(helocAlone ? calc.heloc.rate : (Number(rate) || 0)).toFixed(3)}%</span>
-        </div>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 6, fontSize: isDesktop ? (roomyDonut ? 12.5 : 11.5) : 10.5, color: T.textTertiary, fontFamily: FONT, marginTop: isDesktop ? 2 : 1 }}>
-         <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{helocAlone ? `HELOC · variable${calc.heloc.rateEstimated ? " · est." : ""}` : isFlip(loanType) && flip ? `${flip.months}-mo interest-only · ${loanType}` : isAio(loanType) ? "30-yr line · interest-only · variable" : `${term}-yr · ${loanType === "Conventional" ? "Conv." : loanType}`}</span>
-         {calc.apr > 0 && !helocAlone && <span style={{ whiteSpace: "nowrap" }}>APR {calc.apr.toFixed(2)}%</span>}
-        </div>
-       </div>
-      </div>
+     <div ref={donutSlotRef} style={{ display: "flex", alignItems: "center", marginTop: 2, ...(isDesktop ? { flex: 1 } : {}) }}>
+      <PaymentShow {...showProps} />
      </div>
     ) : (() => { const sideBySide = isDesktop && (donutSlotW === 0 || donutSlotW >= 340); return (
     <div ref={donutSlotRef} style={sideBySide
@@ -1801,7 +1811,7 @@ export default function CalculatorContent(props) {
       // The box is always the monthly figure. "Annual" opens a line under the
       // row for the yearly premium off the quote, which is divided by 12
       // into the box (Chris 2026-12-03).
-      { label: "Insurance", value: dispIns, color: T.green,  editable: !helocAlone, onChange: (v) => setInsYear(Math.max(0, v) * 12), excluded: !escIns, annual: !helocAlone }]),
+      { label: "Insurance", value: dispIns, color: INS_COLOR, editable: !helocAlone, onChange: (v) => setInsYear(Math.max(0, v) * 12), excluded: !escIns, annual: !helocAlone }]),
       ...(dispMI > 0 ? [
        { label: loanType === "FHA" ? "MIP" : "PMI", value: dispMI, color: T.red, jumpTo: "pmi", miOff: dispMI > 0 && !!miOff },
       ] : []),
@@ -1809,7 +1819,7 @@ export default function CalculatorContent(props) {
       // HOA: always render so it's discoverable as editable (was previously hidden when 0)
       // HOA is paid to the association, never in the mortgage payment
       // (Christo 2026-11-25): shown dimmed with its own tag, like unescrowed tax.
-      { label: "HOA", value: hoa || 0, color: T.purple || T.blue, editable: true, onChange: setHoa, excluded: hoa > 0, tag: "Paid to HOA", tagTip: "Paid to the homeowners association, not in the mortgage payment. Underwriting still counts it in your DTI." },
+      { label: "HOA", value: hoa || 0, color: HOA_COLOR, editable: true, onChange: setHoa, excluded: hoa > 0, tag: "Paid to HOA", tagTip: "Paid to the homeowners association, not in the mortgage payment. Underwriting still counts it in your DTI." },
      ].map((row, i) => {
       const isExpanded = (row.jumpTo === "tax" && propTaxExpanded) || (row.jumpTo === "pmi" && pmiExpanded) || (row.pi && piExpanded);
       const onToggle = row.jumpTo === "tax" ? toggleTaxInline : row.jumpTo === "pmi" ? togglePmiInline : row.pi ? togglePiInline : null;

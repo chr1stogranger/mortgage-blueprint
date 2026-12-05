@@ -546,6 +546,30 @@
 - Marin, San Francisco, Los Angeles and San Diego block automated lookups. Do
   not work around a CAPTCHA: those counties are what the dropped bill is for.
 
+## Monthly Payment card: Today / Over time (Chris 2026-12-04)
+- Picked over six rounds of mockups (`.claude/mockups/monthly-payment-round*.html`).
+  One component, `src/components/PaymentShow.jsx` (CSS under `.bp-pay` in
+  `index.css`), in place of the ring and its legend in `CalculatorContent.jsx`.
+  A switch in the corner; the pick is the person's own (`bp_pay_view`).
+- **Today:** a 270° arc of beads drawn by a spark, the total as rolling
+  digits, a chip per piece, the rate / product / APR under the total. Hover a
+  bead or chip and the digits roll to that piece. No corner gradients (Chris:
+  too aggressive).
+- **Over time:** four colors only: blue = loan paid down, aqua = interest, a
+  quiet band = tax + insurance, mint / green = anything gained. A marker to
+  drag, Play (about 11 seconds, runs once on first open), and **Extra
+  principal** up to $5,000 a month (typing a figure goes higher). Extra
+  principal is a what-if on the card: never saved, never changes the payment
+  or DTI. The math is `src/lib/payoffSim.js`.
+- Over time is offered only for a plain amortizing first mortgage
+  (`showTimeOk`: the level payment for the loan must be the payment shown). A
+  HELOC, interest-only, Fix & Flip, All In One or a buydown year keeps Today only.
+- Light look in light mode, night look in dark mode (`.bp-pay.dark`). Style both.
+- Insurance is violet and HOA slate everywhere on the card and in Payment
+  Breakdown (`INS_COLOR` / `HOA_COLOR`): green is kept for money saved.
+- One animation loop, running only while the card is on screen;
+  `prefers-reduced-motion` gets the finished frame.
+
 ## Insurance: the box is always monthly (Chris 2026-12-03)
 - People usually have the annual premium off the quote. The Insurance row in
   Payment Breakdown has a small blue "Annual" link beside the label (blue like
