@@ -382,8 +382,9 @@
   when signed in) and says a new city usually opens in 24 to 48 hours.
   `POST /api/pp-city-request` stores it (`pp_city_requests`, migration 030:
   city, state, ZIP, email; one row per person per city), emails the alert
-  address (`CITY_REQUEST_ALERT_EMAIL`, else support@realstack.app; reply-to
-  is the person) and Ops lists it for admins (City Requests tab). The daily
+  address (`CITY_REQUEST_ALERT_EMAIL`, else Chris's Xpert inbox; reply-to
+  is the person; both emails are the branded PricePoint card, never bare
+  text: Chris 2026-12-05 "every email should be a branded email") and Ops lists it for admins (City Requests tab). The daily
   cron (`notifyOpenedCities` in `api/_cityRequests.js`, called from
   `cron-deliver`) emails each person once, the morning after their ZIP is
   inside a market, with the one-click unsubscribe (`pp-unsubscribe` marks the

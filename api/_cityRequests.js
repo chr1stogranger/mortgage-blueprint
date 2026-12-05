@@ -8,8 +8,31 @@ import { unsubUrl, unsubHeaders, loadSender } from './_ppUnsub.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const FROM = () => process.env.RESEND_FROM || 'PricePoint <blueprint@realstack.app>';
 
-/** Where a new request is announced. */
-export const alertAddress = () => String(process.env.CITY_REQUEST_ALERT_EMAIL || 'support@realstack.app').trim();
+/** Where a new request is announced (Chris 2026-12-05: his Xpert inbox). */
+export const alertAddress = () => String(process.env.CITY_REQUEST_ALERT_EMAIL || 'cgranger@xperthomelending.com').trim();
+
+// Every email is the PricePoint card (Chris 2026-12-05: "every email should
+// be a branded email"), the same one cron-deliver's notifications use: white
+// card on gray, the PRICEPOINT overline in Grange blue, a pill button, and the
+// powered-by line at the foot. `facts` are label / value tiles.
+function card({ title, body, facts = [], cta, foot }) {
+  const tile = ([label, value]) => `<td width="${Math.floor(100 / facts.length)}%" style="padding:14px 6px;text-align:center;vertical-align:top">
+      <div style="font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#737373;margin-bottom:6px">${esc(label)}</div>
+      <div style="font-size:15px;font-weight:800;color:#171717;word-break:break-word">${esc(value)}</div></td>`;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f5f5f5;margin:0;padding:20px">
+<div style="max-width:560px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08)">
+<div style="height:6px;background-color:#3B6BF5;background:linear-gradient(135deg,#3B6BF5,#2B4FCE)"></div>
+<div style="padding:32px 32px 36px">
+  <div style="font-size:13px;font-weight:700;letter-spacing:2px;color:#3B6BF5;text-transform:uppercase;margin-bottom:20px">PricePoint</div>
+  <h1 style="font-size:22px;font-weight:700;color:#171717;margin:0 0 10px">${esc(title)}</h1>
+  <div style="font-size:15px;line-height:1.6;color:#525252;margin:0 0 20px">${body}</div>
+  ${facts.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;background:#F7F8FA;border:1px solid #E5E7EB;border-radius:12px;margin:0 0 4px"><tr>${facts.map(tile).join('')}</tr></table>` : ''}
+  ${cta ? `<div style="margin-top:28px"><a href="${esc(cta.url)}" style="display:inline-block;background-color:#3B6BF5;background:linear-gradient(135deg,#3B6BF5,#2B4FCE);color:#fff;padding:14px 28px;border-radius:9999px;text-decoration:none;font-weight:600;font-size:15px">${esc(cta.label)}</a></div>` : ''}
+  <div style="border-top:1px solid #e5e5e5;margin-top:32px;padding-top:16px;font-size:11px;color:#999">${foot}</div>
+</div></div></body></html>`;
+}
+const POWERED = (sender) => `<p>PricePoint &mdash; powered by RealStack${sender ? ` &middot; ${esc(sender.company)} NMLS #${esc(sender.companyNmls)} &middot; Chris Granger NMLS #${esc(sender.nmls)}${sender.address ? `<br>${esc(sender.address)}` : ''}` : ''}</p>`;
 
 export async function resendSend(message) {
   const apiKey = process.env.RESEND_API_KEY;
@@ -27,33 +50,29 @@ export async function resendSend(message) {
 /** The note to us: someone asked for a city. Internal, so no unsubscribe. */
 export function sendRequestAlert({ city, state, zip, email, audience, stored }) {
   const place = [city, state].filter(Boolean).join(', ') || zip || 'a city';
-  const who = { lo: 'a loan officer', borrower: 'a borrower', visitor: 'a visitor' }[audience] || 'someone';
+  const who = { lo: 'Loan officer', borrower: 'Borrower', visitor: 'Visitor' }[audience] || 'Someone';
   return resendSend({
     to: alertAddress(),
     reply_to: email,
     subject: `PricePoint city request: ${place}`,
-    html: `<div style="font-family:Inter,-apple-system,sans-serif;font-size:15px;line-height:1.6;color:#171717">
-<p><strong>${esc(place)}</strong>${zip ? ` (ZIP ${esc(zip)})` : ''} was requested by ${esc(who)}: <a href="mailto:${esc(email)}">${esc(email)}</a>.</p>
-<p>They were told a city usually opens in 24 to 48 hours and that they will get an email when it does. That email goes out by itself the morning after the city is added to PricePoint's markets.</p>
-<p style="color:#737373;font-size:13px">${stored ? 'The request is on the City Requests tab in Ops.' : 'The request could NOT be stored (run migrations/030_pp_city_requests.sql), so this email is the only record and they will not be emailed automatically.'}</p>
-</div>`,
+    html: card({
+      title: `${place} was requested`,
+      body: `<p style="margin:0 0 12px"><a href="mailto:${esc(email)}" style="color:#3B6BF5;font-weight:600">${esc(email)}</a> asked for the map of homes for sale there. Reply to this email to write to them.</p>
+<p style="margin:0">They were told a city usually opens in 24 to 48 hours. Once ${esc(city || 'the city')} is added to PricePoint, they are emailed the next morning without anyone sending it.</p>`,
+      facts: [['City', place], ['ZIP', zip || 'Not given'], ['Asked by', who]],
+      cta: stored ? { url: 'https://ops.realstack.app/#cityrequests', label: 'Open City Requests' } : null,
+      foot: `${stored ? '' : '<p style="color:#C2410C">This request could not be stored (migrations/030_pp_city_requests.sql has not been run), so this email is the only record and they will not be emailed automatically.</p>'}<p>Sent to you because a city was requested in Mortgage Blueprint.</p>${POWERED(null)}`,
+    }),
   });
 }
 
 function openEmailHtml(r, marketName, sender) {
-  const url = `https://blueprint.realstack.app/pricepoint`;
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
-<body style="font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f5f5f5;margin:0;padding:20px">
-<div style="max-width:560px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08)"><div style="padding:32px 32px 36px">
-  <div style="font-size:13px;font-weight:700;letter-spacing:2px;color:#3B6BF5;text-transform:uppercase;margin-bottom:20px">PricePoint</div>
-  <h1 style="font-size:22px;font-weight:700;color:#171717;margin:0 0 10px">${esc(marketName)} is open</h1>
-  <p style="font-size:15px;line-height:1.6;color:#525252;margin:0 0 20px">You asked for the map of homes for sale in ${esc(r.city || marketName)}. It is ready: open Mortgage Blueprint, press Map beside the address, and pick a home to see its payment.</p>
-  <div style="margin-top:28px"><a href="${url}" style="display:inline-block;background-color:#3B6BF5;color:#fff;padding:14px 28px;border-radius:9999px;text-decoration:none;font-weight:600;font-size:15px">Open the map</a></div>
-  <div style="border-top:1px solid #e5e5e5;margin-top:32px;padding-top:16px;font-size:11px;color:#999">
-    <p>You're receiving this once because you asked us to open this city. <a href="${esc(unsubUrl(r.id))}">Unsubscribe</a></p>
-    <p>PricePoint &mdash; powered by RealStack &middot; ${esc(sender.company)} NMLS #${esc(sender.companyNmls)} &middot; Chris Granger NMLS #${esc(sender.nmls)}${sender.address ? `<br>${esc(sender.address)}` : ''}</p>
-  </div>
-</div></div></body></html>`;
+  return card({
+    title: `${marketName} is open`,
+    body: `<p style="margin:0">You asked for the map of homes for sale in ${esc(r.city || marketName)}. It is ready: open Mortgage Blueprint, press Map beside the address, and pick a home to see its payment.</p>`,
+    cta: { url: 'https://blueprint.realstack.app/', label: 'Open Mortgage Blueprint' },
+    foot: `<p>You're receiving this once because you asked us to open this city. <a href="${esc(unsubUrl(r.id))}" style="color:#999">Unsubscribe</a></p>${POWERED(sender)}`,
+  });
 }
 
 /**
