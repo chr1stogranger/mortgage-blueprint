@@ -11,7 +11,7 @@ import AppBackground from "./components/AppBackground.jsx";
 import BackgroundPicker from "./components/BackgroundPicker.jsx";
 import EmbedPanelControls from "./components/EmbedPanelControls.jsx";
 import { EMBED, OPS_ORIGIN, postToHost } from "./lib/embed.js";
-import { isPricePointZip } from "./lib/ppMarkets.js";
+import { isPricePointZip, marketForCity } from "./lib/ppMarkets.js";
 import { sendCityRequest } from "./lib/cityRequest.js";
 import { quickStartEligible, quickStartField, quickStartLadder, quickStartSeen, markQuickStartSeen, QUICK_CARRY_KEYS } from "./lib/quickStart.js";
 import { logUiEvent } from "./lib/uiEvent.js";
@@ -12870,7 +12870,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       Blueprint or embedded (no split view there). */
    onOpenHomeMap: (!isRefi && !listing && !listingToken && !EMBED && isPricePointZip(propertyZip)) ? openHomeMap : null,
    /* No homes there yet: the same spot asks for the city instead. */
-   onRequestCity: (!isRefi && !listing && !listingToken && !EMBED && /^\d{5}$/.test(String(propertyZip || "")) && city && ppCitySlug && !isPricePointZip(propertyZip)) ? requestPpCity : null,
+   onRequestCity: (!isRefi && !listing && !listingToken && !EMBED && /^\d{5}$/.test(String(propertyZip || "")) && city && ppCitySlug && !isPricePointZip(propertyZip) && !marketForCity(city) && !ppHome) ? requestPpCity : null,
    cityRequested: ppCityReqs.includes(ppCitySlug), cityRequestEmail: ppCityReqEmail,
    /* The price line's recent sales (PricePointPriceCheck): borrowers and
       visitors only. Never the loan officer, never while a loan officer is

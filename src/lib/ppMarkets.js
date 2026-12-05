@@ -375,6 +375,12 @@ export const stateForCity = (city) => {
   return LAUNCH_MARKETS.find(m => m.name.toLowerCase() === c)?.state || "CA";
 };
 
+/** The launch market named like this city, or null. */
+export const marketForCity = (city) => {
+  const c = String(city || "").trim().toLowerCase();
+  return (c && LAUNCH_MARKETS.find(m => m.name.toLowerCase() === c)) || null;
+};
+
 const PP_ZIPS = new Set(LAUNCH_MARKETS.flatMap(m => m.zips));
 
 /** True when the ZIP falls inside a PricePoint launch market. */

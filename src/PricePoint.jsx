@@ -4364,7 +4364,14 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
   const ppRootRef = useRef(null);
   const [wideFillH, setWideFillH] = useState(null);
   // Two-column wide card: only with real room beside the sidebar.
-  const twoCol = isDesktop && availW >= TWO_COL_MIN;
+  // The split-view pane is two columns as soon as it is a desktop surface
+  // (Chris 2026-12-04: photo over details read as the phone layout): the rail
+  // narrows with the pane instead of the card falling back to one column.
+  const twoCol = isDesktop && (fill || availW >= TWO_COL_MIN);
+  // In the pane the photo runs the full width on top and the home's details
+  // sit beside the map under it (Chris 2026-12-04, `paneStack`).
+  const paneStack = twoCol && fill && availW < TWO_COL_MIN;
+  const railW = paneStack ? Math.max(290, Math.min(400, Math.round(availW * 0.44))) : twoColRail(availW);
   const [, setVpTick] = useState(0);
   useEffect(() => {
     const bump = () => setVpTick(t => t + 1);
@@ -4925,14 +4932,13 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
             {/* In full: the read card scrolls inside the rail, so there is
                 nothing to clamp and no Read more. */}
             <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: 2, textTransform: "uppercase", fontFamily: MONO, color: T.textTertiary, marginBottom: 6 }}>Listing remarks</div>
-            <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.6, fontFamily: FONT }}>{renderHighlightedDesc(desc, T)}</div>
+            <div style={{ fontSize: paneStack ? 12 : 13, color: T.textSecondary, lineHeight: paneStack ? 1.5 : 1.6, fontFamily: FONT }}>{renderHighlightedDesc(desc, T)}</div>
           </div>
         ) : null;
-        return (
-          <div ref={wideFillRef} style={{ display: "grid", gridTemplateColumns: `${twoColRail(availW)}px minmax(0, 1fr)`, gap: TWO_COL_GAP, alignItems: "stretch", minHeight: wideFillH || undefined, height: wideFillH >= WIDE_FILL_FIXED_MIN ? wideFillH : undefined }}>
-            <div style={{ minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", gap: 12 }}>
-              <div style={{ ...box, padding: "20px 20px 16px", flexShrink: 0 }}>
-                <div style={{ fontSize: 22, fontWeight: 700, color: T.text, letterSpacing: "-0.025em", lineHeight: 1.15, fontFamily: FONT, overflowWrap: "anywhere" }}>{showAddress ? listing.address : resolveNeighborhood(listing)}</div>
+        const railEl = (
+            <div className={paneStack ? "pp-rail-read" : undefined} style={{ minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", gap: 12, ...(paneStack ? { overflowY: "auto", overscrollBehavior: "contain", borderRadius: 16 } : {}) }}>
+              <div style={{ ...box, padding: paneStack ? "14px 16px 12px" : "20px 20px 16px", flexShrink: 0 }}>
+                <div style={{ fontSize: paneStack ? 19 : 22, fontWeight: 700, color: T.text, letterSpacing: "-0.025em", lineHeight: 1.15, fontFamily: FONT, overflowWrap: "anywhere" }}>{showAddress ? listing.address : resolveNeighborhood(listing)}</div>
                 <div style={{ fontSize: 13, color: T.textSecondary, marginTop: 4, fontFamily: FONT, lineHeight: 1.4 }}>
                   {showAddress ? `${resolveNeighborhood(listing)} · ${listing.city}, ${listing.state} ${listing.zip}` : `${listing.city}, ${listing.state} ${listing.zip}`}{showType && listing.propertyType ? ` · ${listing.propertyType}` : ""}
                 </div>
@@ -4942,15 +4948,15 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
                     <span style={{ fontSize: 11.5, fontWeight: 500, fontFamily: FONT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{fieldPill}</span>
                   </div>
                 )}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8, marginTop: 14 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8, marginTop: paneStack ? 10 : 14 }}>
                   {specs.map(([v, l], i) => (
-                    <div key={i} style={{ background: T.inputBg, borderRadius: 10, padding: "9px 0", textAlign: "center", border: `1px solid ${T.cardBorder}` }}>
+                    <div key={i} style={{ background: T.inputBg, borderRadius: 10, padding: paneStack ? "6px 0" : "9px 0", textAlign: "center", border: `1px solid ${T.cardBorder}` }}>
                       <div style={{ fontSize: 17, fontWeight: 700, color: T.text, fontFamily: FONT }}>{v || "—"}</div>
                       <div style={{ fontSize: 9, color: T.textTertiary, marginTop: 2, fontFamily: MONO, letterSpacing: 1, textTransform: "uppercase" }}>{l}</div>
                     </div>
                   ))}
                 </div>
-                <div style={{ height: 1, background: T.cardBorder, margin: "16px 0 12px" }} />
+                <div style={{ height: 1, background: T.cardBorder, margin: paneStack ? "12px 0 10px" : "16px 0 12px" }} />
                 <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: 2, textTransform: "uppercase", fontFamily: MONO, color: T.textTertiary, marginBottom: 8 }}>{labelOverrides?.guessLabel || "What do you think it sold for?"}</div>
                 <div style={{ display: "grid", gridTemplateColumns: displayLp ? "repeat(2, minmax(0, 1fr))" : "1fr", gap: 8 }}>
                   {displayLp && (
@@ -4998,13 +5004,31 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
                 )}
               </div>
               {(priceReadEl || valueSignalsEl || railDescEl) && (
-                <div className="pp-rail-read" style={{ ...box, padding: 12, flex: "0 1 auto", minHeight: 96, overflowY: "auto", overscrollBehavior: "contain", display: "flex", flexDirection: "column", gap: 10 }}>
+                <div className="pp-rail-read" style={{ ...box, padding: 12, display: "flex", flexDirection: "column", gap: 10, ...(paneStack ? { flexShrink: 0 } : { flex: "0 1 auto", minHeight: 96, overflowY: "auto", overscrollBehavior: "contain" }) }}>
                   {priceReadEl}
                   {valueSignalsEl}
                   {railDescEl}
                 </div>
               )}
             </div>
+        );
+        const fillBox = { minHeight: wideFillH || undefined, height: wideFillH >= WIDE_FILL_FIXED_MIN ? wideFillH : undefined };
+        if (paneStack) {
+          return (
+            <div ref={wideFillRef} style={{ display: "flex", flexDirection: "column", gap: TWO_COL_GAP, ...fillBox }}>
+              <div className="pp-wide-media" style={{ position: "relative", borderRadius: 16, overflow: "hidden", border: `1px solid ${T.cardBorder}`, background: "#0d1424", flex: "1 1 40%", minHeight: 200 }}>
+                <div style={{ position: "absolute", inset: 0 }}>{carousel(true, true)}</div>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: mapUrl ? `${railW}px minmax(0, 1fr)` : "1fr", gap: TWO_COL_GAP, alignItems: "stretch", flex: "1 1 60%", minHeight: 260 }}>
+                {railEl}
+                {mapPanel({ minHeight: 0 })}
+              </div>
+            </div>
+          );
+        }
+        return (
+          <div ref={wideFillRef} style={{ display: "grid", gridTemplateColumns: `${railW}px minmax(0, 1fr)`, gap: TWO_COL_GAP, alignItems: "stretch", ...fillBox }}>
+            {railEl}
             <div style={{ minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", gap: WIDE_GAP }}>
               <div className="pp-wide-media" style={{ position: "relative", borderRadius: 16, overflow: "hidden", border: `1px solid ${T.cardBorder}`, background: "#0d1424", flex: mapUrl ? "0 1 auto" : "1 1 auto", aspectRatio: "3 / 2", minHeight: 240 }}>
                 <div style={{ position: "absolute", inset: 0 }}>{carousel(true, true)}</div>
@@ -6322,7 +6346,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
         <div style={{ padding: (IS_MOBILE ? "8px 12px 74px" : WIDE_VIEW_PAD), animation: "ppSlideUp 0.4s ease" }}>
           {/* Desktop: market line | search share one row on the same 3fr/2fr
               grid as the photo | map below (Christo 2026-10-07). */}
-          <div style={isDesktop ? { display: "grid", gridTemplateColumns: twoCol ? `${twoColRail(availW)}px minmax(0, 1fr)` : WIDE_COLS, gap: twoCol ? TWO_COL_GAP : WIDE_GAP, alignItems: "center", marginBottom: 12 } : undefined}>
+          <div style={isDesktop ? { display: "grid", gridTemplateColumns: twoCol ? `${railW}px minmax(0, 1fr)` : WIDE_COLS, gap: twoCol ? TWO_COL_GAP : WIDE_GAP, alignItems: "center", marginBottom: 12 } : undefined}>
           {/* One-row header (Christo 2026-09-30): market + filter left, count +
               (desktop) bell right. The FOR SALE overline is gone — the tab and
               the photo badge already say it. On mobile the bell lives in the
@@ -7045,7 +7069,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
         <div style={{ padding: (IS_MOBILE ? "8px 12px 74px" : WIDE_VIEW_PAD), animation: "ppSlideUp 0.4s ease" }}>
           {/* Desktop: market line | search share one row on the same 3fr/2fr
               grid as the photo | map below (Christo 2026-10-07). */}
-          <div style={isDesktop ? { display: "grid", gridTemplateColumns: twoCol ? `${twoColRail(availW)}px minmax(0, 1fr)` : WIDE_COLS, gap: twoCol ? TWO_COL_GAP : WIDE_GAP, alignItems: "center", marginBottom: 12 } : undefined}>
+          <div style={isDesktop ? { display: "grid", gridTemplateColumns: twoCol ? `${railW}px minmax(0, 1fr)` : WIDE_COLS, gap: twoCol ? TWO_COL_GAP : WIDE_GAP, alignItems: "center", marginBottom: 12 } : undefined}>
           {/* One-row header (Christo 2026-09-30) — matches For Sale. */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8, ...(isDesktop ? { margin: 0, minHeight: 42, minWidth: 0 } : {}) }}>
             <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, fontSize: 13, fontFamily: FONT, whiteSpace: "nowrap" }}>

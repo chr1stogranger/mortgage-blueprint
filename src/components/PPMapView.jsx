@@ -22,6 +22,7 @@ export default function PPMapView({ listings, T, darkMode, onSelect, activeIdx, 
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const markersRef = useRef([]);
+  const focusedKeyRef = useRef(null);
   // Keep callbacks fresh without re-initializing the map.
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
@@ -71,6 +72,7 @@ export default function PPMapView({ listings, T, darkMode, onSelect, activeIdx, 
       markersRef.current = [];
       map.remove();
       mapRef.current = null;
+      focusedKeyRef.current = null; // a new map has to be aimed again
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -79,11 +81,12 @@ export default function PPMapView({ listings, T, darkMode, onSelect, activeIdx, 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    markersRef.current.forEach(m => m.remove());
+    markersRef.current.forEach(m => { if (m._ppPopup) m._ppPopup.remove(); m.remove(); });
     markersRef.current = [];
     const accent = T.accent || "#3B6BF5";
     const ring = T.cyan || "#38c6c6";
     const done = T.green || "#30a46c";
+    const canHover = typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
     mappable.forEach(({ l, i, lat, lng }) => {
       const active = i === activeIdx;
@@ -163,10 +166,27 @@ export default function PPMapView({ listings, T, darkMode, onSelect, activeIdx, 
         pop.appendChild(btn);
       }
 
-      const marker = new mapboxgl.Marker({ element: el, anchor: "center" })
-        .setLngLat([lng, lat])
-        .setPopup(new mapboxgl.Popup({ offset: 16, maxWidth: "230px" }).setDOMContent(pop))
-        .addTo(map);
+      const popup = new mapboxgl.Popup({ offset: 16, maxWidth: "230px", closeButton: !canHover });
+      popup.setDOMContent(pop);
+      const marker = new mapboxgl.Marker({ element: el, anchor: "center" }).setLngLat([lng, lat]);
+      if (canHover) {
+        // A mouse previews a pin by hovering and opens the home with one
+        // click (Chris 2026-12-04). The preview stays up while the pointer is
+        // on the pin or on the preview itself, so its button still works.
+        let closeT = null;
+        const open = () => { clearTimeout(closeT); if (!popup.isOpen()) popup.setLngLat([lng, lat]).addTo(map); };
+        const close = () => { clearTimeout(closeT); closeT = setTimeout(() => popup.remove(), 140); };
+        el.addEventListener("mouseenter", open);
+        el.addEventListener("mouseleave", close);
+        pop.addEventListener("mouseenter", open);
+        pop.addEventListener("mouseleave", close);
+        el.addEventListener("click", (e) => { e.stopPropagation(); clearTimeout(closeT); popup.remove(); if (onSelectRef.current) onSelectRef.current(i); });
+        marker._ppPopup = popup;
+      } else {
+        // Touch: a tap opens the preview, its button opens the home.
+        marker.setPopup(popup);
+      }
+      marker.addTo(map);
       markersRef.current.push(marker);
     });
   }, [mappable, activeIdx, T, darkMode, guessedZpids]);
@@ -174,7 +194,6 @@ export default function PPMapView({ listings, T, darkMode, onSelect, activeIdx, 
   // ── Frame the pool: fitBounds for many, flyTo for one ──
   // focusActive: jump to the active home once per home (not on every marker
   // refresh, or locking a call would yank the map back while you pan).
-  const focusedKeyRef = useRef(null);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || mappable.length === 0) return;
