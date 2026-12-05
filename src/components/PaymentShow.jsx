@@ -238,7 +238,7 @@ function createShow(root) {
   function layout() {
     const w = Math.round(root.getBoundingClientRect().width);
     if (!w || w === W) return;
-    W = w; root.classList.toggle("narrow", W < 470);
+    W = w; root.classList.toggle("narrow", W < 470); root.classList.toggle("tiny", W < 290);
     // Today
     // The mockup was drawn 560 wide: everything in Today scales from that.
     const k = G.k = W < 470 ? clamp(W / 400, 0.6, 1) : clamp(W / 560, 0.8, 1.4); root.style.setProperty("--k", k.toFixed(3));
@@ -314,6 +314,10 @@ function createShow(root) {
       ch.name.textContent = pc.label; ch.tag.textContent = pc.separate ? "separate" : ""; ch.val.textContent = money(vals[i]);
       ch.bar.style.width = (vals[i] / tot * 100 * clamp(ce)).toFixed(1) + "%";
     }
+    // chips: one line when they fit (four always do), never more than two
+    const nCh = pcs.filter((pc, i) => !(vals[i] < 1 && pc.value < 1)).length, per = W < 470 ? 4 : Math.max(4, Math.floor((W + 8) / (102 * G.k)));
+    const cols = Math.max(1, nCh <= per ? nCh : Math.ceil(nCh / 2));
+    if (arcS.cols !== cols) { arcS.cols = cols; R.chips.style.setProperty("--cols", cols); }
     // tick ring: drawn in behind the spark, then a slow wave keeps travelling it
     const wave = running ? hf : ((now / 5200) % 1.5) - 0.25, hr = hov.i >= 0 ? arcS.ranges[hov.i] : null;
     ticks.forEach((t, i) => {
@@ -342,7 +346,7 @@ function createShow(root) {
     else if (p > 0 && !arcS.rolled) { arcS.rolled = true; odo(money(P.total), "", STILL ? 0 : 60); }
     else if (arcS.rolled) odo(money(H ? H.value : P.total), H ? H.color : "");
     R.sub.textContent = H ? (H.value / (P.total || 1) * 100).toFixed(0) + "% of the payment" + (H.separate ? " · paid yourself" : "") : P.sub;
-    R.sub2.textContent = H ? "" : (P.sub2 || "");
+    R.sub2.textContent = H ? "" : W < 470 ? (P.sub2 || "").replace(" · ", "\n") : (P.sub2 || ""); // a phone stacks the two, clear of the beads
     const prin = pcs.find((q) => q.k === "prin");
     R.line.style.opacity = eo(seg(p, 0.85, 1)); R.line.style.display = !P.empty && prin && prin.value > 0 ? "" : "none";
     R.lineN.textContent = money(prin ? prin.value : 0); R.go.style.display = P.timeOk ? "" : "none";
