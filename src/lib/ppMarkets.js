@@ -336,7 +336,44 @@ export const LAUNCH_MARKETS = [
       { name: "Laveen", zip: "85339" },
     ],
   },
+  // Austin (Chris 2026-12-04, the first city opened from a request). Only
+  // ZIPs whose postal city is Austin: Sold drops a sale whose city differs
+  // from the market's name, so Westlake, Pflugerville or Round Rock ZIPs
+  // would show nothing.
+  {
+    id: "austin", name: "Austin", state: "TX", icon: "star",
+    zips: ["78701","78702","78703","78704","78705","78717","78721","78722","78723","78724","78725","78726","78727","78728","78729","78730","78731","78732","78735","78736","78739","78741","78742","78744","78745","78747","78748","78749","78750","78751","78752","78753","78754","78756","78757","78758","78759"],
+    neighborhoods: [
+      { name: "All of Austin", zip: null },
+      { name: "Downtown", zip: "78701" },
+      { name: "East Austin", zip: "78702" },
+      { name: "Tarrytown", zip: "78703" },
+      { name: "Zilker / South Congress", zip: "78704" },
+      { name: "West Campus", zip: "78705" },
+      { name: "Hyde Park", zip: "78751" },
+      { name: "Rosedale", zip: "78756" },
+      { name: "Allandale / Crestview", zip: "78757" },
+      { name: "Mueller", zip: "78723" },
+      { name: "Cherrywood", zip: "78722" },
+      { name: "South Austin", zip: "78745" },
+      { name: "Circle C", zip: "78739" },
+      { name: "Northwest Hills", zip: "78731" },
+      { name: "Great Hills", zip: "78759" },
+      { name: "Avery Ranch", zip: "78717" },
+      { name: "Steiner Ranch", zip: "78732" },
+    ],
+  },
 ];
+
+/**
+ * The state a market city is in ("TX" for Austin). Every provider search is
+ * "<city>, <state>": the pipeline once assumed CA everywhere, which sent
+ * Seattle or Austin to the wrong place. CA when the city is not a market.
+ */
+export const stateForCity = (city) => {
+  const c = String(city || "").trim().toLowerCase();
+  return LAUNCH_MARKETS.find(m => m.name.toLowerCase() === c)?.state || "CA";
+};
 
 const PP_ZIPS = new Set(LAUNCH_MARKETS.flatMap(m => m.zips));
 

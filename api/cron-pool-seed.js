@@ -32,12 +32,13 @@ async function runPool(items, width, fn) {
 
 const MARKETS_TO_SEED = [
   'San Francisco', 'Alameda', 'Oakland', 'Berkeley',
-  'Los Angeles', 'San Diego',
+  'Los Angeles', 'San Diego', 'Austin',
 ];
 
 import { createClient } from '@supabase/supabase-js';
 import { acquireRunLock } from './_budget.js';
 import { safeEq } from './_safeEq.js';
+import { stateForCity } from '../src/lib/ppMarkets.js';
 
 // Allow longer execution — each market pages the search endpoint.
 export const config = { maxDuration: 300 };
@@ -120,7 +121,7 @@ export default async function handler(req, res) {
   // pp_city_cache table — so the first user to click a city each day gets a
   // sub-second cache hit instead of paying the multi-page fetch themselves.
   const warmMarket = async (market) => {
-    const url = `${baseUrl}/api/pricepoint?city=${encodeURIComponent(market)}&state=CA&fresh=1`;
+    const url = `${baseUrl}/api/pricepoint?city=${encodeURIComponent(market)}&state=${stateForCity(market)}&fresh=1`;
     const t0 = Date.now();
     try {
       // Forward the cron secret: pricepoint ignores fresh=1 for unprivileged callers.

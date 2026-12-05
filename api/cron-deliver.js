@@ -13,6 +13,7 @@ import { deliverPush, notificationUrl } from './_push.js';
 import { safeEq } from './_safeEq.js';
 import { safePhotoUrl } from './_photoUrl.js';
 import { unsubUrl, unsubHeaders, loadSender, FALLBACK_SENDER } from './_ppUnsub.js';
+import { notifyOpenedCities } from './_cityRequests.js';
 
 const ALLOWED_ORIGINS = [
   "https://blueprint.realstack.app",
@@ -211,6 +212,9 @@ export default async function handler(req, res) {
   if (!supabase) return res.status(500).json({ error: "Supabase not configured" });
   boardCache.clear(); // warm instances reuse module state — never serve last run's board
 
+  // People who asked for a city that has since opened (Request this city).
+  const cityEmails = await notifyOpenedCities(supabase);
+
   try {
     // 1. Get pending queue items
     const { data: queue, error: qErr } = await supabase
@@ -221,7 +225,7 @@ export default async function handler(req, res) {
 
     if (qErr) throw qErr;
     if (!queue || queue.length === 0) {
-      return res.status(200).json({ processed: 0, sent: { push: 0, email: 0, sms: 0 }, failed: 0, timestamp: new Date().toISOString() });
+      return res.status(200).json({ processed: 0, sent: { push: 0, email: 0, sms: 0 }, failed: 0, cityEmails, timestamp: new Date().toISOString() });
     }
 
     // 2. Get the notification details for these queue items
@@ -315,7 +319,7 @@ export default async function handler(req, res) {
     const totalSent = stats.push + stats.email + stats.sms;
     console.error(`[CronDeliver] Processed ${queue.length} queue items: ${totalSent} sent (push:${stats.push} email:${stats.email} sms:${stats.sms}), ${failCount} failed`);
 
-    return res.status(200).json({ processed: queue.length, sent: stats, failed: failCount, timestamp: new Date().toISOString() });
+    return res.status(200).json({ processed: queue.length, sent: stats, failed: failCount, cityEmails, timestamp: new Date().toISOString() });
   } catch (err) {
     console.error("[CronDeliver] Error:", err);
     return res.status(500).json({ error: err.message });

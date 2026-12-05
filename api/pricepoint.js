@@ -21,6 +21,7 @@ function getSupabaseAdmin() {
 import { applyCors, isPrivileged } from "./_cors.js";
 import { rateLimited } from "./_ratelimit.js";
 import { rapidFetch } from "./_rapid.js";
+import { stateForCity } from "../src/lib/ppMarkets.js";
 
 // ─── In-memory cache (persists across warm invocations) ───
 const cache = new Map();
@@ -480,7 +481,7 @@ export default async function handler(req, res) {
     } else if (city && state) {
       location = `${city}, ${state}`;
     } else if (city) {
-      location = `${city}, CA`;
+      location = `${city}, ${stateForCity(city)}`;
     } else if (locParam) {
       location = locParam;
     } else {

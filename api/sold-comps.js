@@ -22,6 +22,7 @@ import { applyCors, isPrivileged } from './_cors.js';
 import { rateLimited } from './_ratelimit.js';
 import { rapidFetch } from './_rapid.js';
 import { rentcastAllow, marketHasRentcastRows } from './_budget.js';
+import { stateForCity } from '../src/lib/ppMarkets.js';
 
 // Allow longer execution so multi-page discovery finishes inside the timeout.
 export const config = { maxDuration: 60 };
@@ -105,6 +106,7 @@ function cityToMarketId(city) {
     'portland': 'portland',
     'boston': 'boston',
     'phoenix': 'phoenix',
+    'austin': 'austin',
   };
   return map[key] || key;
 }
@@ -253,7 +255,7 @@ export default async function handler(req, res) {
     if (req.query.probe === '1' && isPrivileged(req)) {
       const rcKey = process.env.RENTCAST_API_KEY;
       if (!rcKey) return res.status(500).json({ error: 'RENTCAST_API_KEY not configured' });
-      const url = `https://api.rentcast.io/v1/properties?city=${encodeURIComponent(city)}&state=CA&saleDateRange=${RENTCAST_SALE_DAYS}&limit=50&offset=0`;
+      const url = `https://api.rentcast.io/v1/properties?city=${encodeURIComponent(city)}&state=${stateForCity(city)}&saleDateRange=${RENTCAST_SALE_DAYS}&limit=50&offset=0`;
       try {
         const r = await fetch(url, { headers: { 'X-Api-Key': rcKey, 'Accept': 'application/json' } });
         const text = await r.text();
@@ -713,7 +715,7 @@ async function discoverSoldViaRentCast(city, marketId, ingestCutoff, excludeSet,
   if (!rcKey) { diag.body = 'no RENTCAST_API_KEY'; return { rows: [], diag }; }
   // NOTE: RentCast's city parameter is case-sensitive — normalize to Title Case.
   const cityParam = String(city).trim().replace(/\w\S*/g, t => t[0].toUpperCase() + t.slice(1).toLowerCase());
-  const url = `https://api.rentcast.io/v1/properties?city=${encodeURIComponent(cityParam)}&state=CA&saleDateRange=${RENTCAST_SALE_DAYS}&limit=${RENTCAST_PAGE_LIMIT}&offset=0`;
+  const url = `https://api.rentcast.io/v1/properties?city=${encodeURIComponent(cityParam)}&state=${stateForCity(cityParam)}&saleDateRange=${RENTCAST_SALE_DAYS}&limit=${RENTCAST_PAGE_LIMIT}&offset=0`;
   let results = [];
   try {
     const controller = new AbortController();
@@ -842,6 +844,9 @@ const REDFIN_PROPERTY_TYPES = { 6: 'Single Family', 3: 'Condo', 13: 'Townhouse',
 // the pp_city_cache persistence below.
 const REDFIN_REGION_IDS = {
   'city:los angeles': '6_11203',
+  // redfin.com/city/30818/TX/Austin. Fixed here so the auto-complete below
+  // can never hand Austin another state's "Austin".
+  'city:austin': '6_30818',
 };
 const REDFIN_REGION_PERSIST_PREFIX = 'redfin_region:';
 
@@ -1038,7 +1043,7 @@ async function discoverSoldViaSearch(city, apiKey, apiHost, marketId, ingestCuto
   // Zip-scoped when the caller asked for a specific neighborhood — a zip
   // search surfaces that zip's newest sales instead of burying them in a
   // ~250-item citywide feed.
-  const location = zip ? String(zip) : `${city}, CA`;
+  const location = zip ? String(zip) : `${city}, ${stateForCity(city)}`;
   const [activeItems, soldItems] = await Promise.all([
     searchPages(location, 'forSale', apiKey, apiHost, ACTIVE_DEDUP_PAGES),
     searchPages(location, 'recentlySold', apiKey, apiHost, SOLD_SEARCH_PAGES),
@@ -1243,7 +1248,7 @@ async function discoverSoldZpidsForCity(city, apiKey, apiHost) {
   // Step 1: get active-listing zpids in this city via search?status=forSale
   let activeZpids = [];
   try {
-    const params = new URLSearchParams({ location: `${city}, CA`, status: "forSale" });
+    const params = new URLSearchParams({ location: `${city}, ${stateForCity(city)}`, status: "forSale" });
     const url = `https://${apiHost}/search?${params}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);

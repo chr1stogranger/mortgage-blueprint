@@ -6,7 +6,7 @@ import MobileTabBar, { MOBILE_TAB_BAR_HEIGHT } from './components/MobileTabBar.j
 import AddressAutocomplete from './components/AddressAutocomplete.jsx';
 import { DARK } from './lib/theme.js';
 import { washOn } from './lib/onColor.js';
-import { LAUNCH_MARKETS } from './lib/ppMarkets.js';
+import { LAUNCH_MARKETS, stateForCity } from './lib/ppMarkets.js';
 import { getCountyLimits, CONF_BASELINE } from './data/loanLimits.js';
 import { apiUrl, API_BASE } from './apiBase';
 import { Capacitor } from '@capacitor/core';
@@ -369,11 +369,11 @@ const MARKET_COUNTY = {
   sf: ["CA", "San Francisco"], oakland: ["CA", "Alameda"], berkeley: ["CA", "Alameda"], alameda: ["CA", "Alameda"],
   la: ["CA", "Los Angeles"], sd: ["CA", "San Diego"], seattle: ["WA", "King"], miami: ["FL", "Miami-Dade"],
   nyc: ["NY", "New York"], chicago: ["IL", "Cook"], denver: ["CO", "Denver"], portland: ["OR", "Multnomah"],
-  boston: ["MA", "Suffolk"], phoenix: ["AZ", "Maricopa"],
+  boston: ["MA", "Suffolk"], phoenix: ["AZ", "Maricopa"], austin: ["TX", "Travis"],
 };
 // Effective property-tax rates (annual, of price) — CA uses the ~1% Prop 13
 // base plus typical voter-approved levies.
-const STATE_TAX_RATE = { CA: 0.012, WA: 0.0095, FL: 0.0105, NY: 0.0095, IL: 0.0195, CO: 0.006, OR: 0.011, MA: 0.011, AZ: 0.0065 };
+const STATE_TAX_RATE = { CA: 0.012, WA: 0.0095, FL: 0.0105, NY: 0.0095, IL: 0.0195, CO: 0.006, OR: 0.011, MA: 0.011, AZ: 0.0065, TX: 0.019 };
 const payContextFor = (marketId, rates) => {
   const [st, county] = MARKET_COUNTY[marketId] || ["CA", "San Francisco"];
   let limit = CONF_BASELINE[1];
@@ -2366,7 +2366,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
     setError(null);
     try {
       const isZip = /^\d{5}$/.test(searchValue.trim());
-      let params = isZip ? `zip=${searchValue.trim()}` : `city=${encodeURIComponent(searchValue.trim())}&state=CA`;
+      let params = isZip ? `zip=${searchValue.trim()}` : `city=${encodeURIComponent(searchValue.trim())}&state=${stateForCity(searchValue)}`;
       if (bypassCache) params += "&fresh=1";
 
       // ── DECOUPLED fetches: apply each result the moment it lands ──
@@ -3372,7 +3372,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
     if (market) {
       setLoading(true);
       try {
-        const resp = await fetch(apiUrl(`/api/pricepoint?city=${encodeURIComponent(market.city || market.label)}&state=CA`));
+        const resp = await fetch(apiUrl(`/api/pricepoint?city=${encodeURIComponent(market.city || market.label)}&state=${stateForCity(market.city)}`));
         if (resp.ok) {
           const data = await resp.json();
           if (data?.activeListings?.length > 0) {
@@ -3598,7 +3598,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
     setLiveRefresh({ busy: true, note: null });
     let note = "Couldn't check right now";
     try {
-      const resp = await fetch(apiUrl(`/api/pricepoint?city=${encodeURIComponent(market.city || market.label)}&state=CA&refresh=1`));
+      const resp = await fetch(apiUrl(`/api/pricepoint?city=${encodeURIComponent(market.city || market.label)}&state=${stateForCity(market.city)}&refresh=1`));
       const data = resp.ok ? await resp.json() : null;
       const fresh = data?.activeListings || [];
       if (fresh.length > 0) {

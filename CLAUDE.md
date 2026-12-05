@@ -377,11 +377,26 @@
   It is the person's own tap, so it shows for loan officers too (unlike the
   price line under Purchase Price).
 - **Request this city (Chris 2026-12-04).** Where PricePoint has no homes
-  yet, the Map button's place holds a quiet "Request this city" pill; one tap
-  counts the city (`pp_city_request` in `ui_events`, `market` = "austin-texas",
-  a city name and never a ZIP or a person) and the pill reads "Map requested"
-  on that device from then on (`bp_pp_city_requests`). The query that lists
-  the requests is at the foot of `migrations/028_ui_events.sql`.
+  yet, the Map button's place holds a quiet "Request this city" pill. It
+  opens an email line under the field (the person's own email is filled in
+  when signed in) and says a new city usually opens in 24 to 48 hours.
+  `POST /api/pp-city-request` stores it (`pp_city_requests`, migration 030:
+  city, state, ZIP, email; one row per person per city), emails the alert
+  address (`CITY_REQUEST_ALERT_EMAIL`, else support@realstack.app; reply-to
+  is the person) and Ops lists it for admins (City Requests tab). The daily
+  cron (`notifyOpenedCities` in `api/_cityRequests.js`, called from
+  `cron-deliver`) emails each person once, the morning after their ZIP is
+  inside a market, with the one-click unsubscribe (`pp-unsubscribe` marks the
+  request). Until 030 is run the alert email is the only record.
+- **Opening a city** = an entry in `LAUNCH_MARKETS` (`src/lib/ppMarkets.js`;
+  only ZIPs whose postal city is the market's name, and no ZIP in two
+  markets), a `pp_markets` row (a migration like 031; guesses, dailies and
+  new players have foreign keys to it), the market in `pp-daily.js`
+  `MARKETS`, `cityToMarketId` in `sold-comps.js`, the seed / pump / enrich
+  lists in `cron-pool-seed.js` and `cron-resolve.js`, and `MARKET_COUNTY` /
+  `STATE_TAX_RATE` in `PricePoint.jsx`. Austin, TX was the first (2026-12-04).
+  Every provider search is "<city>, <state>" through `stateForCity`: the
+  pipeline used to say CA everywhere, so never hard-code a state again.
 - **Presenting follows the home too (Chris 2026-12-04).** The scratch copy is
   never saved, so it cannot reach a follower through the scenario. While the
   loan officer presents, it rides with where they are (`pp_follow`: the home,

@@ -12,6 +12,7 @@ import BackgroundPicker from "./components/BackgroundPicker.jsx";
 import EmbedPanelControls from "./components/EmbedPanelControls.jsx";
 import { EMBED, OPS_ORIGIN, postToHost } from "./lib/embed.js";
 import { isPricePointZip } from "./lib/ppMarkets.js";
+import { sendCityRequest } from "./lib/cityRequest.js";
 import { quickStartEligible, quickStartField, quickStartLadder, quickStartSeen, markQuickStartSeen, QUICK_CARRY_KEYS } from "./lib/quickStart.js";
 import { logUiEvent } from "./lib/uiEvent.js";
 import { SIDEBAR_W, clampSidebarW } from "./lib/layout.js";
@@ -10578,16 +10579,21 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   };
  };
  // Where PricePoint has no homes yet, the Map button's place holds "Request
- // this city": one count per city per device, so Chris sees which city to
- // open next (ui_events, event pp_city_request). A city name only.
+ // this city": the person gives an email (theirs is filled in when they are
+ // signed in), the request goes to Ops and to Chris by email, and they are
+ // emailed when the city opens (api/pp-city-request.js, migration 030).
  const [ppCityReqs, setPpCityReqs] = useState(() => { try { return JSON.parse(localStorage.getItem("bp_pp_city_requests") || "[]"); } catch { return []; } });
  const ppCitySlug = `${city || ""} ${propertyState || ""}`.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
- const requestPpCity = () => {
-  if (!ppCitySlug || ppCityReqs.includes(ppCitySlug)) return;
+ const ppCityReqEmail = isBorrower ? (borrowerMode?.account?.email || account.session?.user?.email || "") : (auth?.user?.email || account.session?.user?.email || "");
+ const requestPpCity = async (email) => {
+  if (!ppCitySlug) return false;
+  if (ppCityReqs.includes(ppCitySlug)) return true;
+  const ok = await sendCityRequest({ city, state: propertyState, zip: propertyZip, email: String(email || "").trim(), audience: isCloud && !isBorrower ? "lo" : isBorrower ? "borrower" : "visitor" });
+  if (!ok) return false;
   const next = [...ppCityReqs, ppCitySlug].slice(-50);
   setPpCityReqs(next);
   try { localStorage.setItem("bp_pp_city_requests", JSON.stringify(next)); } catch { /* private mode */ }
-  logUiEvent("pp_city_request", "request", { market: ppCitySlug, audience: isCloud && !isBorrower ? "lo" : isBorrower ? "borrower" : "visitor" });
+  return true;
  };
  const openHomeMap = () => {
   setPpMapPreset({ zip: propertyZip, key: Date.now() });
@@ -12865,7 +12871,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    onOpenHomeMap: (!isRefi && !listing && !listingToken && !EMBED && isPricePointZip(propertyZip)) ? openHomeMap : null,
    /* No homes there yet: the same spot asks for the city instead. */
    onRequestCity: (!isRefi && !listing && !listingToken && !EMBED && /^\d{5}$/.test(String(propertyZip || "")) && city && ppCitySlug && !isPricePointZip(propertyZip)) ? requestPpCity : null,
-   cityRequested: ppCityReqs.includes(ppCitySlug),
+   cityRequested: ppCityReqs.includes(ppCitySlug), cityRequestEmail: ppCityReqEmail,
    /* The price line's recent sales (PricePointPriceCheck): borrowers and
       visitors only. Never the loan officer, never while a loan officer is
       presenting, never on a flyer Blueprint, never embedded (council

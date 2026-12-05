@@ -3,6 +3,7 @@ import ArmViewToggle from "../components/ArmViewToggle.jsx";
 import React, { useState } from "react";
 import { useSharedOpen } from "../lib/sharedOpen.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
+import { looksLikeEmail } from "../lib/cityRequest.js";
 
 
 /**
@@ -167,6 +168,11 @@ export default function SetupContent(props) {
   // An address in a different ZIP than the one typed while shopping moves the
   // county, tax rate and loan limit. Say so once instead of silently.
   const [zipMoved, setZipMoved] = useState(null); // { from, to } | null
+  // Request this city: the email line under the field.
+  const [cityReqOpen, setCityReqOpen] = useState(false);
+  const [cityReqEmail, setCityReqEmail] = useState("");
+  const [cityReqBusy, setCityReqBusy] = useState(false);
+  const [cityReqErr, setCityReqErr] = useState("");
   const pickPropertyMode = (k) => {
    if (k === "address") { setWantAddress(true); if (addressInput || propertyAddress) setPropertyTBD(false); }
    else { setWantAddress(false); setPropertyTBD(true); setZipMoved(null); }
@@ -1165,15 +1171,46 @@ export default function SetupContent(props) {
     <Icon name="map" size={14} /> Map
    </button>
   ) : props.onRequestCity ? (
-   // No homes for sale on the map here yet: ask for the city instead.
+   // No homes for sale on the map here yet: ask for the city instead. The
+   // email line opens under the field (cityReqLine).
    props.cityRequested
     ? <span role="status" style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 5, height: 36, fontFamily: FONT, fontSize: 12, fontWeight: 600, color: T.textSecondary, whiteSpace: "nowrap" }}>
        <span style={{ color: T.green, fontWeight: 700 }}>✓</span> Map requested
       </span>
-    : <button type="button" onClick={props.onRequestCity} title={`The map of homes for sale is not open in ${city || "this city"} yet. Ask for it and we will see the request.`}
+    : <button type="button" onClick={() => { setCityReqOpen(o => !o); setCityReqErr(""); if (!cityReqEmail) setCityReqEmail(props.cityRequestEmail || ""); }} aria-expanded={cityReqOpen}
+       title={`The map of homes for sale is not open in ${city || "this city"} yet. Ask for it: a new city usually opens in 24 to 48 hours.`}
        style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 6, height: 36, padding: "0 12px", borderRadius: 9999, border: `1px solid ${T.blue}55`, background: "none", color: T.blue, fontFamily: FONT, fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
        <Icon name="map" size={14} /> Request this city
       </button>
+  ) : null;
+  const submitCityReq = async () => {
+   if (cityReqBusy) return;
+   if (!looksLikeEmail(cityReqEmail)) { setCityReqErr("Enter the email to tell when it opens."); return; }
+   setCityReqBusy(true); setCityReqErr("");
+   const ok = await props.onRequestCity(cityReqEmail);
+   setCityReqBusy(false);
+   if (ok) setCityReqOpen(false); else setCityReqErr("That did not go through. Try again in a minute.");
+  };
+  const cityReqLine = !props.onRequestCity ? null : props.cityRequested ? (
+   <div role="status" style={{ fontSize: 11, color: T.textSecondary, marginTop: 6, lineHeight: 1.45, fontFamily: FONT }}>
+    {city || "This city"} is requested. A new city usually opens in 24 to 48 hours, and we will email you when the map is ready.
+   </div>
+  ) : cityReqOpen ? (
+   <div style={{ marginTop: 8 }}>
+    <div style={{ fontSize: 11, color: T.textSecondary, lineHeight: 1.45, marginBottom: 6, fontFamily: FONT }}>
+     The map of homes for sale is not open in {city || "this city"} yet. Ask for it: a new city usually opens in 24 to 48 hours, and we email you when it is ready.
+    </div>
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+     <input type="email" inputMode="email" autoComplete="email" aria-label="Email to tell when the city opens" placeholder="you@email.com"
+      value={cityReqEmail} onChange={e => { setCityReqEmail(e.target.value); setCityReqErr(""); }} onKeyDown={e => { if (e.key === "Enter") submitCityReq(); }}
+      style={{ ...numInput, flex: 1, minWidth: 0, width: "auto", height: 36, textAlign: "left" }} />
+     <button type="button" onClick={submitCityReq} disabled={cityReqBusy}
+      style={{ flexShrink: 0, height: 36, padding: "0 14px", borderRadius: 9999, border: "none", background: T.cta || T.blue, color: "#fff", fontFamily: FONT, fontSize: 12, fontWeight: 700, cursor: cityReqBusy ? "default" : "pointer", opacity: cityReqBusy ? 0.6 : 1, whiteSpace: "nowrap" }}>
+      {cityReqBusy ? "Sending" : "Request"}
+     </button>
+    </div>
+    {cityReqErr && <div role="alert" style={{ fontSize: 11, color: T.orange, fontWeight: 600, marginTop: 5, fontFamily: FONT }}>{cityReqErr}</div>}
+   </div>
   ) : null;
   // Refi puts the 3-Point test on row one and FICO beside Home Value on row
   // two (Christo 2026-10-21), so FICO renders at either row's control height.
@@ -1261,6 +1298,7 @@ export default function SetupContent(props) {
         </div>
     )}
     {zipMovedNote}
+    {!isRefi && cityReqLine}
    </>
   );
   return (
@@ -1320,6 +1358,7 @@ export default function SetupContent(props) {
       {mapBtn && <span style={{ marginLeft: "auto", display: "inline-flex" }}>{mapBtn}</span>}
      </div>
      {zipLettersHint}
+     {cityReqLine}
     </div>
     )}
     {isRefi ? threePtCell : ficoCell(36, purchaseAddr)}

@@ -20,7 +20,7 @@ const ALLOWED_ORIGINS = [
 // County (RentCast) rows ship with photo=null, so Free Play cards look empty until
 // a user opens one. This proactively enriches the freshest photo-less rows per
 // market. Sized small so it shares the 60s budget with prediction resolution.
-const ENRICH_MARKETS = ['sf', 'oakland', 'berkeley', 'alameda', 'la', 'sd'];
+const ENRICH_MARKETS = ['sf', 'oakland', 'berkeley', 'alameda', 'la', 'sd', 'austin'];
 const ENRICH_ROWS_PER_MARKET = 4;
 const ENRICH_MAX_CALLS = 24;   // hard cap per run — protects the RapidAPI quota
 const ENRICH_MAX_ATTEMPTS = 3; // skip rows that keep failing to resolve
@@ -77,7 +77,7 @@ async function runPool(items, width, fn) {
 
 const PUMP_MARKETS = [
   'San Francisco', 'Alameda', 'Oakland', 'Berkeley',
-  'Los Angeles', 'San Diego',
+  'Los Angeles', 'San Diego', 'Austin',
 ];
 
 async function runFreshSearchPump() {
@@ -198,7 +198,7 @@ async function fetchPropertyDetails(zpid) {
 // merges in) have no Zillow zpid, and resolution reads Zillow property-details.
 // Map once by address → Zillow zpid via /search, cached in pp_city_cache
 // ("zmap:rf_…"), so each predicted home costs one extra call, ever. ──
-const MARKET_CITY = { sf: 'San Francisco', oakland: 'Oakland', berkeley: 'Berkeley', alameda: 'Alameda', la: 'Los Angeles', sd: 'San Diego' };
+const MARKET_CITY = { sf: 'San Francisco', oakland: 'Oakland', berkeley: 'Berkeley', alameda: 'Alameda', la: 'Los Angeles', sd: 'San Diego', austin: 'Austin' };
 const streetCanon = (s) => String(s || '').toLowerCase().replace(/\b(avenue)\b/g, 'ave').replace(/\b(street)\b/g, 'st').replace(/[^a-z0-9# ]/g, ' ').replace(/\s+/g, ' ').trim();
 async function zillowZpidForRedfin(rfId, supabase) {
   const key = `zmap:${rfId}`;

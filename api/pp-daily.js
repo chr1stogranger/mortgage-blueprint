@@ -13,6 +13,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { applyCors } from './_cors.js';
 import { rateLimited } from './_ratelimit.js';
+import { stateForCity } from '../src/lib/ppMarkets.js';
 
 // Supabase admin client (server-side only â uses SERVICE key)
 function getSupabaseAdmin() {
@@ -139,7 +140,7 @@ function normalizeHomeType(type) {
 async function discoverSoldZpidsForCity(cityName, apiKey, apiHost) {
   let activeZpids = [];
   try {
-    const params = new URLSearchParams({ location: `${cityName}, CA`, status: 'forSale' });
+    const params = new URLSearchParams({ location: `${cityName}, ${stateForCity(cityName)}`, status: 'forSale' });
     const url = `https://${apiHost}/search?${params}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
@@ -319,6 +320,7 @@ const MARKETS = {
   alameda: { name: 'Alameda', state: 'CA' },
   la: { name: 'Los Angeles', state: 'CA' },
   sd: { name: 'San Diego', state: 'CA' },
+  austin: { name: 'Austin', state: 'TX' },
   seattle: { name: 'Seattle', state: 'WA' },
   miami: { name: 'Miami', state: 'FL' },
   nyc: { name: 'New York City', state: 'NY' },

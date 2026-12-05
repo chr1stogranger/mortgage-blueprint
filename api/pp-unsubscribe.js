@@ -58,6 +58,9 @@ export default async function handler(req, res) {
     if (!supabase) throw new Error('Supabase not configured');
     const { error } = await supabase.from('pp_players').update({ email_enabled: false }).eq('id', playerId);
     if (error) throw error;
+    // The same link is on the "your city is open" email, where the id is a
+    // city request's (migration 030). A missing table is not an error here.
+    await supabase.from('pp_city_requests').update({ unsubscribed_at: new Date().toISOString() }).eq('id', playerId).then(() => {}, () => {});
   } catch (e) {
     console.error('[pp-unsubscribe]', e.message);
     if (req.method === 'POST') return res.status(500).json({ error: 'try again' });
