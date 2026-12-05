@@ -1335,7 +1335,7 @@ const onKeyActivate = (fn) => (e) => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(e); }
 };
 
-export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = false, topBarSlotId = null, navyBar = false, onRunNumbers, onHomeView = null, following = false, onKeepHome = null, onBackToBlueprint, onOpenMarkets, realtorPartner, appMode, setAppMode, sidebarTab, sidebarTabKey, onTabChange, homeZip, soldPreset, mapPreset = null }) {
+export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = false, topBarSlotId = null, navyBar = false, onRunNumbers, onHomeView = null, following = false, onKeepHome = null, onBackToBlueprint, onOpenMarkets, realtorPartner, appMode, setAppMode, sidebarTab, sidebarTabKey, onTabChange, homeZip, soldPreset, mapPreset = null, showPreset = null }) {
   // availW = the width PricePoint's parent gives it (the window minus the
   // sidebar, or the split-view pane), which decides the two-column wide card.
   // Not the root's own width: that is capped per view, and the cap depends on
@@ -2524,6 +2524,34 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
     setShowMap(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapPreset?.key, market?.id]);
+
+  // ── A home to show (Chris 2026-12-04) ──
+  // { zpid, address, zip, key }: the loan officer is presenting with PricePoint
+  // beside Blueprint, so this screen opens the same For Sale home. Found in the
+  // market's own listings; a home that is not there is simply not shown.
+  const showPresetRef = useRef(null);
+  useEffect(() => {
+    if (!showPreset?.key) return;
+    const lm = LAUNCH_MARKETS.find(m => m.zips.includes(String(showPreset.zip || "")));
+    if (!lm) return;
+    startNearbyRef.current = false;
+    setHomeBooting(false);
+    showPresetRef.current = { ...showPreset, market: lm.id };
+    if (market?.id !== lm.id) { selectMarket(lm); startNearbyRef.current = false; setHomeBooting(false); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showPreset?.key]);
+  useEffect(() => {
+    const p = showPresetRef.current;
+    if (!p || market?.id !== p.market) return;
+    startNearbyRef.current = false;
+    if (view !== "live") { enterLiveMode(null, null); return; }
+    const hit = activeListings.find(l => (p.zpid && String(l.zpid) === String(p.zpid)) || (l.address === p.address && String(l.zip) === String(p.zip)));
+    if (!hit) return;
+    showPresetRef.current = null;
+    setShowMap(false); setLivePrediction(null);
+    handleLiveListingSelect(hit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showPreset?.key, market?.id, view, activeListings.length]);
 
   // ── Legacy: Set Market from text input (backward compat) ──
   const handleSetMarket = async () => {
@@ -4242,7 +4270,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
   // insurance from the price and type and looks up the tax bill itself.
   const blueprintHome = (l, price) => l ? {
     price: price || null, address: l.address || "", city: l.city || "", state: l.state || "", zip: l.zip || "",
-    propertyType: l.propertyType || "",
+    propertyType: l.propertyType || "", zpid: l.zpid || null,
     hoa: (l.zpid && propertyDetails[l.zpid]?.hoaMonthly) || l.hoaMonthly || null,
   } : null;
   const [bpAdded, setBpAdded] = useState(null);

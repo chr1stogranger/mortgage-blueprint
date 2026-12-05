@@ -23,6 +23,12 @@ alter table public.ui_events enable row level security;  -- no policies: service
 
 notify pgrst, 'reload schema';
 
+-- Cities people asked PricePoint to open (the "Request this city" button):
+--   select market as city, count(*) as requests, max(created_at) as latest
+--   from public.ui_events
+--   where event = 'pp_city_request'
+--   group by 1 order by 2 desc;
+--
 -- How the price line does (last 30 days):
 --   select action, device, count(*)
 --   from public.ui_events

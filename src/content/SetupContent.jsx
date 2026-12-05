@@ -1164,6 +1164,16 @@ export default function SetupContent(props) {
     style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 6, height: 36, padding: "0 13px", borderRadius: 9999, border: "none", background: T.cta || T.blue, color: "#fff", fontFamily: FONT, fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
     <Icon name="map" size={14} /> Map
    </button>
+  ) : props.onRequestCity ? (
+   // No homes for sale on the map here yet: ask for the city instead.
+   props.cityRequested
+    ? <span role="status" style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 5, height: 36, fontFamily: FONT, fontSize: 12, fontWeight: 600, color: T.textSecondary, whiteSpace: "nowrap" }}>
+       <span style={{ color: T.green, fontWeight: 700 }}>✓</span> Map requested
+      </span>
+    : <button type="button" onClick={props.onRequestCity} title={`The map of homes for sale is not open in ${city || "this city"} yet. Ask for it and we will see the request.`}
+       style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 6, height: 36, padding: "0 12px", borderRadius: 9999, border: `1px solid ${T.blue}55`, background: "none", color: T.blue, fontFamily: FONT, fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
+       <Icon name="map" size={14} /> Request this city
+      </button>
   ) : null;
   // Refi puts the 3-Point test on row one and FICO beside Home Value on row
   // two (Christo 2026-10-21), so FICO renders at either row's control height.

@@ -376,6 +376,22 @@
   (`isPricePointZip`); never on a refinance, a flyer Blueprint or embedded.
   It is the person's own tap, so it shows for loan officers too (unlike the
   price line under Purchase Price).
+- **Request this city (Chris 2026-12-04).** Where PricePoint has no homes
+  yet, the Map button's place holds a quiet "Request this city" pill; one tap
+  counts the city (`pp_city_request` in `ui_events`, `market` = "austin-texas",
+  a city name and never a ZIP or a person) and the pill reads "Map requested"
+  on that device from then on (`bp_pp_city_requests`). The query that lists
+  the requests is at the foot of `migrations/028_ui_events.sql`.
+- **Presenting follows the home too (Chris 2026-12-04).** The scratch copy is
+  never saved, so it cannot reach a follower through the scenario. While the
+  loan officer presents, it rides with where they are (`pp_follow`: the home,
+  plus down payment, loan type, term and a typed rate). A follower's
+  calculator shows the same home at the same figures under a banner
+  ("<name> is showing you this home"), needs no pane of its own, and on a
+  desktop opens the home in its own PricePoint pane (`showPreset`). While it
+  is the presenter's (`ppRemoteRef`) the follower's own PricePoint cannot
+  move it; it ends when the presenter stops following, keeps the home or
+  stops presenting. Tested by simulation only: a real check needs two people.
 - Local testing: `vite.local.config.js` in a clone should answer non-GET
   `/api/*` itself, or a test guess is written to the live board.
 

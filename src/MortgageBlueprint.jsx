@@ -1854,6 +1854,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // ppMapPreset: the Map button by the Quick Start address opens For Sale on
  // the map of the ZIP's market ({ zip, key }).
  const [ppMapPreset, setPpMapPreset] = useState(null);
+ // ppShowPreset: the presenter's home, opened in this screen's own pane.
+ const [ppShowPreset, setPpShowPreset] = useState(null);
  const openApp = (mode, ppTab, preset) => {
   if (mode === "pricepoint") { setPpSeen(true); try { localStorage.setItem("bp_pp_seen", "1"); } catch {} }
   if (mode === "pricepoint" && preset) setPpSoldPreset({ ...preset, key: Date.now() });
@@ -1879,6 +1881,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const ppBaseRef = useRef(null);      // { state, id } while the scratch copy is on screen
  const ppKeyRef = useRef("");         // the home it is on
  const ppHoaRef = useRef(0);
+ const ppRemoteRef = useRef(false);   // the scratch copy follows the presenter's screen, not this one's pane
  const ppLastHomeRef = useRef(null);  // the last home PricePoint showed, followed or not
  const [ppHome, setPpHome] = useState(null);
  const [ppFollowOn, setPpFollowOn] = useState(() => { try { return localStorage.getItem("bp_pp_follow") !== "0"; } catch { return true; } });
@@ -3004,7 +3007,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (!s) return;
   // Anything loading a scenario ends the PricePoint scratch copy: what is
   // arriving is the real thing.
-  if (ppBaseRef.current) { ppBaseRef.current = null; ppKeyRef.current = ""; setPpHome(null); }
+  if (ppBaseRef.current) { ppBaseRef.current = null; ppKeyRef.current = ""; ppRemoteRef.current = false; setPpHome(null); }
   {
    // Transfer-tax split: restore what was saved (it was saved but never read
    // back, so a manual choice reverted to 50/50 on reload). Older scenarios
@@ -10574,6 +10577,18 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    setSideNotes(prev => normalizeSideNotes({ ...prev, sellerTaxes: before.sellerTaxes }));
   };
  };
+ // Where PricePoint has no homes yet, the Map button's place holds "Request
+ // this city": one count per city per device, so Chris sees which city to
+ // open next (ui_events, event pp_city_request). A city name only.
+ const [ppCityReqs, setPpCityReqs] = useState(() => { try { return JSON.parse(localStorage.getItem("bp_pp_city_requests") || "[]"); } catch { return []; } });
+ const ppCitySlug = `${city || ""} ${propertyState || ""}`.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+ const requestPpCity = () => {
+  if (!ppCitySlug || ppCityReqs.includes(ppCitySlug)) return;
+  const next = [...ppCityReqs, ppCitySlug].slice(-50);
+  setPpCityReqs(next);
+  try { localStorage.setItem("bp_pp_city_requests", JSON.stringify(next)); } catch { /* private mode */ }
+  logUiEvent("pp_city_request", "request", { market: ppCitySlug, audience: isCloud && !isBorrower ? "lo" : isBorrower ? "borrower" : "visitor" });
+ };
  const openHomeMap = () => {
   setPpMapPreset({ zip: propertyZip, key: Date.now() });
   setPpSeen(true); try { localStorage.setItem("bp_pp_seen", "1"); } catch { /* private mode */ }
@@ -10585,9 +10600,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Blueprint the person can only read.
  const ppCanFollow = ppPaneOpen && loaded && !scenarioReadOnly && !isRefi;
  const ppScenarioKey = `${activeBorrower?.id || ""}|${activeScenarioId || ""}|${scenarioName}`;
- const followPpHome = (home, force) => {
+ // remote: the home came from the presenter's screen (ppRemoteRef), so it
+ // needs no pane here and this screen's own PricePoint cannot move it.
+ const followPpHome = (home, force, remote) => {
+  if (!remote && ppRemoteRef.current) return;
   if (home) ppLastHomeRef.current = home;
-  if (!home?.address || !ppCanFollow || !(ppFollowOn || force)) return;
+  if (!home?.address || !(remote ? (loaded && !isRefi) : ppCanFollow) || !(ppFollowOn || force)) return;
   const key = `${home.address}|${home.zip || ""}`;
   if (ppBaseRef.current && ppKeyRef.current === key) {
    // Same home: only its HOA dues may still be arriving with the listing details.
@@ -10602,13 +10620,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    setLoanLock(null);
   }
   ppKeyRef.current = key; ppHoaRef.current = home.hoa || 0;
+  if (remote) ppRemoteRef.current = true;
   applyPpHome(home);
-  setPpHome({ address: home.address, price: home.price || 0 });
+  setPpHome({ address: home.address, price: home.price || 0, by: remote || null });
  };
  // Back to the open scenario exactly as it was.
  const endPpFollow = () => {
   const b = ppBaseRef.current;
-  ppBaseRef.current = null; ppKeyRef.current = ""; setPpHome(null); setPpTaxNudge("");
+  ppBaseRef.current = null; ppKeyRef.current = ""; ppRemoteRef.current = false; setPpHome(null); setPpTaxNudge("");
   if (!b) return;
   loadState(b.state);
   // loadState keeps the outgoing city when the saved one is empty.
@@ -10621,14 +10640,52 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  };
  // The pane closed, or Blueprint left the screen: the scratch copy goes with it.
  useEffect(() => {
-  if (!ppPaneOpen && ppBaseRef.current) endPpFollow();
+  if (!ppPaneOpen && ppBaseRef.current && !ppRemoteRef.current) endPpFollow();
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [ppPaneOpen]);
  // Another scenario or client opened without a load (a new scenario resets
  // field by field): the scratch copy no longer belongs to what is open.
  useEffect(() => {
-  if (ppBaseRef.current && ppBaseRef.current.id !== ppScenarioKey) { ppBaseRef.current = null; ppKeyRef.current = ""; setPpHome(null); }
+  if (ppBaseRef.current && ppBaseRef.current.id !== ppScenarioKey) { ppBaseRef.current = null; ppKeyRef.current = ""; ppRemoteRef.current = false; setPpHome(null); }
  }, [ppScenarioKey]);
+ // ── Presenting (Chris 2026-12-04): the client's screen follows the home too ──
+ // The scratch copy is never saved, so it cannot reach a follower through the
+ // scenario: while presenting it goes out with where I am (pp_follow: the home
+ // and the loan-side figures on my screen). A follower shows the same home at
+ // the same figures, and on a desktop opens it in their own PricePoint pane.
+ const ppOut = leadOn && ppHome && !ppHome.by && ppLastHomeRef.current
+  ? JSON.stringify({ home: { ...ppLastHomeRef.current, hoa: hoa || 0 }, loan: { downPct, downMode, loanType, term, rate, rateCustom: !!rateCustom } }) : "";
+ useEffect(() => {
+  if (isBorrower) return;
+  sync.setPresenceInfo({ pp_follow: ppOut ? JSON.parse(ppOut) : null });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [ppOut, isBorrower]);
+ const ppIn = leader && leader.scenario_id === activeScenarioId && leader.pp_follow?.home?.address ? JSON.stringify(leader.pp_follow) : "";
+ const ppRemotePaneRef = useRef(false);   // this follow opened the pane, so it closes it
+ useEffect(() => {
+  if (!ppIn) {
+   if (!ppRemoteRef.current) return;
+   endPpFollow();
+   if (ppRemotePaneRef.current) { ppRemotePaneRef.current = false; closeSplit(); }
+   return;
+  }
+  const { home, loan } = JSON.parse(ppIn);
+  const newHome = ppKeyRef.current !== `${home.address}|${home.zip || ""}`;
+  followPpHome(home, true, liveFirst(leader));
+  if (!ppRemoteRef.current) return;
+  if (loan) {
+   if (loan.downMode) setDownMode(loan.downMode);
+   if (typeof loan.downPct === "number") setDownPct(loan.downPct);
+   if (loan.loanType) setLoanType(loan.loanType);
+   if (loan.term) setTerm(loan.term);
+   if (loan.rateCustom && typeof loan.rate === "number") setRate(loan.rate);
+  }
+  if (newHome && isDesktop && !EMBED && appMode === "blueprint" && isPricePointZip(home.zip)) {
+   if (!(splitMode && splitApp === "pricepoint")) { if (splitMode) return; ppRemotePaneRef.current = true; openSplit("pricepoint"); }
+   setPpShowPreset({ zpid: home.zpid || null, address: home.address, zip: home.zip, key: Date.now() });
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [ppIn]);
  // "Keep this one": the home on screen becomes its own saved scenario, named
  // for its address, beside the one it was copied from (which is untouched).
  const ppCanKeep = !!ppHome && (!isBorrower || borrowerCanCreate);
@@ -10668,7 +10725,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    flashUndoToast(`Saved as its own scenario: ${name}`);
   } catch (e) { console.warn("[Blueprint] Keep PricePoint home failed:", e.message); setCloudSyncStatus("error"); setTimeout(() => setCloudSyncStatus(""), 3000); }
  };
- const ppFollowBannerEl = !ppPaneOpen || isRefi || scenarioReadOnly ? null : ppHome ? (
+ const ppFollowBannerEl = ppHome?.by ? (
+  <Note color={T.blue} title={`PricePoint scenario: ${ppHome.address}`} style={{ margin: "4px 0 10px" }} action={
+   ppCanKeep ? <button type="button" onClick={keepPpHome} style={{ background: T.cta || T.blue, color: "#fff", border: "none", borderRadius: 9999, padding: "7px 14px", fontSize: 12, fontWeight: 700, fontFamily: FONT, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }}>Keep this one</button> : null
+  }>
+   {ppHome.by} is showing you this home. Nothing here is saved to {scenarioName}{ppCanKeep ? " until you keep it" : ""}.
+  </Note>
+ ) : !ppPaneOpen || isRefi || scenarioReadOnly ? null : ppHome ? (
   <Note color={T.blue} title={`PricePoint scenario: ${ppHome.address}`} style={{ margin: "4px 0 10px" }} action={
    <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
     {ppCanKeep && <button type="button" onClick={keepPpHome} style={{ background: T.cta || T.blue, color: "#fff", border: "none", borderRadius: 9999, padding: "7px 14px", fontSize: 12, fontWeight: 700, fontFamily: FONT, cursor: "pointer", whiteSpace: "nowrap" }}>Keep this one</button>}
@@ -12800,6 +12863,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       phone. Only where PricePoint has homes; never on a refinance, a flyer
       Blueprint or embedded (no split view there). */
    onOpenHomeMap: (!isRefi && !listing && !listingToken && !EMBED && isPricePointZip(propertyZip)) ? openHomeMap : null,
+   /* No homes there yet: the same spot asks for the city instead. */
+   onRequestCity: (!isRefi && !listing && !listingToken && !EMBED && /^\d{5}$/.test(String(propertyZip || "")) && city && ppCitySlug && !isPricePointZip(propertyZip)) ? requestPpCity : null,
+   cityRequested: ppCityReqs.includes(ppCitySlug),
    /* The price line's recent sales (PricePointPriceCheck): borrowers and
       visitors only. Never the loan officer, never while a loan officer is
       presenting, never on a flyer Blueprint, never embedded (council
@@ -13889,6 +13955,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        setAppMode={null}
        onRunNumbers={addHomeFromPricePoint}
        mapPreset={ppMapPreset}
+       showPreset={ppShowPreset}
        onHomeView={followPpHome}
        following={!!ppHome}
        onKeepHome={ppCanKeep ? keepPpHome : null}

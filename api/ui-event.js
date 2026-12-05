@@ -11,6 +11,10 @@ import { getSupabaseAdmin } from './_handoffs.js';
 const EVENTS = {
   pp_price_check: ['shown', 'tap', 'dismiss'],
   // The three-step start on an empty Blueprint (src/lib/quickStart.js).
+  // "Request this city" where PricePoint has no homes yet (the Map button's
+  // place in Quick Start). `market` carries the city and state as a slug
+  // ("austin-texas"): a city name, never a ZIP or a person.
+  pp_city_request: ['request'],
   quick_start: ['started', 'finished', 'skipped', 'no_price', 'explore', 'continued'],
 };
 const pick = (v, allowed) => (allowed.includes(v) ? v : null);
@@ -33,7 +37,7 @@ export default async function handler(req, res) {
     // Missing table (migration not run yet) or any other error: drop it.
     await sb.from('ui_events').insert({
       event: b.event, action,
-      audience: pick(b.audience, ['borrower', 'visitor']),
+      audience: pick(b.audience, ['borrower', 'visitor', 'lo']),
       device: pick(b.device, ['phone', 'desktop']),
       market,
     }).then(() => {}, () => {});
