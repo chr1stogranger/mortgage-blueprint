@@ -110,6 +110,18 @@
 - `gmailAuth.js` returns an `ms:`-prefixed Graph token for these LOs, and Ops' `/api/gmail` sends it through Outlook. Tokens stay under separate keys, so a leftover Gmail token can't send for an Outlook sign-in.
 - Live co-editing needs a Supabase session from `signInWithIdToken({ provider: 'azure' })`. The Supabase Azure provider is on (2026-11-15): client ID = the RealStack Entra app, Tenant URL left blank (= common, so any company plus personal accounts), secret "Supabase" in Entra expires 2028-11. Never set a Tenant URL, it would refuse every other tenant's tokens.
 
+## Google sign-in always asks which account (Chris 2026-12-05)
+- Every Google sign-in through Supabase (`signInWithGoogle` in
+  `src/lib/supabaseClient.js`: page redirect, the framed popup, the native
+  app) sends `prompt=select_account` (`GOOGLE_PICK_ACCOUNT`), like Microsoft
+  already did. Without it Google signs a phone with one remembered account
+  straight back in: Chris signed in with a personal Gmail, signed out, even
+  deleted the account, and could not get to his Xpert account. Never drop it.
+- `AccountSheet` picks what to draw from sign-in state first (`view`), then
+  `phase`. `phase` outlives the state it was set under (the delete
+  confirmation after the account is gone), which drew a sheet with a title
+  and nothing under it. A new phase needs a `view` it maps to.
+
 ## Compliance (2026-10-28)
 - Users must be 18+ (Terms §1, first-run consent line, AccountSheet checkbox).
   Markets is play money only — keep that stated wherever balances appear.

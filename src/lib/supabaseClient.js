@@ -182,7 +182,14 @@ export async function verifyEmailCode(email, code) {
  * disallowed_useragent), so the flow opens in the system browser
  * (SFSafariViewController / Custom Tab) and returns through the deep link
  * handled by initNativeAuthDeepLinks().
+ *
+ * Always asks "which account?" (GOOGLE_PICK_ACCOUNT). Without it Google
+ * signs a browser with one remembered account straight back in, so someone
+ * who picked the wrong Gmail could sign out, even delete the account, and
+ * never get the chance to choose another (Chris 2026-12-05, on his phone).
  */
+const GOOGLE_PICK_ACCOUNT = { prompt: 'select_account' };
+
 export async function signInWithGoogle({ shareToken = null } = {}) {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error('Sync is not configured');
@@ -194,7 +201,7 @@ export async function signInWithGoogle({ shareToken = null } = {}) {
     // without a page reload.
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: NATIVE_AUTH_CALLBACK, skipBrowserRedirect: true },
+      options: { redirectTo: NATIVE_AUTH_CALLBACK, skipBrowserRedirect: true, queryParams: GOOGLE_PICK_ACCOUNT },
     });
     if (error) throw new Error(error.message);
     const { Browser } = await import('@capacitor/browser');
@@ -222,7 +229,7 @@ export async function signInWithGoogle({ shareToken = null } = {}) {
     const win = window.open('', shared ? 'bp_google_signin' : '_blank', shared ? 'popup,width=520,height=680' : undefined);
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: redirectTo.toString(), skipBrowserRedirect: true },
+      options: { redirectTo: redirectTo.toString(), skipBrowserRedirect: true, queryParams: GOOGLE_PICK_ACCOUNT },
     });
     if (error) {
       try { win?.close(); } catch { /* noop */ }
@@ -236,7 +243,7 @@ export async function signInWithGoogle({ shareToken = null } = {}) {
 
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: redirectTo.toString() },
+    options: { redirectTo: redirectTo.toString(), queryParams: GOOGLE_PICK_ACCOUNT },
   });
   if (error) throw new Error(error.message);
 }

@@ -61,6 +61,14 @@ export default function AccountSheet({ open, onClose, accountHook, onResetSync, 
 
   if (!open) return null;
 
+  // What the sheet shows comes from sign-in state first, so it can never be
+  // an empty card: `phase` outlives the sign-in state it was set under (the
+  // delete confirmation after the account is gone, "check your email" after
+  // the link was opened in another tab).
+  const view = isSignedIn
+    ? (phase === 'delete-confirm' ? 'delete-confirm' : 'account')
+    : (phase === 'magic-sent' ? 'magic-sent' : 'sign-in');
+
   const card = {
     background: T?.card || (darkMode ? '#121c30' : '#FFFFFF'),
     border: `1px solid ${T?.separator || 'rgba(255,255,255,0.06)'}`,
@@ -149,6 +157,9 @@ export default function AccountSheet({ open, onClose, accountHook, onResetSync, 
     setError('');
     try {
       await deleteAccount();
+      setPhase('main');
+      setDeleteText('');
+      setBusy(false);
       onClose();
     } catch (e) {
       setError(e.message || 'Deletion failed');
@@ -180,7 +191,7 @@ export default function AccountSheet({ open, onClose, accountHook, onResetSync, 
         </div>
 
         {/* ── SIGNED OUT ── */}
-        {!isSignedIn && phase === 'main' && (
+        {view === 'sign-in' && (
           <>
             {flyer ? (
               <div style={{ fontSize: 14, color: secondary, lineHeight: 1.6, marginBottom: 20 }}>
@@ -254,7 +265,7 @@ export default function AccountSheet({ open, onClose, accountHook, onResetSync, 
         )}
 
         {/* ── MAGIC LINK SENT ── */}
-        {!isSignedIn && phase === 'magic-sent' && (
+        {view === 'magic-sent' && (
           <div style={{ textAlign: 'center', padding: '12px 0' }}>
             <div style={{ fontSize: 16, fontWeight: 700, color: textColor, marginBottom: 8 }}>Check your email</div>
             <div style={{ fontSize: 14, color: secondary, lineHeight: 1.6 }}>
@@ -299,7 +310,7 @@ export default function AccountSheet({ open, onClose, accountHook, onResetSync, 
         )}
 
         {/* ── SIGNED IN ── */}
-        {isSignedIn && phase === 'main' && (
+        {view === 'account' && (
           <>
             {/* Identity */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
@@ -398,7 +409,7 @@ export default function AccountSheet({ open, onClose, accountHook, onResetSync, 
         )}
 
         {/* ── DELETE CONFIRM ── */}
-        {isSignedIn && phase === 'delete-confirm' && (
+        {view === 'delete-confirm' && (
           <>
             <div style={{ fontSize: 14, color: secondary, lineHeight: 1.6, marginBottom: 16 }}>
               This permanently deletes your account and every blueprint stored in the cloud. Local copies on this device are kept. This cannot be undone.
