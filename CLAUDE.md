@@ -556,8 +556,10 @@
   digits, a chip per piece, the rate / product / APR under the total. Hover a
   bead or chip and the digits roll to that piece. No corner gradients (Chris:
   too aggressive).
-- **Over time:** four colors only: blue = loan paid down, aqua = interest, a
-  quiet band = tax + insurance, mint / green = anything gained. A marker to
+- **Over time:** blue = loan paid down, aqua = interest, mint / green =
+  anything gained. Tax, insurance and HOA are a band each above the loan
+  payment in the colors Today uses (orange, violet, slate; Chris 2026-12-04,
+  after first asking for one quiet band). A marker to
   drag, Play (about 11 seconds, runs once on first open), and **Extra
   principal** up to $5,000 a month (typing a figure goes higher). Extra
   principal is a what-if on the card: never saved, never changes the payment

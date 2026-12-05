@@ -468,7 +468,7 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
 .bp-pay .ps-beam { stop-color: #0B2545; } .bp-pay.dark .ps-beam { stop-color: #fff; }
 .bp-pay .ps-hatch-bg { fill: #12a150; fill-opacity: .07; } .bp-pay .ps-hatch-ln { stroke: #12a150; stroke-opacity: .32; }
 .bp-pay.dark .ps-hatch-bg { fill: #B4FBE2; fill-opacity: .06; } .bp-pay.dark .ps-hatch-ln { stroke: #B4FBE2; stroke-opacity: .35; }
-.bp-pay .ps-otherR { fill: #0B2545; fill-opacity: .075; } .bp-pay.dark .ps-otherR { fill: #fff; fill-opacity: .1; }
+.bp-pay .ps-oband { fill-opacity: .3; } .bp-pay.dark .ps-oband { fill-opacity: .4; }
 .bp-pay .ps-otherline { stroke: #0B2545; stroke-opacity: .22; } .bp-pay.dark .ps-otherline { stroke: #fff; stroke-opacity: .25; }
 .bp-pay .ps-miR { fill: #e5484d; fill-opacity: .26; }
 .bp-pay .ps-piline { stroke: #169c9c; stroke-opacity: .8; } .bp-pay.dark .ps-piline { stroke: #5FE3E3; stroke-opacity: .7; }

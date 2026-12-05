@@ -666,7 +666,6 @@ export default function CalculatorContent(props) {
     : loanType === "USDA" ? { monthly: dispMI, mode: "life" }
     : showValue > 0 ? { monthly: dispMI, mode: "ltv", value: showValue } : { monthly: dispMI, mode: "life" };
   const showTotal = (calc.displayPayment || 0) + outsideTotal;
-  const showOtherParts = [dispTax > 0 && (escTax || outTax) ? "TAX" : null, dispIns > 0 && (escIns || outIns) ? "INSURANCE" : null, outHoa ? "HOA" : null].filter(Boolean);
   const showProduct = helocAlone ? `HELOC · variable${calc.heloc.rateEstimated ? " · est." : ""}` : isFlip(loanType) && flip ? `${flip.months}-mo interest-only · ${loanType}` : isAio(loanType) ? "30-yr line · interest-only · variable" : `${term}-yr · ${loanType === "Conventional" ? "Conv." : loanType}`;
   const showProps = {
     pieces: legendRows.filter((r) => r.value > 0.5).map((r) => ({ k: r.k || r.label, label: r.label, value: r.value, color: r.color, separate: !!r.separate })),
@@ -674,7 +673,8 @@ export default function CalculatorContent(props) {
     sub: `${(helocAlone ? calc.heloc.rate : showRate).toFixed(3)}% · ${showProduct}`,
     sub2: [calc.apr > 0 && !helocAlone ? `APR ${calc.apr.toFixed(2)}%` : null, outsideTotal > 0 ? `Mortgage ${fmt(calc.displayPayment)}` : null].filter(Boolean).join(" · "),
     loan: showLoan, rate: showRate, months: showMonths, mi: showMi,
-    other: Math.max(0, showTotal - dispPI - dispMI), otherLabel: showOtherParts.join(" + "),
+    other: Math.max(0, showTotal - dispPI - dispMI),
+    others: legendRows.filter((r) => r.value > 0.5 && ["Tax", "Insurance", "Escrow", "HOA"].includes(r.label)).map((r) => ({ label: r.label, value: r.value, color: r.color })),
     firstPay: calc.firstPayDate ? new Date(calc.firstPayDate) : null,
     timeOk: showTimeOk, empty: noPrice, dark: isDarkTheme(T),
   };

@@ -85,7 +85,7 @@ const template = (u) => `
       <g data-r="grid"></g>
       <g clip-path="url(#psW${u})">
         <g clip-path="url(#psR${u})">
-          <rect class="ps-otherR" data-r="otherR"/>
+          <g data-r="others"></g>
           <rect class="ps-miR" data-r="miR"/>
           <rect data-r="intR" fill="url(#psI${u})"/>
           <text class="ps-year" data-r="year" y="134"></text>
@@ -102,7 +102,7 @@ const template = (u) => `
           <rect class="ps-holeedge" data-r="holeEdge" width="2"/>
           <rect data-r="slice" y="8" width="56" height="152" fill="url(#psS${u})"/>
         </g>
-        <text class="ps-tl ps-l-top" data-r="lTop"></text>
+        <g data-r="otherLs"></g>
         <text class="ps-tl ps-l-int" data-r="lInt">INTEREST</text>
         <text class="ps-tl ps-l-prin" data-r="lPrin" text-anchor="end">YOUR LOAN, PAID DOWN</text>
         <text class="ps-tl ps-l-free" data-r="lFree" text-anchor="middle"></text>
@@ -202,6 +202,8 @@ function createShow(root) {
   const T = { X0: 14, W: 500, YT: 8, H: 152, YB: 160 };
   let axis = [];
   const parts = Array.from({ length: 30 }, () => ({ u: Math.random(), v: Math.random(), s: 0.018 + Math.random() * 0.04, r: 0.6 + Math.random() * 1.2, ph: Math.random() * 6.28, n: svgEl("circle", { fill: "#fff" }, R.parts) }));
+  // tax, insurance, HOA: a band each above the loan payment, in the colors Today uses
+  const bands = Array.from({ length: 4 }, () => ({ r: svgEl("rect", { class: "ps-oband" }, R.others), t: svgEl("text", { class: "ps-tl ps-l-top" }, R.otherLs) }));
   let dragged = false, shownM = 1, month = 1, lastM = 360, autoRun = false;
   const lapse = { t0: 0, fwd: 0, hold: 1300, back: 1400, end: 360 };
   const nMonths = () => Math.max(12, Math.round(P.months || 360));
@@ -362,7 +364,12 @@ function createShow(root) {
     const yPI = YB - pay * sc, yOther = yPI - An.other * sc;
     put(R.intR, { x: T.X0, y: yPI, height: Math.max(0, YB - yPI), width: Math.max(0, xEnd - T.X0) });
     put(R.piLine, { x1: T.X0, x2: xEnd, y1: yPI, y2: yPI }); put(R.otherLine, { x1: T.X0, x2: X1, y1: yOther, y2: yOther });
-    put(R.otherR, { x: T.X0, width: T.W, y: yOther, height: Math.max(0, yPI - yOther) });
+    const os = (P.others || []).filter((o) => o.value > 0), oSum = os.reduce((x, o) => x + o.value, 0) || 1; let oy = yPI;
+    bands.forEach((b, i) => {
+      const o = os[i], h = o ? (yPI - yOther) * o.value / oSum : 0; oy -= h;
+      put(b.r, { x: T.X0, width: T.W, y: oy, height: Math.max(0, h), fill: o ? o.color : "none" });
+      b.t.textContent = o ? o.label.toUpperCase() : ""; put(b.t, { x: T.X0 + 10, y: oy + h / 2 + 3 }); b.t.style.opacity = h > 11 ? 1 : 0;
+    });
     const miEndX = L.miLast > 0 ? (L.miLast >= L.last && early > 0.4 ? xEnd : tX(Math.min(N, L.miLast + 0.5))) : T.X0;
     put(R.miR, { x: T.X0, width: Math.max(0, miEndX - T.X0) * g1, y: YT - 2, height: Math.max(0, yOther - YT + 2) });
     let top = "", low = "", ghost = "";
@@ -391,7 +398,6 @@ function createShow(root) {
     put(R.payT, { x: payX }); R.payT.textContent = `PAID OFF ${yearOf(L.last)}`; R.payT.style.opacity = showHole * on;
     axis.forEach((a) => { a.tx.style.opacity = showHole && Math.abs(a.x - payX) < 78 ? 0 : 1; if (a.end) a.tx.textContent = early > 0.4 || W < 400 ? `YR ${a.yr}` : `YR ${a.yr} · PAID OFF`; });
     // band labels
-    R.lTop.textContent = P.otherLabel || "TAX + INSURANCE"; put(R.lTop, { x: T.X0 + 10, y: (yOther + yPI) / 2 + 3 }); R.lTop.style.opacity = yPI - yOther > 13 ? 1 : 0;
     put(R.lInt, { x: T.X0 + 10, y: yPI + 15 });
     put(R.lPrin, { x: Math.min(X1 - 12, xEnd - 12), y: YB - 10 }); R.lPrin.style.opacity = seg(g, 0.7, 1) * (xEnd - T.X0 > 260 ? 1 : 0);
     let half = 0; for (let m = 1; m < L.last; m++) if (L.prin[m] >= pay / 2) { half = m; break; }
@@ -502,7 +508,7 @@ function createShow(root) {
  * sub      the line under the total (product and rate); sub2 a second quiet line (APR, mortgage-only figure)
  * loan / rate / months   the amortizing first mortgage, for Over time
  * mi       mortgage insurance rule for lib/payoffSim.js, or null
- * other    what is in the total besides principal, interest and mortgage insurance
+ * other    what is in the total besides principal, interest and mortgage insurance; others [{ label, value, color }] splits it into bands
  * timeOk   false hides Over time (interest-only, HELOC, buydown: anything the simple schedule would misstate)
  */
 export default function PaymentShow(props) {
