@@ -175,6 +175,12 @@ export async function verifyEmailCode(email, code) {
   return data?.session || null;
 }
 
+// Always show Google's account list on Continue with Google (Chris
+// 2026-12-05). Without it Google signs straight back into the account it used
+// last, so someone with a personal and a work Google account could never get
+// to the other one: a home-screen install keeps its own Google sign-in.
+const GOOGLE_PICK = { prompt: 'select_account' };
+
 /**
  * Google OAuth sign-in.
  * Web/PWA: full-page redirect flow, unchanged.
@@ -194,7 +200,7 @@ export async function signInWithGoogle({ shareToken = null } = {}) {
     // without a page reload.
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: NATIVE_AUTH_CALLBACK, skipBrowserRedirect: true },
+      options: { redirectTo: NATIVE_AUTH_CALLBACK, skipBrowserRedirect: true, queryParams: GOOGLE_PICK },
     });
     if (error) throw new Error(error.message);
     const { Browser } = await import('@capacitor/browser');
@@ -222,7 +228,7 @@ export async function signInWithGoogle({ shareToken = null } = {}) {
     const win = window.open('', shared ? 'bp_google_signin' : '_blank', shared ? 'popup,width=520,height=680' : undefined);
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: redirectTo.toString(), skipBrowserRedirect: true },
+      options: { redirectTo: redirectTo.toString(), skipBrowserRedirect: true, queryParams: GOOGLE_PICK },
     });
     if (error) {
       try { win?.close(); } catch { /* noop */ }
@@ -236,7 +242,7 @@ export async function signInWithGoogle({ shareToken = null } = {}) {
 
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: redirectTo.toString() },
+    options: { redirectTo: redirectTo.toString(), queryParams: GOOGLE_PICK },
   });
   if (error) throw new Error(error.message);
 }

@@ -110,6 +110,35 @@
 - `gmailAuth.js` returns an `ms:`-prefixed Graph token for these LOs, and Ops' `/api/gmail` sends it through Outlook. Tokens stay under separate keys, so a leftover Gmail token can't send for an Outlook sign-in.
 - Live co-editing needs a Supabase session from `signInWithIdToken({ provider: 'azure' })`. The Supabase Azure provider is on (2026-11-15): client ID = the RealStack Entra app, Tenant URL left blank (= common, so any company plus personal accounts), secret "Supabase" in Entra expires 2028-11. Never set a Tenant URL, it would refuse every other tenant's tokens.
 
+## Google sign-in never picks the account for you (Chris 2026-12-05)
+- Chris kept landing in his personal Gmail on his phone: Google reuses
+  whichever account the browser last used, and Blueprint accepted it.
+- **"Continue with Google" always shows Google's account list**
+  (`GOOGLE_PICK` = `prompt: 'select_account'` on every `signInWithOAuth` in
+  `src/lib/supabaseClient.js`). Never remove it to save a tap.
+- **A silent sign-back-in is only for the address that was signed in**
+  (`src/BlueprintAuth.jsx`): the lapsed session's email goes to Google as
+  `login_hint`, and a credential Google picked on its own (`select_by`
+  contains "auto", `isAutoPick`) for any other address is dropped. The daily
+  refresh of the stored sign-in writes it only when the email matches too.
+  An account the person taps themselves is always accepted.
+- A device already on the wrong account: sign out, then Continue with Google
+  and pick the right one.
+
+## Phone status bar on a home-screen install (Chris 2026-12-05)
+- `apple-mobile-web-app-status-bar-style` is **`default`, never
+  `black-translucent`**. From iOS 26.1 a home-screen install that draws under
+  the status bar gets the system's own blur and gray gradient over its top
+  edge (the first row of the top bar was unreadable), and no CSS removes it.
+  With `default` the status bar sits above the page and takes the page's
+  colour, so `env(safe-area-inset-top)` is 0 there; keep the padding anyway
+  for the native app and older installs.
+- iOS reads that tag when the app is added to the home screen: an existing
+  install keeps the haze until it is removed and added again.
+- The page colour in dark mode is navy (`html[data-theme="dark"]` in
+  `index.css`), so the status bar is not a light strip over a dark app.
+- Not checked on a real iPhone from here: ask Chris to confirm after a change.
+
 ## Compliance (2026-10-28)
 - Users must be 18+ (Terms §1, first-run consent line, AccountSheet checkbox).
   Markets is play money only — keep that stated wherever balances appear.
