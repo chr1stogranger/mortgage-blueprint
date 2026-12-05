@@ -13,7 +13,9 @@ import { controlFor, keyFor, findByKey, outlineBoxFor, initialsOf, presenceColor
 // (MortgageBlueprint pads its root by the panel's width), so both stay usable,
 // and it stays open across tabs and reloads until closed. A window too narrow
 // to spare the page ~760px floats it over the right edge instead (squeezes=false). Phones get it as a
-// full-screen overlay. The pages only allow same-origin framing (vercel.json
+// full-screen overlay with its own header: title and a 44px close button on
+// one row (under the status bar's safe area), the site switch on a second row
+// that scrolls sideways. A phone never reopens it on load. The pages only allow same-origin framing (vercel.json
 // frame-ancestors / frame-src 'self'), so callers check canFrameTaxSite()
 // first and fall back to the in-app sheet elsewhere (native app, localhost).
 //
@@ -204,11 +206,43 @@ export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeow
   window.addEventListener("pointerup", up);
  };
 
+ // A phone gets the panel full screen (not docked): bigger targets there.
+ const phone = !docked;
  const tab = (v, label, on = view === v) => (
   <button key={`${v}-${label}`} type="button" onClick={() => setView(v)} aria-pressed={on}
-   style={{ border: "none", cursor: "pointer", borderRadius: 9999, padding: "5px 12px", fontSize: 12, fontWeight: 600, fontFamily: FONT,
-    background: on ? (T.cta || T.blue) : "transparent", color: on ? "#fff" : T.textSecondary, whiteSpace: "nowrap" }}>
+   style={{ border: "none", cursor: "pointer", borderRadius: 9999, padding: phone ? "8px 14px" : "5px 12px", fontSize: 12, fontWeight: 600, fontFamily: FONT,
+    background: on ? (T.cta || T.blue) : "transparent", color: on ? "#fff" : T.textSecondary, whiteSpace: "nowrap", flexShrink: 0 }}>
    {label}
+  </button>
+ );
+ const siteSwitch = california && (
+  <div role="group" aria-label="What to look up" style={{ display: "flex", gap: 2, background: T.pillBg || T.bg, borderRadius: 9999, padding: 2, flexShrink: phone ? 0 : 1 }}>
+   {SITES.map((x) => tab(x.id === "tax" ? (view === "city" ? "city" : "hub") : x.id, x.label, site === x.id))}
+  </div>
+ );
+ const cityTabs = site === "tax" && cityUrl && (
+  <div style={{ display: "flex", gap: 2, background: T.pillBg || T.bg, borderRadius: 9999, padding: 2, minWidth: 0, flexShrink: phone ? 0 : 1 }}>
+   {tab("hub", "All cities")}{tab("city", city)}
+  </div>
+ );
+ const newTab = (
+  <a href={src} target="_blank" rel="noopener noreferrer" title="Open in a new tab" aria-label="Open in a new tab"
+   style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: T.textSecondary, borderRadius: 8,
+    ...(phone ? { width: 44, height: 44 } : { padding: 6 }) }}>
+   <Icon name="external-link" size={phone ? 18 : 16} />
+  </a>
+ );
+ // The way out. On a phone the panel covers the whole Blueprint, so this is
+ // the only exit: a full 44px target, drawn as a filled circle so it reads as
+ // a button, and kept below the status bar by the header's safe-area padding
+ // (Chris 2026-12-05: on an iPhone the X sat under the clock and could not
+ // be tapped, and the panel came back on every reload).
+ const closeBtn = (
+  <button type="button" onClick={onClose} aria-label="Close panel" title="Close"
+   style={phone
+    ? { width: 44, height: 44, border: "none", borderRadius: 9999, background: T.pillBg || T.bg, color: T.text, display: "grid", placeItems: "center", padding: 0, cursor: "pointer", flexShrink: 0 }
+    : { border: "none", background: "none", cursor: "pointer", padding: 6, color: T.textSecondary, display: "inline-flex" }}>
+   <Icon name="x" size={18} />
   </button>
  );
 
@@ -221,36 +255,40 @@ export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeow
     <div onPointerDown={startResize} title="Drag to resize"
      style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 7, cursor: "col-resize", zIndex: 2, background: dragging ? `${T.blue}33` : "transparent" }} />
    )}
-   <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px 10px 16px", borderBottom: `1px solid ${T.separator}`, fontFamily: FONT }}>
-    <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-     {california ? (
-      <div role="group" aria-label="What to look up" style={{ display: "flex", gap: 2, background: T.pillBg || T.bg, borderRadius: 9999, padding: 2 }}>
-       {SITES.map((x) => tab(x.id === "tax" ? (view === "city" ? "city" : "hub") : x.id, x.label, site === x.id))}
+   {phone ? (
+    <div style={{ flexShrink: 0, paddingTop: "env(safe-area-inset-top, 0px)", borderBottom: `1px solid ${T.separator}`, fontFamily: FONT }}>
+     <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "8px 10px 6px 16px" }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+       {!california && <div style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", color: T.textTertiary }}>{String(state || "").toUpperCase()}</div>}
+       <div style={{ fontSize: 15, fontWeight: 700, color: T.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{california ? meta.title : "Loan limits"}</div>
       </div>
-     ) : (
-      <div>
-       <div style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", color: T.textTertiary }}>{String(state || "").toUpperCase()}</div>
-       <div style={{ fontSize: 15, fontWeight: 700, color: T.text, whiteSpace: "nowrap" }}>Loan limits</div>
-      </div>
-     )}
-     {site === "tax" && cityUrl && (
-      <div style={{ display: "flex", gap: 2, background: T.pillBg || T.bg, borderRadius: 9999, padding: 2, minWidth: 0 }}>
-       {tab("hub", "All cities")}{tab("city", city)}
+      {newTab}
+      {closeBtn}
+     </div>
+     {(siteSwitch || cityTabs) && (
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 12px 10px", overflowX: "auto", scrollbarWidth: "none" }}>
+       {siteSwitch}{cityTabs}
       </div>
      )}
     </div>
-    <a href={src} target="_blank" rel="noopener noreferrer" title="Open in a new tab"
-     style={{ display: "inline-flex", padding: 6, color: T.textSecondary, borderRadius: 8 }}>
-     <Icon name="external-link" size={16} />
-    </a>
-    <button type="button" onClick={onClose} aria-label="Close panel" title="Close"
-     style={{ border: "none", background: "none", cursor: "pointer", padding: 6, color: T.textSecondary, display: "inline-flex" }}>
-     <Icon name="x" size={18} />
-    </button>
-   </div>
+   ) : (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px 10px 16px", borderBottom: `1px solid ${T.separator}`, fontFamily: FONT }}>
+     <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      {siteSwitch || (
+       <div>
+        <div style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", color: T.textTertiary }}>{String(state || "").toUpperCase()}</div>
+        <div style={{ fontSize: 15, fontWeight: 700, color: T.text, whiteSpace: "nowrap" }}>Loan limits</div>
+       </div>
+      )}
+      {cityTabs}
+     </div>
+     {newTab}
+     {closeBtn}
+    </div>
+   )}
    {/* While dragging, the frame would swallow pointer events and stall the resize. */}
    <iframe key={src} ref={frameRef} onLoad={onFrameLoad} src={src} title={meta.title}
-    style={{ flex: 1, width: "100%", border: "none", background: "#fff", pointerEvents: dragging ? "none" : "auto" }} />
+    style={{ flex: 1, minHeight: 0, width: "100%", border: "none", background: "#fff", pointerEvents: dragging ? "none" : "auto" }} />
    {targets.length > 0 && boxes.map(b => (
     <div key={b.email} aria-hidden="true" style={{
      position: "fixed", top: b.top - 3, left: b.left - 3, width: b.width + 6, height: b.height + 6,
