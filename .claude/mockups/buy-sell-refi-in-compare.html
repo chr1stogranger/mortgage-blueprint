@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Buy, Sell, Refi inside Compare</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face { font-family: "Inter"; font-weight: 100 900; src: url(../../public/fonts/inter-latin.woff2) format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-weight: 100 900; src: url(../../public/fonts/geist-mono-latin.woff2) format("woff2"); }
+:root {
+  --navy:#0B2545; --blue:#3B6BF5; --green:#12a150; --orange:#c97a06; --red:#d43d42;
+  --bg:#eef2f8; --card:#fff; --line:#d3dae6; --soft:#f4f7fc; --wash:#eaf0ff;
+  --text:#0f1b2d; --text2:#4a5568; --text3:#7a8599;
+  --font:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --mono:"Geist Mono",ui-monospace,Menlo,monospace;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 var(--font); font-variant-numeric:tabular-nums; }
+.page { max-width:1180px; margin:0 auto; padding:28px 24px 80px; }
+h1 { font-size:26px; letter-spacing:-0.03em; margin:0 0 6px; }
+.lede { color:var(--text2); font-size:15px; max-width:760px; margin:0 0 8px; }
+.part { margin-top:36px; }
+.tag { display:inline-block; font:700 11px var(--mono); letter-spacing:.12em; text-transform:uppercase; color:#fff; background:var(--navy); border-radius:9999px; padding:4px 12px; }
+.tag.pick { background:var(--green); }
+.part h2 { font-size:19px; letter-spacing:-0.02em; margin:10px 0 4px; }
+.part p.why { color:var(--text2); margin:0 0 14px; max-width:780px; }
+.frame { background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; box-shadow:0 1px 2px rgba(11,37,69,.05); }
+.banner { background:var(--blue); color:#fff; font-weight:700; font-size:15px; padding:11px 18px; display:flex; justify-content:space-between; align-items:center; }
+.banner small { font-weight:500; opacity:.85; font-size:12px; }
+.pad { padding:18px; }
+.over { font:700 10.5px var(--mono); letter-spacing:.12em; text-transform:uppercase; color:var(--text3); }
+
+/* Seller Net allocation */
+.when { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+.seg { display:inline-flex; background:var(--soft); border:1px solid var(--line); border-radius:9999px; padding:3px; }
+.seg button { font:600 13px var(--font); border:0; background:none; color:var(--text2); padding:7px 14px; border-radius:9999px; cursor:pointer; }
+.seg button.on { background:var(--blue); color:#fff; }
+.alloc { border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+.alloc-top { display:grid; grid-template-columns:1.1fr auto 1fr 1fr; gap:0; align-items:stretch; }
+.alloc-top > div { padding:14px 16px; border-right:1px solid var(--line); }
+.alloc-top > div:last-child { border-right:0; }
+.big { font-size:24px; font-weight:800; letter-spacing:-0.03em; margin-top:2px; }
+.big.g { color:var(--green); } .big.b { color:var(--blue); }
+.sub { font-size:12px; color:var(--text3); }
+.bar { height:10px; display:flex; background:var(--soft); }
+.bar i { display:block; height:100%; }
+.field { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:10px; padding:6px 10px; background:#fff; font-weight:700; }
+.field input { width:104px; border:0; outline:0; font:700 15px var(--font); color:var(--text); font-variant-numeric:tabular-nums; }
+.field.sm input { width:52px; }
+.rowopts { display:flex; gap:18px; flex-wrap:wrap; align-items:center; padding:12px 16px; background:var(--soft); border-top:1px solid var(--line); font-size:13px; color:var(--text2); }
+.note { border-left:3px solid var(--orange); background:#fff; border:1px solid var(--line); border-left:3px solid var(--orange); border-radius:10px; padding:10px 14px; font-size:13px; color:var(--text2); margin-top:12px; }
+.note b { color:var(--text); }
+
+/* Story strip */
+.strip { display:grid; grid-template-columns:1fr 28px 1fr 28px 1.25fr; align-items:stretch; }
+.step { border:1px solid var(--line); border-radius:14px; padding:14px 16px; background:#fff; }
+.step.after { border-color:var(--blue); background:linear-gradient(180deg,var(--wash),#fff 60%); }
+.step h3 { margin:0; font-size:13px; display:flex; align-items:center; gap:8px; }
+.num { width:20px; height:20px; border-radius:50%; background:var(--navy); color:#fff; font:700 11px var(--font); display:inline-flex; align-items:center; justify-content:center; }
+.step .big { font-size:26px; }
+.kv { display:flex; justify-content:space-between; gap:10px; font-size:13px; padding:4px 0; border-top:1px dashed var(--line); }
+.kv:first-of-type { border-top:0; }
+.kv span { color:var(--text2); } .kv b { font-weight:700; }
+.arrow { display:flex; align-items:center; justify-content:center; color:var(--text3); font-size:20px; }
+.drop { display:inline-block; font:700 12px var(--font); color:var(--green); background:#e6f6ec; border-radius:9999px; padding:3px 10px; margin-left:8px; vertical-align:middle; }
+
+/* Compare table */
+.verdict { border:1px solid var(--line); border-radius:14px; padding:14px 18px; background:var(--soft); margin-bottom:14px; }
+.verdict p { margin:6px 0 0; font-size:15px; font-weight:500; }
+.verdict p b.g { color:var(--green); }
+table.cmp { width:100%; border-collapse:collapse; }
+table.cmp th, table.cmp td { text-align:right; padding:10px 14px; border-bottom:1px solid var(--line); font-size:14px; }
+table.cmp th:first-child, table.cmp td:first-child { text-align:left; color:var(--text2); font-weight:500; width:26%; }
+table.cmp thead th { vertical-align:bottom; padding-bottom:12px; border-bottom:2px solid var(--navy); }
+.colname { font-weight:800; font-size:15px; color:var(--text); }
+.colsub { font-size:12px; color:var(--text3); font-weight:500; }
+.chip { display:inline-block; font:700 10px var(--mono); letter-spacing:.1em; text-transform:uppercase; border-radius:9999px; padding:2px 8px; margin-bottom:4px; background:var(--wash); color:var(--blue); }
+.chip.n { background:#e9edf3; color:var(--text2); }
+td.best { color:var(--green); font-weight:800; }
+tr.total td { font-weight:800; font-size:16px; background:var(--soft); }
+tr.total td.best { color:var(--green); }
+td .tiny { display:block; font-size:11.5px; color:var(--text3); font-weight:500; }
+.bartools { display:flex; gap:8px; justify-content:flex-end; margin-bottom:12px; }
+.pill { font:600 12px var(--font); border:1px solid var(--line); background:#fff; color:var(--text2); border-radius:9999px; padding:6px 12px; }
+
+/* Phone */
+.phones { display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start; }
+.phone { width:390px; border:10px solid #101827; border-radius:38px; background:var(--bg); overflow:hidden; }
+.phone .ptop { background:var(--navy); color:#fff; padding:14px 16px 12px; font-weight:700; display:flex; justify-content:space-between; }
+.phone .pbody { padding:12px; display:grid; gap:10px; }
+.phone .strip { grid-template-columns:1fr; gap:0; }
+.phone .arrow { height:22px; transform:rotate(90deg); }
+.phone table.cmp th, .phone table.cmp td { padding:8px 8px; font-size:13px; }
+.phone .colname { font-size:13px; }
+.phone .frame { border-radius:14px; }
+ul.rules { margin:8px 0 0; padding-left:18px; color:var(--text2); }
+ul.rules li { margin:4px 0; }
+@media (max-width:860px){ .strip{grid-template-columns:1fr;} .arrow{height:24px; transform:rotate(90deg);} .alloc-top{grid-template-columns:1fr 1fr;} }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Buy, Sell, Refi inside Compare</h1>
+  <p class="lede">The same allocation you use in Workspace, on the client's real numbers: saved, on the share link, on a phone. Everything on this page is live. Change how much goes to the loan and every figure follows. The file below is a made-up example.</p>
+
+  <!-- PART 1 -->
+  <div class="part">
+    <span class="tag">Part 1 · where you set it</span>
+    <h2>Seller Net gets one question and one allocation line</h2>
+    <p class="why">Seller Net already works out what the old home nets after tax. This adds when it sells and where the money goes. It saves with the scenario.</p>
+    <div class="frame">
+      <div class="banner">Seller Net <small>1418 Linden St · selling for $1,100,000</small></div>
+      <div class="pad">
+        <div class="when">
+          <b>When does it sell?</b>
+          <span class="seg" id="when"><button data-v="before">Before closing</button><button data-v="after" class="on">After closing</button></span>
+          <span id="monthsWrap" style="color:var(--text2)">about <span class="field sm"><input id="months" value="4" inputmode="numeric"></span> months after</span>
+        </div>
+        <div id="beforeMsg" class="note" style="display:none"><b>Sold before closing.</b> The proceeds go to the down payment, as they do today. Nothing new shows in Compare.</div>
+        <div id="allocBox">
+          <div class="alloc">
+            <div class="alloc-top">
+              <div><div class="over">Net after tax</div><div class="big" id="aNet"></div><div class="sub">from the sheet above</div></div>
+              <div style="display:flex;align-items:center">
+                <span class="seg" id="mode"><button data-v="all">Use all</button><button data-v="hold" class="on">Hold back</button><button data-v="extra">Add extra</button></span>
+              </div>
+              <div><div class="over">To the new loan</div><div class="big b" id="aApply"></div><div class="sub" id="aApplySub"></div></div>
+              <div><div class="over" id="aKeepLab">They keep</div><div class="big g" id="aKeep"></div><div class="sub" id="aKeepSub"></div></div>
+            </div>
+            <div class="bar"><i id="barA" style="background:var(--blue)"></i><i id="barK" style="background:var(--green)"></i></div>
+            <div class="rowopts">
+              <span id="amtWrap"><span id="amtLab">Hold back</span> <span class="field">$<input id="amt" value="66,269" inputmode="numeric"></span></span>
+              <span>Refinance rate <span class="field sm"><input id="rrate" value="6.25" inputmode="decimal">%</span> <span style="color:var(--text3)">today's 30yr, or type one</span></span>
+              <span>Refinance costs <span class="field">$<input id="rcost" value="6,500" inputmode="numeric" style="width:70px"></span> <span style="color:var(--text3)">rolled into the loan</span></span>
+            </div>
+          </div>
+          <div class="note" id="carryNote"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OPTION B -->
+  <div class="part" id="partB">
+    <span class="tag pick">Part 2 · option B · my pick</span>
+    <h2>The move as three steps, then the columns</h2>
+    <p class="why">Compare opens with Buy, Sell and After across the top, the way Workspace laid it out, and the usual table sits under it. The story reads in one line before anyone looks at a row.</p>
+    <div class="frame"><div class="banner">Compare <small>Sarah Whitfield · 220 Ocean Ave</small></div><div class="pad">
+      <div class="strip" id="stripB"></div>
+      <div style="height:16px"></div>
+      <div class="verdict"><div class="over">The short version</div><p id="verdictB"></p></div>
+      <div id="tableB"></div>
+    </div></div>
+  </div>
+
+  <!-- OPTION A -->
+  <div class="part">
+    <span class="tag">Part 2 · option A</span>
+    <h2>Columns only</h2>
+    <p class="why">Compare looks the way it does today, with two more columns. Least to build and nothing new to learn, but the sale itself is only a line in the verdict.</p>
+    <div class="frame"><div class="banner">Compare <small>Sarah Whitfield · 220 Ocean Ave</small></div><div class="pad">
+      <div class="bartools"><span class="pill">Full screen</span><span class="pill">+ Add option</span></div>
+      <div class="verdict"><div class="over">The short version</div><p id="verdictA"></p></div>
+      <div id="tableA"></div>
+    </div></div>
+  </div>
+
+  <!-- PHONE -->
+  <div class="part">
+    <span class="tag">On a phone</span>
+    <h2>What the borrower opens from the share link</h2>
+    <p class="why">Option B stacks into three cards, with one "after" column at a time and a switch between refinance and recast.</p>
+    <div class="phones">
+      <div class="phone"><div class="ptop"><span>Compare</span><span style="opacity:.7;font-weight:500">Blueprint</span></div>
+        <div class="pbody">
+          <div class="strip" id="stripP"></div>
+          <div class="frame"><div class="pad" style="padding:12px">
+            <div style="text-align:center;margin-bottom:8px"><span class="seg" id="pswitch"><button data-v="refi" class="on">Refinance</button><button data-v="recast">Recast</button></span></div>
+            <div id="tableP"></div>
+          </div></div>
+        </div>
+      </div>
+      <div style="flex:1;min-width:280px">
+        <div class="over">Rules I'd build it to</div>
+        <ul class="rules">
+          <li>Every figure comes from the client's real scenario and Seller Net. No second calculator, no $1,000,000 starter file.</li>
+          <li>The "after" columns appear only when a home is being sold after closing and has a sale price. Otherwise Compare is unchanged.</li>
+          <li>Proceeds sent to the loan stop counting as an asset for closing, so the money is never counted twice.</li>
+          <li>Until the sale the old home's payment stays in DTI, so buying first still has to qualify.</li>
+          <li>The balance paid down is the balance in the month of the sale, not the original loan.</li>
+          <li>A sale that covers the whole loan reads "Paid off", with what is left over.</li>
+          <li>The borrower reads it; the loan officer sets the allocation and the refinance rate.</li>
+          <li>Recast is new: same rate, same payoff date, lower payment, a small servicer fee. FHA, VA and USDA loans cannot be recast, so that column is conventional only.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const F = { price:1500000, downPct:20, rate:6.75, tax:1563, ins:200, oldPmt:2900, net:666269, salePrice:1100000, recastFee:250 };
+const S = { when:"after", mode:"hold", amt:66269, months:4, rrate:6.25, rcost:6500, phone:"refi" };
+const $ = id => document.getElementById(id);
+const m = n => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n)).toLocaleString("en-US");
+const num = s => parseFloat(String(s).replace(/[^0-9.]/g, "")) || 0;
+const pmt = (L, r, n) => L <= 0 ? 0 : L * (r/1200) / (1 - Math.pow(1 + r/1200, -n));
+
+function calc() {
+  const loan = F.price * (1 - F.downPct/100), pi0 = pmt(loan, F.rate, 360);
+  let bal = loan; for (let i = 0; i < S.months; i++) bal -= pi0 - bal * F.rate/1200;
+  const apply = Math.max(0, S.mode === "all" ? F.net : S.mode === "hold" ? F.net - S.amt : F.net + S.amt);
+  const keep = S.mode === "hold" ? Math.min(S.amt, F.net) : 0, extra = S.mode === "extra" ? S.amt : 0;
+  const paidOff = apply >= bal;
+  const refiLoan = paidOff ? 0 : bal - apply + S.rcost, refiPi = pmt(refiLoan, S.rrate, 360);
+  const recLoan = paidOff ? 0 : bal - apply, recPi = pmt(recLoan, F.rate, 360 - S.months);
+  const left = paidOff ? apply - bal : 0, ti = F.tax + F.ins;
+  return { loan, pi0, bal, apply, keep, extra, paidOff, left, ti,
+    cols: {
+      close: { loan, rate:F.rate, pi:pi0, old:F.oldPmt, total:pi0 + ti + F.oldPmt, home:pi0 + ti, ltv:loan/F.price*100, cost:0, term:"30 years" },
+      refi:  { loan:refiLoan, rate:S.rrate, pi:refiPi, old:0, total:refiPi + ti, home:refiPi + ti, ltv:refiLoan/F.price*100, cost:S.rcost, term:"New 30 years" },
+      recast:{ loan:recLoan, rate:F.rate, pi:recPi, old:0, total:recPi + ti, home:recPi + ti, ltv:recLoan/F.price*100, cost:F.recastFee, term:"Same payoff date" },
+    } };
+}
+
+function table(c, keys) {
+  const C = c.cols, head = { close:["At closing","Both homes","n"], refi:["Refinance","After the sale",""], recast:["Recast","After the sale",""] };
+  const afters = keys.filter(k => k !== "close");
+  const best = (k, f) => afters.length > 1 && k !== "close" && f(C[k]) === Math.min(...afters.map(a => f(C[a]))) ? " class='best'" : "";
+  const row = (label, f, opt = {}) => `<tr${opt.total ? " class='total'" : ""}><td>${label}</td>${keys.map(k => `<td${opt.best ? best(k, opt.best) : ""}>${f(C[k], k)}</td>`).join("")}</tr>`;
+  return `<table class="cmp"><thead><tr><th></th>${keys.map(k => `<th><span class="chip ${head[k][2]}">${head[k][1]}</span><div class="colname">${head[k][0]}</div><div class="colsub">${C[k].term}</div></th>`).join("")}</tr></thead><tbody>
+    ${row("Loan", (x, k) => k !== "close" && c.paidOff ? "Paid off" : m(x.loan) + (k === "refi" && !c.paidOff ? `<span class="tiny">incl. ${m(S.rcost)} costs</span>` : ""))}
+    ${row("Rate", (x, k) => k !== "close" && c.paidOff ? "—" : x.rate.toFixed(2) + "%")}
+    ${row("Principal & interest", x => m(x.pi), { best: x => x.pi })}
+    ${row("Taxes & insurance", () => m(c.ti))}
+    ${row("Old home payment", x => x.old ? m(x.old) + `<span class="tiny">until it sells</span>` : "$0")}
+    ${row("Total each month", (x, k) => m(x.total) + (k !== "close" ? `<span class="tiny" style="color:var(--green);font-weight:700">${m(Math.round(C.close.total) - Math.round(x.total))} less</span>` : ""), { total:true, best: x => x.total })}
+    ${row("Loan to value", (x, k) => k !== "close" && c.paidOff ? "0%" : x.ltv.toFixed(0) + "%")}
+    ${row("Cost to do it", (x, k) => k === "close" ? "—" : m(x.cost) + `<span class="tiny">${k === "refi" ? "rolled into the loan" : "servicer fee, paid in cash"}</span>`, { best: x => x.cost })}
+    ${row("Cash they keep", (x, k) => k === "close" ? "—" : m(c.keep + c.left))}
+  </tbody></table>`;
+}
+
+function strip(c, which) {
+  const a = c.cols[which], label = which === "refi" ? "Refinance" : "Recast";
+  return `
+  <div class="step"><h3><span class="num">1</span>Buy</h3>
+    <div class="big">${m(F.price)}</div>
+    <div class="kv"><span>Loan</span><b>${m(c.loan)} · ${F.rate.toFixed(2)}%</b></div>
+    <div class="kv"><span>New home payment</span><b>${m(c.cols.close.home)}</b></div>
+    <div class="kv"><span>Plus the old home</span><b>${m(F.oldPmt)}</b></div>
+  </div>
+  <div class="arrow">→</div>
+  <div class="step"><h3><span class="num">2</span>Sell the old home</h3>
+    <div class="big">${m(F.net)}</div>
+    <div class="kv"><span>Net after tax</span><b>month ${S.months}</b></div>
+    <div class="kv"><span>To the new loan</span><b style="color:var(--blue)">${m(c.apply)}</b></div>
+    <div class="kv"><span>${c.extra ? "Added from savings" : "They keep"}</span><b style="color:var(--green)">${m(c.extra || c.keep)}</b></div>
+  </div>
+  <div class="arrow">→</div>
+  <div class="step after"><h3><span class="num" style="background:var(--blue)">3</span>After the sale · ${label}</h3>
+    <div class="big">${c.paidOff ? "Paid off" : m(a.total)}${c.paidOff ? "" : `<span class="drop">${m(Math.round(c.cols.close.total) - Math.round(a.total))} less a month</span>`}</div>
+    <div class="kv"><span>New loan</span><b>${c.paidOff ? "$0" : m(a.loan) + " · " + a.rate.toFixed(2) + "%"}</b></div>
+    <div class="kv"><span>Loan to value</span><b>${c.paidOff ? "0%" : a.ltv.toFixed(0) + "%"}</b></div>
+    <div class="kv"><span>${c.paidOff ? "Left over" : "Cost to do it"}</span><b>${c.paidOff ? m(c.left) : m(a.cost)}</b></div>
+  </div>`;
+}
+
+function verdict(c) {
+  const C = c.cols;
+  if (c.paidOff) return `Selling the old home pays the new loan off, with <b class="g">${m(c.left)}</b> left over. The payment drops to taxes and insurance, ${m(c.ti)} a month.`;
+  const diff = C.recast.pi - C.refi.pi, extraCost = C.refi.cost - C.recast.cost;
+  let tail;
+  if (diff > 1) { const mo = Math.ceil(extraCost / diff); tail = `Refinancing at ${S.rrate.toFixed(2)}% is <b class="g">${m(diff)} a month lower</b> than a recast and costs ${m(extraCost)} more: even in ${mo} months. It also restarts the 30 years.`; }
+  else tail = `A recast is <b class="g">${m(-diff)} a month lower</b> than refinancing at ${S.rrate.toFixed(2)}%, costs ${m(extraCost)} less and keeps the payoff date.`;
+  return `Selling the old home puts <b>${m(c.apply)}</b> on the new loan${c.keep ? ` and leaves <b>${m(c.keep)}</b> in the bank` : ""}. The monthly total goes from ${m(C.close.total)} with both homes to <b class="g">${m(Math.min(C.refi.total, C.recast.total))}</b>. ${tail}`;
+}
+
+function render() {
+  const c = calc(), after = S.when === "after";
+  $("beforeMsg").style.display = after ? "none" : "";
+  $("allocBox").style.display = after ? "" : "none";
+  $("monthsWrap").style.display = after ? "" : "none";
+  $("partB").style.opacity = after ? 1 : .35;
+  $("aNet").textContent = m(F.net);
+  $("aApply").textContent = m(c.apply);
+  $("aApplySub").textContent = c.paidOff ? "pays it off, " + m(c.left) + " left over" : "of a " + m(c.bal) + " balance in month " + S.months;
+  $("aKeepLab").textContent = c.extra ? "Added from savings" : "They keep";
+  $("aKeep").textContent = m(c.extra || c.keep);
+  $("aKeepSub").textContent = c.extra ? "on top of the proceeds" : c.keep ? "stays in the bank" : "all of it goes to the loan";
+  const tot = Math.max(c.apply, F.net);
+  $("barA").style.width = (c.apply / tot * 100) + "%"; $("barK").style.width = (c.keep / tot * 100) + "%";
+  $("amtWrap").style.display = S.mode === "all" ? "none" : "";
+  $("amtLab").textContent = S.mode === "extra" ? "Add" : "Hold back";
+  $("carryNote").innerHTML = `<b>Until it sells they carry both homes:</b> ${m(c.cols.close.total)} a month for about ${S.months} months. The old home's ${m(F.oldPmt)} stays in DTI until the sale.`;
+  $("stripB").innerHTML = strip(c, c.cols.refi.pi <= c.cols.recast.pi ? "refi" : "recast");
+  $("verdictB").innerHTML = $("verdictA").innerHTML = verdict(c);
+  $("tableB").innerHTML = $("tableA").innerHTML = table(c, ["close", "refi", "recast"]);
+  $("stripP").innerHTML = strip(c, S.phone);
+  $("tableP").innerHTML = table(c, ["close", S.phone]);
+}
+function seg(id, key) { $(id).addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S[key] = b.dataset.v; [...$(id).children].forEach(x => x.classList.toggle("on", x === b)); render(); }); }
+seg("when", "when"); seg("mode", "mode"); seg("pswitch", "phone");
+[["amt","amt"],["months","months"],["rrate","rrate"],["rcost","rcost"]].forEach(([id, k]) => $(id).addEventListener("input", e => { S[k] = k === "months" ? Math.min(60, Math.round(num(e.target.value))) : num(e.target.value); render(); }));
+render();
+</script>
+</body>
+</html>

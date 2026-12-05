@@ -551,6 +551,38 @@
   sale price or not. The REO card only picks the home; it never draws the
   sheet itself (it once did, so the sheet showed twice).
 
+## Buy, sell, then pay down (Chris 2026-12-04)
+- The old Workspace tab's Buy → Sell → Refi, on the real file (council:
+  `council/council-report-2026-12-04-compare-workspace.html`; mockup, option B:
+  `.claude/mockups/buy-sell-refi-in-compare.html`). Workspace itself stays
+  until Chris has checked this against it on a real file; then hide the tab
+  and delete its code.
+- **Seller Net asks "When does it sell?"** (`components/SaleAfterCard.jsx`,
+  purchases on an ordinary amortizing loan: `calc.saleAfterOk`). Before
+  closing: the proceeds are an asset toward closing, as always. After
+  closing: they go to the new loan, split with Use all / Hold back / Add
+  extra, and they **stop counting as an asset** (`saleProceedsAsset` is 0), so
+  the money is never spent twice.
+- **One engine, `src/lib/afterSale.js`** (pinned in `afterSale.test.js`): the
+  balance in the month of the sale, less what is applied, as a refinance
+  (today's published rate until one is typed, costs rolled in, a new loan of
+  the same length) and as a recast (same rate and payoff date; conventional
+  and jumbo only, FHA / VA / USDA cannot be recast). A sale that covers the
+  loan reads "Paid off". The live engine returns it as `calc.afterSale`;
+  nothing else works these figures out.
+- **Stored on the scenario as `saleAfter`** (`normalizeSaleAfter`): when,
+  months after closing, mode, amount, typed rate, refinance costs, recast fee.
+  Months, costs and the fee are blank until typed: a blank cost shows "Not
+  entered", never $0, and no breakeven is claimed without it.
+- **Compare opens with it** (`components/AfterSaleCompare.jsx`, mounted by
+  `CompareContent` above the saved options): Buy → Sell → After as three
+  cards, "The short version" (`afterSaleSentence`), then At closing |
+  Refinance | Recast. It is a view of the open scenario; the split is changed
+  in Seller Net. Under 560px one "after" column shows at a time with a switch.
+- The old home's payment until it sells comes from the linked REO row
+  (`oldHomePayment`); with no row linked the line is left out, never guessed.
+  DTI is untouched: the old home's debts count until someone marks them paid.
+
 ## Fix & Flip loan type (Chris 2026-12-03, Phase 1)
 - **A loan type next to DSCR**, purchase-investment only (picking it sets
   Investment, with no +1% bump. There is no market series, so the rate

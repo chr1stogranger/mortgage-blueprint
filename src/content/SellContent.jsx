@@ -3,14 +3,16 @@ import React, { useState } from "react";
 import { useSharedOpen } from "../lib/sharedOpen.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { sellFillFromReo } from "../lib/sellFromReo.js";
+import SaleAfterCard from "../components/SaleAfterCard.jsx";
 
 
 export default function SellContent(props) {
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
-  if (import.meta.env.DEV) devCheckProps("SellContent", props, ["T", "isDesktop", "calc", "fmt", "reos", "debts", "sellLinkedReoId", "setSellLinkedReoId", "sellPrice", "setSellPrice", "sellMortgagePayoff", "setSellMortgagePayoff", "sellCommission", "setSellCommission", "sellTransferTaxCity", "setSellTransferTaxCity", "sellEscrow", "setSellEscrow", "sellTitle", "setSellTitle", "sellOther", "setSellOther", "sellSellerCredit", "setSellSellerCredit", "sellCostBasis", "setSellCostBasis", "sellImprovements", "setSellImprovements", "sellYearsOwned", "setSellYearsOwned", "sellPrimaryRes", "setSellPrimaryRes", "married", "taxState", "TT_CITY_NAMES", "getTTForCity", "Card", "Inp", "Sel", "Note", "MRow", "GuidedNextButton"]);
+  if (import.meta.env.DEV) devCheckProps("SellContent", props, ["T", "isDesktop", "calc", "fmt", "reos", "debts", "saleAfter", "setSaleAfter", "saleAfterLocked", "openCompare", "sellLinkedReoId", "setSellLinkedReoId", "sellPrice", "setSellPrice", "sellMortgagePayoff", "setSellMortgagePayoff", "sellCommission", "setSellCommission", "sellTransferTaxCity", "setSellTransferTaxCity", "sellEscrow", "setSellEscrow", "sellTitle", "setSellTitle", "sellOther", "setSellOther", "sellSellerCredit", "setSellSellerCredit", "sellCostBasis", "setSellCostBasis", "sellImprovements", "setSellImprovements", "sellYearsOwned", "setSellYearsOwned", "sellPrimaryRes", "setSellPrimaryRes", "married", "taxState", "TT_CITY_NAMES", "getTTForCity", "Card", "Inp", "Sel", "Note", "MRow", "GuidedNextButton"]);
   const {
   T, isDesktop, calc, fmt,
   reos, debts,
+  saleAfter, setSaleAfter, saleAfterLocked, openCompare,
   sellLinkedReoId, setSellLinkedReoId,
   sellPrice, setSellPrice,
   sellMortgagePayoff, setSellMortgagePayoff,
@@ -87,6 +89,12 @@ export default function SellContent(props) {
    </div>)}
   </div>
  </Card>
+
+ {/* When it sells, and where the proceeds go (purchases; lib/afterSale.js). */}
+ {calc.saleAfterOk && saleAfter && setSaleAfter && (
+  <SaleAfterCard T={T} isDesktop={isDesktop} fmt={fmt} calc={calc} saleAfter={saleAfter} setSaleAfter={setSaleAfter}
+   locked={!!saleAfterLocked} openCompare={openCompare} Card={Card} Inp={Inp} Note={Note} />
+ )}
 
  <div style={isDesktop ? { display: "grid", gridTemplateColumns: "minmax(0, 1.2fr) minmax(0, 1fr)", gap: 12, alignItems: "start" } : {}}>
  {/* LEFT: the math, one line per step */}

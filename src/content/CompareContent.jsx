@@ -6,6 +6,7 @@ import { winnerBy, firstLeaderChange } from "../lib/compareMetrics.js";
 import { HOLD_KEYS, LENS_HELD, modeForHeld, netOf, solveLens, minDownFor } from "../lib/compareLens.js";
 import CompareSnapshot, { InlineSnapshot } from "../components/CompareSnapshot.jsx";
 import { DARK } from "../lib/theme.js";
+import AfterSaleCompare from "../components/AfterSaleCompare.jsx";
 
 /* ═══════════════════════════════════════════════════════════════
    CompareContent — the Compare tab (rebuilt 2026-09-23, Christo).
@@ -28,7 +29,15 @@ import { DARK } from "../lib/theme.js";
 const MAX_COLS = 4;
 
 export default function CompareContent(props) {
-  return props.isRefi ? <SpecSheetCompare {...props} /> : <BlueprintCompare {...props} />;
+  if (props.isRefi) return <SpecSheetCompare {...props} />;
+  // Buy → Sell → After for the open option, while Seller Net says the old
+  // home sells after closing (components/AfterSaleCompare.jsx). The saved
+  // options compare under it as always.
+  return (<>
+    {props.afterSale && <AfterSaleCompare T={props.T} isDesktop={props.isDesktop} fmt={props.fmt} v={props.afterSale}
+      salesPrice={props.salesPrice} privacy={props.privacy} openSellerNet={props.openSellerNet} />}
+    <BlueprintCompare {...props} />
+  </>);
 }
 
 function SpecSheetCompare({ T, isDesktop, fmt, pct, compareData, compareLoading, scenarioName, switchScenario, onAddOption, isRefi, privacy }) {

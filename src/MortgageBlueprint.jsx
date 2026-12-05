@@ -65,6 +65,7 @@ import { CA_TAX_HUB_URL } from "./lib/seoPaths.js";
 import TaxSitePanel, { TAX_PANEL_MIN_W, TAX_PANEL_MAX_W, canFrameTaxSite, openTaxSitePanel } from "./components/TaxSitePanel.jsx";
 import SideNotesPanel, { SIDE_PANEL_MIN_W, SIDE_PANEL_MAX_W, SIDE_PANEL_W_KEY } from "./components/SideNotesPanel.jsx";
 import { isAio, normalizeAio, aioRate, aioCompare, aioMaxLtv, AIO_RULES } from "./lib/aio.js";
+import { normalizeSaleAfter, afterSale, oldHomePayment, saleAfterApplies } from "./lib/afterSale.js";
 import { FLIP, isFlip, FLIP_MIN_FICO, normalizeFlip, flipSizing, flipInterest, flipCash, flipExit } from "./lib/flip.js";
 import { nextNewKeys, seenKey, NEW_SETTLE_MS } from "./lib/newTabs.js";
 import { useHomeInsurance } from "./lib/useHomeInsurance.js";
@@ -2123,6 +2124,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // the scenario; the price, rate and closing costs are the Blueprint's own.
  const [flip, setFlipRaw] = useState(() => normalizeFlip(null));
  const setFlip = (patch) => setFlipRaw(prev => normalizeFlip({ ...prev, ...patch }));
+ // When the old home sells and where its proceeds go (lib/afterSale.js): the
+ // old Workspace tab's Buy → Sell → Refi, saved with the scenario.
+ const [saleAfter, setSaleAfterRaw] = useState(() => normalizeSaleAfter(null));
+ const setSaleAfter = (patch) => setSaleAfterRaw(prev => normalizeSaleAfter({ ...prev, ...patch }));
  // All In One inputs (lib/aio.js): the household's deposits and spending, the
  // line's margin and index, the traditional loan beside it. Saved with the scenario.
  const [aio, setAioRaw] = useState(() => normalizeAio(null));
@@ -2931,7 +2936,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   salesPrice, downPct, loanLock, rate, rateCustom, rateAdjs, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, annualInsAuto, includeEscrow, escrowInsWaived, subjectRentalIncome,
   propTaxMode, taxBaseRateOverride, fixedAssessments, fixedAssessmentsAuto, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
-  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip, aio,
+  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip, aio, saleAfter,
   prepaidDays, coeDays, closingMonth, closingDay, closingYear, propertyTaxesInstallment, sellersProratedTaxCredit, debts, married, taxState, appreciationRate, taxIncomeOverride,
   sellPrice, sellMortgagePayoff, sellCommission, sellTransferTaxCity,
   sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct, sellProration,
@@ -3095,6 +3100,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // Same rule for the flip deal: no key, a blank deal; undefined, keep it.
   if (!("flip" in s)) setFlipRaw(normalizeFlip(null));
   else if (s.flip !== undefined) setFlipRaw(normalizeFlip(s.flip));
+  if (!("saleAfter" in s)) setSaleAfterRaw(normalizeSaleAfter(null));
+  else if (s.saleAfter !== undefined) setSaleAfterRaw(normalizeSaleAfter(s.saleAfter));
   if (!("aio" in s)) setAioRaw(normalizeAio(null));
   else if (s.aio !== undefined) setAioRaw(normalizeAio(s.aio));
   if (s.prepaidDays !== undefined) setPrepaidDays(s.prepaidDays);
@@ -4323,7 +4330,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  }, [salesPrice, downPct, loanLock, rate, rateCustom, rateAdjs, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, includeEscrow, escrowInsWaived, subjectRentalIncome, rentMode, unitRents, occupiedUnits,
   propTaxMode, taxBaseRateOverride, fixedAssessments, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
-  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip, aio,
+  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip, aio, saleAfter,
   prepaidDays, coeDays, debts, married, taxState, appreciationRate, taxIncomeOverride, sellPrice, sellMortgagePayoff,
   sellCommission, sellTransferTaxCity, sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct,
   sellProration, sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned,
@@ -5408,7 +5415,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   setScenarioName(name);
   setSalesPrice(1000000); setDownPct(20); _setRateRaw(6.5); setRateCustom(false); setRateAdjs({}); setTerm(30);
   setLoanType("Conventional"); userLoanTypeRef.current = "Conventional"; setAutoJumboSwitch(false); setPropType("Single Family"); setLoanPurpose("Purchase Primary");
-  setNonQmRaw(NONQM_DEFAULTS); setFlipRaw(normalizeFlip(null)); setAioRaw(normalizeAio(null));
+  setNonQmRaw(NONQM_DEFAULTS); setFlipRaw(normalizeFlip(null)); setAioRaw(normalizeAio(null)); setSaleAfterRaw(normalizeSaleAfter(null));
   setCity("Alameda"); setPropertyState("California"); setHoa(0); setAnnualIns(defaultAnnualIns(1000000, "Single Family")); setAnnualInsAuto(true); setDiscountPts(0);
   setSellerCredit(0); setRealtorCredit(0); setEmd(0); setEmdPct(3); setEmdPaid(false); setDebts([]); setIncomes([]);
   setOtherIncome(0); setOtherIncome2(0); setAssets([]); setCreditScore(0); setCreditReport(null); setExtraPayment(0); setPayExtra(false);
@@ -8762,7 +8769,17 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // When "Selling a Property" is on, the after-tax net proceeds become liquid cash the buyer
   // can apply to closing. We surface it as a read-only asset row and fold it into the asset
   // totals + cash check (fully allocated to closing → adds nothing to reserves).
-  const saleProceedsAsset = (hasSellProperty && sellNetAfterTax > 0) ? Math.round(sellNetAfterTax) : 0;
+  // A home that sells AFTER closing brings nothing to the closing table: its
+  // proceeds go to the new loan later (lib/afterSale.js), so they are not an
+  // asset here. Counting them in both places would spend the money twice.
+  const saleAfterOk = hasSellProperty && !isRefi && saleAfterApplies(loanType) && !piggyHeloc;
+  const sellsAfterClosing = saleAfterOk && saleAfter.when === "after";
+  const saleProceedsAsset = (hasSellProperty && sellNetAfterTax > 0 && !sellsAfterClosing) ? Math.round(sellNetAfterTax) : 0;
+  const afterSaleView = sellsAfterClosing ? afterSale({
+   loan, rate, termYears: term, pi, other: monthlyTax + ins + hoa, mi: monthlyMI, loanType, value: salesPrice,
+   net: sellNetAfterTax, marketRate: liveRates ? liveRateFor(liveRates, loanType, term) : null, saleAfter,
+   oldPayment: oldHomePayment(sellLinkedReoId ? reos.find(r => String(r.id) === String(sellLinkedReoId)) : null, debts),
+  }) : null;
   const totalAssetValueAll = totalAssetValue + saleProceedsAsset;
   const totalForClosingAll = totalForClosing + saleProceedsAsset;
   const cashCheckAll = totalForClosingAll > 0 ? (totalForClosingAll >= cashToClose ? "Good!" : "Short") : "—";
@@ -8835,7 +8852,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   return {
    dp, baseLoan, loan, fhaUp, vaFundingFee, autoVAFF, vaFFRate, usdaFee, ltv, pi, ins, yearlyTax, monthlyTax, pmiRate, autoPmiRate, monthlyPMI, monthlyMIP, fhaMipRate, usdaMI, monthlyMI,
    taxRate, autoTaxRate, taxableValue, baseTax, yearlyFixedAssess, effectiveTaxRate, exemption,
-   housingPayment, displayPayment: finalDisplayPayment, escrowAmount, purchEscTax, purchEscIns, monthlyIncome, employmentMonthlyIncome: totalIncomeFromEntries, incomeRows, qualifyingIncome, reoPositiveIncome, reoNegativeDebt, reoPrimaryDebt, reoInvestmentNet, annualIncome, totalAssetValue: totalAssetValueAll, totalForClosing: totalForClosingAll, totalReserves, saleProceedsAsset,
+   housingPayment, displayPayment: finalDisplayPayment, escrowAmount, purchEscTax, purchEscIns, monthlyIncome, employmentMonthlyIncome: totalIncomeFromEntries, incomeRows, qualifyingIncome, reoPositiveIncome, reoNegativeDebt, reoPrimaryDebt, reoInvestmentNet, annualIncome, totalAssetValue: totalAssetValueAll, totalForClosing: totalForClosingAll, totalReserves, saleProceedsAsset, saleAfterOk, sellsAfterClosing, afterSale: afterSaleView,
    subjectRent75, investRentalOffset, multiUnitRentalIncome, effectiveHousingForDTI, isInvestment, isMultiUnitPrimary, isRentalPrimary, rentalUnits,
    qualifyingDebts, totalMonthlyDebts, reoLinkedDebtIds, payoffAtClosing, totalPayment: finalTotalPayment, addDebt, updateDebt, removeDebt,
    confLimit, highBalLimit, countyLimit, limitYear: LIMIT_YEAR, loanCategory, maxDTI, maxDTIDefault, maxDTIOverridden: maxDtiOverride != null, yourDTI: finalYourDTI,
@@ -8909,7 +8926,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   sellerTaxBasis, prepaidDays, coeDays, closingMonth, closingDay, closingYear, debts, married, taxState, appreciationRate, taxIncomeOverride,
   sellPrice, sellMortgagePayoff, sellCommission, sellTransferTaxCity,
   sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct, sellProration,
-  sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned,
+  sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned, saleAfter, liveRates, sellLinkedReoId, hasSellProperty,
   incomes, otherIncome, otherIncome2, assets, payExtra, extraPayment, creditScore, pmiRateLocked, pmiRateOverride, pmiChartOverrides, maxDtiOverrides, vaFundingFeeLocked, vaFundingFeeOverride,
   isRefi, reos, refiCurrentRate, refiCurrentBalance, refiCurrentPayment, refiRemainingMonths, refiCashOut,
   refiCurrentEscrow, refiCurrentMI, refiCurrentLoanType, refiHomeValue, refiOriginalAmount, refiOriginalTerm, refiPurpose,
@@ -12113,7 +12130,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ CALIFORNIA PROP 19 TRANSFER ═══ */}
 {tab === "prop19" && <Prop19Content {...{T, isDesktop, fmt, prop19, prop19Eligibility, setProp19Eligibility, prop19OldTaxableValue, setProp19OldTaxableValue, prop19OldSalePrice, setProp19OldSalePrice, prop19SaleDate, setProp19SaleDate, prop19PurchaseDate, setProp19PurchaseDate, prop19TransfersUsed, setProp19TransfersUsed, city, propertyCounty, prop19RateOverride, setProp19RateOverride, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, Hero, Card, Sec, Inp, Note, MRow}} />}
 {/* ═══ SELLER NET ═══ */}
-{tab === "sell" && <SellContent {...{T, isDesktop, calc, fmt, reos, debts, sellLinkedReoId, setSellLinkedReoId, sellPrice, setSellPrice, sellMortgagePayoff, setSellMortgagePayoff, sellCommission, setSellCommission, sellTransferTaxCity, setSellTransferTaxCity, sellEscrow, setSellEscrow, sellTitle, setSellTitle, sellOther, setSellOther, sellSellerCredit, setSellSellerCredit, sellSellerCreditPct, setSellSellerCreditPct, sellCostBasis, setSellCostBasis, sellImprovements, setSellImprovements, sellYearsOwned, setSellYearsOwned, sellPrimaryRes, setSellPrimaryRes, married, taxState, TT_CITY_NAMES, getTTForCity, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton}} />}
+{tab === "sell" && <SellContent {...{T, isDesktop, calc, fmt, reos, debts, saleAfter, setSaleAfter, saleAfterLocked: roEnforced, openCompare: () => setTab("compare"), sellLinkedReoId, setSellLinkedReoId, sellPrice, setSellPrice, sellMortgagePayoff, setSellMortgagePayoff, sellCommission, setSellCommission, sellTransferTaxCity, setSellTransferTaxCity, sellEscrow, setSellEscrow, sellTitle, setSellTitle, sellOther, setSellOther, sellSellerCredit, setSellSellerCredit, sellSellerCreditPct, setSellSellerCreditPct, sellCostBasis, setSellCostBasis, sellImprovements, setSellImprovements, sellYearsOwned, setSellYearsOwned, sellPrimaryRes, setSellPrimaryRes, married, taxState, TT_CITY_NAMES, getTTForCity, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton}} />}
 {/* ═══ DEAL TEAM ═══ */}
 {tab === "myhome" && homeReportLink && <MyHomeTab T={T} url={homeReportLink} />}
 {tab === "notes" && showNotesTab && <NotesTab T={T} isDesktop={isDesktop} isBorrower={isBorrower} clientName={activeBorrower?.name || ""} scenarioId={activeScenarioId} notesApi={notesApi} vars={noteVars} />}
@@ -12672,6 +12689,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    /* Sell */
    sellPrice, setSellPrice, sellMortgagePayoff, setSellMortgagePayoff,
    sellLinkedReoId, setSellLinkedReoId,
+   saleAfter, setSaleAfter, saleAfterLocked: roEnforced, openCompare: () => setTab("compare"),
    sellCommission, setSellCommission,
    sellTransferTaxCity, setSellTransferTaxCity,
    sellEscrow, setSellEscrow, sellTitle, setSellTitle, sellOther, setSellOther,
@@ -13309,6 +13327,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  <CompareContent T={T} isDesktop={isDesktop} fmt={fmt} pct={pct} privacy={privacyMode}
   compareData={compareData} compareLoading={compareLoading} scenarioName={scenarioName}
   switchScenario={switchScenario} isRefi={isRefi}
+  afterSale={calc.afterSale} salesPrice={salesPrice} purchaseRate={rate} openSellerNet={() => setTab("sell")}
   // "Line them up by" re-quotes an option at another price / down payment.
   // Auto insurance follows price the way the live engine's does; a typed
   // premium scales with price.
