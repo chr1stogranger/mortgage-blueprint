@@ -115,6 +115,9 @@ const MicrosoftIcon = () => (
   </svg>
 );
 
+// Google signed the person in without a tap (One Tap auto-select).
+const isAutoPick = (response) => /auto/i.test(String(response?.select_by || ""));
+
 export default function BlueprintAuth({ children }) {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
@@ -130,6 +133,11 @@ export default function BlueprintAuth({ children }) {
   const [wantSilentReauth, setWantSilentReauth] = useState(false);
   const silentPromptedRef = useRef(false);
   const lapsedMicrosoftRef = useRef(false);
+  // Whose session lapsed. A silent re-sign-in is only ever for that same
+  // address (Chris 2026-12-05: Google's auto-select handed back his personal
+  // Gmail and Blueprint took it, swapping him off his work login). Cleared by
+  // a deliberate Sign in, where any account the person picks is theirs to pick.
+  const expectEmailRef = useRef("");
 
   // Check for existing session
   useEffect(() => {
@@ -147,6 +155,7 @@ export default function BlueprintAuth({ children }) {
         // Token lapsed but this browser WAS an LO — re-auth silently below
         // unless they explicitly signed out.
         if (parsed?.email && localStorage.getItem("bp_signed_out") !== "1") {
+          expectEmailRef.current = String(parsed.email).trim().toLowerCase();
           if (isMicrosoftUser(parsed)) lapsedMicrosoftRef.current = true;
           else setWantSilentReauth(true);
         }
@@ -178,6 +187,10 @@ export default function BlueprintAuth({ children }) {
       const payload = decodeJwtPayload(response.credential);
       if (!payload) throw new Error("Invalid token");
       const { email, name, picture } = payload;
+      // Google picked the account by itself (no tap) and it is not the one
+      // that was signed in here: leave it. The person can still sign in by hand.
+      const expect = expectEmailRef.current;
+      if (expect && !response.provider && isAutoPick(response) && String(email || "").trim().toLowerCase() !== expect) return;
       // The SERVER decides membership (shared team_members table) — exchange
       // for a 12h session token with role. Legacy hardcoded list only as a
       // network-failure fallback.
@@ -282,6 +295,9 @@ export default function BlueprintAuth({ children }) {
       // Returning users re-auth without picking an account — pairs with the
       // silent prompt below so a lapsed 12h LO session heals itself.
       auto_select: true,
+      // Ask Google for the account that was signed in here, not whichever one
+      // it would choose on its own.
+      ...(wantSilentReauth && expectEmailRef.current ? { login_hint: expectEmailRef.current } : {}),
     });
     // A browser that WAS signed in as an LO (token lapsed, no explicit
     // sign-out) gets One Tap immediately — Google auto-selects the account
@@ -310,10 +326,19 @@ export default function BlueprintAuth({ children }) {
     (async () => {
       const s = await getSession();
       if (s || cancelled) return;
+      // Only ever for the address that is signed in: Google's own pick can be
+      // another of the person's accounts, and taking it would make the live
+      // session (and the next sign-in) that other account.
+      const mine = String(user.email || "").trim().toLowerCase();
       window.google.accounts.id.initialize({
         client_id: GOOGLE_CLIENT_ID,
         auto_select: true,
-        callback: (resp) => { if (resp?.credential) signInWithGoogleIdToken(resp.credential); },
+        ...(mine ? { login_hint: mine } : {}),
+        callback: (resp) => {
+          if (!resp?.credential) return;
+          const got = String(decodeJwtPayload(resp.credential)?.email || "").trim().toLowerCase();
+          if (mine && got === mine) signInWithGoogleIdToken(resp.credential);
+        },
       });
       try { window.google.accounts.id.prompt(); } catch { /* live receive stays off until next sign-in */ }
     })();
@@ -322,6 +347,15 @@ export default function BlueprintAuth({ children }) {
 
   const handleGoogleClick = () => {
     if (!window.google) return;
+    // A tap on Sign in is a choice: show the accounts and let the person pick,
+    // never sign straight back into the one Google used last.
+    expectEmailRef.current = "";
+    try { window.google.accounts.id.disableAutoSelect?.(); } catch { /* best effort */ }
+    window.google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: handleCredentialResponse,
+      auto_select: false,
+    });
     window.google.accounts.id.prompt((notification) => {
       if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
         const btn = document.createElement("div");

@@ -121,6 +121,29 @@
   `phase`. `phase` outlives the state it was set under (the delete
   confirmation after the account is gone), which drew a sheet with a title
   and nothing under it. A new phase needs a `view` it maps to.
+- **A silent sign-back-in is only for the address that was signed in**
+  (`src/BlueprintAuth.jsx`, Google One Tap, separate from the Supabase
+  sign-in above): the lapsed loan officer session's email goes to Google as
+  `login_hint`, and a credential Google picked on its own (`select_by`
+  contains "auto", `isAutoPick`) for any other address is dropped. The daily
+  refresh of the stored sign-in writes it only when the email matches too.
+  Several of Chris's addresses are on the team, so a wrong pick would sign
+  in cleanly as the wrong one. A tap on Sign in turns auto-select off and
+  takes whichever account the person picks.
+
+## Phone status bar on a home-screen install (Chris 2026-12-05)
+- `apple-mobile-web-app-status-bar-style` is **`default`, never
+  `black-translucent`**. From iOS 26.1 a home-screen install that draws under
+  the status bar gets the system's own blur and gray gradient over its top
+  edge (the first row of the top bar was unreadable), and no CSS removes it.
+  With `default` the status bar sits above the page and takes the page's
+  colour, so `env(safe-area-inset-top)` is 0 there; keep the padding anyway
+  for the native app and older installs.
+- iOS reads that tag when the app is added to the home screen: an existing
+  install keeps the haze until it is removed and added again.
+- The page colour in dark mode is navy (`html[data-theme="dark"]` in
+  `index.css`), so the status bar is not a light strip over a dark app.
+- Not checked on a real iPhone from here: ask Chris to confirm after a change.
 
 ## Compliance (2026-10-28)
 - Users must be 18+ (Terms §1, first-run consent line, AccountSheet checkbox).
