@@ -6153,7 +6153,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [refiPreviewDragging, setRefiPreviewDragging] = useState(false);
  // Property-tax site docked on the right (Christo 2026-11-29): opened from
  // "All cities' rates", stays open across tabs and reloads until closed.
- const [taxPanelOpen, setTaxPanelOpen] = useState(() => { try { return localStorage.getItem('bp_tax_panel_open') === '1'; } catch { return false; } });
+ // Only a desktop reopens it on load (Chris 2026-12-05): on a phone it covers
+ // the whole Blueprint, so a reload must always land on the Blueprint itself.
+ const [taxPanelOpen, setTaxPanelOpen] = useState(() => { try { return localStorage.getItem('bp_tax_panel_open') === '1' && window.innerWidth >= 900; } catch { return false; } });
  useEffect(() => { try { localStorage.setItem('bp_tax_panel_open', taxPanelOpen ? '1' : '0'); } catch { /* ignore */ } }, [taxPanelOpen]);
  const [taxPanelWant, setTaxPanelWant] = useState({ site: "tax", n: 0 });
  const [taxPanelW, setTaxPanelW] = useState(() => {

@@ -915,6 +915,14 @@
   `limits`), so a follower's panel switches with the presenter's (`tax_view`).
   Outside California only Loan limits applies, and the switch gives way to a
   title.
+- **On a phone it is full screen, so the close button is the only way out
+  (Chris 2026-12-05).** The phone header is two rows: the title, "open in a
+  new tab" and a 44px filled close button, then the switch on its own row,
+  scrolling sideways. The header pads by `env(safe-area-inset-top)`: without
+  it the X sat under the iPhone status bar on a home-screen install and could
+  not be tapped. A phone never reopens the panel on load (`bp_tax_panel_open`
+  is read only at 900px and up, like Side Notes), so a reload always lands on
+  the Blueprint. Any new full-screen panel needs both.
 - Open it with `openSite(site, path)`: the panel on blueprint.realstack.app, a
   new tab where the pages can't be framed (the phone app, localhost). Entry
   points: Tax's "All cities' rates", "Insurance map" in the Insurance Annual
