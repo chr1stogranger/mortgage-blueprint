@@ -26,6 +26,7 @@ import { repayPillar, HELOC_RULES } from "../lib/nonQm.js";
 import { FLIP, isFlip } from "../lib/flip.js";
 import { isAio, AIO_RULES } from "../lib/aio.js";
 import PaymentShow from "../components/PaymentShow.jsx";
+import { Roll } from "../components/Motion.jsx";
 import { amortPayment } from "../lib/payoffSim.js";
 
 // Dark mode, read off the theme: light type means a dark ground.
@@ -183,6 +184,19 @@ export default function CalculatorContent(props) {
   // ring's old fixed 280px, Christo 2026-08-04).
   // The Rate card goes by its own width: two panels, or stacked when squeezed.
   const [rateCardRef, rateCardW] = useWidth();
+  // A tapped rate tile (Chris 2026-12-05): one sweep of light around the tile
+  // and the new rate rolls into the rate box. { label, from, n } for a second.
+  const [ratePick, setRatePick] = useState(null);
+  React.useEffect(() => {
+   if (!ratePick) return undefined;
+   const t = setTimeout(() => setRatePick(null), 1150);
+   return () => clearTimeout(t);
+  }, [ratePick]);
+  const sweepOf = (label) => (ratePick && ratePick.label === label ? " bp-rate-sweep" : "");
+  const rateRollText = (v) => {
+   const dec = (x) => Math.min(3, Math.max(2, (String(Number(x) || 0).split(".")[1] || "").length));
+   return (Number(v) || 0).toFixed(Math.max(dec(rate), dec(ratePick ? ratePick.from : rate)));
+  };
   const donutSlotRef = useRef(null);
   const [donutSlotW, setDonutSlotW] = useState(0);
   const [donutLegendH, setDonutLegendH] = useState(0);
@@ -712,6 +726,7 @@ export default function CalculatorContent(props) {
   // carries the loan officer's adjustment.
   const pickTile = (label, r, onPick, est) => {
    const prod = TILE_PRODUCT[label];
+   setRatePick({ label, from: rate, n: Date.now() });
    if (prod && applyMarketRate && !est) applyMarketRate(r); else setRate(r);
    if (prod) {
     if (!prod.types.includes(loanType)) { const t = prod.types[0]; setLoanType(t); userLoanTypeRef.current = t; setAutoJumboSwitch(false); }
@@ -746,7 +761,7 @@ export default function CalculatorContent(props) {
      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, marginBottom: 4 }}>
       {rateTileData().map(({ label, r, est, isActive }, i) => {
        return (
-        <div key={i} role="button" tabIndex={0} aria-pressed={isActive} onClick={() => pickTile(label, r, onPick, est)} onKeyDown={onKeyActivate(() => pickTile(label, r, onPick, est))} style={{ background: isActive ? `${T.blue}20` : T.inputBg, border: isActive ? `1px solid ${T.blue}55` : `1px solid transparent`, borderRadius: 10, padding: isDesktop ? "8px 10px" : "4px 6px", cursor: "pointer", textAlign: "center", transition: "all 0.2s" }}>
+        <div key={i} role="button" tabIndex={0} aria-pressed={isActive} onClick={() => pickTile(label, r, onPick, est)} onKeyDown={onKeyActivate(() => pickTile(label, r, onPick, est))} className={sweepOf(label).trim() || undefined} style={{ background: isActive ? `${T.blue}20` : T.inputBg, border: isActive ? `1px solid ${T.blue}55` : `1px solid transparent`, borderRadius: 10, padding: isDesktop ? "8px 10px" : "4px 6px", cursor: "pointer", textAlign: "center", transition: "all 0.2s" }}>
          <div style={{ fontSize: 10, color: T.textTertiary, fontWeight: 600, marginBottom: 2 }}>{label}{est && <span title="Estimated off the 30yr — not a published rate" style={{ fontWeight: 500 }}> est.</span>}</div>
          <div style={{ fontSize: isDesktop ? 15 : 13, fontWeight: 700, color: isActive ? T.blue : T.text, fontFamily: FONT }}>{r}%</div>
          {isActive && adjOn && <div style={{ fontSize: 10, fontWeight: 600, color: T.blue, fontFamily: FONT }}>you: {fmtRate(rate)}</div>}
@@ -929,8 +944,13 @@ export default function CalculatorContent(props) {
         <span style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary }}>{borrowerAdj ? "Your estimated rate" : "Your rate"}</span><span style={{ color: T.red, marginLeft: 5, fontFamily: FONT, fontSize: 13, fontWeight: 700, lineHeight: 1 }}>*</span>
         <InfoTip text="Your annual interest rate. Depends on loan type, FICO, down payment %, loan amount, property type, and market conditions." />
        </div>
-       <div style={{ marginBottom: -6 }}>
+       <div style={{ marginBottom: -6, position: "relative" }}>
         <Inp value={rate} onChange={v => { if (v > 0) setRate(v); }} prefix="" suffix="%" step={0.001} max={30} sm lg fieldBg={T.card} req ariaLabel="Interest rate" />
+        {ratePick && Number(ratePick.from) !== Number(rate) && (
+         <div key={ratePick.n} aria-hidden="true" className="bp-rate-roll" style={{ background: T.card, color: T.text, fontFamily: FONT }}>
+          <Roll text={rateRollText(rate)} from={rateRollText(ratePick.from)} />
+         </div>
+        )}
        </div>
        {(adjOn || showApr) && (
         <div aria-label={adjOn ? "How your rate is set" : undefined} style={{ marginTop: 10 }}>
@@ -956,7 +976,7 @@ export default function CalculatorContent(props) {
          {tiles.map(({ label, r, est, isActive }) => (
           <button key={label} type="button" aria-pressed={isActive} onClick={() => { markTouched && markTouched("get-rates"); pickTile(label, r, null, est); }}
            title={est ? "Estimated off the 30yr, not a published rate" : `Use the ${label} rate`}
-           className="bp-rate-tile" style={{ minWidth: 0, background: isActive ? `${T.blue}14` : T.inputBg, border: `1px solid ${isActive ? `${T.blue}66` : T.inputBorder}`, borderRadius: 11, cursor: "pointer", fontFamily: FONT }}>
+           className={`bp-rate-tile${sweepOf(label)}`} style={{ minWidth: 0, background: isActive ? `${T.blue}14` : T.inputBg, border: `1px solid ${isActive ? `${T.blue}66` : T.inputBorder}`, borderRadius: 11, cursor: "pointer", fontFamily: FONT }}>
            <span className="bp-rate-name" style={{ fontWeight: 600, color: isActive ? T.blue : T.textSecondary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}><span className="bp-rate-long">{TILE_LONG[label] || label}</span><span className="bp-rate-short">{label}</span>{est ? " est." : ""}</span>
            <span style={{ fontSize: 15, fontWeight: 700, color: isActive ? T.blue : T.text, whiteSpace: "nowrap" }}>{fmtRate(r)}</span>
           </button>
@@ -982,6 +1002,7 @@ export default function CalculatorContent(props) {
       {tiles.map(({ label, r, est, isActive }) => (
        <button key={label} type="button" aria-pressed={isActive} onClick={() => { markTouched && markTouched("get-rates"); pickTile(label, r, null, est); }}
         title={est ? "Estimated off the 30yr, not a published rate" : `Use the ${label} rate`}
+        className={sweepOf(label).trim() || undefined}
         style={{ minWidth: 0, background: isActive ? `${T.blue}14` : T.inputBg, border: `1px solid ${isActive ? `${T.blue}55` : T.inputBorder}`, borderRadius: 10, padding: "6px 2px 7px", cursor: "pointer", textAlign: "center", fontFamily: FONT }}>
         <div style={{ fontSize: 10.5, fontWeight: 600, color: T.textTertiary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}{est ? " est." : ""}</div>
         <div style={{ fontSize: 14, fontWeight: 700, color: isActive ? T.blue : T.text, marginTop: 1 }}>{r}%</div>

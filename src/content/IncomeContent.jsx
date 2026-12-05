@@ -6,6 +6,7 @@ import { useSharedOpenMap } from "../lib/sharedOpen.js";
 import { ASSET_INCOME_PRESETS, computeAssetIncome, assetIncomePct, programDivisors } from "../lib/nonQm.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import Icon from "../Icon";
+import { useShown, CountUp } from "../components/Motion.jsx";
 // The shared income-row engine: what a row counts for is decided there, once,
 // for this tab, the DTI total, Compare and the saved summary.
 import {
@@ -1627,6 +1628,9 @@ export default function IncomeContent(props) {
   // The room the section really has: the employer rows and the total card lay
   // themselves out by it, not by the window.
   const [sectionRef, sectionW] = useWidth();
+  // The total card (Chris 2026-12-05): each kind of pay joins the mix bar in
+  // turn the first time the card is on screen, and the total counts up.
+  const [mixRef, mixShown] = useShown("income-total", 0.4);
 
   // Total qualifying $/mo across all groups. Mirrors the parent calc layer
   // (MortgageBlueprint.jsx → totalIncomeFromEntries) which excludes every
@@ -1976,7 +1980,7 @@ export default function IncomeContent(props) {
       const wideTotal = sectionW > 0 ? sectionW >= 720 : isDesktop;
 
       return (
-        <div>
+        <div ref={mixRef}>
           <Card plaid pad={wideTotal ? 20 : 16}>
             <div style={{
               display: "grid", alignItems: "center",
@@ -1987,7 +1991,7 @@ export default function IncomeContent(props) {
                 <div style={{ ...labelStyle, color: T.sumLab }}>Total Monthly Income</div>
                 {/* Amber total — uniform across Income / Assets / Debts / REO summary heroes. */}
                 <div style={{ fontSize: wideTotal ? 36 : 30, fontWeight: 800, fontFamily: FONT, color: T.sumNum, letterSpacing: "-0.03em", lineHeight: 1.05, marginTop: 2, whiteSpace: "nowrap" }}>
-                  {fmt(qualifyingIncome)}<span style={{ fontSize: 14, color: T.sumLab, fontWeight: 600, letterSpacing: 0 }}>/mo qualifying</span>
+                  <CountUp value={qualifyingIncome} shown={mixShown} ms={1100} format={fmt} /><span style={{ fontSize: 14, color: T.sumLab, fontWeight: 600, letterSpacing: 0 }}>/mo qualifying</span>
                 </div>
                 <div style={{ fontSize: 12, color: T.sumLab, marginTop: 4 }}>{parts.join(" · ")}</div>
                 {isFHA && (
@@ -2001,7 +2005,7 @@ export default function IncomeContent(props) {
                   <div role="img" aria-label={`Income mix: ${mix.map(m => `${m.label} ${Math.round((m.amount / mixTotal) * 100)}%`).join(", ")}`}
                     style={{ display: "flex", gap: 2, height: 12, borderRadius: 9999, overflow: "hidden", background: T.plaid ? "rgba(255,255,255,0.14)" : T.ringTrack }}>
                     {mix.map((m, i) => (
-                      <span key={m.label} style={{ display: "block", height: "100%", width: `${(m.amount / mixTotal) * 100}%`, background: mixColors[i % mixColors.length] }} />
+                      <span key={m.label} style={{ display: "block", height: "100%", width: mixShown ? `${(m.amount / mixTotal) * 100}%` : 0, background: mixColors[i % mixColors.length], transition: "width 0.6s cubic-bezier(0.3, 1, 0.3, 1)", transitionDelay: `${i * 280}ms` }} />
                     ))}
                   </div>
                   <div style={{ display: "flex", flexWrap: "wrap", columnGap: 22, rowGap: 4, marginTop: 8, fontSize: 12, fontFamily: FONT, color: T.plaid ? T.sumLab : T.textSecondary }}>

@@ -3540,6 +3540,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const leadBorrowerId = !isBorrower ? activeBorrower?.id || null : null;
  const livePrefs = { cursors: true, ...(leadBorrowerId ? localLivePrefs[leadBorrowerId] : null), ...(leadBorrowerId && activeBorrower?.live_prefs && typeof activeBorrower.live_prefs === 'object' ? activeBorrower.live_prefs : null) };
  const leadOn = !isBorrower && presenting;
+ // While a presentation is live, on either side, the Overview's motion rests
+ // (components/Motion.jsx): figures land finished on a shared screen.
+ useEffect(() => {
+  const still = leadOn || !!loLead;
+  if (still) document.documentElement.setAttribute("data-bp-still", ""); else document.documentElement.removeAttribute("data-bp-still");
+  return () => document.documentElement.removeAttribute("data-bp-still");
+ }, [leadOn, !!loLead]);
  // A new client file starts with presenting off.
  useEffect(() => { setPresenting(false); }, [activeBorrower?.id]);
  // When the presenter stops or leaves, "Exploring" is over too, so the next

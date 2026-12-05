@@ -1,5 +1,6 @@
 import { FONT } from "../lib/fonts.js";
 import React from "react";
+import { useShown, useCount } from "./Motion.jsx";
 
 
 // Cash-to-Close summary card — used in both the Costs tab (top of fees) and the
@@ -36,6 +37,11 @@ export default function CashToCloseSummary({
   const total = isRefi
     ? newLoan - oldLoanPayoff - closingCosts - prepaids - payoffs + credits
     : downPayment + closingCosts + prepaids + payoffs - credits;
+  // The bar that builds (Chris 2026-12-05, purchase): each cost is a piece of
+  // one bar, laid in turn the first time the card is on screen while the total
+  // counts up with it; credits take a hatched bite off the end.
+  const [shownRef, shown] = useShown(isRefi ? "ctc-refi" : "ctc");
+  const INS = T.purple || "#8B7BF0", SLATE = "#94A3B8";
   const rows = isRefi ? [
     { label: "New Loan",             sign: "+", value: newLoan },
     { label: "Old Loan Payoff",      sign: "−", value: oldLoanPayoff },
@@ -44,11 +50,11 @@ export default function CashToCloseSummary({
     { label: "Debts to be Paid Off", sign: "−", value: payoffs },
     { label: "Credits to Borrower",  sign: "+", value: credits, credit: true },
   ] : [
-    { label: "Down Payment",           sign: "+", value: downPayment },
-    { label: "Closing Costs",          sign: "+", value: closingCosts },
-    { label: "Prepaid Expenses",       sign: "+", value: prepaids },
-    { label: "Loans / Debts to Payoff", sign: "+", value: payoffs },
-    { label: "Credits To Buyer",        sign: "−", value: credits, credit: true },
+    { label: "Down Payment",           sign: "+", value: downPayment, c: T.blue },
+    { label: "Closing Costs",          sign: "+", value: closingCosts, c: T.cyan },
+    { label: "Prepaid Expenses",       sign: "+", value: prepaids, c: INS },
+    { label: "Loans / Debts to Payoff", sign: "+", value: payoffs, c: SLATE },
+    { label: "Credits To Buyer",        sign: "−", value: credits, credit: true, c: T.green },
   ];
   // Refi label follows the direction of the money (doc 7.23): cash TO the
   // borrower reads "Estimated Cash Out", borrower bringing money reads
@@ -57,6 +63,10 @@ export default function CashToCloseSummary({
     ? (total >= 0 ? "Estimated Cash Out" : "Estimated Cash to Close")
     : "Estimated Cash To Close";
   const totalColor = isRefi ? (total >= 0 ? (T.green || ACCENT) : ACCENT) : ACCENT;
+
+  const gross = isRefi ? 0 : rows.reduce((a, r) => a + (r.credit ? 0 : Math.max(0, r.value)), 0);
+  const stackOn = !isRefi && !empty && gross > 0;
+  const shownTotal = useCount(total, shown, 1100);
 
   const card = (
     <div style={{
@@ -90,7 +100,15 @@ export default function CashToCloseSummary({
       {/* Body — styled to match Payment Breakdown rows (no dividers, same
           label color/weight, gap between rows instead of borders). Flex-grows
           under `stretch` so the total band pins to the bottom edge. */}
-      <div style={{ padding: "12px 18px 14px", display: "flex", flexDirection: "column", gap: 10, ...(stretch ? { flex: 1 } : {}) }}>
+      <div ref={shownRef} style={{ padding: "12px 18px 14px", display: "flex", flexDirection: "column", gap: 10, ...(stretch ? { flex: 1 } : {}) }}>
+        {stackOn && (
+          <div className="bp-stack" role="img" aria-label="What cash to close is made of" style={{ background: T.ringTrack, marginBottom: 2 }}>
+            {rows.filter(r => !r.credit && r.value > 0).map((r, i) => (
+              <i key={r.label} style={{ background: r.c, width: shown ? `${(r.value / gross) * 100}%` : 0, transitionDelay: `${i * 260}ms` }} />
+            ))}
+            {credits > 0 && <i className="bp-bite" style={{ width: shown ? `${Math.min(100, (credits / gross) * 100)}%` : 0, transitionDelay: "1000ms", background: `repeating-linear-gradient(45deg, ${T.card} 0 3px, ${T.green} 3px 6px)` }} />}
+          </div>
+        )}
         {rows.map((r) => (
           <div key={r.label} style={{
             display: "flex",
@@ -98,7 +116,8 @@ export default function CashToCloseSummary({
             alignItems: "center",
             minHeight: 28,
           }}>
-            <span style={{ fontSize: 13, color: T.textSecondary, fontFamily: FONT }}>
+            <span style={{ fontSize: 13, color: T.textSecondary, fontFamily: FONT, display: "inline-flex", alignItems: "center", gap: 8 }}>
+              {stackOn && <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "50%", flexShrink: 0, background: r.value > 0 ? r.c : T.ringTrack }} />}
               {r.label}
             </span>
             <div style={{ display: "flex", alignItems: "baseline", gap: 14 }}>
@@ -149,7 +168,7 @@ export default function CashToCloseSummary({
           fontWeight: 800,
           color: !T.plaid ? totalColor : totalColor === ACCENT ? "#fff" : "#B4FBE2",
           letterSpacing: "-0.02em",
-        }}>{empty ? "--" : isRefi && total < 0 ? `−${fmt(Math.abs(total))}` : fmt(total)}</div>
+        }}>{empty ? "--" : isRefi && total < 0 ? `−${fmt(Math.abs(shownTotal))}` : fmt(shownTotal)}</div>
       </div>
       {/* Reserve matching Payment Breakdown's Advanced expander so the total
           bands align at rest. Transparent — nothing to show here. */}

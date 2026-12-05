@@ -9,6 +9,7 @@ import { repayPillar, HELOC_RULES } from "../lib/nonQm.js";
 import { DscrPanel, AssetProgramTable } from "../components/NonQmPanels.jsx";
 import PillarHouse from "../components/PillarHouse.jsx";
 import { useWidth } from "../lib/useWidth.js";
+import { useShown, useCount, CountUp, DtiGauge } from "../components/Motion.jsx";
 import { AMI_YEAR } from "../data/countyAmi.js";
 // Area median income is its own card beside the Debt to Income Summary (Chris
 // 2026-12-02), not a column inside it. Figures come from the engine
@@ -120,6 +121,12 @@ function DebtToIncomeSummary({
   // Personal ratios
   const personalHTI = totalMonthlyIncome > 0 ? newHousingPiti / totalMonthlyIncome : 0;
   const personalDTI = totalMonthlyIncome > 0 ? totalDebts / totalMonthlyIncome : 0;
+  // The dial (Chris 2026-12-05): the needle swings to the ratio the first time
+  // the section is on screen, the limit is a mark on the dial, and the figure
+  // counts up with it. The area median income bar fills the same way.
+  const [gaugeRef, gaugeShown] = useShown("dti-gauge");
+  const dtiCount = useCount(personalDTI * 100, gaugeShown, 1300);
+  const [amiRef, amiShown] = useShown("dti-ami");
 
   // ─── Render helpers ───
   // Headers (Debt to Income Summary / Qualifying Ratios) use the same soft
@@ -336,11 +343,13 @@ function DebtToIncomeSummary({
             {amiCounty ? `${amiCounty} County` : "This county"} <span style={{ color: T.textTertiary }}>FHFA {AMI_YEAR}</span>
           </div>
           {/* Where the year's income lands against the three lines. */}
-          <div role="img" aria-label={`Total annual income ${fmt(totalAnnualIncome)} is ${Math.round((totalAnnualIncome / amiAnnual) * 100)} percent of the area median income`}
+          <div ref={amiRef} role="img" aria-label={`Total annual income ${fmt(totalAnnualIncome)} is ${Math.round((totalAnnualIncome / amiAnnual) * 100)} percent of the area median income`}
             style={{ position: "relative", height: 44, marginTop: 6 }}>
             <div style={{ position: "absolute", left: 0, right: 0, top: 22, height: 10, borderRadius: 99, background: T.ringTrack, overflow: "hidden" }}>
-              <div style={{ height: "100%", width: amiPos(totalAnnualIncome), background: barTone, borderRadius: 99, transition: "width 0.5s ease" }} />
+              <div className="bp-fill" style={{ height: "100%", width: amiShown ? amiPos(totalAnnualIncome) : 0, background: barTone, borderRadius: 99 }} />
             </div>
+            {/* The marker that slides to where the household lands. */}
+            {totalAnnualIncome > 0 && <span aria-hidden="true" className="bp-mark" style={{ position: "absolute", top: 18, left: amiShown ? amiPos(totalAnnualIncome) : 0, width: 18, height: 18, marginLeft: -9, borderRadius: "50%", boxSizing: "border-box", background: T.card, border: `3px solid ${barTone}`, boxShadow: "0 2px 6px rgba(11,37,69,0.3)", zIndex: 1 }} />}
             {amiLevels.map(l => (
               <div key={l.pct} style={{ position: "absolute", left: amiPos(l.value), top: 0, transform: "translateX(-50%)", display: "flex", flexDirection: "column", alignItems: "center" }}>
                 <span style={{ fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", color: l.strong ? T.text : T.textTertiary }}>{l.pct}%</span>
@@ -381,12 +390,22 @@ function DebtToIncomeSummary({
     </div>
   );
 
+  const dialOver = personalDTI > maxDTI;
+  const dialMax = (maxDTI * 100).toFixed((maxDTI * 100) % 1 ? 2 : 0);
+  const dial = (size) => (
+    <div ref={gaugeRef} style={{ padding: "16px 16px 4px", textAlign: "center" }}>
+      <DtiGauge T={T} value={personalDTI} max={maxDTI} maxLabel={dialMax} shown={gaugeShown} size={size} label={`Debt-to-income ${(personalDTI * 100).toFixed(1)} percent, against a ${dialMax} percent max`} />
+      <div style={{ fontSize: 34, fontWeight: 800, fontFamily: FONT, letterSpacing: "-0.03em", lineHeight: 1, marginTop: 2, color: dialOver ? T.red : T.green }}>{dtiCount.toFixed(1)}%</div>
+      <div style={{ fontSize: 13, color: T.textSecondary, marginTop: 4 }}>DTI, against a {dialMax}% max</div>
+    </div>
+  );
   // Phones: one card, the ratios as its footer; the AMI card under it.
   if (!isDesktop) return (<>
     <div style={cardStyle}>
       {table}
       {/* Qualifying Ratios footer, same soft tint as the top header */}
       <div style={{ ...headerStyle, borderBottom: "none", borderTop: `1px solid ${T.subHeadBorder}`, padding: "8px 16px" }}>Qualifying Ratios</div>
+      {totalMonthlyIncome > 0 && dial(220)}
       {ratioRows}
     </div>
     <div style={{ marginBottom: 16 }}>{amiCard}</div>
@@ -402,14 +421,8 @@ function DebtToIncomeSummary({
       <div style={{ display: "grid", gap: 20, minWidth: 0 }}>
       <div style={{ ...cardStyle, marginBottom: 0 }}>
         <div style={topHeader}>Qualifying Ratios</div>
-        <div style={{ padding: "18px 16px 8px" }}>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 36, fontWeight: 800, fontFamily: FONT, letterSpacing: "-0.03em", lineHeight: 1, color: over ? T.red : T.green }}>{(personalDTI * 100).toFixed(1)}%</span>
-            <span style={{ fontSize: 13, color: T.textSecondary }}>DTI, against a {maxPctLabel}% max</span>
-          </div>
-          <div style={{ height: 8, background: T.ringTrack, borderRadius: 99, overflow: "hidden", margin: "12px 0 8px" }}>
-            <div style={{ height: "100%", width: `${Math.min(100, maxDTI > 0 ? (personalDTI / maxDTI) * 100 : 0)}%`, background: over ? T.red : T.green, borderRadius: 99, transition: "width 0.5s ease" }} />
-          </div>
+        {dial(250)}
+        <div style={{ padding: "6px 16px 10px", textAlign: "center" }}>
           <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>
             {over
               ? <>Over by <strong style={{ color: T.text }}>{fmt(debtsDelta)}/mo</strong> of debt, or <strong style={{ color: T.text }}>{fmt(Math.abs(incomeDelta))}/mo</strong> of income short.</>
@@ -440,6 +453,9 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
   confirmAffordApply, setConfirmAffordApply, setSalesPrice, setDownPct, setRate, setTerm, setLoanType,
   userLoanTypeRef, setAutoJumboSwitch, setTab, setLoanLock, Card, Note, pillarsDone, applyUrl }) {
   const [ref, w] = useWidth();
+  // The first time it is on screen the price climbs and the limit bars fill;
+  // the limit that sets the max is ringed twice (Chris 2026-12-05).
+  const [affRef, affShown, affFresh] = useShown("afford", 0.35);
   const wide = isDesktop && (w === 0 || w >= 760);
   const gap = wide ? 20 : 12;
   const card = { background: T.card, borderRadius: 16, boxShadow: T.cardShadow, overflow: "hidden", minWidth: 0, display: "flex", flexDirection: "column" };
@@ -454,7 +470,7 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
    const pctW = Math.max(0, Math.min(1, Number(v) || 0)) * 100;
    return (
     <div style={{ height: 4, borderRadius: 9999, background: T.separator, overflow: "hidden", marginTop: 9 }}>
-     <div style={{ width: `${pctW > 0 ? Math.max(2, pctW) : 0}%`, height: "100%", borderRadius: 9999, background: on ? T.blue : `${T.blue}59`, transition: "width 0.4s" }} />
+     <div className="bp-fill" style={{ width: affShown ? `${pctW > 0 ? Math.max(2, pctW) : 0}%` : 0, height: "100%", borderRadius: 9999, background: on ? T.blue : `${T.blue}59` }} />
     </div>
    );
   };
@@ -564,11 +580,11 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
    return (<>
     {/* 1. The headline band. Solid blue, white type (Christo 2026-09-23:
         "mega pop"): navy on a colored background, the Plaid band under Plaid. */}
-    <div style={{ background: blueFill(T, `linear-gradient(135deg, ${T.blue}, ${T.accentDeep})`), ...(T.plaid && !T.onColor && T.band.backgroundSize ? { backgroundSize: T.band.backgroundSize } : null), borderRadius: 20, color: "#fff", padding: wide ? "26px 30px 22px" : "20px 18px 18px", boxShadow: `0 10px 30px ${T.onColor ? "rgba(11,37,69,0.35)" : `${T.blue}40`}` }}>
+    <div ref={affRef} style={{ background: blueFill(T, `linear-gradient(135deg, ${T.blue}, ${T.accentDeep})`), ...(T.plaid && !T.onColor && T.band.backgroundSize ? { backgroundSize: T.band.backgroundSize } : null), borderRadius: 20, color: "#fff", padding: wide ? "26px 30px 22px" : "20px 18px 18px", boxShadow: `0 10px 30px ${T.onColor ? "rgba(11,37,69,0.35)" : `${T.blue}40`}` }}>
      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 24 }}>
       <div style={{ minWidth: 0, flex: 1, textAlign: wide ? "left" : "center" }}>
        <div style={{ fontFamily: MONO, fontSize: 11, fontWeight: 600, letterSpacing: "0.16em", textTransform: "uppercase", color: "rgba(255,255,255,0.78)" }}>You qualify up to</div>
-       <div style={{ fontSize: wide ? (w >= 1000 || w === 0 ? 64 : 52) : 42, fontWeight: 800, fontFamily: FONT, letterSpacing: "-0.035em", lineHeight: 1.05, margin: wide ? "6px 0 10px" : "6px 0 8px" }}>{fmt(maxPrice)}</div>
+       <div style={{ fontSize: wide ? (w >= 1000 || w === 0 ? 64 : 52) : 42, fontWeight: 800, fontFamily: FONT, letterSpacing: "-0.035em", lineHeight: 1.05, margin: wide ? "6px 0 10px" : "6px 0 8px" }}><CountUp value={maxPrice} shown={affShown} ms={1500} format={fmt} /></div>
        <div style={{ fontSize: 13.5, color: "rgba(255,255,255,0.92)", lineHeight: 1.5, maxWidth: 580, margin: wide ? 0 : "0 auto" }}>
         {limitedBy === "jumbo" ? <>Capped by the <b>{fmt(confLimit)}</b> high-balance loan limit, not DTI. A bigger loan is Jumbo: 20% down and a 43% max DTI, which this income doesn't clear.</>
          : jumboDownShort ? <>Capped at the <b>{fmt(confLimit)}</b> loan limit. A bigger loan is Jumbo, and its 20% down plus closing costs needs more than the {fmt(affordDown)} available.</>
@@ -639,7 +655,7 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
       {cardHead("What sets your max", "A full bar is a limit this price reaches")}
       <div style={{ padding: "4px 20px 8px", flex: 1, display: "flex", flexDirection: "column" }}>
        {limits.map((l, i) => (
-        <div key={l.key} style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", padding: "13px 0", borderBottom: i < limits.length - 1 ? `1px solid ${T.separator}` : "none" }}>
+        <div key={l.key} className={l.binds && affFresh ? "bp-bind" : undefined} style={{ "--bind": `${T.blue}73`, flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", padding: "13px 0", borderBottom: i < limits.length - 1 ? `1px solid ${T.separator}` : "none" }}>
          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
           <div style={{ minWidth: 0 }}>
            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>

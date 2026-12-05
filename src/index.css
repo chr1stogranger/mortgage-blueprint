@@ -561,3 +561,65 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
   .bp-pay .ps-tog, .bp-pay .ps-go, .bp-pay .ps-play, .bp-pay .ps-xrow, .bp-pay .ps-glint, .bp-pay .ps-comet { display: none !important; }
   .bp-pay .ps-tilt { transform: none !important; }
 }
+
+/* ── Overview motion (Chris 2026-12-05; components/Motion.jsx) ──────────────
+   Each piece plays once, the first time it is on screen, then only a real
+   change moves. Reduced motion, print and a live presentation
+   (html[data-bp-still]) get the finished frame. */
+@property --bp-sweep { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
+/* Rolling digits */
+.bp-roll { position: relative; display: inline-flex; line-height: 1.15; vertical-align: bottom; }
+.bp-roll-d, .bp-roll-c { display: block; height: 1.15em; line-height: 1.15em; }
+.bp-roll-d { overflow: hidden; }
+.bp-roll-s { display: block; transition: transform 0.7s cubic-bezier(0.2, 1.15, 0.35, 1); will-change: transform; }
+.bp-roll-s::before { content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9"; white-space: pre; display: block; }
+.bp-roll-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Which way a top-bar figure just moved */
+.bp-tick { position: absolute; left: 100%; top: 50%; margin: -5px 0 0 3px; font-size: 8px; line-height: 10px; pointer-events: none; animation: bpTick 2.2s ease-out both; }
+@keyframes bpTick { 0% { opacity: 0; transform: translateY(var(--ty, 4px)); } 12%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+/* A rate tile that was just tapped: one sweep of light around its edge */
+.bp-rate-sweep { position: relative; }
+.bp-rate-sweep::after { content: ""; position: absolute; inset: -2px; border-radius: 13px; padding: 2.5px; pointer-events: none;
+  background: conic-gradient(from var(--bp-sweep), transparent 0 62%, #3B6BF5 82%, #5FE3E3 96%, #fff 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: bpRateSweep 0.95s cubic-bezier(0.5, 0, 0.3, 1) 1 forwards; }
+@keyframes bpRateSweep { from { --bp-sweep: 0deg; opacity: 1; } 85% { opacity: 1; } to { --bp-sweep: 360deg; opacity: 0; } }
+/* The rate box while the new rate rolls in over the field */
+.bp-rate-roll { position: absolute; left: 1px; top: 1px; bottom: 7px; right: 34px; padding-left: 11px; display: flex; align-items: center; border-radius: 11px 0 0 11px; pointer-events: none; font-size: 19px; font-weight: 700; }
+
+/* Cash to Close: the bar that builds, and the credit's bite off its end */
+.bp-stack { position: relative; display: flex; height: 14px; border-radius: 9999px; overflow: hidden; }
+.bp-stack > i { display: block; height: 100%; width: 0; transition: width 0.7s cubic-bezier(0.3, 1, 0.3, 1); }
+.bp-stack > .bp-bite { position: absolute; right: 0; top: 0; bottom: 0; }
+
+/* Bars and markers that fill once shown */
+.bp-fill { transition: width 1.4s cubic-bezier(0.3, 1, 0.3, 1) !important; }
+.bp-mark { transition: left 1.5s cubic-bezier(0.3, 1.3, 0.4, 1); }
+.bp-gauge-needle { transform-box: view-box; transform-origin: 130px 130px; transition: transform 1.5s cubic-bezier(0.3, 1.45, 0.45, 1); }
+
+/* The limit that sets the max price: two rings out, then still */
+.bp-bind { animation: bpBind 1s ease-out 1.5s 2 both; border-radius: 10px; }
+@keyframes bpBind { 0% { box-shadow: 0 0 0 0 var(--bind, rgba(59, 107, 245, 0.45)); } 100% { box-shadow: 0 0 0 12px transparent; } }
+
+/* A section's body the first time it comes on screen */
+.bp-rise { opacity: 0; transform: translateY(14px); }
+.bp-rise.in { opacity: 1; transform: none; transition: opacity 0.55s ease, transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+html[data-bp-still] .bp-roll-s, html[data-bp-still] .bp-stack > i, html[data-bp-still] .bp-fill, html[data-bp-still] .bp-mark, html[data-bp-still] .bp-gauge-needle { transition: none !important; }
+html[data-bp-still] .bp-rise { opacity: 1; transform: none; transition: none; }
+html[data-bp-still] .bp-bind, html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { animation: none; }
+html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .bp-roll-s, .bp-stack > i, .bp-fill, .bp-mark, .bp-gauge-needle { transition: none !important; }
+  .bp-rise { opacity: 1; transform: none; transition: none; }
+  .bp-bind { animation: none; }
+  .bp-rate-sweep::after, .bp-tick { display: none; }
+}
+@media print {
+  .bp-rise { opacity: 1 !important; transform: none !important; }
+  .bp-rate-sweep::after, .bp-tick { display: none !important; }
+}

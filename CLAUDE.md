@@ -1043,6 +1043,42 @@
   PDFs wording for an interest-only line, a live index feed, more than one
   one-time deposit or expense.
 
+## Overview motion (Chris 2026-12-05)
+- Picked from side-by-side mockups (`.claude/mockups/overview-motion-options.html`).
+  The shared pieces are in `src/components/Motion.jsx` (`useShown`, `useCount`,
+  `CountUp`, `Roll`, `useDelta`, `DtiGauge`), CSS under "Overview motion" in
+  `index.css`. **The rule for all of it: play once, the first time the thing is
+  on screen, then sit still; after that only a real change moves.** Once per
+  page load (`played` in Motion.jsx), so coming back to the Overview does not
+  replay it. Reduced motion, print and a live presentation on either side
+  (`html[data-bp-still]`, set in MortgageBlueprint.jsx) get the finished frame.
+- **Today's rates:** a tapped tile gets one sweep of light around its edge
+  (`.bp-rate-sweep`) and the new rate rolls into the rate box over the field
+  (`ratePick` in `CalculatorContent.jsx`); the payment card's own digits roll.
+- **Top bar:** a figure that changes rolls to its new value (`Roll`). Payment,
+  Cash to Close and DTI show a small arrow for two seconds, coral up and mint
+  down; the others a gray one. No arrow while a file or scenario loads in
+  (the pillar pulse's `SETTLE_MS`). `Stat` in `UnifiedHeader.jsx` keeps one
+  identity through a ref so the digits are not remounted on every render:
+  keep it that way.
+- **Cash to Close Summary (purchase):** one bar builds piece by piece (down,
+  closing costs, prepaids, payoffs), credits take a hatched bite off the end,
+  each row has its piece's dot, and the total counts up. A refinance has no
+  bar; its total still counts.
+- **Debt-to-Income:** a half dial in Qualifying Ratios, needle to the ratio,
+  the limit a mark on the dial (the scale follows the limit), the figure
+  counting up under it. It replaced the 36px figure and its bar.
+- **What Can I Qualify For?:** the price counts up, the limit bars fill, and
+  the limit that sets the max is ringed twice (`.bp-bind`).
+- **Income:** each kind of pay joins the mix bar in turn and the total counts
+  up. The Area Median Income bar fills and a marker slides to where the
+  household lands.
+- **Sections:** a section's body fades up 14px the first time it is on screen
+  (`.bp-rise` on `CollapsibleSection`).
+- A hook that watches an element which may not be there on the first render
+  (a card drawn only once there is income) must use `useShown`: it holds the
+  element in state. `useSeen` in `lib/useTween.js` only looks once, at mount.
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;

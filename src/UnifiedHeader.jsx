@@ -1,5 +1,6 @@
 import { FONT, MONO } from "./lib/fonts.js";
-import React, { useState, useRef, useLayoutEffect, useEffect } from "react";
+import React, { useState, useRef, useLayoutEffect, useEffect, useMemo } from "react";
+import { Roll, useDelta } from "./components/Motion.jsx";
 import { createPortal } from "react-dom";
 import Icon from "./Icon";
 import { repayPillar } from "./lib/nonQm.js";
@@ -458,7 +459,17 @@ export default function UnifiedHeader({
   // 2026-09-23): crowded mode uses the short label, tighter tracking and no
   // caret. The popover still carries the full name.
   const crowded = !isDesktop && (isRefi || calc.qualifyingIncome > 0);
-  const Stat = ({ label, short, value, color, statKey, sub }) => (
+  // Stat keeps one identity across renders (it reads the latest closure through
+  // a ref), so the rolling digits inside it survive a re-render instead of
+  // remounting. A figure that changes rolls to its new value, and Payment,
+  // Cash to Close and DTI show which way they moved for a couple of seconds
+  // (Chris 2026-12-05). Nothing ticks while a file or scenario is loading in.
+  const statQuiet = () => Date.now() - pulseSeen.current.at < SETTLE_MS;
+  const statRef = useRef(null);
+  statRef.current = ({ label, short, value, color, statKey, sub }) => {
+   const dir = useDelta(value, statQuiet);
+   const judged = statKey === "payment" || statKey === "cashclose" || statKey === "dti";
+   return (
     <div
       data-stat-trigger={statKey ? "" : undefined}
       onClick={statKey ? (e) => { const r = e.currentTarget.getBoundingClientRect(); setStatPop(pv => pv && pv.key === statKey ? null : { key: statKey, x: r.left + r.width / 2, y: r.bottom }); } : undefined}
@@ -474,9 +485,11 @@ export default function UnifiedHeader({
         fontSize: isDesktop ? 17 : 13, fontWeight: 700,
         color: color || T.text, fontFamily: FONT,
         letterSpacing: "-0.02em", whiteSpace: "nowrap", textAlign: "center",
-      }}>{value}{sub && isDesktop && !tight && <span style={{ fontSize: 11, fontWeight: 600, color: T.textTertiary, marginLeft: 5, letterSpacing: 0 }}>{sub}</span>}</div>
+      }}><span style={{ position: "relative", display: "inline-block" }}>{typeof value === "string" ? <Roll text={value} /> : value}{dir && <span aria-hidden="true" className="bp-tick" style={{ color: !judged ? T.textTertiary : dir === "up" ? T.red : T.green, "--ty": dir === "up" ? "4px" : "-4px" }}>{dir === "up" ? "▲" : "▼"}</span>}</span>{sub && isDesktop && !tight && <span style={{ fontSize: 11, fontWeight: 600, color: T.textTertiary, marginLeft: 5, letterSpacing: 0 }}>{sub}</span>}</div>
     </div>
-  );
+   );
+  };
+  const Stat = useMemo(() => function Stat(props) { return statRef.current(props); }, []);
 
   // ── The stat row, shared by the desktop and mobile strips ──
   // REFI (Christo 2026-07-22): Value · Loan Amount · Savings · Payment ·

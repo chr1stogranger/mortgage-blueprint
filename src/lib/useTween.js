@@ -1,7 +1,9 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 
+// Also true while html[data-bp-still] is set: a live presentation, where a
+// follower's screen should show finished figures, not motion (2026-12-05).
 export function prefersReducedMotion() {
-  try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; }
+  try { return document.documentElement.hasAttribute("data-bp-still") || window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; }
 }
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());

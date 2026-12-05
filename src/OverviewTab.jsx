@@ -6,6 +6,7 @@ import React, { useState, useEffect, useRef, Suspense } from "react";
 import { useSharedOpen } from "./lib/sharedOpen.js";
 import { STATE_ABBR } from "./citiesData.js";
 import Icon from "./Icon";
+import { useShown } from "./components/Motion.jsx";
 import LockedSection from "./components/LockedSection";
 import FlipWorkup from "./components/FlipWorkup.jsx";
 import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, AmortContent, SellContent, RentVsBuyContent, InvestContent, CostsContent, CalculatorContent, QualifyContent, TaxContent, Prop19Content, RateLadderContent, VaResidualContent } from "./content/index.js";
@@ -32,12 +33,17 @@ function CollapsibleSection({ title, T, defaultOpen = true, children, id, heroSt
   // ONE line — title, then the summary (collapsed) or explainer subtitle inline
   // to its right (Christo 2026-09-24/25: two-line banners read as too big).
   const inlineText = !open && collapsedSubtitle ? collapsedSubtitle : subtitle;
+  // The body fades up a few pixels the first time the section is on screen
+  // (Chris 2026-12-05), once per page load. Watched on the wrapper, which is
+  // always there; a tall section counts as soon as any of it shows.
+  const [riseRef, risen] = useShown(id ? `sec.${id}` : null, 0);
+  const bodyClass = `bp-sec-body bp-rise${risen ? " in" : ""}`;
   if (heroStyle) {
     // Full-width banner (T.banner) with white text. Slim profile per Christo
     // (2026-05-02) — shorter padding + smaller title so the banners stop
     // dominating the vertical scroll on the Overview tab.
     return (
-      <div id={id}>
+      <div id={id} ref={riseRef}>
         <div onClick={() => setOpen(!open)} style={{
           cursor: "pointer", marginTop: compact ? 6 : 12, marginBottom: open ? (compact ? 8 : 10) : 4,
           background: T.banner, padding: compact ? "6px 14px" : "10px 18px", borderRadius: 12,
@@ -56,14 +62,14 @@ function CollapsibleSection({ title, T, defaultOpen = true, children, id, heroSt
           </div>
           {headerRight && <div onClick={e => e.stopPropagation()} style={{ flexShrink: 0, display: "flex", alignItems: "center" }}>{headerRight}</div>}
         </div>
-        {open && <div className="bp-sec-body">{children}</div>}
+        {open && <div className={bodyClass}>{children}</div>}
         {!open && collapsedBelow}
       </div>
     );
   }
   // Smaller sub-section heading (same banner color, compact).
   return (
-    <div id={id}>
+    <div id={id} ref={riseRef}>
       <div onClick={() => setOpen(!open)} style={{
         cursor: "pointer", marginTop: 28, marginBottom: open ? 12 : 4,
         background: T.banner, padding: "12px 16px", borderRadius: 12,
@@ -72,7 +78,7 @@ function CollapsibleSection({ title, T, defaultOpen = true, children, id, heroSt
         <span style={{ fontSize: 14, color: "rgba(255,255,255,0.85)", transition: "transform 0.2s", transform: open ? "rotate(0deg)" : "rotate(-90deg)" }}>▾</span>
         <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, fontFamily: FONT, color: "#fff", letterSpacing: "-0.02em" }}>{title}</h2>
       </div>
-      {open && <div className="bp-sec-body">{children}</div>}
+      {open && <div className={bodyClass}>{children}</div>}
     </div>
   );
 }
