@@ -554,8 +554,11 @@
   A switch in the corner; the pick is the person's own (`bp_pay_view`).
 - **Today:** a 270° arc of beads drawn by a spark, the total as rolling
   digits, a chip per piece, the rate / product / APR under the total. Hover a
-  bead or chip and the digits roll to that piece. No corner gradients (Chris:
-  too aggressive).
+  bead or chip and the digits roll to that piece. It is the mockup scaled
+  from its 560px width (`--k`): the arc, type and chips grow with the card
+  so it never floats in white space (Chris 2026-12-04). Behind it, the
+  graph-paper grid and a very faint tint (round 6 strength; the stronger
+  corner glows were "too aggressive"). The switch's selected pill is white.
 - **Over time:** blue = loan paid down, aqua = interest, mint / green =
   anything gained. Tax, insurance and HOA are a band each above the loan
   payment in the colors Today uses (orange, violet, slate; Chris 2026-12-04,

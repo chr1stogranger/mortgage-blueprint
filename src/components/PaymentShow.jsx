@@ -53,9 +53,10 @@ const template = (u) => `
 </div>
 <div class="ps-views">
   <div class="ps-view ps-today on" data-r="vToday">
+    <div class="ps-aur"><i></i><i></i><i></i></div>
+    <div class="ps-grid"></div>
     <div class="ps-tilt" data-r="tilt">
       <div class="ps-arcbox" data-r="arcBox">
-        <div class="ps-grid"></div>
         <svg data-r="arcSvg"></svg>
         <div class="ps-ctr" data-r="ctr"><span class="ps-over" data-r="over"></span><div class="ps-odo" data-r="num"></div><div class="ps-sub" data-r="sub"></div><div class="ps-sub2" data-r="sub2"></div></div>
       </div>
@@ -147,7 +148,7 @@ function createShow(root) {
   const intro = { today: { t0: 0, p: 0, dur: 2600 }, time: { t0: 0, p: 0, dur: 3200 } };
   const An = { vals: new Array(MAX_PIECES).fill(0), total: 0, loan: 0, other: 0, mi: 0, extra: 0 };
   const hov = { i: -1 };
-  const G = { R: 118, cx: 280, cy: 166 }; // arc geometry, set by layout()
+  const G = { R: 118, cx: 280, cy: 166, k: 1 }; // arc geometry, set by layout()
 
   // ── Today: build ──
   const arcSvg = R.arcSvg;
@@ -239,18 +240,27 @@ function createShow(root) {
     if (!w || w === W) return;
     W = w; root.classList.toggle("narrow", W < 470);
     // Today
-    G.R = clamp(Math.round((W - 96) / 3.1), 74, 118); G.cx = W / 2; G.cy = G.R + (W < 470 ? 70 : 68); // clears the switch in the corner
-    const h = Math.round(G.cy + G.R * 0.7072 + 20);
+    // The mockup was drawn 560 wide: everything in Today scales from that.
+    const k = G.k = W < 470 ? clamp(W / 400, 0.6, 1) : clamp(W / 560, 0.8, 1.4); root.style.setProperty("--k", k.toFixed(3));
+    G.R = Math.round(118 * k); G.cx = W / 2;
+    // the arc sits as high as it can without running under the switch in the corner
+    const Ro = G.R + 22 * k, room = W / 2 - 194;
+    G.cy = Math.round(Math.max(G.R + 48 * k, room >= Ro ? 0 : room > 0 ? 40 + Math.sqrt(Ro * Ro - room * room) : Ro + 44));
+    const h = Math.round(G.cy + G.R * 0.7072 + 15 * k);
     put(arcSvg, { width: W, height: h, viewBox: `0 0 ${W} ${h}` });
-    R.ctr.style.top = (G.cy - G.R * 0.1) + "px"; R.num.style.fontSize = Math.round(G.R * 0.45) + "px";
+    R.ctr.style.top = (G.cy - 12 * k) + "px"; R.num.style.fontSize = Math.round(54 * k) + "px"; comet.setAttribute("r", 5.5 * k);
     const d = arcD(G.cx, G.cy, G.R, A0, A0 + SW);
-    track.setAttribute("d", d); glint.setAttribute("d", d);
-    guide.setAttribute("d", arcD(G.cx, G.cy, G.R + 11, A0, A0 + SW));
-    ticks.forEach((t) => { const [x0, y0] = pt(G.cx, G.cy, G.R + 14, t.a), [x1, y1] = pt(G.cx, G.cy, G.R + (t.big ? 21 : 18), t.a); put(t.n, { x1: x0, y1: y0, x2: x1, y2: y1, "stroke-width": t.big ? 1.5 : 1 }); });
+    track.setAttribute("d", d); glint.setAttribute("d", d); glint.setAttribute("stroke-width", 9 * k);
+    guide.setAttribute("d", arcD(G.cx, G.cy, G.R + 11 * k, A0, A0 + SW));
+    ticks.forEach((t) => { const [x0, y0] = pt(G.cx, G.cy, G.R + 14 * k, t.a), [x1, y1] = pt(G.cx, G.cy, G.R + (t.big ? 21 : 18) * k, t.a); put(t.n, { x1: x0, y1: y0, x2: x1, y2: y1, "stroke-width": t.big ? 1.5 : 1 }); });
     // Over time
     T.W = W - 2 * T.X0;
-    put(R.tSvg, { width: W, viewBox: `0 0 ${W} 190` });
-    put(R.clipR, { x: T.X0, width: T.W }); put(R.wipeR, { x: T.X0 });
+    // the chart grows with the card so Over time is as tall as Today
+    T.H = Math.round(152 * clamp(W / 560, 1, 1.4)); T.YB = T.YT + T.H;
+    put(R.tSvg, { width: W, height: T.H + 38, viewBox: `0 0 ${W} ${T.H + 38}` });
+    put(R.clipR, { x: T.X0, width: T.W, height: T.H }); put(R.wipeR, { x: T.X0, height: T.H + 20 });
+    put(R.year, { y: T.YB - 26 }); put(R.edge, { height: T.H + 12 }); put(R.beam, { height: T.H + 16 }); put(R.slice, { height: T.H }); put(R.payT, { y: T.YB + 20 });
+    axisKey = "";
     drawAxis();
   }
   let axisKey = "";
@@ -266,7 +276,7 @@ function createShow(root) {
     svgEl("line", { class: "ps-gl", x1: T.X0, x2: T.X0 + T.W, y1: T.YB + 0.5, y2: T.YB + 0.5, "stroke-opacity": 0.22 }, R.grid);
     axis = marks.map((m, i) => {
       const endL = i === marks.length - 1, anc = i === 0 ? "start" : endL ? "end" : "middle";
-      const tx = svgEl("text", { class: "ps-ax", x: tX(m), y: 180, "text-anchor": anc }, R.axis);
+      const tx = svgEl("text", { class: "ps-ax", x: tX(m), y: T.YB + 20, "text-anchor": anc }, R.axis);
       tx.textContent = i === 0 ? "TODAY" : `YR ${Math.round(m / 12)}`;
       return { tx, end: endL, yr: Math.round(m / 12), x: anc === "end" ? tX(m) - 20 : anc === "start" ? tX(m) + 18 : tX(m) };
     });
@@ -275,7 +285,7 @@ function createShow(root) {
   // ── Today: draw ──
   function drawToday(p, now, dt) {
     const pcs = P.pieces, vals = pcs.map((_, i) => Math.max(0, An.vals[i])), tot = vals.reduce((x, y) => x + y, 0) || 1;
-    const { cx, cy } = G, RR = G.R, sw = RR > 100 ? 16 : 13, cap = (sw / 2 / RR) * 57.3 + 1.2;
+    const { cx, cy } = G, RR = G.R, sw = Math.max(10, 16 * G.k), cap = (sw / 2 / RR) * 57.3 + 1.2;
     track.setAttribute("stroke-width", sw); track.style.opacity = eo(seg(p, 0, 0.2));
     guide.setAttribute("stroke-dashoffset", 1 - eio(seg(p, 0, 0.34)));
     const hf = eio(seg(p, 0.1, 0.72)), head = A0 + SW * hf, running = p > 0.1 && p < 0.74;
@@ -296,7 +306,7 @@ function createShow(root) {
         for (let j = 0; j < 9; j++) { const an = Math.random() * 6.28, sp = 40 + Math.random() * 110; emit(bx, by, Math.cos(an) * sp, Math.sin(an) * sp, pc.color, 500 + Math.random() * 500); }
       }
       const since = arcS.done[i] ? now - arcS.done[i] : 1e6, pop = since < 900 ? 8 * Math.exp(-since / 190) * Math.cos(since / 62) : 0;
-      s.style.opacity = hov.i >= 0 && hov.i !== i ? 0.2 : 1; s.setAttribute("stroke-width", Math.max(6, sw + pop + (hov.i === i ? 6 : 0)));
+      s.style.opacity = hov.i >= 0 && hov.i !== i ? 0.2 : 1; s.setAttribute("stroke-width", Math.max(6, sw + (pop + (hov.i === i ? 6 : 0)) * G.k));
       const ce = back(seg(p, 0.6 + i * 0.05, 0.88 + i * 0.05)), on = hov.i === i;
       ch.d.style.display = vals[i] < 1 && pc.value < 1 ? "none" : ""; ch.d.style.opacity = clamp(ce * 1.4);
       ch.d.style.transform = `translateY(${(1 - ce) * 18 - (on ? 4 : 0)}px) scale(${on ? 1.05 : 1})`;
