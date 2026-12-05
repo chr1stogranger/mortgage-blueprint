@@ -1335,7 +1335,7 @@ const onKeyActivate = (fn) => (e) => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(e); }
 };
 
-export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = false, topBarSlotId = null, navyBar = false, onRunNumbers, onBackToBlueprint, onOpenMarkets, realtorPartner, appMode, setAppMode, sidebarTab, sidebarTabKey, onTabChange, homeZip, soldPreset }) {
+export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = false, topBarSlotId = null, navyBar = false, onRunNumbers, onHomeView = null, following = false, onKeepHome = null, onBackToBlueprint, onOpenMarkets, realtorPartner, appMode, setAppMode, sidebarTab, sidebarTabKey, onTabChange, homeZip, soldPreset, mapPreset = null }) {
   // availW = the width PricePoint's parent gives it (the window minus the
   // sidebar, or the split-view pane), which decides the two-column wide card.
   // Not the root's own width: that is capped per view, and the cap depends on
@@ -1385,7 +1385,10 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
   const [showMap, setShowMap] = useState(false);
   // Reset the toggle whenever the view changes (leaving freeplay/live must
   // never leave a stale map open on return).
-  useEffect(() => { setShowMap(false); }, [view]);
+  // A view change closes the map, except the one Blueprint's Map button asked
+  // for (mapPreset), which opens For Sale straight onto it.
+  const wantMapRef = useRef(false);
+  useEffect(() => { const want = wantMapRef.current; wantMapRef.current = false; setShowMap(view === "live" && want); }, [view]);
 
   // ── Free Play State ──
   const [fpListings, setFpListings] = useState([]);
@@ -2495,6 +2498,32 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
     if (market?.id !== lm.id) { selectMarket(lm); startNearbyRef.current = false; setHomeBooting(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [soldPreset?.key]);
+
+  // ── Map preset from Blueprint's address field (Chris 2026-12-04) ──
+  // { zip, key }: "the house was on Main Street, I don't know the number".
+  // Switch to the ZIP's market and open For Sale on the map of every home for
+  // sale there; a pin opens the home, and Blueprint follows it.
+  const mapPresetMarketRef = useRef(null);
+  useEffect(() => {
+    if (!mapPreset?.key) return;
+    const z = String(mapPreset.zip || "");
+    const lm = LAUNCH_MARKETS.find(m => m.zips.includes(z));
+    if (!lm) return;
+    startNearbyRef.current = false;
+    setHomeBooting(false);
+    mapPresetMarketRef.current = lm.id;
+    if (market?.id !== lm.id) { selectMarket(lm); startNearbyRef.current = false; setHomeBooting(false); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapPreset?.key]);
+  useEffect(() => {
+    if (!mapPresetMarketRef.current || market?.id !== mapPresetMarketRef.current) return;
+    mapPresetMarketRef.current = null;
+    startNearbyRef.current = false;
+    if (view !== "live") wantMapRef.current = true;
+    enterLiveMode(null, null);
+    setShowMap(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapPreset?.key, market?.id]);
 
   // ── Legacy: Set Market from text input (backward compat) ──
   const handleSetMarket = async () => {
@@ -4229,18 +4258,32 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
     setBpAdded({ address: home.address, hoa: home.hoa, undo: typeof undo === "function" ? undo : null });
   };
   // The button: a quiet link beside the listing link, or a pill on the card.
+  // While Blueprint is following the homes (split view) the numbers are
+  // already over there, so the button keeps the home as its own scenario.
   const renderAddToBlueprint = (l, price, variant = "pill") => {
     if (!onRunNumbers || !l?.address) return null;
     const link = variant === "link";
+    const keep = following && !!onKeepHome;
+    if (following && !onKeepHome) return null;
     return (
-      <button className="pp-add-bp" onClick={() => addToBlueprint(l, price)} title="Bring this home's price, address, type and HOA dues into Blueprint"
+      <button className="pp-add-bp" onClick={() => (keep ? onKeepHome() : addToBlueprint(l, price))} title={keep ? "Save this home as its own scenario in Blueprint" : "Bring this home's price, address, type and HOA dues into Blueprint"}
         style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0, cursor: "pointer", fontFamily: FONT, fontWeight: 700, whiteSpace: "nowrap",
           ...(link ? { background: "none", border: "none", padding: 0, fontSize: 12, color: T.blue }
             : { background: `${T.blue}12`, border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "7px 14px", fontSize: 12.5, color: T.blue }) }}>
-        <Icon name="home" size={13} /> Add to Blueprint
+        <Icon name="home" size={13} /> {keep ? "Keep this one" : "Add to Blueprint"}
       </button>
     );
   };
+  // Split view: tell Blueprint which For Sale home is on screen, so its
+  // calculator follows along (the shell decides whether it does). Sent again
+  // when the listing's HOA dues arrive with its details.
+  const viewedHome = view === "live" && !showMap ? (livePrediction || liveSearchListing || liveListings[liveIdx] || null) : null;
+  const viewedHomeInfo = viewedHome?.address ? blueprintHome(viewedHome, viewedHome.listPrice) : null;
+  const viewedHomeKey = viewedHomeInfo ? `${viewedHomeInfo.address}|${viewedHomeInfo.zip}|${viewedHomeInfo.price || 0}|${viewedHomeInfo.hoa || 0}` : "";
+  useEffect(() => {
+    if (onHomeView && viewedHomeInfo) onHomeView(viewedHomeInfo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewedHomeKey, !!onHomeView]);
   const homeForBlueprint = () => {
     const pick = blueprintHome;
     const lp = (l) => (l?.listPrice && l.listPrice !== l.soldPrice ? l.listPrice : null);
@@ -7285,7 +7328,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13.5, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{bpAdded.address || "This home"} is in Blueprint</div>
             <div style={{ fontSize: 12, color: "rgba(255,255,255,0.74)", marginTop: 1 }}>
-              Price, address, type{bpAdded.hoa ? `, HOA ${fmt(bpAdded.hoa)}/mo` : ""} and estimated insurance. Blueprint looks up the tax bill.
+              Price, address, type{bpAdded.hoa ? `, HOA ${fmt(bpAdded.hoa)}/mo` : ""} and estimated insurance. Pull the tax bill from the Tax line.
             </div>
           </div>
           {bpAdded.undo && (

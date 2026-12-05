@@ -1155,6 +1155,16 @@ export default function SetupContent(props) {
     {label}
    </button>
   );
+  // The Map button (Chris 2026-12-04): "it was on Main Street, I don't know the
+  // number". Opens PricePoint's map of the homes for sale in this ZIP's market
+  // beside the Blueprint; picking one fills the address. The shell passes the
+  // opener only where PricePoint has homes (props.onOpenHomeMap).
+  const mapBtn = props.onOpenHomeMap ? (
+   <button type="button" onClick={props.onOpenHomeMap} title="Find the home on a map of what is for sale here" aria-label="Find the home on the map"
+    style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 6, height: 36, padding: "0 13px", borderRadius: 9999, border: "none", background: T.cta || T.blue, color: "#fff", fontFamily: FONT, fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
+    <Icon name="map" size={14} /> Map
+   </button>
+  ) : null;
   // Refi puts the 3-Point test on row one and FICO beside Home Value on row
   // two (Christo 2026-10-21), so FICO renders at either row's control height.
   // compact: purchase with an address hands FICO's width to the address, so
@@ -1227,6 +1237,7 @@ export default function SetupContent(props) {
        value={propertyZip || ""} onChange={e => onZipChange(e.target.value)}
        style={{ ...numInput, width: 76, height: 42 }} />
      )}
+     {!isRefi && mapBtn}
     </div>
     {/* The county drives the loan limit and tax rate, so it stays visible;
         it goes orange when it can't be resolved (a wrong county is a wrong limit). */}
@@ -1296,6 +1307,7 @@ export default function SetupContent(props) {
       {zipOk && (!zipKnown || (!city && !propertyCounty)) && (
        <span style={{ fontSize: 12, fontWeight: 600, color: T.orange, whiteSpace: "nowrap" }}>ZIP not in lookup</span>
       )}
+      {mapBtn && <span style={{ marginLeft: "auto", display: "inline-flex" }}>{mapBtn}</span>}
      </div>
      {zipLettersHint}
     </div>

@@ -11,6 +11,7 @@ import AppBackground from "./components/AppBackground.jsx";
 import BackgroundPicker from "./components/BackgroundPicker.jsx";
 import EmbedPanelControls from "./components/EmbedPanelControls.jsx";
 import { EMBED, OPS_ORIGIN, postToHost } from "./lib/embed.js";
+import { isPricePointZip } from "./lib/ppMarkets.js";
 import { quickStartEligible, quickStartField, quickStartLadder, quickStartSeen, markQuickStartSeen, QUICK_CARRY_KEYS } from "./lib/quickStart.js";
 import { logUiEvent } from "./lib/uiEvent.js";
 import { SIDEBAR_W, clampSidebarW } from "./lib/layout.js";
@@ -1850,6 +1851,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // ppSoldPreset: the price line under Purchase Price opens Sold set to its
  // ZIP's neighborhood and a range around the typed price ({ zip, price, key }).
  const [ppSoldPreset, setPpSoldPreset] = useState(null);
+ // ppMapPreset: the Map button by the Quick Start address opens For Sale on
+ // the map of the ZIP's market ({ zip, key }).
+ const [ppMapPreset, setPpMapPreset] = useState(null);
  const openApp = (mode, ppTab, preset) => {
   if (mode === "pricepoint") { setPpSeen(true); try { localStorage.setItem("bp_pp_seen", "1"); } catch {} }
   if (mode === "pricepoint" && preset) setPpSoldPreset({ ...preset, key: Date.now() });
@@ -1864,6 +1868,21 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [splitApp, setSplitApp] = useState(null); // which mode is in the right pane
  const [splitRatio, setSplitRatio] = useState(50); // left pane width percentage
  const splitDragging = useRef(false);
+ // ── The PricePoint scenario (Chris 2026-12-04) ──
+ // With PricePoint in the split pane, Blueprint follows the For Sale home on
+ // screen: a scratch copy of the open scenario whose property side (price,
+ // address, type, HOA, insurance) becomes that home while the loan side
+ // (down payment percent, rate, income, debts) carries from home to home.
+ // ppBaseRef holds the open scenario as it really is. While it is set,
+ // getState() answers with THAT, so every save, sync and switch writes the
+ // real scenario and never the home being looked at. Device only.
+ const ppBaseRef = useRef(null);      // { state, id } while the scratch copy is on screen
+ const ppKeyRef = useRef("");         // the home it is on
+ const ppHoaRef = useRef(0);
+ const ppLastHomeRef = useRef(null);  // the last home PricePoint showed, followed or not
+ const [ppHome, setPpHome] = useState(null);
+ const [ppFollowOn, setPpFollowOn] = useState(() => { try { return localStorage.getItem("bp_pp_follow") !== "0"; } catch { return true; } });
+ const [ppTaxNudge, setPpTaxNudge] = useState("");
  const splitContainerRef = useRef(null);
  // Second Blueprint (split app "blueprint2", 2026-10-31): the right pane is
  // this same app in an iframe (?pane=1, lib/embed.js). It opens on the
@@ -2937,7 +2956,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (next.unlock) setLoanLock(null);
   else { setDownPct(next.downPct); if (unevenPct(next.downPct)) setDownMode("dollar"); }
  }, [salesPrice, downPct, loanLock, isRefi, loanType]);
- const getState = () => ({
+ const liveState = () => ({
   salesPrice, downPct, loanLock, rate, rateCustom, rateAdjs, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, annualInsAuto, includeEscrow, escrowInsWaived, subjectRentalIncome,
   propTaxMode, taxBaseRateOverride, fixedAssessments, fixedAssessmentsAuto, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
@@ -2968,6 +2987,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   rentMode, unitRents, occupiedUnits,
   darkMode, themeMode,
  });
+ // What gets saved. While the PricePoint scenario is on screen that is the
+ // open scenario as it was before it (see ppBaseRef), not the home on screen.
+ const getState = () => (ppBaseRef.current ? ppBaseRef.current.state : liveState());
  // The state a brand-new scenario starts from, captured once from the real
  // useState defaults so it can never drift from them. A SAVED scenario carries
  // every key, so loadState's `!== undefined` guards act as a full replace — but
@@ -2980,6 +3002,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  if (blankStateRef.current === null) blankStateRef.current = getState();
  const loadState = (s) => {
   if (!s) return;
+  // Anything loading a scenario ends the PricePoint scratch copy: what is
+  // arriving is the real thing.
+  if (ppBaseRef.current) { ppBaseRef.current = null; ppKeyRef.current = ""; setPpHome(null); }
   {
    // Transfer-tax split: restore what was saved (it was saved but never read
    // back, so a manual choice reverted to 50/50 on reload). Older scenarios
@@ -9421,7 +9446,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const pendingAutoNameRef = useRef(null);
  const canRenameActive = !isBorrower || (borrowerCanCreate && borrowerCanManageRow(cloudRowForName(scenarioName)));
  useEffect(() => {
-  if (!scenarioName || showListingBanner || !canRenameActive) return;
+  // Never while the PricePoint scratch copy is on screen: its address is not the saved scenario's.
+  if (!scenarioName || showListingBanner || !canRenameActive || ppHome) return;
   const forced = pendingAutoNameRef.current === scenarioName;
   if (!forced && !isAutoScenarioName(scenarioName)) return;
   const next = uniqueScenarioName(autoNameTarget, scenarioList, scenarioName);
@@ -9429,7 +9455,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const t = setTimeout(() => { pendingAutoNameRef.current = null; renameScenario(scenarioName, next); }, forced ? 600 : 1500);
   return () => clearTimeout(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps
- }, [autoNameTarget, scenarioName, scenarioList, showListingBanner, canRenameActive]);
+ }, [autoNameTarget, scenarioName, scenarioList, showListingBanner, canRenameActive, !!ppHome]);
  // "Use automatic name" from a scenario's menu. Another scenario's figures
  // only live in its own state, so that one opens first and is named once loaded.
  const applyAutoScenarioName = (name) => {
@@ -10501,49 +10527,163 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    if (note) notesApi.update(n => ({ ...n, blocks: revertBillNote(n.blocks, note.was, note.text) }));
   },
  });
- // ── PricePoint's Add to Blueprint (Chris 2026-12-04) ──
- // The home on PricePoint's screen comes into the open scenario: price,
- // address, ZIP (and so the county), property type, and the HOA dues when the
- // listing states them. Insurance goes back to the estimate for this price
- // and type, and the tax bill is pulled for the address once it is in. With
- // PricePoint in the split pane Blueprint stays where it is; full screen, it
- // opens. Returns an undo that puts every field back.
- const ppBillPullRef = useRef("");
- const addHomeFromPricePoint = ({ price, state, city: toCity, zip, address, propertyType, hoa: hoaDues, tab: toTab }) => {
-  if (scenarioReadOnly) { setAppMode("blueprint"); return null; }
-  const before = { salesPrice, propertyState, city, propertyZip, propertyCounty, propertyAddress, addressInput, propertyTBD, propType, hoa, annualIns, annualInsAuto };
+ // ── PricePoint → Blueprint (Chris 2026-12-04) ──
+ // One home from PricePoint onto the calculator: price, address, ZIP (and so
+ // the county), property type, and the HOA dues when the listing states them.
+ // Insurance goes back to the estimate for this price and type. A different
+ // home starts clean on taxes: the last home's bill (rate, fixed charges,
+ // seller's taxes) never rides along. The tax bill is NOT pulled here: the
+ // Tax line's "Pull tax bill" pulses instead, so a lookup is spent only on a
+ // home someone really wants (the county sites and the listing data both
+ // have limits).
+ const applyPpHome = ({ price, state, city: toCity, zip, address, propertyType, hoa: hoaDues }) => {
   const z = zip && String(zip).length === 5 ? lookupZip(String(zip)) : null;
   if (price) setSalesPrice(price);
   if (z) { setPropertyState(z.state); setCity(z.city); setPropertyCounty(z.county); }
   else { if (state) setPropertyState(state); if (toCity) setCity(toCity); }
   if (zip) setPropertyZip(zip);
-  if (address) {
-   const newHome = address !== propertyAddress || propertyTBD;
-   setPropertyAddress(address); setAddressInput(address); setPropertyTBD(false);
-   const pt = { "Single Family": "Single Family", Condo: "Condo", Townhouse: "Townhouse" }[propertyType];
-   if (pt) setPropType(pt);
-   // The dues the listing states; a different home never keeps the last one's.
-   if (hoaDues > 0) setHoa(hoaDues); else if (newHome) setHoa(0);
-   if (!isRefi) setAnnualInsAuto(true);
-   ppBillPullRef.current = address;
+  if (!address) return;
+  const newHome = address !== propertyAddress || propertyTBD;
+  setPropertyAddress(address); setAddressInput(address); setPropertyTBD(false);
+  const pt = { "Single Family": "Single Family", Condo: "Condo", Townhouse: "Townhouse" }[propertyType];
+  if (pt) setPropType(pt);
+  // The dues the listing states; a different home never keeps the last one's.
+  if (hoaDues > 0) setHoa(hoaDues); else if (newHome) setHoa(0);
+  if (!isRefi) setAnnualInsAuto(true);
+  if (newHome) {
+   setFixedAssessmentsAuto(true); setTaxRateLocked(true); setTaxBaseRateOverride(0);
+   setSideNotes(prev => normalizeSideNotes({ ...prev, sellerTaxes: null }));
   }
-  const paneIsPricePoint = splitMode && splitApp === "pricepoint";
-  if (!paneIsPricePoint) setAppMode("blueprint");
-  setTab(toTab || "calc");
+  setPpTaxNudge(address);
+ };
+ // "Add to Blueprint" (and the tab bar's Blueprint button): fills the open
+ // scenario for good. Returns an undo that puts every field back.
+ const addHomeFromPricePoint = (home) => {
+  if (scenarioReadOnly) { setAppMode("blueprint"); return null; }
+  const before = { salesPrice, propertyState, city, propertyZip, propertyCounty, propertyAddress, addressInput, propertyTBD, propType, hoa, annualIns, annualInsAuto,
+   fixedAssessments, fixedAssessmentsAuto, taxRateLocked, taxBaseRateOverride, sellerTaxes: sideNotes.sellerTaxes };
+  applyPpHome(home);
+  if (!(splitMode && splitApp === "pricepoint")) setAppMode("blueprint");
+  setTab(home.tab || "calc");
   return () => {
-   ppBillPullRef.current = "";
+   setPpTaxNudge("");
    setSalesPrice(before.salesPrice); setPropertyState(before.propertyState); setCity(before.city); setPropertyZip(before.propertyZip); setPropertyCounty(before.propertyCounty);
    setPropertyAddress(before.propertyAddress); setAddressInput(before.addressInput); setPropertyTBD(before.propertyTBD);
    setPropType(before.propType); setHoa(before.hoa); setAnnualInsAuto(before.annualInsAuto); setAnnualIns(before.annualIns);
+   setFixedAssessments(before.fixedAssessments); setFixedAssessmentsAuto(before.fixedAssessmentsAuto); setTaxRateLocked(before.taxRateLocked); setTaxBaseRateOverride(before.taxBaseRateOverride);
+   setSideNotes(prev => normalizeSideNotes({ ...prev, sellerTaxes: before.sellerTaxes }));
   };
  };
+ const openHomeMap = () => {
+  setPpMapPreset({ zip: propertyZip, key: Date.now() });
+  setPpSeen(true); try { localStorage.setItem("bp_pp_seen", "1"); } catch { /* private mode */ }
+  if (isDesktop) openSplit("pricepoint"); else openApp("pricepoint");
+ };
+ // ── The PricePoint scenario: Blueprint follows the home in the split pane ──
+ const ppPaneOpen = splitMode && isDesktop && splitApp === "pricepoint" && appMode === "blueprint";
+ // Purchases only (a refinance has no home to shop for), and never on a
+ // Blueprint the person can only read.
+ const ppCanFollow = ppPaneOpen && loaded && !scenarioReadOnly && !isRefi;
+ const ppScenarioKey = `${activeBorrower?.id || ""}|${activeScenarioId || ""}|${scenarioName}`;
+ const followPpHome = (home, force) => {
+  if (home) ppLastHomeRef.current = home;
+  if (!home?.address || !ppCanFollow || !(ppFollowOn || force)) return;
+  const key = `${home.address}|${home.zip || ""}`;
+  if (ppBaseRef.current && ppKeyRef.current === key) {
+   // Same home: only its HOA dues may still be arriving with the listing details.
+   if (home.hoa > 0 && ppHoaRef.current !== home.hoa) { ppHoaRef.current = home.hoa; setHoa(home.hoa); }
+   return;
+  }
+  if (ppKeyRef.current === key && !force) return; // the home just kept as its own scenario
+  if (!ppBaseRef.current) {
+   ppBaseRef.current = { state: liveState(), id: ppScenarioKey };
+   // The down payment percent is what carries between homes, so a held loan
+   // amount lets go in the scratch copy.
+   setLoanLock(null);
+  }
+  ppKeyRef.current = key; ppHoaRef.current = home.hoa || 0;
+  applyPpHome(home);
+  setPpHome({ address: home.address, price: home.price || 0 });
+ };
+ // Back to the open scenario exactly as it was.
+ const endPpFollow = () => {
+  const b = ppBaseRef.current;
+  ppBaseRef.current = null; ppKeyRef.current = ""; setPpHome(null); setPpTaxNudge("");
+  if (!b) return;
+  loadState(b.state);
+  // loadState keeps the outgoing city when the saved one is empty.
+  setCity(b.state.city || ""); setHoa(b.state.hoa || 0);
+ };
+ const setPpFollow = (on) => {
+  setPpFollowOn(on);
+  try { localStorage.setItem("bp_pp_follow", on ? "1" : "0"); } catch { /* private mode */ }
+  if (on) followPpHome(ppLastHomeRef.current, true); else endPpFollow();
+ };
+ // The pane closed, or Blueprint left the screen: the scratch copy goes with it.
  useEffect(() => {
-  const want = ppBillPullRef.current;
-  if (!want || propertyTBD || propertyAddress !== want || !taxBill.canPull) return;
-  ppBillPullRef.current = "";
-  taxBill.pull();
+  if (!ppPaneOpen && ppBaseRef.current) endPpFollow();
   // eslint-disable-next-line react-hooks/exhaustive-deps
- }, [propertyAddress, propertyTBD, propertyCounty, taxBill.canPull]);
+ }, [ppPaneOpen]);
+ // Another scenario or client opened without a load (a new scenario resets
+ // field by field): the scratch copy no longer belongs to what is open.
+ useEffect(() => {
+  if (ppBaseRef.current && ppBaseRef.current.id !== ppScenarioKey) { ppBaseRef.current = null; ppKeyRef.current = ""; setPpHome(null); }
+ }, [ppScenarioKey]);
+ // "Keep this one": the home on screen becomes its own saved scenario, named
+ // for its address, beside the one it was copied from (which is untouched).
+ const ppCanKeep = !!ppHome && (!isBorrower || borrowerCanCreate);
+ const keepPpHome = async () => {
+  const b = ppBaseRef.current;
+  if (!b || !ppHome) return;
+  const live = liveState();
+  const taken = new Set(scenariosAreCloud || isBorrower ? (borrowerScenariosRef.current || []).map(x => x.name || "Scenario 1") : scenarioList);
+  // Named the way every scenario names itself (loan, down payment, address),
+  // so it keeps renaming itself as the numbers change.
+  const name = uniqueScenarioName(autoNameTarget || String(ppHome.address).slice(0, 40) || "PricePoint home", [...taken], "");
+  try {
+   if (isBorrower) {
+    // Opening it loads it, which ends the scratch copy.
+    const id = await borrowerCreateScenario(name, live, "purchase");
+    if (!id) return;
+    await borrowerOpenScenario(id);
+   } else if (scenariosAreCloud) {
+    const created = await apiCreateScenario({ borrower_id: activeBorrower.id, name, type: "purchase", status: "draft", created_by: "lo", state_data: live, calc_summary: {}, ...nextSortOrderField() });
+    const row = Array.isArray(created) ? created[0] : created;
+    if (!row?.id) return;
+    if (supabaseSaveTimer.current) clearTimeout(supabaseSaveTimer.current);
+    ppBaseRef.current = null;
+    setBorrowerScenarios(prev => [...prev, row]);
+    setActiveScenarioId(row.id); setScenarioName(row.name || name);
+    sync.initSync(live, null);
+   } else {
+    try { selfSync.clearTombstone?.(name); } catch { /* ignore */ }
+    await LS.set("scenario:" + scenarioName, JSON.stringify(b.state));
+    await LS.set("scenario:" + name, JSON.stringify(live));
+    ppBaseRef.current = null;
+    setScenarioList(prev => (prev.includes(name) ? prev : [...prev, name]));
+    setScenarioName(name);
+    await LS.set("active-scenario", name);
+   }
+   setPpHome(null);
+   flashUndoToast(`Saved as its own scenario: ${name}`);
+  } catch (e) { console.warn("[Blueprint] Keep PricePoint home failed:", e.message); setCloudSyncStatus("error"); setTimeout(() => setCloudSyncStatus(""), 3000); }
+ };
+ const ppFollowBannerEl = !ppPaneOpen || isRefi || scenarioReadOnly ? null : ppHome ? (
+  <Note color={T.blue} title={`PricePoint scenario: ${ppHome.address}`} style={{ margin: "4px 0 10px" }} action={
+   <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+    {ppCanKeep && <button type="button" onClick={keepPpHome} style={{ background: T.cta || T.blue, color: "#fff", border: "none", borderRadius: 9999, padding: "7px 14px", fontSize: 12, fontWeight: 700, fontFamily: FONT, cursor: "pointer", whiteSpace: "nowrap" }}>Keep this one</button>}
+    <button type="button" onClick={() => setPpFollow(false)} style={{ background: "none", color: T.textSecondary, border: `1px solid ${T.cardBorder}`, borderRadius: 9999, padding: "6px 12px", fontSize: 12, fontWeight: 600, fontFamily: FONT, cursor: "pointer", whiteSpace: "nowrap" }}>Stop following</button>
+   </span>
+  }>
+   A scratch copy that follows the home on the right, at your down payment percent. Nothing here is saved to {scenarioName} until you keep it.
+  </Note>
+ ) : !ppFollowOn ? (
+  <Note color={T.textTertiary} style={{ margin: "4px 0 10px" }} action={
+   <button type="button" onClick={() => setPpFollow(true)} style={{ background: "none", color: T.blue, border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "6px 12px", fontSize: 12, fontWeight: 700, fontFamily: FONT, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }}>Follow homes</button>
+  }>
+   PricePoint is open beside this Blueprint, but the calculator is not following the homes.
+  </Note>
+ ) : null;
  // ── Side Notes: what the panel reads ──
  // Views of figures the Blueprint already has; the only stored inputs are
  // the few under sideNotes (lib/sideNotes.js).
@@ -12163,6 +12303,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ?listing= flyer banner / expired-link notice on the Calculator tab. The
     Overview copy renders with the Overview content instead, so the
     fixed "On this page" pill can't sit on top of the banner. */}
+{(tab === "calc" || tab === "overview") && ppFollowBannerEl}
 {tab === "calc" && listingBannerEl}
 {/* Version history sheet + the undo / restore message (Christo 2026-10-13). */}
 {versionSheet && (
@@ -12181,7 +12322,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 <TabIntro id={tab} />
 <Suspense fallback={null}>
 {/* ═══ CALCULATOR ═══ */}
-{tab === "calc" && <CalculatorContent {...{T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, flip, setFlip, aio, setAio, aioView, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), taxBill, CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, pmiSource, setPmiSource, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
+{tab === "calc" && <CalculatorContent {...{T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, flip, setFlip, aio, setAio, aioView, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), taxBill, taxBillNudge: !!ppTaxNudge && ppTaxNudge === propertyAddress, CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, pmiSource, setPmiSource, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
 {tab === "amort" && <AmortContent {...{T, isDesktop, calc, fmt, payExtra, setPayExtra, extraPayment, setExtraPayment: setExtraPaymentByUser, amortView, setAmortView, term, rate, salesPrice, appreciationRate, setAppreciationRate, isPulse, markTouched, Hero, Card, Inp, Tab, MRow, GuidedNextButton}} />}
 {/* ═══ COSTS ═══ */}
 {tab === "costs" && <CostsContent {...{T, isDesktop, calc, fmt, fmt2, isRefi, downPct, underwritingFee, setUnderwritingFee, processingFee, setProcessingFee, adminFee, setAdminFee, lenderWireFee, setLenderWireFee, discountPts, setDiscountPts, originatorComp, setOriginatorComp, appraisalFee, setAppraisalFee, creditReportFee, setCreditReportFee, floodCertFee, setFloodCertFee, mersFee, setMersFee, taxServiceFee, setTaxServiceFee, escrowFee, setEscrowFee: setEscrowFeeManual, courierFee, setCourierFee, loanTieInFee, setLoanTieInFee, notaryFee, setNotaryFee, envProtectionLien, setEnvProtectionLien, titleInsurance, setTitleInsurance: setTitleInsuranceManual, titleSearch, setTitleSearch, settlementFee, setSettlementFee, transferTaxCity, setTransferTaxCity, transferTaxSplit, setTransferTaxSplit, transferTaxCountySplit, setTransferTaxCountySplit, city, propertyState, propertyCounty, salesPrice, getTTCitiesForState, getTTForCity, recordingFee, setRecordingFee, ownersTitleIns, setOwnersTitleIns, homeWarranty, setHomeWarranty, hoa, hoaTransferFee, setHoaTransferFee, buyerPaysComm, setBuyerPaysComm, buyerCommPct, setBuyerCommPct, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, propertyTaxesInstallment, setPropertyTaxesInstallment, sellersProratedTaxCredit, setSellersProratedTaxCredit, annualIns, setAnnualIns: setAnnualInsManual, includeEscrow, setIncludeEscrow, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, setRefiNewEscrowIns: setRefiNewEscrowInsManual, lenderCredit, setLenderCredit, sellerCredit, setSellerCredit, sellerCreditPct, setSellerCreditPct, realtorCredit, setRealtorCredit, emd, setEmd, emdPct, setEmdPct, emdPaid, setEmdPaid, emdLocked, setEmdLocked, emdFlat, setEmdFlat, customFees, setCustomFees, hiddenFees, setHiddenFees, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton, skillLevel, isPulse, markTouched, ClusterContinue}} />}
@@ -12654,6 +12795,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    /* Core */
    T, isDesktop, darkMode, calc, fmt, fmt2, pct, paySegs, changedFields, loanNumber,
    onOpenApp: openApp, ppSeen,
+   /* The Map button by the Quick Start address: PricePoint's For Sale map of
+      the ZIP's market, in the right pane on a desktop, full screen on a
+      phone. Only where PricePoint has homes; never on a refinance, a flyer
+      Blueprint or embedded (no split view there). */
+   onOpenHomeMap: (!isRefi && !listing && !listingToken && !EMBED && isPricePointZip(propertyZip)) ? openHomeMap : null,
    /* The price line's recent sales (PricePointPriceCheck): borrowers and
       visitors only. Never the loan officer, never while a loan officer is
       presenting, never on a flyer Blueprint, never embedded (council
@@ -12792,7 +12938,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    propTaxMode, setPropTaxMode,
    taxBaseRateOverride, setTaxBaseRateOverride,
    taxExemptionOverride, setTaxExemptionOverride,
-   fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), taxBill,
+   fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), taxBill, taxBillNudge: !!ppTaxNudge && ppTaxNudge === propertyAddress,
    taxRateLocked, setTaxRateLocked,
    taxExemptionLocked, setTaxExemptionLocked,
    propTaxExpanded, setPropTaxExpanded,
@@ -13687,6 +13833,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      onOpenMarkets={() => setAppMode("markets")}
      homeZip={propertyZip}
      soldPreset={ppSoldPreset}
+     mapPreset={ppMapPreset}
     />
     </Suspense>
     </div>
@@ -13741,6 +13888,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        appMode={null}
        setAppMode={null}
        onRunNumbers={addHomeFromPricePoint}
+       mapPreset={ppMapPreset}
+       onHomeView={followPpHome}
+       following={!!ppHome}
+       onKeepHome={ppCanKeep ? keepPpHome : null}
        onBackToBlueprint={() => { closeSplit(); setAppMode("blueprint"); }}
        onOpenMarkets={() => { closeSplit(); setAppMode("markets"); }}
       />

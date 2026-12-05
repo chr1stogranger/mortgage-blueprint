@@ -276,6 +276,7 @@ export default function CalculatorContent(props) {
   propTaxExpanded: propTaxExpandedMine, setPropTaxExpanded: setPropTaxExpandedMine,
   fixedAssessments, setFixedAssessments, resetFixedAssessments,
   taxBill = null,
+  taxBillNudge = false,
   CITY_TAX_RATES,
   taxExemptionOverride, setTaxExemptionOverride,
   propTaxCustomize, setPropTaxCustomize,
@@ -1843,6 +1844,15 @@ export default function CalculatorContent(props) {
             transition: "transform 0.2s",
            }}>▾</span>
           </span>
+         )}
+         {/* Pull the tax bill (Chris 2026-12-04): one lookup, on request.
+             It pulses when the home just came over from PricePoint. */}
+         {row.jumpTo === "tax" && !isRefi && taxBill?.canPull && (taxBill.status === "idle" || taxBill.status === "loading") && (
+          <button type="button" disabled={taxBill.status === "loading"} onClick={(e) => { e.stopPropagation(); taxBill.pull(); if (onToggle && !isExpanded) onToggle(); }}
+           className={taxBillNudge && taxBill.status === "idle" ? "bp-pillar-pulse" : undefined}
+           style={{ "--pp": T.blue, marginLeft: 6, display: "inline-flex", alignItems: "center", gap: 4, background: `${T.blue}12`, border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "2px 9px", fontSize: 11, fontWeight: 700, fontFamily: FONT, color: T.blue, cursor: taxBill.status === "loading" ? "default" : "pointer", whiteSpace: "nowrap" }}>
+           {taxBill.status === "loading" ? "Looking up…" : "Pull tax bill"}
+          </button>
          )}
          {row.miOff && (
           <span onClick={() => setMiOffOpen((o) => !o)} role="button" tabIndex={0}

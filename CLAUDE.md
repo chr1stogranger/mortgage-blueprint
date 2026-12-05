@@ -333,12 +333,49 @@
   price, address, ZIP (so the county), property type and the HOA dues **when
   the listing states them** (`hoaMonthly` from `api/propertydetails.js` /
   the Redfin rows; never a guess, and a different home never keeps the last
-  one's dues). Insurance goes back to the estimate for that price and type,
-  and the tax bill is pulled for the address (`useTaxBill`). In the split
-  pane Blueprint stays put and a toast offers Undo; full screen, Blueprint
-  opens. The tab bar's Blueprint button uses the same handler. It always fills
-  the open scenario and never makes a new one (Chris 2026-12-04). "Multi Family" has no unit
+  one's dues). Insurance goes back to the estimate for that price and type.
+  Full screen, Blueprint opens and a toast offers Undo. The tab bar's
+  Blueprint button uses the same handler. It always fills the open scenario
+  and never makes a new one (Chris 2026-12-04). "Multi Family" has no unit
   count, so the property type is left alone.
+- **The tax bill is never pulled automatically (Chris 2026-12-04).** A home
+  from PricePoint starts clean on taxes (the last home's rate, fixed charges
+  and seller's bill never ride along) and the Tax line in Payment Breakdown
+  shows a **Pull tax bill** pill, which pulses (`taxBillNudge`) until it is
+  used. A lookup is spent only on a home someone really wants: the county
+  sites and the listing data both have limits.
+- **The PricePoint scenario: Blueprint follows the home in the pane (Chris
+  2026-12-04).** With PricePoint in the split pane, the calculator becomes a
+  scratch copy of the open scenario that follows the For Sale home on screen
+  (`onHomeView` → `followPpHome`). The property side (price, address, type,
+  HOA, insurance) is that home; the loan side (down payment **percent**,
+  rate, income, debts) carries from home to home, so conventional ⇄ jumbo
+  flips with the price on its own. A held loan amount (`loanLock`) lets go in
+  the scratch copy. Purchases only, never read-only, never while the map
+  itself is on screen.
+  - **Nothing browsed is ever saved.** `ppBaseRef` holds the real scenario;
+    while it is set `getState()` returns that base (so autosave, cloud save,
+    live sync and scenario switches all write the real one) and `liveState()`
+    is what is on screen. Any `loadState` ends the scratch copy, and the
+    automatic scenario rename is off while it shows (the address on screen is
+    not the saved one's). New code that saves must go through `getState()`.
+  - The banner over the calculator (`ppFollowBannerEl`) names the home and
+    carries **Keep this one** (`keepPpHome`: saves the home as its own
+    scenario beside the original, named like any other scenario; local, cloud
+    and borrower each have their own path) and **Stop following** (back to
+    the open scenario as it was; the choice sticks, `bp_pp_follow`, and the
+    banner then offers Follow homes). Closing the pane also puts it back. In
+    the pane, PricePoint's Add to Blueprint reads Keep this one while
+    following.
+- **Map button by the Quick Start address (Chris 2026-12-04).** "It was on
+  Main Street, I don't know the number." A blue Map pill beside the address
+  (and the ZIP while still shopping) opens PricePoint's For Sale map of the
+  ZIP's market in the right pane (`openHomeMap` → `mapPreset` in
+  `PricePoint.jsx`; full screen on a phone). A pin opens the home, and the
+  follow above brings it into the calculator. Only where PricePoint has homes
+  (`isPricePointZip`); never on a refinance, a flyer Blueprint or embedded.
+  It is the person's own tap, so it shows for loan officers too (unlike the
+  price line under Purchase Price).
 - Local testing: `vite.local.config.js` in a clone should answer non-GET
   `/api/*` itself, or a test guess is written to the live board.
 
