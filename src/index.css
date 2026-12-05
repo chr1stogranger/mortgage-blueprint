@@ -420,6 +420,8 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
 .bp-pay.narrow .ps-chips { --gap: 5px; }
 .bp-pay .ps-chip { border-radius: calc(12px * var(--k, 1)); padding: calc(7px * var(--k, 1)) calc(11px * var(--k, 1)) calc(8px * var(--k, 1)); box-sizing: border-box; min-width: 0; flex: 0 1 calc((100% - (var(--cols, 4) - 1) * var(--gap)) / var(--cols, 4)); max-width: calc(132px * var(--k, 1)); cursor: default; background: rgba(255,255,255,.72); border: 1px solid var(--ps-line); box-shadow: 0 1px 3px rgba(16,27,46,.06); transition: border-color .2s, box-shadow .25s; }
 .bp-pay.dark .ps-chip { background: rgba(255,255,255,.06); box-shadow: none; }
+.bp-pay .ps-chip.self { border-style: dashed; border-color: var(--cc); }
+.bp-pay .ps-chip.self .ps-cl em { color: var(--cc); font-family: var(--ps-mono); letter-spacing: .08em; text-transform: uppercase; font-size: 8.5px; }
 .bp-pay .ps-chip.on { border-color: var(--cc); box-shadow: 0 12px 22px -10px var(--cc); }
 .bp-pay .ps-cl { font-size: max(10.5px, calc(10.5px * var(--k, 1))); display: flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--ps-t2); }
 .bp-pay .ps-cl > i { width: 7px; height: 7px; border-radius: 50%; background: var(--cc); box-shadow: 0 0 8px var(--cc); flex-shrink: 0; }

@@ -168,7 +168,7 @@ function createShow(root) {
     R.chips.appendChild(d);
     return { d, name: d.querySelector(".ps-cl span"), tag: d.querySelector("em"), val: d.querySelector(".ps-cv"), bar: d.querySelector("u i") };
   });
-  const arcS = { done: new Array(MAX_PIECES).fill(0), rolled: false, ranges: [] };
+  const arcS = { done: new Array(MAX_PIECES).fill(0), rolled: false, ranges: [], out: [] };
 
   // The total as rolling digits: each digit is a strip of 0-9 twice, so the first roll goes a full turn.
   const odo = (() => {
@@ -241,7 +241,7 @@ function createShow(root) {
     W = w; root.classList.toggle("narrow", W < 470); root.classList.toggle("tiny", W < 290);
     // Today
     // The mockup was drawn 560 wide: everything in Today scales from that.
-    const k = G.k = W < 470 ? clamp(W / 400, 0.6, 1) : clamp(W / 560, 0.8, 1.4); root.style.setProperty("--k", k.toFixed(3));
+    const k = G.k = W < 470 ? clamp(W / 400, 0.6, 1) : clamp(W / 560, 0.8, 1.2); root.style.setProperty("--k", k.toFixed(3));
     G.R = Math.round(118 * k); G.cx = W / 2;
     // the arc sits as high as it can without running under the switch in the corner
     const Ro = G.R + 22 * k, room = W / 2 - 194;
@@ -297,7 +297,10 @@ function createShow(root) {
       arcS.ranges[i] = [a, a + span]; if (head >= a && span > 1) headC = pc.color; a += span;
       if (s1 <= s0) { s0 = mid - 0.01; s1 = mid + 0.01; }
       const end = Math.min(s1, head - cap * (1 - seg(p, 0.6, 0.72))), shown = !(span < 1.2 || end <= s0 - 0.02);
-      s.setAttribute("d", shown ? arcD(cx, cy, RR, s0, Math.max(end, s0 + 0.02)) : "");
+      // a piece paid outside the mortgage springs out of the ring and thins
+      const outT = pc.separate ? 1 : 0, o0 = arcS.out[i] == null ? outT : arcS.out[i];
+      const out = arcS.out[i] = STILL || Math.abs(outT - o0) < 0.004 ? outT : o0 + (outT - o0) * Math.min(1, dt / 130);
+      s.setAttribute("d", shown ? arcD(cx, cy, RR + out * sw * 1.05, s0, Math.max(end, s0 + 0.02)) : "");
       s.setAttribute("stroke", pc.color);
       s.style.filter = P.dark ? `drop-shadow(0 0 7px ${pc.color})` : `drop-shadow(0 5px 7px ${pc.color}77)`;
       // a bead springs as the spark finishes it
@@ -306,12 +309,12 @@ function createShow(root) {
         for (let j = 0; j < 9; j++) { const an = Math.random() * 6.28, sp = 40 + Math.random() * 110; emit(bx, by, Math.cos(an) * sp, Math.sin(an) * sp, pc.color, 500 + Math.random() * 500); }
       }
       const since = arcS.done[i] ? now - arcS.done[i] : 1e6, pop = since < 900 ? 8 * Math.exp(-since / 190) * Math.cos(since / 62) : 0;
-      s.style.opacity = hov.i >= 0 && hov.i !== i ? 0.2 : 1; s.setAttribute("stroke-width", Math.max(6, sw + (pop + (hov.i === i ? 6 : 0)) * G.k));
+      s.style.opacity = hov.i >= 0 && hov.i !== i ? 0.2 : 1; s.setAttribute("stroke-width", Math.max(5, sw * (1 - 0.52 * out) + (pop + (hov.i === i ? 6 : 0)) * G.k));
       const ce = back(seg(p, 0.6 + i * 0.05, 0.88 + i * 0.05)), on = hov.i === i;
       ch.d.style.display = vals[i] < 1 && pc.value < 1 ? "none" : ""; ch.d.style.opacity = clamp(ce * 1.4);
       ch.d.style.transform = `translateY(${(1 - ce) * 18 - (on ? 4 : 0)}px) scale(${on ? 1.05 : 1})`;
       ch.d.classList.toggle("on", on); ch.d.style.setProperty("--cc", pc.color);
-      ch.name.textContent = pc.label; ch.tag.textContent = pc.separate ? "separate" : ""; ch.val.textContent = money(vals[i]);
+      ch.name.textContent = pc.label; ch.tag.textContent = pc.separate ? "you pay" : ""; ch.d.classList.toggle("self", !!pc.separate); ch.val.textContent = money(vals[i]);
       ch.bar.style.width = (vals[i] / tot * 100 * clamp(ce)).toFixed(1) + "%";
     }
     // chips: one line when they fit (four always do), never more than two
@@ -343,13 +346,14 @@ function createShow(root) {
     const c = eo(seg(p, 0.12, 0.4)), H = hov.i >= 0 ? pcs[hov.i] : null;
     R.ctr.style.opacity = c; R.ctr.style.transform = `translate(-50%,-50%) translateZ(44px) scale(${0.9 + 0.1 * back(seg(p, 0.12, 0.5))})`;
     // the total never runs into the arc: a long figure ($12,165 on a phone) steps the type down to fit inside the ring
-    const ems = [...money(P.total)].reduce((x, ch) => x + (ch === "," ? 0.3 : 0.6), 0), fs = Math.round(Math.min(54 * G.k, (2 * (RR - sw / 2) * 0.86 - 6) / ems));
+    const HEAD = P.head != null ? P.head : P.total;
+    const ems = [...money(HEAD)].reduce((x, ch) => x + (ch === "," ? 0.3 : 0.6), 0), fs = Math.round(Math.min(54 * G.k, (2 * (RR - sw / 2) * 0.86 - 6) / ems));
     if (arcS.fs !== fs) { arcS.fs = fs; R.num.style.fontSize = fs + "px"; }
     R.over.textContent = H ? H.label : (P.label || "Monthly payment");
     if (P.empty) { odo.clear(); R.num.textContent = "--"; arcS.rolled = false; }
-    else if (p > 0 && !arcS.rolled) { arcS.rolled = true; odo(money(P.total), "", STILL ? 0 : 60); }
-    else if (arcS.rolled) odo(money(H ? H.value : P.total), H ? H.color : "");
-    R.sub.textContent = H ? (H.value / (P.total || 1) * 100).toFixed(0) + "% of the payment" + (H.separate ? " · paid yourself" : "") : P.sub;
+    else if (p > 0 && !arcS.rolled) { arcS.rolled = true; odo(money(HEAD), "", STILL ? 0 : 60); }
+    else if (arcS.rolled) odo(money(H ? H.value : HEAD), H ? H.color : "");
+    R.sub.textContent = H ? (H.separate ? "you pay this yourself" : (H.value / (HEAD || 1) * 100).toFixed(0) + "% of the payment") : P.sub;
     R.sub2.textContent = H ? "" : W < 470 ? (P.sub2 || "").replace(" · ", "\n") : (P.sub2 || ""); // a phone stacks the two, clear of the beads
     const prin = pcs.find((q) => q.k === "prin");
     R.line.style.opacity = eo(seg(p, 0.85, 1)); R.line.style.display = !P.empty && prin && prin.value > 0 ? "" : "none";
