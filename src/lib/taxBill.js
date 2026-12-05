@@ -16,7 +16,12 @@
 //           can only be estimated (total less assessed value × the city rate),
 //           and are always shown as an estimate.
 //
-// Never invent a figure: when neither source has the home, nothing is filled.
+//   upload  a bill the person drops in (PDF or photo), read by a small model
+//           (api/tax-bill-read.js). The model only copies what is printed;
+//           billFromReading below checks that the figures add up before
+//           anything is filled, and drops what does not.
+//
+// Never invent a figure: when no source has the home, nothing is filled.
 import { CA_TAX_BILL_LOOKUP } from "../data/caTaxBillLookup.js";
 
 // Megabyte counties whose search page has no "street address" option
@@ -248,6 +253,102 @@ export function zillowTaxYear(taxHistory) {
   return { year: new Date(r.time).getUTCFullYear(), total: round2(r.paid), assessed: r.value > 0 ? Math.round(r.value) : null };
 }
 
+// ── A bill the person dropped in ──
+// What the reader is asked to copy off the page. Every field is required and
+// may be null: a blank is always better than a guess.
+export const BILL_READING_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["kind", "tax_year_start", "county", "situs", "city", "apn", "net_taxable_value", "lines", "ad_valorem_rate_pct", "ad_valorem_tax", "fixed_charges", "total_tax"],
+  properties: {
+    kind: { type: "string", enum: ["annual_secured", "supplemental", "other_tax_bill", "not_a_tax_bill"], description: "annual_secured = the regular yearly secured property tax bill. supplemental = a supplemental or escape bill. other_tax_bill = unsecured, delinquent or redemption notice, or a payment receipt without the breakdown." },
+    tax_year_start: { type: ["integer", "null"], description: "First calendar year of the fiscal tax year: 2026 for 2026-27" },
+    county: { type: ["string", "null"], description: "County name without the word County" },
+    situs: { type: ["string", "null"], description: "Street address of the property taxed (not the mailing address), street line only" },
+    city: { type: ["string", "null"], description: "City of the property, if printed" },
+    apn: { type: ["string", "null"], description: "Assessor's parcel number as printed" },
+    net_taxable_value: { type: ["number", "null"], description: "Net taxable value after exemptions, dollars" },
+    lines: {
+      type: "array",
+      description: "Every levy line on the bill, in order. Empty when the bill does not itemize.",
+      items: {
+        type: "object", additionalProperties: false, required: ["description", "rate_pct", "amount"],
+        properties: {
+          description: { type: "string" },
+          rate_pct: { type: ["number", "null"], description: "The line's tax rate as a percent of value (1.0 for the 1% general levy). null for a fixed charge, special assessment or parcel tax that has no rate." },
+          amount: { type: "number", description: "Full-year dollars for this line" },
+        },
+      },
+    },
+    ad_valorem_rate_pct: { type: ["number", "null"], description: "Total ad valorem tax rate as a percent of value, as printed (1.2313 for 1.2313%). null if not printed." },
+    ad_valorem_tax: { type: ["number", "null"], description: "Total ad valorem (rate-based) tax for the year, as printed. null if not printed." },
+    fixed_charges: { type: ["number", "null"], description: "Total fixed charges, special assessments and parcel taxes for the year, as printed. null if not printed." },
+    total_tax: { type: ["number", "null"], description: "Total tax for the full year (both installments), before penalties, costs or payments." },
+  },
+};
+
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+const num = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
+
+/**
+ * The reader's answer → a bill, or { reason } when it is not usable.
+ *   not_bill    not a property tax bill
+ *   wrong_bill  a supplemental, unsecured or delinquent bill
+ *   unclear     no yearly total could be read
+ * A figure is kept only when the page backs it twice: the rate-based tax and
+ * the fixed charges must add up to the total (else only the total is filled),
+ * and the rate must explain the rate-based tax on the taxable value (else the
+ * rate is left alone). `address` is the home on screen; `situsMatch` is false
+ * when the bill's house number is a different one.
+ */
+export function billFromReading(reading, address) {
+  const r = reading && typeof reading === "object" ? reading : {};
+  if (r.kind === "not_a_tax_bill" || !r.kind) return { reason: "not_bill" };
+  if (r.kind !== "annual_secured") return { reason: "wrong_bill" };
+  const lines = (Array.isArray(r.lines) ? r.lines : [])
+    .map((l) => ({ desc: String(l?.description || "").slice(0, 80), rate: num(l?.rate_pct) || 0, total: num(l?.amount) }))
+    .filter((l) => l.total !== null).slice(0, 200);
+  const rated = lines.filter((l) => l.rate > 0);
+  const lineAv = rated.length ? round2(rated.reduce((s, l) => s + l.total, 0)) : null;
+  const lineFixed = lines.length ? round2(lines.filter((l) => !(l.rate > 0)).reduce((s, l) => s + l.total, 0)) : null;
+  const lineSum = lines.length ? round2(lines.reduce((s, l) => s + l.total, 0)) : null;
+
+  let total = num(r.total_tax);
+  if (!(total > 0) && lineSum > 0 && rated.length) total = lineSum;
+  if (!(total > 0)) return { reason: "unclear" };
+  const tol = Math.max(1, total * 0.005);
+
+  // The split into rate-based tax and fixed charges, from the printed totals
+  // or from the lines, whichever adds up to the bill.
+  let adValorem = null;
+  let fixed = null;
+  const pAv = num(r.ad_valorem_tax);
+  const pFx = num(r.fixed_charges);
+  if (pAv !== null && pFx !== null && near(pAv + pFx, total, tol)) { adValorem = pAv; fixed = pFx; }
+  else if (lineAv !== null && near(lineSum, total, tol)) { adValorem = lineAv; fixed = lineFixed; }
+  else if (pAv !== null && lineFixed !== null && near(pAv + lineFixed, total, tol)) { adValorem = pAv; fixed = lineFixed; }
+
+  // The rate, kept only when it explains the rate-based tax on the value.
+  const taxable = num(r.net_taxable_value) > 0 ? Math.round(r.net_taxable_value) : null;
+  let ratePct = num(r.ad_valorem_rate_pct) || (rated.length ? Math.round(rated.reduce((s, l) => s + l.rate, 0) * 1e6) / 1e6 : null);
+  if (!(ratePct > 0) || adValorem === null) ratePct = null;
+  else if (taxable && !near((adValorem / taxable) * 100, ratePct, 0.03)) ratePct = null;
+
+  const situs = String(r.situs || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 80);
+  const want = parseStreet(address);
+  const got = /^(\d+[A-Z]?)\b/.exec(situs);
+  const year = Number.isInteger(r.tax_year_start) && r.tax_year_start > 1990 && r.tax_year_start < 2100 ? r.tax_year_start : null;
+  return {
+    bill: {
+      lines, total: round2(total), ratePct, fixed: fixed === null ? null : round2(fixed), taxable,
+      situs, cityLine: String(r.city || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 40),
+      year, apn: String(r.apn || "").replace(/[^0-9A-Za-z-]/g, "").slice(0, 24),
+      county: cleanCounty(String(r.county || "").replace(/[^A-Za-z .'-]/g, "")).slice(0, 40),
+      situsMatch: want && got ? got[1] === want.number : null,
+    },
+  };
+}
+
 /** A fiscal tax year as people say it: 2026 → "2026-27". */
 export const taxYearLabel = (year) => (Number.isFinite(Number(year)) && Number(year) > 1900 ? `${year}-${String((Number(year) + 1) % 100).padStart(2, "0")}` : "");
 
@@ -262,10 +363,11 @@ export const taxYearLabel = (year) => (Number.isFinite(Number(year)) && Number(y
 export function billToFields(bill, { cityRatePct } = {}) {
   if (!bill || !(Number(bill.total) > 0)) return null;
   const sellerTaxes = Math.round(Number(bill.total));
-  if (bill.source === "county") {
+  if (bill.source === "county" || bill.source === "upload") {
     return {
       sellerTaxes,
-      fixed: Math.round(Number(bill.fixed) || 0),
+      // A dropped bill whose split did not add up fills the total only.
+      fixed: bill.source === "upload" && bill.fixed == null ? null : Math.round(Number(bill.fixed) || 0),
       ratePct: Number(bill.ratePct) >= 1 && Number(bill.ratePct) < 3 ? Math.round(Number(bill.ratePct) * 1e4) / 1e4 : null,
       estimate: false,
     };

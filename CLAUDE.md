@@ -419,9 +419,24 @@
   it filled and from where, with View the bill and Undo. Typing still wins.
 - **Never a wrong home:** two bills at one address, or a lone bill in another
   city, ask "which one?" before anything is filled. Nothing found fills nothing.
+- **A bill in hand, third (2026-12-04):** "or add the bill (PDF or photo)"
+  beside the link, or a file dropped on the block. `api/tax-bill-read.js`
+  sends it once to Claude Haiku 5.5, asked only to copy what is printed into a
+  fixed shape (`BILL_READING_SCHEMA`); `billFromReading` in `src/lib/taxBill.js`
+  then keeps a figure only when the page backs it twice: the rate-based tax
+  plus the fixed charges must equal the total (else only the total fills), and
+  the rate must explain the tax on the taxable value (else the rate is left
+  alone). A supplemental or unsecured bill is turned away. A bill for another
+  house number asks "Use it anyway?" first. The result line says "Read by
+  software: check it against the bill". The file is never stored and the
+  owner's name is not read.
+- The reader needs `ANTHROPIC_API_KEY` in Blueprint's Vercel settings. Without
+  it `GET /api/tax-bill-read` answers `{ on: false }` and the link never shows.
+  Cost is a fraction of a cent a bill; the route allows 4 a minute per person
+  and stops at 300 a day per warm instance. Never give the model a tool or let
+  it decide a figure: it transcribes, the code checks.
 - Marin, San Francisco, Los Angeles and San Diego block automated lookups. Do
-  not work around a CAPTCHA; a reader for a dropped bill PDF is the planned
-  third step (needs `ANTHROPIC_API_KEY`).
+  not work around a CAPTCHA: those counties are what the dropped bill is for.
 
 ## Insurance: the box is always monthly (Chris 2026-12-03)
 - People usually have the annual premium off the quote. The Insurance row in

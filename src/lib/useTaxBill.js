@@ -12,9 +12,40 @@ import { billToFields, parseStreet } from "./taxBill.js";
  *   snapshot()   → the fields as they are now, kept for Undo
  *   apply(fields, bill) / restore(snapshot)  write to the scenario
  *
- * status: idle | loading | done | pick | miss | error. Everything is dropped
+ * A bill in hand can be dropped in instead (`read(file)`, a PDF or a photo):
+ * /api/tax-bill-read copies the figures off it. `canRead` is false until that
+ * reader is switched on. A bill for another house number waits for a yes
+ * (status "confirm", then `confirm()`).
+ *
+ * status: idle | loading | reading | done | pick | confirm | miss | unread |
+ * error. `why` says why a file was not read. Everything is dropped
  * when the address changes: a result only ever describes the home on screen.
  */
+// Is the reader switched on? Asked once per page load.
+let readerOn = null;
+const askReader = () => (readerOn ||= fetch(apiUrl("/api/tax-bill-read")).then((r) => (r.ok ? r.json() : null)).then((d) => !!d?.on).catch(() => false));
+
+const MAX_FILE = 3_000_000;
+const FILE_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+
+const toBase64 = (blob) => new Promise((done, fail) => {
+  const fr = new FileReader();
+  fr.onload = () => done(String(fr.result).split(",")[1] || "");
+  fr.onerror = () => fail(fr.error);
+  fr.readAsDataURL(blob);
+});
+
+// A phone photo is several megabytes: scale it to 2,200px on the long side.
+async function shrinkPhoto(file) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, 2200 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * k);
+  c.height = Math.round(img.height * k);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((done) => c.toBlob(done, "image/jpeg", 0.85));
+}
+
 export function useTaxBill({ address, city, county, state, enabled, cityRatePct, snapshot, apply, restore }) {
   const where = [address, city, county, state].map((v) => String(v || "").trim()).join("|");
   const canPull = !!enabled && !!parseStreet(address);
@@ -23,6 +54,13 @@ export function useTaxBill({ address, city, county, state, enabled, cityRatePct,
   live.current = { where, cityRatePct, snapshot, apply, restore };
   const seq = useRef(0);
   useEffect(() => { seq.current += 1; }, [where]);
+  const [canRead, setCanRead] = useState(false);
+  useEffect(() => {
+    if (!canPull) return undefined;
+    let alive = true;
+    askReader().then((on) => { if (alive) setCanRead(on); });
+    return () => { alive = false; };
+  }, [canPull]);
 
   const pull = useCallback(async (asmt) => {
     if (!canPull) return;
@@ -56,6 +94,45 @@ export function useTaxBill({ address, city, county, state, enabled, cityRatePct,
     }
   }, [canPull, address, city, county, state]);
 
+  // Fill from a bill the reader copied, keeping what was there for Undo.
+  const fill = (at, data) => {
+    const fields = billToFields(data, { cityRatePct: live.current.cityRatePct });
+    if (!fields) return setSt({ where: at, status: "unread", why: "unclear" });
+    const before = live.current.snapshot?.() ?? null;
+    live.current.apply?.(fields, data);
+    return setSt({ where: at, status: "done", bill: data, fields, before });
+  };
+
+  const read = useCallback(async (file) => {
+    if (!canPull || !file) return;
+    const at = live.current.where;
+    const mine = ++seq.current;
+    if (!FILE_TYPES.includes(file.type)) return setSt({ where: at, status: "unread", why: "type" });
+    setSt({ where: at, status: "reading" });
+    try {
+      const photo = file.type !== "application/pdf";
+      const blob = photo && file.size > 900_000 ? await shrinkPhoto(file) : file;
+      if (!blob || blob.size > MAX_FILE) { if (mine === seq.current) setSt({ where: at, status: "unread", why: "big" }); return; }
+      const r = await fetch(apiUrl("/api/tax-bill-read"), {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file: await toBase64(blob), type: blob.type || file.type, address: String(address || "") }),
+      });
+      const data = await r.json().catch(() => null);
+      if (mine !== seq.current) return;
+      if (r.status === 429) return setSt({ where: at, status: "unread", why: "busy" });
+      if (!data) return setSt({ where: at, status: "error" });
+      if (!data.ok) return setSt(data.reason === "error" ? { where: at, status: "error" } : { where: at, status: "unread", why: data.reason });
+      if (data.situsMatch === false) return setSt({ where: at, status: "confirm", bill: data });
+      return fill(at, data);
+    } catch {
+      if (mine === seq.current) setSt({ where: at, status: "error" });
+    }
+  }, [canPull, address]);
+
+  const confirm = () => {
+    if (st.status === "confirm" && st.bill && st.where === where) fill(st.where, st.bill);
+  };
+
   const cur = st.where === where ? st : { status: "idle" };
   const undo = useCallback(() => {
     setSt((s) => {
@@ -64,5 +141,8 @@ export function useTaxBill({ address, city, county, state, enabled, cityRatePct,
     });
   }, []);
 
-  return { canPull, status: cur.status, bill: cur.bill || null, fields: cur.fields || null, candidates: cur.candidates || [], pull, undo, canUndo: cur.status === "done" && !!cur.before };
+  return {
+    canPull, status: cur.status, bill: cur.bill || null, fields: cur.fields || null, candidates: cur.candidates || [], pull, undo, canUndo: cur.status === "done" && !!cur.before,
+    canRead: canPull && canRead, read, confirm, why: cur.why || "",
+  };
 }

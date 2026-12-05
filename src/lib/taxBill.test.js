@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { megabyteCounty, parseStreet, situsTerms, matchSitus, parseMegabyteBill, zillowTaxYear, taxYearLabel, billToFields, alamedaTerm, matchAlameda, parseAlamedaBill, contraCostaQuery, contraCostaApn, parseContraCostaBill } from "./taxBill.js";
+import { megabyteCounty, parseStreet, situsTerms, matchSitus, parseMegabyteBill, zillowTaxYear, taxYearLabel, billToFields, alamedaTerm, matchAlameda, parseAlamedaBill, contraCostaQuery, contraCostaApn, parseContraCostaBill, billFromReading, BILL_READING_SCHEMA } from "./taxBill.js";
 
 const line = (code, desc, rate, total) => `
   <dl class="dl-horizontal">
@@ -188,5 +188,55 @@ describe("Contra Costa County", () => {
       <td>Total ad valorem taxes (Tax rate: 1.0833):</td><td>$5,148.02</td><td>Total amount due</td><td>$9,312.40</td>`;
     expect(parseContraCostaBill(html)).toEqual({ lines: [], total: 8465.82, ratePct: 1.0833, fixed: 3317.8, taxable: 475217, situs: "3500 MT DIABLO BLVD", cityLine: "LAFAYETTE CA", year: 2026, apn: "243-020-038-2" });
     expect(parseContraCostaBill("<html>403 Forbidden</html>")).toBeNull();
+  });
+});
+
+describe("billFromReading (a dropped bill)", () => {
+  const base = {
+    kind: "annual_secured", tax_year_start: 2026, county: "Marin", situs: "12 Oak St", city: "Mill Valley", apn: "048-123-45",
+    net_taxable_value: 800000, ad_valorem_rate_pct: 1.1315, ad_valorem_tax: 9052, fixed_charges: 1200.5, total_tax: 10252.5,
+    lines: [
+      { description: "GENERAL TAX LEVY", rate_pct: 1, amount: 8000 },
+      { description: "SCHOOL BOND", rate_pct: 0.1315, amount: 1052 },
+      { description: "MOSQUITO", rate_pct: null, amount: 24 },
+      { description: "STORM WATER", rate_pct: null, amount: 1176.5 },
+    ],
+  };
+  it("keeps the figures when the bill adds up", () => {
+    const { bill } = billFromReading(base, "12 Oak Street, Mill Valley, CA");
+    expect(bill).toMatchObject({ total: 10252.5, ratePct: 1.1315, fixed: 1200.5, taxable: 800000, situs: "12 OAK ST", cityLine: "MILL VALLEY", year: 2026, county: "Marin", situsMatch: true });
+    expect(billToFields({ ...bill, source: "upload" })).toEqual({ sellerTaxes: 10253, fixed: 1201, ratePct: 1.1315, estimate: false });
+  });
+  it("falls back to the lines when the printed totals do not add up", () => {
+    const { bill } = billFromReading({ ...base, ad_valorem_tax: 9999, fixed_charges: null }, "12 Oak St");
+    expect(bill).toMatchObject({ fixed: 1200.5, ratePct: 1.1315 });
+  });
+  it("fills only the total when nothing adds up", () => {
+    const { bill } = billFromReading({ ...base, ad_valorem_tax: 9000, fixed_charges: 500, lines: [] }, "12 Oak St");
+    expect(bill).toMatchObject({ total: 10252.5, fixed: null, ratePct: null });
+    expect(billToFields({ ...bill, source: "upload" })).toEqual({ sellerTaxes: 10253, fixed: null, ratePct: null, estimate: false });
+  });
+  it("drops a rate that does not explain the tax on the value", () => {
+    // read as a decimal (0.011315) or off another column
+    expect(billFromReading({ ...base, ad_valorem_rate_pct: 0.011315, lines: [] }, "12 Oak St").bill.ratePct).toBeNull();
+    expect(billFromReading({ ...base, ad_valorem_rate_pct: 1.25, lines: [] }, "12 Oak St").bill.ratePct).toBeNull();
+    expect(billFromReading({ ...base, net_taxable_value: null }, "12 Oak St").bill.ratePct).toBe(1.1315);
+  });
+  it("adds the lines when no total is printed", () => {
+    expect(billFromReading({ ...base, total_tax: null, ad_valorem_tax: null, fixed_charges: null }, "12 Oak St").bill).toMatchObject({ total: 10252.5, fixed: 1200.5 });
+  });
+  it("says when the bill is for another house number", () => {
+    expect(billFromReading(base, "14 Oak St").bill.situsMatch).toBe(false);
+    expect(billFromReading({ ...base, situs: null }, "12 Oak St").bill.situsMatch).toBeNull();
+  });
+  it("turns away what is not a yearly secured bill, or has no total", () => {
+    expect(billFromReading({ ...base, kind: "not_a_tax_bill" }, "12 Oak St")).toEqual({ reason: "not_bill" });
+    expect(billFromReading({ ...base, kind: "supplemental" }, "12 Oak St")).toEqual({ reason: "wrong_bill" });
+    expect(billFromReading({ ...base, total_tax: null, lines: [] }, "12 Oak St")).toEqual({ reason: "unclear" });
+    expect(billFromReading(null, "12 Oak St")).toEqual({ reason: "not_bill" });
+    expect(billFromReading({ ...base, total_tax: -5, lines: [] }, "12 Oak St")).toEqual({ reason: "unclear" });
+  });
+  it("asks for every field, so a blank is a null and never left out", () => {
+    expect(BILL_READING_SCHEMA.required.sort()).toEqual(Object.keys(BILL_READING_SCHEMA.properties).sort());
   });
 });
