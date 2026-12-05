@@ -441,6 +441,11 @@
   APR as a figure) and, at the foot, Following today's rate / Adjust, Custom
   rate / Use today's, or for a borrower the loan officer's name, NMLS and "An
   estimate, not a rate lock". Right, today's rates as a 3 x 2 grid.
+  The tiles fill the card's height (Chris 2026-12-05: the card is as tall as
+  the payment card beside it and sat half empty); a tall tile stacks the name
+  over a 23px rate. A tapped tile lifts, glows and gets a 1.5s ring of light,
+  and the rate box flashes a ring as the digits roll: keep it that loud, the
+  first quiet version went unnoticed.
 - One function, `rateTwoPanel` in `CalculatorContent.jsx`. It goes by the
   card's measured width (`useWidth`): the rate panel is a fourth column
   (160 to 210px), a tile reads "30yr fixed ... 7.45%" on one line only when the

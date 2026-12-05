@@ -189,7 +189,7 @@ export default function CalculatorContent(props) {
   const [ratePick, setRatePick] = useState(null);
   React.useEffect(() => {
    if (!ratePick) return undefined;
-   const t = setTimeout(() => setRatePick(null), 1150);
+   const t = setTimeout(() => setRatePick(null), 2100);
    return () => clearTimeout(t);
   }, [ratePick]);
   const sweepOf = (label) => (ratePick && ratePick.label === label ? " bp-rate-sweep" : "");
@@ -914,6 +914,9 @@ export default function CalculatorContent(props) {
   };
   const rateTwoPanel = () => {
    const stacked = rateCardW > 0 && rateCardW < 560;
+   // The card is as tall as the payment card beside it: the tiles take that
+   // height instead of leaving the card half empty (Chris 2026-12-05).
+   const fill = !stacked && !!props.loanStructureInQuickStart;
    // The rate panel is one more column the size of a rate tile, not a hero
    // (Chris 2026-12-02: the bigger the rate box, the more it reads as
    // something to haggle over). Four equal columns, held to 160-210px.
@@ -937,8 +940,8 @@ export default function CalculatorContent(props) {
        ? <><span>Custom rate</span><button type="button" onClick={() => applyMarketRate(live)} style={link}>Use {rateAdj ? fmtRate(target) : `today's ${fmtRate(live)}`}</button></>
        : <span>Click a rate to apply</span>;
    return (
-    <div ref={rateCardRef}>
-     <div style={{ display: "grid", gridTemplateColumns: stacked ? "minmax(0, 1fr)" : `${leftW}px minmax(0, 1fr)`, gap: stacked ? 14 : 22, alignItems: "stretch" }}>
+    <div ref={rateCardRef} style={fill ? { flex: 1, display: "flex", flexDirection: "column", minHeight: 0 } : undefined}>
+     <div style={{ display: "grid", gridTemplateColumns: stacked ? "minmax(0, 1fr)" : `${leftW}px minmax(0, 1fr)`, gap: stacked ? 14 : 22, alignItems: "stretch", ...(fill ? { flex: 1, minHeight: 0 } : {}) }}>
       <div style={{ background: T.subFoot, borderRadius: 12, padding: "11px 12px", display: "flex", flexDirection: "column", minWidth: 0 }}>
        <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
         <span style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary }}>{borrowerAdj ? "Your estimated rate" : "Your rate"}</span><span style={{ color: T.red, marginLeft: 5, fontFamily: FONT, fontSize: 13, fontWeight: 700, lineHeight: 1 }}>*</span>
@@ -946,6 +949,7 @@ export default function CalculatorContent(props) {
        </div>
        <div style={{ marginBottom: -6, position: "relative" }}>
         <Inp value={rate} onChange={v => { if (v > 0) setRate(v); }} prefix="" suffix="%" step={0.001} max={30} sm lg fieldBg={T.card} req ariaLabel="Interest rate" />
+        {ratePick && <div key={`f${ratePick.n}`} aria-hidden="true" className="bp-rate-flash" />}
         {ratePick && Number(ratePick.from) !== Number(rate) && (
          <div key={ratePick.n} aria-hidden="true" className="bp-rate-roll" style={{ background: T.card, color: T.text, fontFamily: FONT }}>
           <Roll text={rateRollText(rate)} from={rateRollText(ratePick.from)} />
@@ -966,19 +970,19 @@ export default function CalculatorContent(props) {
        )}
        {foot && <div style={{ marginTop: "auto", paddingTop: 10 }}><div style={{ borderTop: `1px solid ${T.separator}`, paddingTop: 8, display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", gap: "2px 8px", fontSize: 11.5, lineHeight: 1.4, color: T.textTertiary, fontFamily: FONT }}>{foot}</div></div>}
       </div>
-      <div data-field="get-rates" className={isPulse && isPulse("get-rates")} style={{ display: "flex", flexDirection: "column", justifyContent: "center", minWidth: 0, borderRadius: 10, containerType: "inline-size" }}>
+      <div data-field="get-rates" className={isPulse && isPulse("get-rates")} style={{ display: "flex", flexDirection: "column", justifyContent: "center", minWidth: 0, borderRadius: 10, containerType: fill ? "size" : "inline-size" }}>
        {/* A wide tile reads "30yr fixed ... 7.45%" on one line; a narrow one
            stacks the short name over the rate, as the old chips did. */}
-       <style>{`.bp-rate-grid { display: grid; gap: 7px; grid-auto-rows: minmax(48px, auto); grid-template-columns: repeat(2, minmax(0, 1fr)); } .bp-rate-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 5px 4px; } .bp-rate-tile .bp-rate-long { display: none; } .bp-rate-tile .bp-rate-name { font-size: 11px; } @container (min-width: 300px) { .bp-rate-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } } @container (min-width: 480px) { .bp-rate-tile { flex-direction: row; justify-content: space-between; gap: 8px; padding: 0 14px; } .bp-rate-tile .bp-rate-long { display: inline; } .bp-rate-tile .bp-rate-short { display: none; } .bp-rate-tile .bp-rate-name { font-size: 12.5px; } }`}</style>
+       <style>{`.bp-rate-grid { display: grid; gap: 7px; grid-auto-rows: minmax(48px, auto); grid-template-columns: repeat(2, minmax(0, 1fr)); } .bp-rate-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 5px 4px; } .bp-rate-tile .bp-rate-long { display: none; } .bp-rate-tile .bp-rate-name { font-size: 11px; } @container (min-width: 300px) { .bp-rate-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } } @container (min-width: 480px) { .bp-rate-tile { flex-direction: row; justify-content: space-between; gap: 8px; padding: 0 14px; } .bp-rate-tile .bp-rate-long { display: inline; } .bp-rate-tile .bp-rate-short { display: none; } .bp-rate-tile .bp-rate-name { font-size: 12.5px; } } .bp-rate-grid.fill { flex: 1; min-height: 0; grid-auto-rows: minmax(48px, 1fr); } @container (min-height: 210px) { .bp-rate-grid.fill { gap: 9px; } .bp-rate-grid.fill .bp-rate-tile { flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px; padding: 6px 16px; border-radius: 14px; } .bp-rate-grid.fill .bp-rate-tile .bp-rate-name { font-size: 13px; } .bp-rate-grid.fill .bp-rate-tile .bp-rate-fig { font-size: 23px !important; letter-spacing: -0.01em; } }`}</style>
        {ratesHeader(8, false)}
        {ratesBody(tiles => (
-        <div className="bp-rate-grid">
+        <div className={`bp-rate-grid${fill ? " fill" : ""}`}>
          {tiles.map(({ label, r, est, isActive }) => (
           <button key={label} type="button" aria-pressed={isActive} onClick={() => { markTouched && markTouched("get-rates"); pickTile(label, r, null, est); }}
            title={est ? "Estimated off the 30yr, not a published rate" : `Use the ${label} rate`}
            className={`bp-rate-tile${sweepOf(label)}`} style={{ minWidth: 0, background: isActive ? `${T.blue}14` : T.inputBg, border: `1px solid ${isActive ? `${T.blue}66` : T.inputBorder}`, borderRadius: 11, cursor: "pointer", fontFamily: FONT }}>
            <span className="bp-rate-name" style={{ fontWeight: 600, color: isActive ? T.blue : T.textSecondary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}><span className="bp-rate-long">{TILE_LONG[label] || label}</span><span className="bp-rate-short">{label}</span>{est ? " est." : ""}</span>
-           <span style={{ fontSize: 15, fontWeight: 700, color: isActive ? T.blue : T.text, whiteSpace: "nowrap" }}>{fmtRate(r)}</span>
+           <span className="bp-rate-fig" style={{ fontSize: 15, fontWeight: 700, color: isActive ? T.blue : T.text, whiteSpace: "nowrap" }}>{fmtRate(r)}</span>
           </button>
          ))}
         </div>
@@ -2633,7 +2637,7 @@ export default function CalculatorContent(props) {
    {/* With loan structure in Quick Start, Rate is the right column's last
        card, so it flexes to meet the payment card's bottom edge (Christo
        2026-10-12) and centers its row in the extra height. */}
-   <Card style={isDesktop ? (loanStructureInQuickStart ? { marginBottom: 0, flex: 1 } : { marginBottom: 12 }) : { marginBottom: 8, padding: "10px 14px" }}>
+   <Card style={isDesktop ? (loanStructureInQuickStart ? { marginBottom: 0, flex: 1, ...(rateRow && !isAio(loanType) ? { display: "flex", flexDirection: "column" } : {}) } : { marginBottom: 12 }) : { marginBottom: 8, padding: "10px 14px" }}>
     {isAio(loanType) ? aioRatePanel() : rateRow ? rateTwoPanel() : (<>
     <div style={{ display: "flex", gap: 12, alignItems: isDesktop ? "flex-start" : "flex-end", marginBottom: isDesktop ? 0 : 6 }}>
      <div style={{ flex: 1 }}>
