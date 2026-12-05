@@ -61,7 +61,7 @@ const template = (u) => `
         <div class="ps-ctr" data-r="ctr"><span class="ps-over" data-r="over"></span><div class="ps-odo" data-r="num"></div><div class="ps-sub" data-r="sub"></div><div class="ps-sub2" data-r="sub2"></div></div>
       </div>
       <div class="ps-chips" data-r="chips"></div>
-      <div class="ps-line" data-r="line"><span><b data-r="lineN"></b> of your first payment pays down the loan</span><button type="button" class="ps-go" data-r="go">See it over time<svg viewBox="0 0 12 12"><path d="M2 6h7.5M6.5 2.5L10 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+      <div class="ps-line" data-r="line"><span><b data-r="lineN"></b> of your first payment pays down the loan</span></div>
     </div>
   </div>
   <div class="ps-view ps-time" data-r="vTime">
@@ -353,7 +353,7 @@ function createShow(root) {
     R.sub2.textContent = H ? "" : W < 470 ? (P.sub2 || "").replace(" · ", "\n") : (P.sub2 || ""); // a phone stacks the two, clear of the beads
     const prin = pcs.find((q) => q.k === "prin");
     R.line.style.opacity = eo(seg(p, 0.85, 1)); R.line.style.display = !P.empty && prin && prin.value > 0 ? "" : "none";
-    R.lineN.textContent = money(prin ? prin.value : 0); R.go.style.display = P.timeOk ? "" : "none";
+    R.lineN.textContent = money(prin ? prin.value : 0);
     // tilt
     const idle = tiltS.inside || STILL ? 0 : 1;
     tiltS.x += (tiltS.tx - tiltS.x) * 0.09; tiltS.y += (tiltS.ty - tiltS.y) * 0.09;
@@ -487,7 +487,6 @@ function createShow(root) {
     if (!quiet) { saveView(v); play(v, v === "today" ? 320 : 250); }
   }
   R.tog.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { if (b.dataset.v !== view) setView(b.dataset.v); }));
-  R.go.addEventListener("click", () => setView("time", R.go));
 
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => kick()) : null;
   if (ro) ro.observe(root);

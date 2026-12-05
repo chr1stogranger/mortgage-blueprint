@@ -3936,6 +3936,22 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
     return n; // nothing left → falls through to the "All caught up" state
   };
 
+  // Next Property goes to the nearest home still to call (Chris 2026-12-05),
+  // measured from the one just called, so a run of guesses walks the
+  // neighborhood instead of jumping across the city. A home with no point on
+  // the map, or a pool with none, falls back to the next one in the list.
+  const nearestUnguessedLiveIdx = (from, fallbackFrom) => {
+    const z = from?.zpid ? String(from.zpid) : null;
+    const here = (from?.latitude && from?.longitude) ? { lat: from.latitude, lng: from.longitude } : null;
+    let best = -1, bestD = Infinity;
+    if (here) liveListings.forEach((l, i) => {
+      if (!l?.latitude || !l?.longitude || isLiveGuessed(l) || (z && String(l.zpid) === z)) return;
+      const d = kmBetween(here, { lat: l.latitude, lng: l.longitude });
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    return best >= 0 ? best : nextUnguessedLiveIdx(fallbackFrom);
+  };
+
   const handleLiveGuessInput = (e) => {
     const raw = e.target.value.replace(/[^0-9]/g, "");
     setLiveGuessInput(raw.slice(0, 10));
@@ -4055,7 +4071,8 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
       // Re-seek from the current index — otherwise we land on a listing that
       // is now guessed and the card area falsely renders "All caught up!"
       // while the header still says N left.
-      setLiveIdx(prev => nextUnguessedLiveIdx(prev));
+      const searched = liveSearchListing || livePrediction;
+      setLiveIdx(prev => nearestUnguessedLiveIdx(searched, prev));
     } else if (liveNear) {
       const cur = liveListings[liveIdx];
       const pos = (liveNear.fromDevice && nearPosRef.current) || liveNear.origin;
@@ -4065,7 +4082,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
       setLiveIdx(i >= 0 ? i : list.length);
       setLiveNear(n => (n ? { ...n, radius } : n));
     } else {
-      setLiveIdx(prev => nextUnguessedLiveIdx(prev + 1));
+      setLiveIdx(prev => nearestUnguessedLiveIdx(liveListings[prev], prev + 1));
     }
   };
 
@@ -6493,7 +6510,12 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
                call fills the screen like the card it came from. The whole
                photo on top, taking the height that is left; the call, how it
                sits against the list price, and what to do next under it. */
-            (() => { const lockedPhoto = (livePrediction.zpid && propertyDetails[livePrediction.zpid]?.photos?.[0]) || livePrediction.photo || NO_PHOTO; return (
+            (() => { const lockedPhoto = (livePrediction.zpid && propertyDetails[livePrediction.zpid]?.photos?.[0]) || livePrediction.photo || NO_PHOTO;
+            // The map stays beside the call (Chris 2026-12-05): the pool's
+            // pins with this home ringed, so the next one is a click away.
+            const lockedMap = MAP_ENABLED && !!cardMap;
+            const lockedColW = (Math.min(availW, 980) - WIDE_GAP) / 2;
+            return (
             <div ref={wideFillRef} style={{ maxWidth: 980, margin: "0 auto", display: "flex", flexDirection: "column", gap: WIDE_GAP, minHeight: wideFillH || undefined }}>
               <div className="pp-lift" style={{ position: "relative", flex: "1 0 240px", borderRadius: 16, overflow: "hidden", border: `1px solid ${T.cardBorder}`, background: "#0d1424" }}>
                 <div aria-hidden style={{ position: "absolute", inset: -32, backgroundImage: `url(${JSON.stringify(lockedPhoto)})`, backgroundSize: "cover", backgroundPosition: "center", filter: "blur(28px) brightness(0.62) saturate(1.15)" }} />
@@ -6508,9 +6530,10 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
                   </div>
                 </div>
               </div>
-              <div className="pp-lift" style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: "20px 24px 18px", flexShrink: 0 }}>
-                <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.5fr) repeat(3, minmax(0, 1fr))", gap: 8, alignItems: "stretch" }}>
-                  <div style={{ background: T.inputBg, border: `2px solid ${T.accent}`, borderRadius: 14, padding: "12px 16px", minWidth: 0 }}>
+              <div style={lockedMap ? { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: WIDE_GAP, alignItems: "stretch", flexShrink: 0 } : { flexShrink: 0 }}>
+              <div className="pp-lift" style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, padding: lockedMap ? "16px 16px 14px" : "20px 24px 18px", minWidth: 0 }}>
+                <div style={{ display: "grid", gridTemplateColumns: lockedMap ? "repeat(3, minmax(0, 1fr))" : "minmax(0, 1.5fr) repeat(3, minmax(0, 1fr))", gap: 8, alignItems: "stretch" }}>
+                  <div style={{ background: T.inputBg, border: `2px solid ${T.accent}`, borderRadius: 14, padding: "12px 16px", minWidth: 0, ...(lockedMap ? { gridColumn: "1 / -1" } : {}) }}>
                     <OverlineLabel>Your prediction</OverlineLabel>
                     <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: "-0.03em", color: T.text, fontFamily: FONT, lineHeight: 1.1, whiteSpace: "nowrap" }}>{fmt(livePrediction.guess)}</div>
                   </div>
@@ -6535,7 +6558,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
                   </span>
                 </div>
                 {renderNotifyCapture()}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+                <div style={{ display: "grid", gridTemplateColumns: lockedMap && lockedColW < 400 ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))", gap: 10 }}>
                   <PillButton onClick={() => shareLiveChallenge(livePrediction, liveListings[liveIdx])} accent style={{ height: 50, padding: "0 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
                     <Icon name="send" size={16} /> Challenge a Friend
                   </PillButton>
@@ -6550,6 +6573,16 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
                     </a>
                   )}
                 </div>
+              </div>
+              {lockedMap && (
+                <div className="pp-lift" style={{ position: "relative", minHeight: 280, borderRadius: 16, overflow: "hidden", border: `1px solid ${T.cardBorder}`, background: "#e8eef2" }}>
+                  <Suspense fallback={null}>
+                    <div style={{ position: "absolute", inset: 0 }}>
+                      <PPMapView listings={cardMap.pool} T={T} darkMode={darkMode} activeIdx={cardMap.activeIdx} onSelect={handleCardMapSelect} onUnsupported={() => {}} isDesktop={isDesktop} guessedZpids={liveGuessedZpids} height="100%" focusActive />
+                    </div>
+                  </Suspense>
+                </div>
+              )}
               </div>
             </div>
             ); })()

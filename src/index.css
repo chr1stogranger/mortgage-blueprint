@@ -586,8 +586,16 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
   background: conic-gradient(from var(--bp-sweep), transparent 0 62%, #3B6BF5 82%, #5FE3E3 96%, #fff 100%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  animation: bpRateSweep 0.95s cubic-bezier(0.5, 0, 0.3, 1) 1 forwards; }
+  animation: bpRateSweep 1.5s cubic-bezier(0.45, 0, 0.25, 1) 1 forwards; filter: drop-shadow(0 0 5px rgba(59, 107, 245, 0.75)); }
 @keyframes bpRateSweep { from { --bp-sweep: 0deg; opacity: 1; } 85% { opacity: 1; } to { --bp-sweep: 360deg; opacity: 0; } }
+/* The tapped tile lifts and glows while the light goes round (2026-12-05:
+   the ring alone was too quiet to notice). */
+.bp-rate-sweep { animation: bpRatePop 1.5s cubic-bezier(0.3, 1.3, 0.4, 1) 1; z-index: 1; }
+@keyframes bpRatePop { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 107, 245, 0); } 14% { transform: scale(1.045); box-shadow: 0 10px 28px -6px rgba(59, 107, 245, 0.55); } 45% { transform: scale(1); } 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 107, 245, 0); } }
+/* ...and the rate box answers: a ring that spreads and fades as the digits roll */
+.bp-rate-flash { position: absolute; inset: 0 0 6px 0; border-radius: 12px; pointer-events: none; animation: bpRateFlash 1.7s ease-out 1 forwards; }
+@keyframes bpRateFlash { 0% { box-shadow: 0 0 0 0 rgba(59, 107, 245, 0.7), 0 0 0 0 rgba(95, 227, 227, 0.5); } 30% { box-shadow: 0 0 0 3px rgba(59, 107, 245, 0.7), 0 0 22px 4px rgba(95, 227, 227, 0.45); } 100% { box-shadow: 0 0 0 9px rgba(59, 107, 245, 0), 0 0 30px 10px rgba(95, 227, 227, 0); } }
+.bp-rate-roll .bp-roll-s { transition-duration: 1.25s; }
 /* The rate box while the new rate rolls in over the field */
 .bp-rate-roll { position: absolute; left: 1px; top: 1px; bottom: 7px; right: 34px; padding-left: 11px; display: flex; align-items: center; border-radius: 11px 0 0 11px; pointer-events: none; font-size: 19px; font-weight: 700; }
 
@@ -611,15 +619,16 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
 
 html[data-bp-still] .bp-roll-s, html[data-bp-still] .bp-stack > i, html[data-bp-still] .bp-fill, html[data-bp-still] .bp-mark, html[data-bp-still] .bp-gauge-needle { transition: none !important; }
 html[data-bp-still] .bp-rise { opacity: 1; transform: none; transition: none; }
-html[data-bp-still] .bp-bind, html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { animation: none; }
+html[data-bp-still] .bp-bind, html[data-bp-still] .bp-rate-sweep, html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { animation: none; }
+html[data-bp-still] .bp-rate-flash { display: none; }
 html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .bp-roll-s, .bp-stack > i, .bp-fill, .bp-mark, .bp-gauge-needle { transition: none !important; }
   .bp-rise { opacity: 1; transform: none; transition: none; }
-  .bp-bind { animation: none; }
-  .bp-rate-sweep::after, .bp-tick { display: none; }
+  .bp-bind, .bp-rate-sweep { animation: none; }
+  .bp-rate-sweep::after, .bp-rate-flash, .bp-tick { display: none; }
 }
 @media print {
   .bp-rise { opacity: 1 !important; transform: none !important; }
-  .bp-rate-sweep::after, .bp-tick { display: none !important; }
+  .bp-rate-sweep::after, .bp-rate-flash, .bp-tick { display: none !important; }
 }
