@@ -336,8 +336,8 @@
   one's dues). Insurance goes back to the estimate for that price and type,
   and the tax bill is pulled for the address (`useTaxBill`). In the split
   pane Blueprint stays put and a toast offers Undo; full screen, Blueprint
-  opens. The tab bar's Blueprint button uses the same handler. It never makes
-  a new scenario (open question with Chris). "Multi Family" has no unit
+  opens. The tab bar's Blueprint button uses the same handler. It always fills
+  the open scenario and never makes a new one (Chris 2026-12-04). "Multi Family" has no unit
   count, so the property type is left alone.
 - Local testing: `vite.local.config.js` in a clone should answer non-GET
   `/api/*` itself, or a test guess is written to the live board.
