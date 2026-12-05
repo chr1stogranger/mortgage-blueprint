@@ -8,6 +8,9 @@
 //           is part of the tax rate (the 1% plus voter-approved bonds); a line
 //           with no rate is a fixed assessment. So the rate, the fixed
 //           assessments and the total are read straight off the bill.
+//           Alameda and Contra Costa run their own sites; each has an address
+//           search and a bill page that totals the rate and the fixed
+//           charges, read the same way (parseAlamedaBill, parseContraCostaBill).
 //   zillow  everywhere else: the tax paid and assessed value from the listing
 //           record's tax history. The total is the bill; the fixed assessments
 //           can only be estimated (total less assessed value × the city rate),
@@ -127,6 +130,110 @@ export function parseMegabyteBill(html) {
     situs: addr ? text(addr[1]) : "",
     cityLine: addr ? text(addr[2]) : "",
     year: year ? Number(year[1]) : null,
+  };
+}
+
+// ── Alameda County (propertytax.alamedacountyca.gov) ──
+// Its search suggests "2000 SHATTUCK AVE, BERKELEY, CA 94704-1117" with the
+// parcel number, matching from the start of the address as the county writes it.
+
+/** The search term: house number and street name, no suffix ("Avenue" would
+ *  miss the county's "AVE"). */
+export function alamedaTerm(street) {
+  const p = parseStreet(street);
+  return p ? `${p.number} ${p.words.join(" ")}`.slice(0, 40) : "";
+}
+
+/** Suggestions → the parcels at this number and street (and city, and unit). */
+export function matchAlameda(rows, street, city) {
+  const p = parseStreet(street);
+  if (!p) return [];
+  const want = String(city || "").trim().toUpperCase();
+  const seen = new Set();
+  let out = [];
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const apn = String(r?.apn || "").trim();
+    if (!/^\d[\d-]{2,18}$/.test(apn) || seen.has(apn)) continue;
+    const [line = "", cityPart = ""] = String(r?.address || "").toUpperCase().split(",").map((x) => x.replace(/\s+/g, " ").trim());
+    const words = line.split(" ");
+    if (words[0] !== p.number || !p.core.every((w) => words.includes(w))) continue;
+    seen.add(apn);
+    out.push({ asmt: apn, situs: line, city: cityPart, address: String(r.address) });
+  }
+  const inCity = want ? out.filter((c) => c.city === want) : [];
+  if (inCity.length) out = inCity;
+  if (out.length > 1) {
+    // "1 LAKESIDE DR 1001": the unit is the last word. No unit typed → the
+    // parcel with no unit, when there is exactly one.
+    const tail = (c) => c.situs.split(" ").slice(1);
+    if (p.unit) { const u = out.filter((c) => tail(c).includes(p.unit)); if (u.length) return u; }
+    else {
+      const plain = out.filter((c) => { const t = tail(c); const last = t[t.length - 1]; return SUFFIXES.has(last) || p.core.includes(last); });
+      if (plain.length === 1) return plain;
+    }
+  }
+  return out;
+}
+
+/** Alameda's bill page → the same shape as a Megabyte bill, or null. */
+export function parseAlamedaBill(html) {
+  const t = text(String(html || "").replace(/<(script|style)[\s\S]*?<\/\1>/gi, " "));
+  const av = /TOTAL AD VALOREM TAX \(AV TAX\)\s*([\d.]+)\s*%\s*\$\s*([\d,.]+)/i.exec(t);
+  if (!av) return null;
+  const fx = /Total Fixed Charges and\/or Special Assessments\s*\$\s*([\d,.]+)/i.exec(t);
+  const year = /Tax Year:\s*(\d{4})\s*-/i.exec(t);
+  const loc = /Location of Property:\s*(.*?)\s*Date of Assess/i.exec(t);
+  const val = /TOTAL AD VALOREM TAX\s*\$\s*([\d,.]+)\s*[\d.]+\s*%/i.exec(t);
+  const apn = /Parcel Number:\s*([\d-]+)/i.exec(t);
+  const [situs = "", cityLine = ""] = (loc ? loc[1] : "").split(",").map((x) => x.trim());
+  const adValorem = money(av[2]);
+  const fixed = fx ? money(fx[1]) : 0;
+  return {
+    lines: [], total: round2(adValorem + fixed), ratePct: money(av[1]), fixed: round2(fixed),
+    taxable: val ? Math.round(money(val[1])) : null,
+    situs, cityLine, year: year ? Number(year[1]) : null, apn: apn ? apn[1] : "",
+  };
+}
+
+// ── Contra Costa County (taxcolp.cccttc.us) ──
+// Its search wants the street, a suffix code and a city code from its own lists.
+const CC_CITIES = { "ALAMO": "ALAMO", "AMADOR VALLEY": "AMVAL", "ANTIOCH": "ANT", "BAY POINT": "BAYPT", "BRIONES": "BRINS", "BETHEL ISLAND": "BTHIS", "BRENTWOOD": "BRTWD", "BYRON": "BYRON", "CANYON": "CANYN", "CLAYTON": "CLYTN", "CLYDE": "CLYDE", "CONCORD": "CNCD", "COWELL": "CWELL", "CROCKETT": "CRCKT", "DANVILLE": "DAN", "DIABLO": "DBLO", "DISCOVERY BAY": "DISBY", "DUBLIN": "DBLN", "EL CERRITO": "ELCER", "EL SOBRANTE": "ELSOB", "HERCULES": "HERC", "KENSINGTON": "KNSTN", "KNIGHTSEN": "KNTSN", "LAFAYETTE": "LAF", "LIVERMORE": "LIVAL", "MARTINEZ": "MRTNZ", "MORAGA": "MRGA", "OAKLEY": "OKLY", "ORINDA": "ORNDA", "PACHECO": "PACH", "PINOLE": "PNOLE", "PITTSBURG": "PITTS", "PLEASANT HILL": "PLHL", "PLEASANTON": "PLSTN", "PORT CHICAGO": "PTCHI", "PORT COSTA": "PTCOS", "RHEEM VALLEY": "RMVAL", "RICHMOND": "RCHMD", "RODEO": "RODEO", "SAN PABLO": "SNPAB", "SAN RAMON": "SNRMN", "SELBY": "SELBY", "ST MARYS": "STMRY", "WALNUT CREEK": "WALCR" };
+const CC_SUFFIX = { AVE: "AVE", AVENUE: "AVE", AV: "AVE", BLVD: "BLVD", BOULEVARD: "BLVD", CIR: "CIR", CIRCLE: "CIR", CT: "CT", COURT: "CT", DR: "DR", DRIVE: "DR", HWY: "HWY", HIGHWAY: "HWY", LN: "LN", LANE: "LN", LOOP: "LOOP", PATH: "PATH", PKWY: "PKWY", PARKWAY: "PKWY", PL: "PL", PLACE: "PL", RD: "RD", ROAD: "RD", SQ: "SQ", SQUARE: "SQ", ST: "ST", STREET: "ST", TER: "TER", TERRACE: "TER", WAY: "WAY", WY: "WAY" };
+
+/** Street and city → the search's own fields, or null when the city is not
+ *  on the county's list or the street has no number. The county writes
+ *  "MT DIABLO", so "MOUNT" goes in as "MT". */
+export function contraCostaQuery(street, city) {
+  const p = parseStreet(street);
+  const code = CC_CITIES[String(city || "").trim().toUpperCase().replace(/\./g, "")];
+  if (!p || !code) return null;
+  const hasCode = Object.prototype.hasOwnProperty.call(CC_SUFFIX, p.suffix);
+  const words = hasCode || !p.suffix ? p.words : [...p.words, p.suffix];
+  return { street: `${p.number} ${words.map((w) => (w === "MOUNT" ? "MT" : w)).join(" ")}`.slice(0, 40), suffix: hasCode ? CC_SUFFIX[p.suffix] : "", city: code };
+}
+
+/** "243-020-038-2" → "243-020-038", what the bill page is filed under. */
+export const contraCostaApn = (apn) => {
+  const m = /^(\d{3})-?(\d{3})-?(\d{3})(?:-?\d)?$/.exec(String(apn || "").trim());
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : "";
+};
+
+/** Contra Costa's current-year bill page → the Megabyte bill shape, or null. */
+export function parseContraCostaBill(html) {
+  const t = text(String(html || "").replace(/<(script|style)[\s\S]*?<\/\1>/gi, " "));
+  const av = /Total ad valorem taxes \(Tax rate:\s*([\d.]+)\s*\):\s*\$\s*([\d,.]+)/i.exec(t);
+  if (!av) return null;
+  const fx = /Total special taxes and assessments:\s*\$\s*([\d,.]+)/i.exec(t);
+  const addr = /Property address\s+(.*?)\s+Assessor parcel number/i.exec(t);
+  const net = /Net taxable value as of Jan 1, (\d{4})\s*\$\s*([\d,]+)/i.exec(t);
+  const apn = /Assessor parcel number \(APN\)\s*([\d-]+)/i.exec(t);
+  const [situs = "", cityLine = ""] = (addr ? addr[1] : "").split(",").map((x) => x.trim());
+  const adValorem = money(av[2]);
+  const fixed = fx ? money(fx[1]) : 0;
+  return {
+    lines: [], total: round2(adValorem + fixed), ratePct: money(av[1]), fixed: round2(fixed),
+    taxable: net ? Math.round(money(net[2])) : null,
+    situs, cityLine, year: net ? Number(net[1]) : null, apn: apn ? apn[1] : "",
   };
 }
 

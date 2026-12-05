@@ -400,6 +400,15 @@
   lines are the fixed assessments. Hosts come only from
   `src/data/caTaxBillLookup.js`; five Megabyte counties have no address search
   (`NO_ADDRESS_SEARCH` in `src/lib/taxBill.js`).
+- **Alameda and Contra Costa (2026-12-04)** run their own sites, so each has
+  its own lookup in `api/tax-bill.js` (`OWN_SITE`, hosts fixed in the file):
+  an address search, then the bill page, which totals the ad valorem rate and
+  the fixed charges. Alameda needs a cookie and the site's own form token on
+  each step, and its bill link is the search page (the bill only opens from
+  there). Contra Costa's search takes a city code from its own list
+  (`CC_CITIES`) and refuses a burst of searches for a few minutes (403): one
+  lookup per address is fine, never loop over it. A refusal falls to the
+  listing record. A condo building with no unit typed lists units, no totals.
 - **Listing record second** (everywhere else, or no county match): tax paid and
   assessed value from Zillow's tax history. The total is real; the fixed
   assessments are the total less assessed value × the city rate, always shown

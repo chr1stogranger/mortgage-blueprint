@@ -7,6 +7,8 @@
 //    (Megabyte, *.mptsweb.com). Search by street address → the bill page →
 //    every line with its rate. Free, no key. Hosts and county slugs come only
 //    from our own table (src/data/caTaxBillLookup.js), never from the caller.
+//    Alameda and Contra Costa have their own public sites (fixed hosts below):
+//    the same idea, an address search and then the bill page.
 // 2. zillow: anywhere else, or when the county has no match: the tax paid and
 //    assessed value from the listing record's tax history (two RapidAPI calls,
 //    the same ones the address search already makes).
@@ -18,7 +20,11 @@ import { applyCors } from "./_cors.js";
 import { rateLimited } from "./_ratelimit.js";
 import { rapidFetch } from "./_rapid.js";
 import { CA_CITY_COUNTY } from "../src/data/caCityCounty.js";
-import { megabyteCounty, situsTerms, matchSitus, parseMegabyteBill, parseStreet, zillowTaxYear, cleanCounty } from "../src/lib/taxBill.js";
+import { CA_TAX_BILL_LOOKUP } from "../src/data/caTaxBillLookup.js";
+import {
+  megabyteCounty, situsTerms, matchSitus, parseMegabyteBill, parseStreet, zillowTaxYear, cleanCounty,
+  alamedaTerm, matchAlameda, parseAlamedaBill, contraCostaQuery, contraCostaApn, parseContraCostaBill,
+} from "../src/lib/taxBill.js";
 
 export const config = { maxDuration: 30 };
 
@@ -88,6 +94,118 @@ async function countyLookup(mb, address, city, asmt) {
   return { bill: pool[0] };
 }
 
+// ── Alameda County: its own site ──
+// Search → pick the parcel → the site's account page → its bill page. The
+// site keeps the chosen parcel in a session cookie and wants its own form
+// token on each step, so the calls share a small cookie jar.
+const AC = "https://propertytax.alamedacountyca.gov";
+
+function cookieJar() {
+  const c = new Map();
+  return {
+    take(r) {
+      for (const sc of r.headers.getSetCookie?.() || []) {
+        const kv = sc.split(";")[0];
+        const i = kv.indexOf("=");
+        if (i > 0) c.set(kv.slice(0, i).trim(), kv.slice(i + 1).trim());
+      }
+    },
+    header: () => [...c].map(([k, v]) => `${k}=${v}`).join("; "),
+  };
+}
+
+// One POST to Alameda's site, following its own redirects (same host only).
+async function acPost(jar, path, { json, form, referer = "/search" }) {
+  let url = `${AC}${path}`;
+  let init = {
+    method: "POST",
+    body: json ? JSON.stringify(json) : new URLSearchParams(form).toString(),
+    headers: { "Content-Type": json ? "application/json" : "application/x-www-form-urlencoded", Accept: json ? "application/json" : "text/html" },
+  };
+  for (let hop = 0; hop < 5; hop++) {
+    const r = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(9000), headers: { ...init.headers, "User-Agent": UA, Origin: AC, Referer: `${AC}${referer}`, Cookie: jar.header() } });
+    jar.take(r);
+    if (r.status >= 300 && r.status < 400) {
+      const next = new URL(r.headers.get("location") || "", url);
+      if (next.origin !== AC) return null;
+      url = next.href;
+      init = { method: "GET", headers: { Accept: "text/html" } };
+      continue;
+    }
+    return r.ok ? await r.text() : null;
+  }
+  return null;
+}
+
+async function alamedaLookup(address, city, asmt) {
+  try {
+    const jar = cookieJar();
+    const raw = await acPost(jar, "/search", { json: { type: "address", query: alamedaTerm(address) } });
+    if (raw === null) return { error: "unreachable" };
+    let cands = matchAlameda(JSON.parse(raw)?.data, address, city);
+    if (asmt) cands = cands.filter((c) => c.asmt === asmt);
+    if (!cands.length) return { miss: true };
+    if (cands.length > 1) return { pick: cands.slice(0, 6).map((c) => ({ asmt: c.asmt, situs: [c.situs, c.city].filter(Boolean).join(", "), total: null })) };
+    const c = cands[0];
+    const tok = JSON.parse(await acPost(jar, "/api/csrf-token", { json: { intent: "account-summary" } }) || "{}")?.token;
+    if (!tok) return { error: "unreachable" };
+    const summary = await acPost(jar, "/api/account-summary", { form: { address: c.address, apn: c.asmt, displayApn: "", csrfToken: tok } });
+    const f = /name="taxType" value="([^"]+)"\s*\/?>\s*<input type="hidden" name="tracer" value="([^"]+)"\s*\/?>\s*<input type="hidden" name="rollYear" value="([^"]+)"\s*\/?>\s*<input type="hidden" name="csrfToken" value="([^"]+)"/.exec(summary || "");
+    if (!f) return summary ? { miss: true } : { error: "unreachable" };
+    const html = await acPost(jar, "/api/view-bill-link", { form: { taxType: f[1], tracer: f[2], rollYear: f[3], csrfToken: f[4] }, referer: "/account-summary" });
+    const bill = html ? parseAlamedaBill(html) : null;
+    if (!bill) return { error: "unreachable" };
+    if (!(bill.total > 0)) return { miss: true }; // an exempt parcel bills $0
+    // The bill page only opens from the site's own search, so that is the link.
+    return { bill: { ...bill, apn: bill.apn || c.asmt, cityLine: bill.cityLine || c.city, billUrl: `${AC}/search` } };
+  } catch (e) {
+    console.error("[tax-bill] alameda lookup failed:", e.message);
+    return { error: "unreachable" };
+  }
+}
+
+// ── Contra Costa County: its own site ──
+// The address search answers with one parcel, a list to choose from, or
+// "not found"; the current-year bill page is filed under the parcel number.
+const CC = "https://taxcolp.cccttc.us";
+
+async function contraCostaLookup(address, city, asmt) {
+  try {
+    let apn = contraCostaApn(asmt);
+    if (!apn) {
+      const q = contraCostaQuery(address, city);
+      if (!q) return { miss: true };
+      const r = await fetch(`${CC}/api/lookup/address?${new URLSearchParams(q)}`, { headers: { "User-Agent": UA, Accept: "application/json", Referer: `${CC}/lookup/` }, signal: AbortSignal.timeout(12000) });
+      if (r.status === 404) return { miss: true };
+      if (!r.ok) return { error: "unreachable" };
+      const d = await r.json().catch(() => null);
+      if (d?.responseType === "Address" && Array.isArray(d.addresses)) {
+        const unit = parseStreet(address)?.unit || "";
+        let rows = d.addresses.map((a) => ({ asmt: contraCostaApn(a?.apn), situs: clean(a?.address, 120) })).filter((a) => a.asmt);
+        const withUnit = unit ? rows.filter((a) => a.situs.toUpperCase().split(",")[0].split(" ").includes(unit)) : [];
+        if (withUnit.length) rows = withUnit;
+        if (!rows.length) return { miss: true };
+        if (rows.length > 1) return { pick: rows.slice(0, 6).map((a) => ({ ...a, total: null })) };
+        apn = rows[0].asmt;
+      } else {
+        apn = contraCostaApn(d?.details?.apn);
+      }
+      if (!apn) return { miss: true };
+    }
+    const billUrl = `${CC}/PTS_TaxbillsHtmlCY?APN=${apn}`;
+    const html = await getText(billUrl, 12000);
+    const bill = html ? parseContraCostaBill(html) : null;
+    if (!bill) return html ? { miss: true } : { error: "unreachable" };
+    if (!(bill.total > 0)) return { miss: true };
+    return { bill: { ...bill, apn: bill.apn || apn, billUrl } };
+  } catch (e) {
+    console.error("[tax-bill] contra costa lookup failed:", e.message);
+    return { error: "unreachable" };
+  }
+}
+
+const OWN_SITE = { "Alameda": alamedaLookup, "Contra Costa": contraCostaLookup };
+
 async function zillowLookup(address, city, state) {
   const apiKey = process.env.RAPIDAPI_KEY;
   if (!apiKey) return null;
@@ -130,7 +248,9 @@ export default async function handler(req, res) {
   const inCa = /^(CA|CALIFORNIA)$/i.test(state);
   const cityKey = Object.keys(CA_CITY_COUNTY).find((k) => k.toLowerCase() === city.toLowerCase());
   const county = cleanCounty(clean(req.query.county, 60)) || (inCa && cityKey ? cleanCounty(CA_CITY_COUNTY[cityKey]) : "");
-  const asmt = /^\d{6,14}$/.test(String(req.query.asmt || "")) ? String(req.query.asmt) : "";
+  // A parcel picked from a list: digits on the shared system, digits and
+  // dashes on Alameda's and Contra Costa's own sites.
+  const asmt = /^\d[\d-]{2,19}$/.test(String(req.query.asmt || "")) ? String(req.query.asmt) : "";
   if (!parseStreet(address)) return res.status(400).json({ ok: false, reason: "address" });
 
   const key = [address, city, county, state, asmt].join("|").toUpperCase();
@@ -149,13 +269,15 @@ export default async function handler(req, res) {
   };
 
   const mb = inCa ? megabyteCounty(county) : null;
-  if (mb) {
-    const r = await countyLookup(mb, address, city, asmt);
-    if (r.pick) return send({ ok: false, reason: "pick", county: mb.county, candidates: r.pick });
+  const own = inCa && Object.prototype.hasOwnProperty.call(OWN_SITE, county) ? OWN_SITE[county] : null;
+  if (mb || own) {
+    const r = mb ? await countyLookup(mb, address, city, asmt) : await own(address, city, asmt);
+    const name = mb ? mb.county : county;
+    if (r.pick) return send({ ok: false, reason: "pick", county: name, candidates: r.pick });
     if (r.bill) {
       const b = r.bill;
       return send({
-        ok: true, source: "county", county: mb.county, office: mb.office,
+        ok: true, source: "county", county: name, office: mb ? mb.office : CA_TAX_BILL_LOOKUP[county].office,
         year: b.year, situs: [b.situs, b.cityLine].filter(Boolean).join(", "), apn: b.apn,
         total: b.total, ratePct: b.ratePct, fixed: b.fixed, taxable: b.taxable,
         lines: b.lines.map((l) => ({ desc: l.desc, rate: l.rate, total: l.total })),

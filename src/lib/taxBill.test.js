@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { megabyteCounty, parseStreet, situsTerms, matchSitus, parseMegabyteBill, zillowTaxYear, taxYearLabel, billToFields } from "./taxBill.js";
+import { megabyteCounty, parseStreet, situsTerms, matchSitus, parseMegabyteBill, zillowTaxYear, taxYearLabel, billToFields, alamedaTerm, matchAlameda, parseAlamedaBill, contraCostaQuery, contraCostaApn, parseContraCostaBill } from "./taxBill.js";
 
 const line = (code, desc, rate, total) => `
   <dl class="dl-horizontal">
@@ -134,5 +134,59 @@ describe("taxYearLabel", () => {
     expect(taxYearLabel(2026)).toBe("2026-27");
     expect(taxYearLabel(2099)).toBe("2099-00");
     expect(taxYearLabel(null)).toBe("");
+  });
+});
+
+describe("Alameda County", () => {
+  const rows = [
+    { address: "1 LAKESIDE DR, OAKLAND, CA 94612-4681", apn: "8-702-99" },
+    { address: "1 LAKESIDE DR 1001, OAKLAND, CA 94612-4681", apn: "8-702-1" },
+    { address: "1 LAKESIDE DR 1002, OAKLAND, CA 94612-4681", apn: "8-702-2" },
+    { address: "1 LAKESIDE DR, ALAMEDA, CA 94501", apn: "70-1-1" },
+    { address: "10 LAKESIDE DR, OAKLAND, CA 94612", apn: "8-703-1" },
+    { address: "1 LAKESIDE DR, OAKLAND, CA", apn: "../x" },
+  ];
+  it("searches by number and street name, without the suffix", () => {
+    expect(alamedaTerm("2000 Shattuck Avenue #3, Berkeley")).toBe("2000 SHATTUCK");
+    expect(alamedaTerm("TBD")).toBe("");
+  });
+  it("keeps the parcels at this number, street and city", () => {
+    expect(matchAlameda(rows, "1 Lakeside Dr Unit 1002", "Oakland").map((c) => c.asmt)).toEqual(["8-702-2"]);
+    expect(matchAlameda(rows, "1 Lakeside Dr", "Oakland").map((c) => c.asmt)).toEqual(["8-702-99"]);
+    expect(matchAlameda(rows, "1 Lakeside Dr", "Alameda").map((c) => c.asmt)).toEqual(["70-1-1"]);
+    expect(matchAlameda(rows.slice(1, 3), "1 Lakeside Dr", "Oakland")).toHaveLength(2);
+    expect(matchAlameda(null, "1 Lakeside Dr", "Oakland")).toEqual([]);
+  });
+  it("reads the rate, the fixed charges and the taxable value off the bill", () => {
+    const html = `<p>Tax Year: 2026-2027</p><td>Parcel Number:</td><td>57-2025-1</td><td>Location of Property:</td><td>2000 SHATTUCK AVE, BERKELEY</td><td>Date of Assessement:</td>
+      <td>TOTAL AD VALOREM TAX (AV TAX)</td><td>1.2313%</td><td>$45,281.98</td>
+      <td>Total Fixed Charges and/or Special Assessments</td><td>$41,554.96</td>
+      <td>TOTAL AD VALOREM TAX</td><td>$3,677,576.00</td><td>1.2313%</td><td>$45,281.98</td><td>Total Amount Billed</td><td>$99,999.00</td>`;
+    expect(parseAlamedaBill(html)).toEqual({ lines: [], total: 86836.94, ratePct: 1.2313, fixed: 41554.96, taxable: 3677576, situs: "2000 SHATTUCK AVE", cityLine: "BERKELEY", year: 2026, apn: "57-2025-1" });
+    expect(parseAlamedaBill("<html>Session expired</html>")).toBeNull();
+  });
+});
+
+describe("Contra Costa County", () => {
+  it("turns a street and city into the search's own codes", () => {
+    expect(contraCostaQuery("3500 Mount Diablo Boulevard", "Lafayette")).toEqual({ street: "3500 MT DIABLO", suffix: "BLVD", city: "LAF" });
+    expect(contraCostaQuery("12 Oak Trail", "Walnut Creek")).toEqual({ street: "12 OAK TRAIL", suffix: "", city: "WALCR" });
+    expect(contraCostaQuery("12 Oak St", "Oakland")).toBeNull();
+    expect(contraCostaQuery("Oak St", "Orinda")).toBeNull();
+    expect(contraCostaQuery("12 Oak St", "constructor")).toBeNull();
+  });
+  it("files the bill under the first nine digits of the parcel number", () => {
+    expect(contraCostaApn("243-020-038-2")).toBe("243-020-038");
+    expect(contraCostaApn("243020038")).toBe("243-020-038");
+    expect(contraCostaApn("57-2025-1")).toBe("");
+    expect(contraCostaApn("../../x")).toBe("");
+  });
+  it("reads the rate, the special assessments and the value off the bill", () => {
+    const html = `<th>Property address</th><td>3500 MT DIABLO BLVD, LAFAYETTE CA</td><th>Assessor parcel number (APN)</th><td>243-020-038-2 0</td>
+      <th>Net taxable value as of Jan 1, 2026</th><td>$475,217</td>
+      <td>Total special taxes and assessments:</td><td>$3,317.80</td>
+      <td>Total ad valorem taxes (Tax rate: 1.0833):</td><td>$5,148.02</td><td>Total amount due</td><td>$9,312.40</td>`;
+    expect(parseContraCostaBill(html)).toEqual({ lines: [], total: 8465.82, ratePct: 1.0833, fixed: 3317.8, taxable: 475217, situs: "3500 MT DIABLO BLVD", cityLine: "LAFAYETTE CA", year: 2026, apn: "243-020-038-2" });
+    expect(parseContraCostaBill("<html>403 Forbidden</html>")).toBeNull();
   });
 });

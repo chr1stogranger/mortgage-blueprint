@@ -32,7 +32,7 @@ export default function TaxBillPull({ T, taxBill, isRefi, compact = false }) {
         <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}>
           {candidates.map((c) => (
             <button key={c.asmt} type="button" onClick={() => pull(c.asmt)} style={{ ...link, whiteSpace: "normal", textAlign: "left" }}>
-              {c.situs} · {usd(c.total)} a year
+              {c.situs}{c.total > 0 ? ` · ${usd(c.total)} a year` : ""}
             </button>
           ))}
           <button type="button" onClick={undo} style={{ ...link, color: T.textTertiary }}>None of these</button>
