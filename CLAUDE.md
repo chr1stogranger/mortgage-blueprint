@@ -504,7 +504,7 @@
 - **Each pull is kept on the Notes page (Chris 2026-12-04).** A loan
   officer's pull, from any of the three sources, leaves one text block on the
   open scenario's Notes page: the bill's year, address and parcel number, the
-  figures, the fixed assessments line by line where the bill itemizes them,
+  figures (the fixed assessments as one subtotal, never line by line),
   the source and the date (`billNoteText` in `src/lib/taxBill.js`). Pulling
   the same bill again rewrites that block (matched by its first line); Undo
   takes it back unless the block has been edited since. Figures only: never

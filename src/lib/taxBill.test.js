@@ -246,11 +246,10 @@ describe("the pull on the Notes page", () => {
   const bill = { source: "county", county: "Napa", year: 2026, situs: "12 OAK ST, NAPA CA", apn: "048-123-45", total: 10252.5, ratePct: 1.1315, fixed: 1200.5, taxable: 800000, billUrl: "https://example.test/bill",
     lines: [{ desc: "PROP 13", rate: 1, total: 8000 }, { desc: "MOSQUITO", rate: 0, total: 24 }, { desc: "STORM WATER", rate: 0, total: 1176.5 }] };
   const fields = billToFields(bill);
-  it("says what the bill said, line by line, and where it came from", () => {
+  it("says what the bill said, with one fixed assessments subtotal, and where it came from", () => {
     expect(billNoteText(bill, fields, now)).toBe([
       "Tax bill 2026-27 · 12 OAK ST, NAPA CA · APN 048-123-45",
       "$10,252.50 a year · rate 1.1315% · fixed assessments $1,200.50 · taxable value $800,000",
-      "Fixed assessments: MOSQUITO $24.00; STORM WATER $1,176.50",
       "Source: Napa County's bill, pulled Dec 4, 2026",
       "https://example.test/bill",
     ].join("\n"));

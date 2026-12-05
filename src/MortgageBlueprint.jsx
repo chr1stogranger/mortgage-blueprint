@@ -10493,7 +10493,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // shown as an estimate. A typed figure still wins afterwards, and Undo puts
  // back what was there. Rules in lib/taxBill.js; the lookup is api/tax-bill.js.
  // A loan officer's pull also leaves a block on this scenario's Notes page
- // (figures, the fixed assessments line by line, source and date). Undo takes
+ // (figures, the fixed assessments as one subtotal, source and date). Undo takes
  // it back. Nobody else can write Notes, so their pulls leave nothing there.
  const taxNoteRef = useRef(null);
  const taxBill = useTaxBill({

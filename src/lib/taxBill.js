@@ -385,8 +385,8 @@ export function billToFields(bill, { cityRatePct } = {}) {
 
 // ── The pull, kept on the Notes page (Chris 2026-12-04) ──
 // Each pull by the loan officer leaves a text block on the scenario's Notes
-// page: what the bill said, the fixed assessments line by line, where it came
-// from and when. Figures only, a few hundred bytes; the file itself is never
+// page: what the bill said (the fixed assessments as one subtotal, never line
+// by line: Chris 2026-12-04), where it came from and when. Figures only, a few hundred bytes; the file itself is never
 // kept. Pulling the same bill again rewrites its block instead of adding one.
 const usd2 = (n) => `$${Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const usd0 = (n) => `$${Math.round(Number(n)).toLocaleString("en-US")}`;
@@ -406,14 +406,12 @@ export function billNoteText(bill, fields, now = new Date()) {
       : (bill.fixed != null ? `fixed assessments ${usd2(bill.fixed)}` : ""),
     record ? (bill.assessed ? `assessed value ${usd0(bill.assessed)}` : "") : (bill.taxable ? `taxable value ${usd0(bill.taxable)}` : ""),
   ].filter(Boolean).join(" · ");
-  const fixedLines = (Array.isArray(bill.lines) ? bill.lines : []).filter((l) => !(l.rate > 0) && l.total > 0).slice(0, 40);
   const from = bill.source === "county" ? `${bill.county} County's bill`
     : bill.source === "upload" ? "a bill added here, read by software (check it against the bill)"
     : "the listing record's tax history";
   return [
     head,
     figures,
-    fixedLines.length ? `Fixed assessments: ${fixedLines.map((l) => `${l.desc} ${usd2(l.total)}`).join("; ")}` : "",
     `Source: ${from}, pulled ${day}`,
     bill.source === "county" && bill.billUrl ? bill.billUrl : "",
   ].filter(Boolean).join("\n");
