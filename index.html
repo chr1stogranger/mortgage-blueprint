@@ -12,7 +12,15 @@
     <meta name="referrer" content="no-referrer-when-downgrade" />
     <meta name="theme-color" content="#f4f9fc" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- "default", not "black-translucent" (Chris 2026-12-05): from iOS 26.1 a
+         home-screen install that draws under the status bar gets the system's
+         own blur and gray gradient over its top edge, which no CSS can remove.
+         It sat on the navy top bar and made the wordmark unreadable. With
+         "default" the page starts below the status bar, the bar takes the
+         page's colour and env(safe-area-inset-top) is 0 there. iOS reads this
+         when the app is added to the home screen, so an existing install has
+         to be removed and added again to pick it up. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Blueprint" />
     <meta name="description" content="Mortgage Blueprint, the supercharged mortgage calculator powered by RealStack. Loan scenarios, payment breakdowns, tax savings, amortization, and more." />
     <meta property="og:title" content="Mortgage Blueprint — powered by RealStack" />

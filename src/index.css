@@ -40,6 +40,12 @@ html {
   background-color: #f4f9fc;
   overscroll-behavior-y: none;
 }
+/* The page's own colour follows the theme: iOS colours a home-screen install's
+   status bar from it when no solid bar is pinned to the top (dark mode's bar is
+   see-through), and a light strip over the dark app read as a bug. */
+html[data-theme="dark"], html[data-theme="dark"] body {
+  background-color: #0a1120;
+}
 
 #root {
   width: 100%;
