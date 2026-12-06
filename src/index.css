@@ -644,13 +644,14 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
 .bp-sec-root { counter-reset: bpsec; }
 .bp-sec-h {
   counter-increment: bpsec;
-  display: flex; align-items: stretch; min-height: 44px; margin: 12px 0 4px;
+  --sec-h: 44px;
+  display: flex; align-items: stretch; min-height: var(--sec-h); margin: 12px 0 4px;
   border-radius: 16px; overflow: hidden; cursor: pointer; user-select: none;
   -webkit-tap-highlight-color: transparent;
   background: var(--sec-card, #fff);
   box-shadow: 0 1px 5px rgba(16, 27, 46, 0.08), 0 0 1px rgba(16, 27, 46, 0.06);
 }
-.bp-sec-h.compact { min-height: 38px; margin-top: 6px; }
+.bp-sec-h.compact { --sec-h: 38px; margin-top: 6px; }
 .bp-sec-h.open { margin-bottom: 10px; box-shadow: 0 6px 16px rgba(11, 37, 69, 0.18); }
 .bp-sec-h.compact.open { margin-bottom: 8px; }
 .bp-sec-h:focus-visible { outline: 2px solid #3B6BF5; outline-offset: 2px; }
@@ -691,12 +692,18 @@ html[data-theme="dark"] .bp-sec-h { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.
 .bp-sec-h.compact .bp-sec-title { font-size: 16px; padding-right: 14px; }
 .bp-sec-fill, .bp-sec-sub { min-width: 0; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bp-sec-fill { flex: 1; align-self: center; padding-right: 10px; color: rgba(255, 255, 255, 0.8); }
-.bp-sec-sub { color: var(--sec-dim, #6B7280); }
+.bp-sec-right > * { height: var(--sec-h); display: flex; align-items: center; }
+.bp-sec-sub { flex: 1 1 0; width: 0; display: block !important; line-height: var(--sec-h); text-align: right; color: var(--sec-dim, #6B7280); }
 .bp-sec-cell { display: flex; align-items: center; flex-shrink: 0; padding: 0 12px; border-left: 1px solid rgba(255, 255, 255, 0.16); color: rgba(255, 255, 255, 0.85); }
-.bp-sec-right { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: 1; min-width: 0; padding: 0 14px 0 12px; color: var(--sec-ink, #171717); }
-.bp-sec-fig { font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+/* The closed tile's right side takes what the tab leaves. It is laid out right
+   to left on one visible line (chevron, figure, action, subtitle): whatever
+   does not fit wraps to a second line that is cut off, so on a narrow phone a
+   long title keeps its words and the figure steps aside, never half shown. */
+.bp-sec-right { display: flex; flex-flow: row-reverse wrap; align-content: flex-start; column-gap: 10px; flex: 1 1 0; min-width: 40px; height: var(--sec-h); overflow: hidden; padding: 0 14px 0 12px; color: var(--sec-ink, #171717); }
+.bp-sec-fig { flex-shrink: 0; font-size: 14.5px; font-weight: 600; white-space: nowrap; align-items: baseline !important; line-height: var(--sec-h); }
 .bp-sec-fig small { margin-left: 4px; font-size: 12px; font-weight: 500; color: var(--sec-dim, #6B7280); }
 .bp-sec-chev { width: 14px; height: 14px; flex-shrink: 0; transition: transform 0.2s; }
+.bp-sec-right .bp-sec-chev { height: var(--sec-h); }
 .bp-sec-right .bp-sec-chev { transform: rotate(-90deg); color: var(--sec-dim, #6B7280); }
 /* The cap's action (Share): type in a ruled cell, not a pill on a bar */
 .bp-sec-act {
@@ -707,7 +714,7 @@ html[data-theme="dark"] .bp-sec-h { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.
 /* The same action on a closed tile: a quiet pill on white. A phone's closed
    tile has no room for it beside the figure. */
 .bp-sec-side { display: flex; align-items: center; flex-shrink: 0; }
-.bp-sec-h.compact .bp-sec-right .bp-sec-sub { display: none; }
+.bp-sec-h.compact .bp-sec-right .bp-sec-sub { display: none !important; }
 .bp-sec-right .bp-sec-act { padding: 5px 11px; border-radius: 9999px; color: var(--sec-ink, #171717); background: color-mix(in srgb, var(--sec-ink, #171717) 8%, transparent); }
 .bp-sec-h.compact .bp-sec-right .bp-sec-fig ~ .bp-sec-side, .bp-sec-h.compact .bp-sec-right .bp-sec-side:has(+ .bp-sec-fig) { display: none; }
 @media (prefers-reduced-motion: reduce) { .bp-sec-tab, .bp-sec-chev { transition: none; } }
