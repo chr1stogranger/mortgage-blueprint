@@ -1,0 +1,142 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Section headers, round 2: navy with the Blueprint feel</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../../public/fonts/fonts.css">
+<style>
+:root{--blue:#3B6BF5;--aqua:#10D0B7;--navy:#0B2545;--text:#171717;--t2:#4B5563;--t3:#6B7280;--sep:rgba(16,27,46,.12);--in:#eef3f9;--inb:rgba(16,27,46,.18);--shadow:0 1px 5px rgba(16,27,46,.08),0 0 1px rgba(16,27,46,.06);
+ --ink:radial-gradient(120% 180% at 0% 0%,#17407A 0%,#0B2545 45%,#081A33 100%);
+ --grid:linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px)}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,-apple-system,"Segoe UI",sans-serif;color:var(--text);background:#eef2f7;font-variant-numeric:tabular-nums}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;text-transform:uppercase;letter-spacing:.15em}
+.board{padding:28px 32px 44px;min-width:1720px}
+.board h1{font-size:22px;letter-spacing:-.02em;margin:0 0 4px}
+.board .sub{color:var(--t2);font-size:14px;margin:0 0 22px;max-width:920px;line-height:1.5}
+.row{display:flex;gap:26px;align-items:flex-start}
+.col{width:390px;flex-shrink:0}
+.tag{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.tag b{font-size:15px}
+.tag .pill{font-size:10px;font-weight:600;padding:3px 8px;border-radius:9999px;background:rgba(16,27,46,.07);color:var(--t2)}
+.tag .pill.rec{background:var(--blue);color:#fff}
+.note{font-size:12.5px;color:var(--t2);line-height:1.5;margin-top:10px}
+.phone{border-radius:22px;padding:14px 12px 16px;border:1px solid rgba(16,27,46,.10);background-color:#f4f9fc;background-image:linear-gradient(rgba(59,107,245,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(59,107,245,.06) 1px,transparent 1px);background-size:24px 24px}
+.night{margin-top:10px;border-radius:18px;padding:14px 12px;background-color:#0a1120;background-image:linear-gradient(rgba(120,150,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(120,150,255,.05) 1px,transparent 1px);background-size:24px 24px}
+.night .cap{font-size:9.5px;color:rgba(255,255,255,.45);margin-bottom:8px}
+svg{display:block}
+.chev{width:14px;height:14px;flex-shrink:0}
+.chev.shut{transform:rotate(-90deg)}
+.gap{height:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lbl{font-size:13px;color:var(--t2);font-weight:500;margin-bottom:6px}
+.inp{background:var(--in);border:1px solid var(--inb);border-radius:12px;padding:10px 12px;font-size:19px;font-weight:600}
+.inp i{font-style:normal;color:var(--t3);font-weight:500;margin-right:6px}
+.line{display:flex;justify-content:space-between;font-size:14px;padding:7px 0;border-bottom:1px solid var(--sep)}
+.line:last-child{border-bottom:0}
+.line b{font-weight:600}
+.card{background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:14px 16px;margin-top:8px}
+.body{padding:14px 16px}
+.fig{margin-left:auto;font-size:14.5px;font-weight:600;white-space:nowrap}
+.fig small{font-weight:500;font-size:12px;opacity:.6}
+.rb{margin-left:auto;font-size:12.5px;font-weight:600;border-radius:9999px;padding:5px 12px;display:flex;align-items:center;gap:6px;color:#fff;border:1.5px solid transparent;
+ background:linear-gradient(#0A1B36,#0A1B36) padding-box,conic-gradient(from 210deg,#3DF59A,#18D8E8,#6B7BFF,#F08AE0,#F7A54A,#F5E14A,#3DF59A) border-box}
+/* a drafting dimension line: a rule with a slash tick at each end */
+.dim{flex:1;height:1px;min-width:18px;background:currentColor;opacity:.4;position:relative;transform-origin:left;animation:draw .9s cubic-bezier(.2,.7,.2,1) both}
+.dim::before,.dim::after{content:"";position:absolute;top:-4px;width:1px;height:9px;background:currentColor;transform:rotate(35deg)}
+.dim::before{left:0}.dim::after{right:0}
+@keyframes draw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+
+/* ── E · Blueprint bar ── C's navy bar, printed like a sheet */
+.E .h{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 14px;border-radius:14px;color:#fff;position:relative;overflow:hidden;background:var(--ink);box-shadow:0 8px 20px rgba(11,37,69,.22),0 1px 0 rgba(255,255,255,.10) inset}
+.E .h::before{content:"";position:absolute;inset:0;background-image:var(--grid);background-size:12px 12px;-webkit-mask-image:linear-gradient(90deg,transparent 15%,#000);mask-image:linear-gradient(90deg,transparent 15%,#000);animation:fade 1.2s both}
+.E .h>*{position:relative}
+.E .n{font-size:10px;color:#8FD9FF}
+.E .t{font-size:16.5px;font-weight:650;letter-spacing:-.02em;white-space:nowrap}
+.E .dim{color:#8FD9FF}
+.E .fig,.E .rb{margin-left:0}
+.E .chev{color:rgba(255,255,255,.6);margin-right:4px}
+.E.dk .h{background:radial-gradient(120% 180% at 0% 0%,#2A56B0 0%,#1A3672 50%,#13264F 100%);box-shadow:0 0 0 1px rgba(255,255,255,.10),0 8px 20px rgba(0,0,0,.4)}
+
+/* ── F · Title block ── navy cap fused to its card, ruled into cells */
+.F .sec{border-radius:18px;box-shadow:var(--shadow);overflow:hidden;background:#fff}
+.F .h{display:flex;align-items:stretch;color:#fff;background:var(--ink);position:relative}
+.F .h::before{content:"";position:absolute;inset:0;background-image:var(--grid);background-size:12px 12px;opacity:.7}
+.F .h>*{position:relative;display:flex;align-items:center;padding:11px 12px}
+.F .n{font-size:10px;color:#8FD9FF;border-right:1px solid rgba(255,255,255,.16);flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding-right:11px}
+.F .n i{font-style:normal;font-size:7.5px;color:rgba(255,255,255,.45);letter-spacing:.2em}
+.F .n b{font-size:14px;font-weight:600;letter-spacing:.04em;color:#fff}
+.F .t{font-size:16.5px;font-weight:650;letter-spacing:-.02em;flex:1}
+.F .cell{border-left:1px solid rgba(255,255,255,.16);font-size:12.5px;font-weight:600;gap:6px}
+.F .cell.c{padding:11px 12px}
+.F .chev{color:rgba(255,255,255,.7)}
+.F.dk .h{background:radial-gradient(120% 180% at 0% 0%,#2A56B0 0%,#1A3672 50%,#13264F 100%)}
+.F.dk .sec{background:#111a2e;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+
+/* ── G · Drafted card ── D's white card, drawn rather than filled */
+.G .sec{background:#fff;border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.G .h{padding:11px 14px 10px 16px;position:relative;color:var(--navy);
+ background-image:linear-gradient(rgba(11,37,69,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(11,37,69,.055) 1px,transparent 1px);background-size:12px 12px;background-position:-1px -1px}
+.G .sec.open .h{border-bottom:1px solid var(--sep)}
+.G .top{display:flex;align-items:center;gap:8px;font-size:9px;color:var(--blue);margin-bottom:3px}
+.G .top .dim{color:var(--navy);opacity:.28}
+.G .top span:last-child{color:var(--t3)}
+.G .r2{display:flex;align-items:center;gap:10px}
+.G .t{font-size:18px;font-weight:700;letter-spacing:-.03em;margin-right:auto}.G .fig,.G .sh{margin-left:0!important}
+.G .sh{margin-left:auto;font-size:12.5px;font-weight:600;color:#fff;background:var(--navy);border-radius:9999px;padding:6px 12px;display:flex;align-items:center;gap:6px}
+.G .chev{color:var(--t3)}
+.G.dk .sec{background:#111a2e;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+.G.dk .h{color:#fff;background-image:linear-gradient(rgba(140,170,255,.09) 1px,transparent 1px),linear-gradient(90deg,rgba(140,170,255,.09) 1px,transparent 1px)}
+.G.dk .top{color:#8FD9FF}.G.dk .top .dim{color:#fff}.G.dk .top span:last-child,.G.dk .chev{color:rgba(255,255,255,.5)}
+.G.dk .sh{background:var(--blue)}
+
+/* ── H · Navy tab ── one white card with a navy title tab in its corner */
+.H .sec{background:#fff;border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.H .h{display:flex;align-items:center;gap:10px;padding-right:14px;color:var(--navy)}
+.H .tab{display:flex;align-items:center;gap:9px;padding:11px 18px 11px 16px;color:#fff;background:var(--ink);border-radius:0 0 18px 0;position:relative;overflow:hidden;box-shadow:0 4px 12px rgba(11,37,69,.18)}
+.H .tab::before{content:"";position:absolute;inset:0;background-image:var(--grid);background-size:12px 12px;opacity:.8}
+.H .tab::after{content:"";position:absolute;left:16px;right:18px;bottom:0;height:1.5px;background:linear-gradient(90deg,#6B9BFF,var(--aqua),transparent);transform-origin:left;animation:draw 1s cubic-bezier(.2,.7,.2,1) both}
+.H .tab>*{position:relative}
+.H .n{font-size:10px;color:#8FD9FF}
+.H .t{font-size:16.5px;font-weight:650;letter-spacing:-.02em;white-space:nowrap}
+.H .sh{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--navy);background:rgba(11,37,69,.07);border-radius:9999px;padding:6px 12px;display:flex;align-items:center;gap:6px}
+.H .chev{color:var(--t3)}
+.H .body{padding-top:16px}
+.H.dk .sec{background:#111a2e;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+.H.dk .tab{background:radial-gradient(120% 180% at 0% 0%,#2A56B0 0%,#1A3672 50%,#13264F 100%)}
+.H.dk .h{color:#fff}.H.dk .sh{color:#fff;background:rgba(255,255,255,.10)}.H.dk .chev{color:rgba(255,255,255,.5)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="chev" viewBox="0 0 14 14"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="share" viewBox="0 0 16 16"><path d="M8 10V2.5M5 5l3-3 3 3M3 9v3.5a1 1 0 001 1h8a1 1 0 001-1V9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</defs></svg>
+
+<div class="board">
+<h1>Section headers, round 2: navy, with the Blueprint feel</h1>
+<p class="sub">Four ways to cross C (navy) with D (one card), each borrowing from a real drawing sheet: the fine grid of blueprint paper, a dimension line with slash ticks, a sheet number, a title block. Phone width, light on top and dark under each.</p>
+<div class="row" id="row"></div>
+</div>
+
+<script>
+const chev=(shut)=>`<svg class="chev${shut?' shut':''}"><use href="#chev"/></svg>`;
+const ico=`<svg width="13" height="13"><use href="#share"/></svg>`;
+const pp=`<div class="two"><div><div class="lbl">Purchase Price</div><div class="inp"><i>$</i>1,000,000</div></div><div><div class="lbl">Down · $150K</div><div class="inp">15 <i>%</i></div></div></div>`;
+const costs=`<div class="line"><span>Closing costs</span><b>$14,820</b></div><div class="line"><span>Prepaid expenses</span><b>$13,345</b></div>`;
+const S=[{n:'01',t:'Monthly Payment',share:1,open:1,body:pp},{n:'02',t:'Costs',open:1,body:costs},{n:'03',t:'Income',fig:'$18,500'},{n:'04',t:'Debts',fig:'$1,240'}];
+const fig=s=>s.fig?`<span class="fig">${s.fig} <small>/mo</small></span>`:'';
+const H={
+ E:s=>`<div class="h"><span class="n mono">${s.n}</span><span class="t">${s.t}</span><span class="dim"></span>${s.share?`<span class="rb">${ico}Share</span>`:''}${fig(s)}${chev(!s.open)}</div>${s.open?`<div class="card">${s.body}</div>`:''}`,
+ F:s=>`<div class="sec"><div class="h"><span class="n mono"><i>SHEET</i><b>${s.n}</b></span><span class="t">${s.t}</span>${s.share?`<span class="cell">${ico}Share</span>`:''}${s.fig?`<span class="cell">${s.fig}<small style="opacity:.6;font-weight:500">/mo</small></span>`:''}<span class="cell c">${chev(!s.open)}</span></div>${s.open?`<div class="body">${s.body}</div>`:''}</div>`,
+ G:s=>`<div class="sec${s.open?' open':''}"><div class="h"><div class="top mono"><span>Sheet ${s.n}</span><span class="dim"></span><span>08</span></div><div class="r2"><span class="t">${s.t}</span>${s.share?`<span class="sh">${ico}Share</span>`:''}${fig(s)}${chev(!s.open)}</div></div>${s.open?`<div class="body">${s.body}</div>`:''}</div>`,
+ H:s=>`<div class="sec"><div class="h"><span class="tab"><span class="n mono">${s.n}</span><span class="t">${s.t}</span></span>${s.share?`<span class="sh">${ico}Share</span>`:''}${fig(s)}${s.share||s.fig?'':'<span style="margin-left:auto"></span>'}${chev(!s.open)}</div>${s.open?`<div class="body">${s.body}</div>`:''}</div>`};
+const meta={
+ E:['E · Blueprint bar','closest to C','C as it was, printed like a sheet: a faint white grid fading in from the right and a dimension line with slash ticks running from the title to the action. Cards under it stay exactly as they are, so it is the smallest build.'],
+ F:['F · Title block','C + D','The navy bar becomes the cap of the section\'s own card, ruled into cells like the title block in the corner of a drawing: sheet number, title, action, chevron. A closed section is one solid navy tile with its figure.'],
+ G:['G · Drafted card','closest to D','D\'s white card, drawn instead of filled: a pale grid behind the title, a "Sheet 01 of 08" dimension line above it, navy type and a solid navy Share pill. Lightest on the eye; navy is the ink, not the paint.'],
+ H:['H · Navy tab','my pick','One white card per section with a navy tab in its corner carrying the number and title, like the tab on a drawing set. Navy gives the wayfinding, the card stays light, and figures and Share sit on white where they read best.']};
+document.getElementById('row').innerHTML=Object.keys(H).map(k=>`<div class="col ${k}"><div class="tag"><b>${meta[k][0]}</b><span class="pill${meta[k][1]=='my pick'?' rec':''}">${meta[k][1]}</span></div>
+<div class="phone">${S.map(s=>H[k](s)).join('<div class="gap"></div>')}</div>
+<div class="night ${k} dk"><div class="cap mono">Dark mode</div>${H[k]({...S[0],open:0})}</div>
+<p class="note">${meta[k][2]}</p></div>`).join('');
+</script>
+</body></html>
