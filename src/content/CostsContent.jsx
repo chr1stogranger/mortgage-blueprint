@@ -1,6 +1,7 @@
 import { FONT } from "../lib/fonts.js";
 import { washOn } from "../lib/onColor.js";
 import React, { useState, useContext, createContext, useMemo } from "react";
+import TabCard from "../components/TabCard.jsx";
 import { useSharedOpen } from "../lib/sharedOpen.js";
 import Icon from "../Icon";
 import CashToCloseSummary from "../components/CashToCloseSummary";
@@ -149,77 +150,25 @@ function InfoTipBubble({ explainer }) {
 // non-button element with its own stopPropagation: the whole header is a
 // <button> (nested buttons are invalid HTML and double-fire the collapse).
 function CollapsibleBox({ title, total, totalColor, defaultOpen = true, headerExtra = null, fill = false, inset = false, children }) {
-  const { T, ACCENT, HEAD_BG, HEAD_BORDER, BODY_BORDER } = useContext(CostsCtx);
+  const { T, BODY_BORDER } = useContext(CostsCtx);
   const [open, setOpen] = useSharedOpen(`costs.box.${title}`, defaultOpen);
+  // The glass tab is the header (Chris 2026-12-06): the title in the tab,
+  // which folds the box, the total and any extra pill beside it.
   return (
-    <div style={{
-      background: T.card,
-      border: `1px solid ${BODY_BORDER}`,
-      borderRadius: 14,
-      overflow: "hidden",
-      marginBottom: 12,
-      // fill: stretch to match the sibling column's height (left Costs column)
-      ...(fill ? { flex: 1, display: "flex", flexDirection: "column" } : {}),
-    }}>
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        style={{
-          width: "100%",
-          background: HEAD_BG,
-          borderBottom: open ? `1px solid ${HEAD_BORDER}` : "none",
-          padding: "14px 18px",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          border: "none",
-          cursor: "pointer",
-          fontFamily: FONT,
-          textAlign: "left",
-          transition: "background 0.15s",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-          <span aria-hidden style={{
-            display: "inline-block",
-            width: 0,
-            height: 0,
-            borderLeft: "5px solid transparent",
-            borderRight: "5px solid transparent",
-            borderTop: `6px solid ${ACCENT}`,
-            transform: open ? "rotate(0deg)" : "rotate(-90deg)",
-            transition: "transform 0.15s ease",
-            flexShrink: 0,
-          }} />
-          <span style={{
-            fontSize: 11,
-            fontWeight: 700,
-            color: T.text,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
-            fontFamily: FONT,
-          }}>{title}</span>
-        </div>
-        {(headerExtra || total !== undefined) && (
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
-            {headerExtra}
-            {total !== undefined && (
-              <div style={{
-                fontSize: 14,
-                fontWeight: 700,
-                fontFamily: FONT,
-                color: totalColor || ACCENT,
-              }}>{total}</div>
-            )}
-          </div>
-        )}
-      </button>
-      {open && (
-        // inset: shaded body that holds LetterSection cards (Christo 2026-10-21)
-        <div style={{ ...(inset ? { padding: 10, background: T.bg } : { padding: "10px 18px 14px" }), ...(fill ? { flex: 1 } : {}) }}>{children}</div>
-      )}
-    </div>
+    <TabCard T={T} title={title} figure={total} figColor={totalColor} right={headerExtra}
+      open={open} onToggle={() => setOpen(!open)}
+      style={{
+        background: T.card,
+        border: `1px solid ${BODY_BORDER}`,
+        borderRadius: 14,
+        overflow: "hidden",
+        marginBottom: 12,
+        // fill: stretch to match the sibling column's height (left Costs column)
+        ...(fill && open ? { flex: 1, display: "flex", flexDirection: "column" } : {}),
+      }}>
+      {/* inset: shaded body that holds LetterSection cards (Christo 2026-10-21) */}
+      <div style={{ ...(inset ? { padding: 10, background: T.bg } : { padding: "10px 18px 14px" }), ...(fill ? { flex: 1 } : {}) }}>{children}</div>
+    </TabCard>
   );
 }
 
@@ -230,50 +179,35 @@ function LetterSection({ letter, title, total, totalColor, children, lockable = 
   const { T, ACCENT, sectionLocks, toggleLock } = useContext(CostsCtx);
   const locked = lockable ? !!sectionLocks[letter] : true;
   const unlocked = lockable && !locked;
-  // Each section is its own inset card (Option 5 of the readability mockups,
-  // Christo 2026-10-21): blue-edged header carries the subtotal, so it never
-  // stacks in the same column as the line amounts below it.
+  // Each section is its own inset card. Its header is one level under the
+  // glass tab (Chris 2026-12-06): the letter in a glass disc, a blue-to-aqua
+  // hairline under the title, the subtotal in a tinted pill.
   return (
     <div className="cost-letter-section" style={{
       background: T.card,
       border: `1px solid ${unlocked ? `${ACCENT}66` : T.cardBorder}`,
-      borderRadius: 12,
+      borderRadius: 14,
       overflow: "hidden",
       marginBottom: 10,
     }}>
-      <div style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        padding: "10px 14px 10px 11px",
-        borderLeft: `3px solid ${ACCENT}`,
-        gap: 10,
-      }}>
-        <div style={{
-          fontSize: 11,
-          fontWeight: 700,
-          color: T.text,
-          letterSpacing: "0.06em",
-          textTransform: "uppercase",
-          fontFamily: FONT,
-          minWidth: 0,
-        }}>
-          {letter && <span style={{ color: ACCENT, marginRight: 8 }}>{letter}.</span>}
+      <div className="bp-ls-h">
+        {letter && <span className="bp-ls-disc" aria-hidden>{letter}</span>}
+        <div style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 700, color: T.text, letterSpacing: "-0.01em", fontFamily: FONT, lineHeight: 1.25 }}>
+          {letter && <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)" }}>{letter}. </span>}
           {title}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
           {lockable && (
             <button
               type="button"
               onClick={() => toggleLock(letter)}
               aria-label={unlocked ? "Lock section" : "Unlock section to edit"}
               style={{
-                fontSize: 10, fontWeight: 700, fontFamily: FONT, letterSpacing: 1,
-                textTransform: "uppercase",
+                fontSize: 11, fontWeight: 600, fontFamily: FONT,
                 color: unlocked ? "#fff" : T.textTertiary,
-                background: unlocked ? ACCENT : "transparent",
-                border: `1px solid ${unlocked ? ACCENT : T.separator}`,
-                borderRadius: 9999, padding: "3px 9px", cursor: "pointer",
+                background: unlocked ? ACCENT : T.pillBg,
+                border: "none",
+                borderRadius: 9999, padding: "4px 10px", cursor: "pointer",
                 display: "inline-flex", alignItems: "center", gap: 5,
                 transition: "all 0.15s",
               }}
@@ -283,7 +217,7 @@ function LetterSection({ letter, title, total, totalColor, children, lockable = 
             </button>
           )}
           {total !== undefined && (
-            <div style={{ fontSize: 15, fontWeight: 700, fontFamily: FONT, color: totalColor || T.text }}>
+            <div className="bp-ls-fig" style={{ color: totalColor || ACCENT, background: `color-mix(in srgb, ${totalColor || ACCENT} 11%, transparent)` }}>
               {total}
             </div>
           )}
@@ -291,8 +225,7 @@ function LetterSection({ letter, title, total, totalColor, children, lockable = 
       </div>
       <LockCtx.Provider value={{ unlocked, letter, inSection: true }}>
         <div className="cost-letter-section-rows" style={{
-          padding: "2px 14px 8px",
-          borderTop: `1px solid ${T.separator}`,
+          padding: "4px 14px 8px",
           // subtle tint while the section is in edit mode
           ...(unlocked ? { background: `${ACCENT}06` } : {}),
         }}>
@@ -1093,18 +1026,17 @@ export default function CostsContent(props) {
         onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleAll(e); }}
         aria-label={anyLocked ? "Unlock all sections to edit" : "Lock all sections"}
         style={{
-          fontSize: 10, fontWeight: 700, fontFamily: FONT, letterSpacing: 1,
-          textTransform: "uppercase",
-          color: anyLocked ? T.textTertiary : "#fff",
-          background: anyLocked ? "transparent" : ACCENT,
+          fontSize: 11.5, fontWeight: 600, fontFamily: FONT, whiteSpace: "nowrap",
+          color: anyLocked ? T.textSecondary : "#fff",
+          background: anyLocked ? T.card : ACCENT,
           border: `1px solid ${anyLocked ? T.separator : ACCENT}`,
-          borderRadius: 9999, padding: "3px 9px", cursor: "pointer",
+          borderRadius: 9999, padding: "4px 10px", cursor: "pointer",
           display: "inline-flex", alignItems: "center", gap: 5,
           transition: "all 0.15s",
         }}
       >
         <Icon name={anyLocked ? "lock" : "unlock"} size={11} />
-        {anyLocked ? "Edit All" : "Done"}
+        {anyLocked ? "Edit all" : "Done"}
       </span>
     );
   };

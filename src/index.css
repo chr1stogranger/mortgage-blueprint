@@ -752,6 +752,117 @@ html[data-theme="dark"] .bp-sec-h { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.
 @media (prefers-reduced-motion: reduce) { .bp-sec-tab, .bp-sec-chev { transition: none; } }
 html[data-bp-still] .bp-sec-tab, html[data-bp-still] .bp-sec-chev { transition: none; }
 
+/* ── Subsection headers: the glass tab (Chris 2026-12-06; components/TabCard.jsx) ──
+   Option C of .claude/mockups/subsection-header-round2.html. Every card inside
+   a section wears one: a glossy tab on top of the card holds the title, the
+   figure floats beside it in a pill, and a line of light runs from the tab
+   along the card's top edge. Navy → blue → aqua under the Blueprint brand,
+   navy → Plaid blue under Plaid, brighter in dark mode. One sweep of light the
+   first time a tab is on screen (.fresh), never again. */
+.bp-tc, .bp-tc-band {
+  --tc-glass: radial-gradient(120% 160% at 100% 0%, rgba(16, 208, 183, 0.55), transparent 50%), linear-gradient(115deg, #0B2545 0%, #1E3FA8 42%, #3B6BF5 100%);
+  --tc-end: #3B6BF5;
+  --tc-edge: linear-gradient(90deg, #1E3FA8, #3B6BF5 30%, #10D0B7 60%, transparent 92%);
+}
+html[data-brand="plaid"] .bp-tc, html[data-brand="plaid"] .bp-tc-band {
+  --tc-glass: radial-gradient(120% 160% at 100% 0%, rgba(16, 208, 183, 0.6), transparent 52%), linear-gradient(115deg, #0B2545 0%, #0B4A96 45%, #0B5CB8 100%);
+  --tc-end: #0B5CB8;
+  --tc-edge: linear-gradient(90deg, #0B2545, #0B5CB8 30%, #10D0B7 60%, transparent 92%);
+}
+html[data-theme="dark"] .bp-tc, html[data-theme="dark"] .bp-tc-band {
+  --tc-glass: radial-gradient(120% 160% at 100% 0%, rgba(16, 208, 183, 0.5), transparent 50%), linear-gradient(115deg, #16306B 0%, #2B4FCE 45%, #4A78FF 100%);
+  --tc-end: #4A78FF;
+  --tc-edge: linear-gradient(90deg, #2B4FCE, #4A78FF 30%, #10D0B7 60%, transparent 92%);
+}
+.bp-tc.danger, .bp-tc-band.danger {
+  --tc-glass: linear-gradient(115deg, #5B1414 0%, #B42318 60%, #E5484D 100%);
+  --tc-end: #E5484D;
+  --tc-edge: linear-gradient(90deg, #B42318, #E5484D 40%, transparent 92%);
+}
+.bp-tc { position: relative; display: flex; flex-direction: column; min-width: 0; box-sizing: border-box; }
+.bp-tc-bar { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
+.bp-tc-tab {
+  position: relative; display: inline-flex; align-items: center; gap: 9px; flex: 0 0 auto; min-width: 0; max-width: 100%;
+  height: 36px; margin: 0; padding: 0 16px 0 13px; border: 0; border-radius: 15px 15px 0 0;
+  background: var(--tc-glass); color: #fff; font: inherit; font-size: 14.5px; font-weight: 700; letter-spacing: -0.01em;
+  text-transform: none; text-align: left; white-space: nowrap; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  -webkit-tap-highlight-color: transparent;
+}
+button.bp-tc-tab { cursor: pointer; }
+button.bp-tc-tab:focus-visible { outline: 2px solid #3B6BF5; outline-offset: 2px; }
+/* the tab's foot curves out into the card's top edge */
+.bp-tc-tab::after {
+  content: ""; position: absolute; right: -13px; bottom: 0; width: 13px; height: 13px; pointer-events: none;
+  background: radial-gradient(circle at 100% 0, transparent 13px, var(--tc-end) 13.5px);
+}
+.bp-tc-sh { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.bp-tc-sh::before { content: ""; position: absolute; inset: 0 0 50% 0; background: linear-gradient(rgba(255, 255, 255, 0.2), transparent); }
+.bp-tc-tab.fresh .bp-tc-sh::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+  animation: bp-tc-sheen 1.5s 0.35s ease-out both;
+}
+@keyframes bp-tc-sheen { from { transform: translateX(-120%) skewX(-20deg); } to { transform: translateX(320%) skewX(-20deg); } }
+.bp-tc-led {
+  position: relative; width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: #7FE3D4;
+  box-shadow: 0 0 0 3px rgba(127, 227, 212, 0.2), 0 0 10px rgba(127, 227, 212, 0.9);
+}
+.bp-tc.danger .bp-tc-led, .bp-tc-band.danger .bp-tc-led { background: #FFD0D0; box-shadow: 0 0 0 3px rgba(255, 208, 208, 0.2); }
+.bp-tc-t { position: relative; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bp-tc-chev { position: relative; flex-shrink: 0; opacity: 0.85; transition: transform 0.2s; }
+/* beside the tab: pills on the page background */
+.bp-tc-rt { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: 1 1 auto; min-width: 0; margin: 0 0 6px 6px; }
+.bp-tc-fig, .bp-tc-chip {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; min-height: 26px; box-sizing: border-box; padding: 4px 12px;
+  border-radius: 9999px; background: var(--tc-card); white-space: nowrap;
+  box-shadow: 0 6px 14px -8px rgba(43, 79, 206, 0.7), 0 0 0 1px color-mix(in srgb, var(--tc-fig) 24%, transparent);
+}
+.bp-tc-fig { font-size: 14.5px; font-weight: 700; color: var(--tc-fig); }
+.bp-tc-fig small { font-size: 11.5px; font-weight: 500; color: var(--tc-dim); }
+.bp-tc-chip { font-size: 12px; font-weight: 600; color: var(--tc-ink); padding: 3px 10px; }
+.bp-tc-card { position: relative; border-top-left-radius: 0 !important; box-sizing: border-box; min-width: 0; }
+.bp-tc-card::before {
+  content: ""; position: absolute; left: 0; top: 0; right: 0; height: 2px; z-index: 1; pointer-events: none;
+  background: var(--tc-edge);
+}
+/* closed: the tab stands alone */
+.bp-tc.shut .bp-tc-tab { border-radius: 15px; }
+.bp-tc.shut .bp-tc-tab::after { display: none; }
+.bp-tc.shut .bp-tc-rt { margin-bottom: 5px; }
+/* the same tab inside a card */
+.bp-tc-band { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; min-width: 0; }
+.bp-tc-band::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--tc-edge); pointer-events: none; }
+.bp-tc-band .bp-tc-tab { height: 32px; font-size: 13.5px; margin-left: 0; }
+.bp-tc-band.first .bp-tc-tab { border-top-left-radius: 0; }
+.bp-tc-meta { align-self: center; min-width: 0; font-size: 12px; font-weight: 500; color: var(--tc-dim); text-align: right; padding-right: 16px; }
+@media (max-width: 480px) {
+  .bp-tc-tab { font-size: 14px; padding: 0 13px 0 11px; gap: 7px; }
+  .bp-tc-fig { font-size: 14px; padding: 4px 10px; }
+  .bp-tc-rt { gap: 6px; margin-left: 4px; }
+  /* a phone has no room for a switch and a figure beside the title: the title wins */
+  .bp-tc-rt.busy .bp-tc-fig { display: none; }
+  .bp-tc-fig small { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .bp-tc-tab.fresh .bp-tc-sh::after { animation: none; display: none; } .bp-tc-chev { transition: none; } }
+html[data-bp-still] .bp-tc-tab.fresh .bp-tc-sh::after { animation: none; display: none; }
+@media print { .bp-tc-tab.fresh .bp-tc-sh::after { display: none; } }
+
+/* One level under a glass tab: a lettered card (Costs A, B, C…) */
+.bp-ls-h { position: relative; display: flex; align-items: center; gap: 11px; padding: 11px 12px 10px 11px; }
+.bp-ls-h::after {
+  content: ""; position: absolute; left: 11px; right: 11px; bottom: 0; height: 1.5px; pointer-events: none;
+  background: linear-gradient(90deg, #3B6BF5, #10D0B7 45%, transparent);
+}
+html[data-brand="plaid"] .bp-ls-h::after { background: linear-gradient(90deg, #0B5CB8, #10D0B7 45%, transparent); }
+.bp-ls-disc {
+  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0;
+  font-size: 13px; font-weight: 700; color: #fff;
+  background: radial-gradient(circle at 32% 24%, #A9C1FF, #3B6BF5 46%, #1E3FA8);
+  box-shadow: 0 0 0 4px rgba(59, 107, 245, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 6px 12px -6px rgba(59, 107, 245, 0.9);
+}
+html[data-brand="plaid"] .bp-ls-disc { background: radial-gradient(circle at 32% 24%, #8FC2F5, #0B5CB8 46%, #0B2545); box-shadow: 0 0 0 4px rgba(11, 92, 184, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+.bp-ls-fig { font-size: 14.5px; font-weight: 700; padding: 3px 10px; border-radius: 9999px; white-space: nowrap; }
+
 /* A section's body the first time it comes on screen */
 .bp-rise { opacity: 0; transform: translateY(14px); }
 .bp-rise.in { opacity: 1; transform: none; transition: opacity 0.55s ease, transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1); }

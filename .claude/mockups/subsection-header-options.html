@@ -1,0 +1,245 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Subsection headers: four options, every card</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(../../public/fonts/inter-latin.woff2) format("woff2")}
+@font-face{font-family:'Geist Mono';font-style:normal;font-weight:100 900;font-display:swap;src:url(../../public/fonts/geist-mono-latin.woff2) format("woff2")}
+:root{
+  --blue:#3B6BF5;--aqua:#10D0B7;--navy:#0B2545;
+  --ground:#edf2f8;--gridl:rgba(59,107,245,.07);
+  --card:#fff;--ink:#0f1a2c;--t2:#4B5563;--t3:#6B7280;--sep:rgba(16,27,46,.10);
+  --inset:#f3f6fb;--ice:#eaf0fa;--inp:#eef3f9;--inpb:rgba(16,27,46,.16);
+  --green:#16a34a;--orange:#F59E0B;--violet:#7C5CF0;--slate:#94A3B8;--cyan:#0EA5B7;
+  --shadow:0 1px 4px rgba(16,27,46,.07),0 0 1px rgba(16,27,46,.08);
+  --lift:0 12px 28px -14px rgba(11,37,69,.38),0 2px 6px rgba(11,37,69,.07);
+  --navyg:radial-gradient(120% 180% at 0% 0%,#17407A 0%,#0B2545 45%,#081A33 100%);
+  --gridw:linear-gradient(rgba(255,255,255,.06) 1px,transparent 1px) 0 0/12px 12px,linear-gradient(90deg,rgba(255,255,255,.06) 1px,transparent 1px) 0 0/12px 12px;
+  --tabc:#0B2545;
+}
+body[data-theme=dark]{
+  --ground:#0a1120;--gridl:rgba(120,160,255,.06);
+  --card:#111a2c;--ink:#EAF0FA;--t2:#A9B4C6;--t3:#8391A7;--sep:rgba(255,255,255,.09);
+  --inset:#0d1526;--ice:#16233d;--inp:#18233a;--inpb:rgba(255,255,255,.14);--green:#4ade80;
+  --shadow:0 0 0 1px rgba(255,255,255,.07);
+  --lift:0 0 0 1px rgba(255,255,255,.09),0 12px 28px -14px rgba(0,0,0,.7);
+  --navyg:radial-gradient(120% 180% at 0% 0%,#2A56B0 0%,#1A3672 50%,#13264F 100%);
+  --tabc:#1A3672;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#e6ebf2;font-variant-numeric:tabular-nums}
+body[data-theme=dark]{background:#060b16}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;text-transform:uppercase;letter-spacing:.15em}
+svg{display:block}.ic{width:13px;height:13px}
+.board{padding:28px 32px 48px}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:22px;flex-wrap:wrap}
+.top h1{font-size:24px;letter-spacing:-.02em;margin:0 0 6px}
+.top p{color:var(--t2);margin:0;font-size:14px;max-width:920px;line-height:1.5}
+body[data-theme=dark] .top h1,body[data-theme=dark] .opt-h b{color:#fff}
+.seg{display:inline-flex;background:rgba(16,27,46,.08);border-radius:9999px;padding:3px}
+.seg button{border:0;background:none;font:inherit;font-size:13px;font-weight:600;padding:7px 14px;border-radius:9999px;color:var(--t2);cursor:pointer}
+.seg button.on{background:#fff;color:#0f1a2c;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+body[data-theme=dark] .seg{background:rgba(255,255,255,.08)}
+.opt{margin:0 0 44px}
+.opt-h{display:flex;align-items:baseline;gap:12px;margin:0 0 4px}
+.opt-h .k{font-family:'Geist Mono',monospace;font-size:12px;letter-spacing:.15em;color:var(--blue);font-weight:600}
+.opt-h b{font-size:19px;letter-spacing:-.01em}
+.opt-d{color:var(--t2);font-size:13.5px;margin:0 0 14px;max-width:1040px;line-height:1.5}
+.opt-row{display:flex;gap:24px;align-items:flex-start}
+.lab{font-family:'Geist Mono',monospace;font-size:10px;letter-spacing:.18em;color:var(--t3);margin:0 0 6px}
+.frame{border-radius:22px;overflow:hidden;background:
+  linear-gradient(var(--gridl) 1px,transparent 1px) 0 0/22px 22px,
+  linear-gradient(90deg,var(--gridl) 1px,transparent 1px) 0 0/22px 22px,var(--ground);
+  box-shadow:0 0 0 1px rgba(16,27,46,.1);padding:14px 16px 4px}
+.phone{width:390px;flex-shrink:0}
+.desk{flex:1;min-width:900px;max-width:1200px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.cap{display:flex;align-items:stretch;min-height:44px;border-radius:16px;overflow:hidden;color:#fff;background:var(--gridw),var(--navyg);margin:4px 0 12px;position:relative;box-shadow:0 6px 16px rgba(11,37,69,.18)}
+.cap::after{content:"";position:absolute;left:14px;bottom:0;width:180px;height:1.5px;background:linear-gradient(90deg,#6B9BFF,#10D0B7,transparent)}
+.cap .no{display:flex;flex-direction:column;justify-content:center;gap:2px;padding:0 10px 0 14px;border-right:1px solid rgba(255,255,255,.16)}
+.cap .no i{font-style:normal;font-size:7px;letter-spacing:.2em;color:rgba(255,255,255,.5);font-family:'Geist Mono',monospace}
+.cap .no b{font-size:13px;font-weight:600;font-family:'Geist Mono',monospace}
+.cap h2{margin:0;align-self:center;padding:0 12px;font-size:18px;letter-spacing:-.02em;flex:1}
+.cap .chev{display:flex;align-items:center;padding:0 14px;border-left:1px solid rgba(255,255,255,.16)}
+
+/* shared card body bits */
+.card{background:var(--card);border-radius:16px;overflow:hidden;margin-bottom:14px;box-shadow:var(--shadow)}
+.rows{padding:6px 16px 10px}
+.r{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;font-size:14px}
+.r .l{display:flex;align-items:center;gap:8px;color:var(--t2);min-width:0}
+.r .l .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.r .l i{font-style:normal;width:16px;height:16px;border-radius:50%;background:rgba(59,107,245,.12);color:var(--blue);font-size:10px;font-weight:700;display:grid;place-items:center}
+.r .v{font-weight:500;white-space:nowrap}
+.r .pin{margin-left:auto;margin-right:12px;padding:3px 12px;border-radius:9999px;background:var(--inp);border:1px solid var(--inpb);font-size:13px;min-width:74px;text-align:right}
+.tbl{padding:4px 16px 12px}
+.th,.tr{display:grid;grid-template-columns:1.6fr 1fr .8fr 1fr;gap:8px;align-items:center}
+.th{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);padding:8px 0;border-bottom:1px solid var(--sep)}
+.tr{font-size:13.5px;padding:9px 0;border-bottom:1px solid var(--sep)}
+.tr:last-child{border-bottom:0}
+.tr span:last-child,.th span:last-child{text-align:right}
+.tr b{font-weight:600}
+.tr .mut{color:var(--t2)}
+.sw{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.sw i{width:28px;height:16px;border-radius:9999px;background:rgba(16,27,46,.2);position:relative}
+body[data-theme=dark] .sw i{background:rgba(255,255,255,.22)}
+.sw i::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff}
+.inset{background:var(--inset);padding:10px}
+.ls{background:var(--card);border-radius:12px;overflow:hidden;box-shadow:var(--shadow);margin-bottom:10px}
+.ls:last-child{margin-bottom:0}
+.edit{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:4px 10px;border-radius:9999px;white-space:nowrap}
+
+/* ============ OPTION 1 · Title block ============ */
+.o1 .ch{display:flex;align-items:center;gap:10px;min-height:46px;padding:10px 14px 10px 16px;color:#fff;background:var(--gridw),var(--navyg);position:relative}
+.o1 .ch::after{content:"";position:absolute;left:16px;bottom:0;width:min(200px,60%);height:1.5px;background:linear-gradient(90deg,#6B9BFF,#10D0B7,transparent)}
+.o1 .ch .t{flex:1;min-width:0;font-size:15.5px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.o1 .ch .m{font-size:12.5px;color:rgba(255,255,255,.75);white-space:nowrap}
+.o1 .ch .f{font-size:16px;font-weight:700;white-space:nowrap}
+.o1 .ch .edit{color:#fff;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.06)}
+.o1 .ch .sw i{background:rgba(255,255,255,.25)}
+.o1 .lh{display:flex;align-items:center;gap:10px;padding:10px 14px 10px 11px;background:var(--ice);border-bottom:1px solid var(--sep)}
+.o1 .lh .chip{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff;background:var(--gridw),var(--navyg);flex-shrink:0}
+.o1 .lh .tt{flex:1;min-width:0;font-size:14px;font-weight:700}
+body:not([data-theme=dark]) .o1 .lh .tt{color:var(--navy)}
+.o1 .lh .edit{color:var(--t3);border:1px solid var(--sep);background:var(--card)}
+.o1 .lh .f{font-size:15px;font-weight:700}
+
+/* ============ OPTION 2 · Figure first ============ */
+.o2 .ch{padding:14px 16px 12px;border-bottom:1px solid var(--sep);position:relative}
+.o2 .ch::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:var(--c,var(--blue))}
+.o2 .ch .r1{display:flex;align-items:center;gap:10px;min-height:22px}
+.o2 .ch .t{flex:1;min-width:0;font-size:10.5px;font-weight:600;color:var(--t3);font-family:'Geist Mono',monospace;letter-spacing:.15em;text-transform:uppercase}
+.o2 .ch .edit{background:rgba(59,107,245,.1);color:var(--blue)}
+.o2 .ch .big{display:flex;align-items:baseline;gap:8px;margin-top:4px;flex-wrap:wrap}
+.o2 .ch .big b{font-size:26px;letter-spacing:-.03em;font-weight:700}
+.o2 .ch .big span{font-size:12.5px;color:var(--t3)}
+.o2 .ch .stack{display:flex;height:6px;border-radius:9999px;overflow:hidden;gap:2px;margin-top:10px}
+.o2 .ch .stack i{display:block;height:100%}
+.o2 .lh{display:flex;align-items:center;gap:12px;padding:11px 14px 10px 12px}
+.o2 .bub{width:32px;height:32px;border-radius:50%;border:2px solid var(--c);display:grid;place-items:center;font-weight:700;font-size:14px;color:var(--c);flex-shrink:0;position:relative;background:color-mix(in srgb,var(--c) 9%,var(--card))}
+.o2 .bub::after{content:"";position:absolute;right:-8px;top:50%;width:8px;height:2px;background:var(--c)}
+.o2 .lh .tt{flex:1;min-width:0}
+.o2 .lh .tt b{display:block;font-size:14px}
+.o2 .lh .tt small{display:block;font-size:11.5px;color:var(--t3);margin-top:2px}
+.o2 .lh .rt{text-align:right}
+.o2 .lh .rt b{display:block;font-size:15px}
+.o2 .lh .rt span{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:600;color:var(--t3);margin-top:3px}
+.o2 .share{height:3px;margin:0 14px;border-radius:9999px;background:var(--sep);overflow:hidden}
+.o2 .share i{display:block;height:100%;background:var(--c)}
+
+/* ============ OPTION 3 · Liquid glass ============ */
+.o3 .card{border-radius:20px;box-shadow:var(--lift)}
+.o3 .ch{margin:8px 8px 4px;border-radius:14px;display:flex;align-items:center;gap:10px;min-height:44px;padding:9px 10px 9px 14px;color:#fff;position:relative;overflow:hidden;
+  background:radial-gradient(140% 140% at 100% 0%,rgba(16,208,183,.35),transparent 55%),linear-gradient(135deg,#3B6BF5 0%,#2B4FCE 60%,#1d3aa6 100%);
+  box-shadow:0 8px 18px -10px rgba(43,79,206,.8),inset 0 1px 0 rgba(255,255,255,.35)}
+.o3 .ch::before{content:"";position:absolute;inset:0 0 50% 0;background:linear-gradient(rgba(255,255,255,.16),transparent);pointer-events:none}
+.o3 .ch .t{flex:1;min-width:0;font-size:15px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.o3 .ch .m{font-size:12.5px;color:rgba(255,255,255,.85);white-space:nowrap}
+.o3 .ch .f{font-size:14.5px;font-weight:700;padding:5px 11px;border-radius:9999px;background:rgba(255,255,255,.95);color:#1d3aa6;white-space:nowrap}
+.o3 .ch .edit{color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3)}
+.o3 .ch .sw i{background:rgba(255,255,255,.3)}
+.o3 .inset{background:transparent;padding:6px 8px 8px}
+.o3 .ls{border-radius:14px;box-shadow:0 0 0 1px var(--sep)}
+.o3 .lh{display:flex;align-items:center;gap:11px;padding:11px 12px 10px 11px;position:relative}
+.o3 .lh::after{content:"";position:absolute;left:11px;right:11px;bottom:0;height:1.5px;background:linear-gradient(90deg,var(--blue),var(--aqua) 45%,transparent)}
+.o3 .disc{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff;flex-shrink:0;background:radial-gradient(circle at 30% 25%,#8fb0ff,#3B6BF5 45%,#2B4FCE);box-shadow:0 0 0 4px rgba(59,107,245,.12)}
+.o3 .lh .tt{flex:1;min-width:0;font-size:14px;font-weight:700}
+.o3 .lh .edit{color:var(--t3);background:rgba(127,140,160,.12)}
+.o3 .lh .f{font-size:14.5px;font-weight:700;color:var(--blue);padding:3px 10px;border-radius:9999px;background:rgba(59,107,245,.1)}
+body[data-theme=dark] .o3 .lh .f{color:#8fb0ff}
+
+/* ============ OPTION 4 · Index tab ============ */
+.o4 .wrap{position:relative;padding-top:21px;margin-bottom:14px}
+.o4 .wrap .card{border-radius:0 16px 16px 16px;margin-bottom:0}
+.o4 .tabx{position:absolute;left:0;top:0;height:22px;max-width:75%;padding:0 12px;display:flex;align-items:center;gap:7px;border-radius:10px 10px 0 0;background:var(--gridw),var(--navyg);color:#fff;font-size:9.5px;white-space:nowrap}
+.o4 .tabx::after{content:"";position:absolute;right:-10px;bottom:0;width:10px;height:10px;background:radial-gradient(circle at 100% 0,transparent 10px,var(--tabc) 10.5px)}
+.o4 .ch{display:flex;align-items:center;gap:10px;min-height:48px;padding:11px 14px 10px 16px;border-bottom:1px solid var(--sep)}
+.o4 .ch .t{flex:1;min-width:0;font-size:16px;font-weight:700;letter-spacing:-.015em}
+.o4 .ch .m{font-size:12.5px;color:var(--t3);white-space:nowrap}
+.o4 .ch .f{font-size:17px;font-weight:700;white-space:nowrap}
+.o4 .ch .edit{color:var(--t2);border:1px solid var(--sep)}
+.o4 .idx{display:flex;gap:6px;padding:10px 16px;border-bottom:1px solid var(--sep);overflow-x:auto}
+.o4 .idx a{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;font-size:11.5px;font-weight:600;padding:4px 10px 4px 4px;border-radius:9999px;background:var(--inset);color:var(--t2);border:1px solid var(--sep)}
+.o4 .idx a i{font-style:normal;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:var(--tabc);color:#fff;font-size:10px}
+.o4 .lh{display:flex;align-items:center;gap:10px;padding:10px 14px 10px 12px;border-bottom:1px solid var(--sep)}
+.o4 .lh .k{width:24px;height:24px;border-radius:6px;border:1.5px solid var(--tabc);display:grid;place-items:center;font-weight:700;font-size:12px;flex-shrink:0;color:var(--tabc)}
+body[data-theme=dark] .o4 .lh .k{border-color:#6B9BFF;color:#8fb0ff}
+.o4 .lh .tt{flex:1;min-width:0;font-size:14px;font-weight:700}
+.o4 .lh .edit{color:var(--t3);border:1px solid var(--sep)}
+.o4 .lh .f{font-size:15px;font-weight:700}
+</style></head>
+<body>
+<div class="board">
+  <div class="top">
+    <div>
+      <h1>Subsection headers: four options, for every card</h1>
+      <p>One header for every subsection card: Payment Breakdown, Cash To Close Summary, Assets, Monthly Debts, Income, REO, Closing Costs, the refinance banners and Settings. Today each draws the same pale blue tint with 11px caps, so they melt into the graph paper. Each option is shown on four kinds of card: a breakdown, a summary, a table with a switch, and Closing Costs with its lettered A, B cards one level down. The navy Sheet cap stays level one.</p>
+    </div>
+    <div class="seg" id="mode"><button class="on" data-m="light">Light</button><button data-m="dark">Dark</button></div>
+  </div>
+  <div id="opts"></div>
+</div>
+<script>
+const LOCK='<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
+const CHEV='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg>';
+const f2=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const f0=n=>'$'+n.toLocaleString('en-US');
+
+const PAY=[['Principal & Interest',5647,'var(--blue)'],['Property Tax',1042,'var(--orange)'],['Insurance',150,'var(--violet)'],['Mortgage Insurance',440,'var(--cyan)']];
+const PAYT=PAY.reduce((s,r)=>s+r[1],0);
+const CTC=[['Down Payment',158250,'var(--blue)'],['Closing Costs',12812,'var(--cyan)'],['Prepaid Expenses',6785,'var(--violet)']];
+const CTCT=CTC.reduce((s,r)=>s+r[1],0);
+const DEBTS=[['Toyota Financial','Auto',612],['Chase Sapphire','Revolving',85],['Navient','Student',310]];
+const DEBTT=DEBTS.reduce((s,r)=>s+r[2],0);
+const SECS={
+  A:{t:'Origination Charges',hint:'Your lender',c:'var(--blue)',rows:[['Discount Points',0,'0'],['Origination Fee',0],['Administration Fee',795],['Lender Wire Fee',295],['Underwriting Fee',1250]]},
+  B:{t:'Services You Cannot Shop For',hint:'Lender picks the vendor',c:'var(--violet)',rows:[['Appraisal Fee',850],['Credit Report Fee',134],['Flood Certificate Fee',8],['Tax Service Fee',85],["Title – Lender's Policy",720]]},
+};
+for(const k in SECS)SECS[k].tot=SECS[k].rows.reduce((s,r)=>s+r[1],0);
+const CC=12812;
+
+const rowsHtml=list=>`<div class="rows">${list.map(r=>`<div class="r"><span class="l"><span class="dot" style="background:${r[2]}"></span>${r[0]}</span><span class="v">${f2(r[1])}</span></div>`).join('')}</div>`;
+const feeRows=s=>`<div class="rows">${s.rows.map(r=>`<div class="r"><span class="l">${r[0]} <i>i</i></span>${r[2]!=null?`<span class="pin">${r[2]} %</span>`:''}<span class="v">${f2(r[1])}</span></div>`).join('')}</div>`;
+const debtTable=()=>`<div class="tbl"><div class="th"><span>Creditor</span><span>Type</span><span>Owner</span><span>Payment</span></div>${DEBTS.map(d=>`<div class="tr"><b>${d[0]}</b><span class="mut">${d[1]}</span><span class="mut">Joint</span><span>${f0(d[2])}/mo</span></div>`).join('')}</div>`;
+const sw=`<span class="sw">Debt-free <i></i></span>`;
+
+const OPTS=[
+ {n:'Title block',d:'Every card opens on a small navy title block, a cousin of the Sheet cap: white title in sentence case, the card\'s figure on the right, the blue-to-aqua line of light under it. One level down (the A, B, C cards in Costs), an ice-blue band with a navy letter chip. Three clear steps everywhere: navy, ice, white. The closest match to the section headers we just shipped.',
+  head:o=>`<div class="ch"><span class="t">${o.t}</span>${o.meta?`<span class="m">${o.meta}</span>`:''}${o.act||''}${o.fig?`<span class="f">${o.fig}</span>`:''}</div>`,
+  letter:(k,ph)=>{const s=SECS[k];return `<div class="ls"><div class="lh"><span class="chip">${k}</span><span class="tt">${s.t}</span><span class="edit">${LOCK}${ph?'':'Edit'}</span><span class="f">${f2(s.tot)}</span></div>${feeRows(s)}</div>`}},
+ {n:'Figure first',d:'The header leads with the card\'s number: a small Geist Mono label, then the figure big (the payment, cash to close, debts a month), a colored edge, and on cards that add things up, one bar split by the pieces in their own colors. Lettered cards get a callout bubble in their color with a plain-English line ("Your lender"). The most informative and the most pizzazz; a card with no single figure gets the label alone.',
+  head:o=>`<div class="ch" style="--c:${o.c||'var(--blue)'}"><div class="r1"><span class="t">${o.t}</span>${o.act||''}</div>${o.fig?`<div class="big"><b>${o.fig}</b>${o.meta?`<span>${o.meta}</span>`:''}</div>`:''}${o.stack?`<div class="stack">${o.stack.map(p=>`<i style="width:${p[0]}%;background:${p[1]}"></i>`).join('')}</div>`:''}</div>`,
+  letter:(k,ph)=>{const s=SECS[k];const p=Math.round(s.tot/CC*100);return `<div class="ls" style="--c:${s.c}"><div class="lh"><span class="bub">${k}</span><span class="tt"><b>${s.t}</b><small>${s.hint} · ${p}% of closing costs</small></span><span class="rt"><b>${f2(s.tot)}</b><span>${LOCK}Edit</span></span></div><div class="share"><i style="width:${p}%"></i></div>${feeRows(s)}</div>`}},
+ {n:'Liquid glass',d:'A glossy Grange blue capsule floats inside the top of every card, an aqua glow in its corner and the figure in a white pill. Cards sit on a real shadow and lift off the graph paper. Lettered cards get a glowing blue letter disc, a blue-to-aqua hairline and the subtotal in a blue pill. The shiniest, and the most blue on the page.',
+  head:o=>`<div class="ch"><span class="t">${o.t}</span>${o.meta?`<span class="m">${o.meta}</span>`:''}${o.act||''}${o.fig?`<span class="f">${o.fig}</span>`:''}</div>`,
+  letter:(k,ph)=>{const s=SECS[k];return `<div class="ls"><div class="lh"><span class="disc">${k}</span><span class="tt">${s.t}</span><span class="edit">${LOCK}${ph?'':'Edit'}</span><span class="f">${f2(s.tot)}</span></div>${feeRows(s)}</div>`}},
+ {n:'Index tab',d:'Every card is a folder: a navy tab on top carries a short name in Geist Mono, and under it a big, plain title with the figure. A card that holds parts (Closing Costs) gets a row of index chips that jump to each part; the lettered cards get an outlined letter. Calm and very easy to scan down a long phone page.',
+  wrap:(o,inner)=>`<div class="wrap"><span class="tabx mono">${o.tab}</span>${inner}</div>`,
+  head:o=>`<div class="ch"><span class="t">${o.t}</span>${o.meta?`<span class="m">${o.meta}</span>`:''}${o.act||''}${o.fig?`<span class="f">${o.fig}</span>`:''}</div>${o.idx?`<div class="idx">${o.idx.map(x=>`<a><i>${x[0]}</i>${x[1]}</a>`).join('')}</div>`:''}`,
+  letter:(k,ph)=>{const s=SECS[k];return `<div class="ls"><div class="lh"><span class="k">${k}</span><span class="tt">${s.t}</span><span class="edit">${LOCK}${ph?'':'Edit'}</span><span class="f">${f2(s.tot)}</span></div>${feeRows(s)}</div>`}},
+];
+
+function cards(o,ph){
+  const C=(h,body)=>{const inner=`<div class="card">${o.head(h)}${body}</div>`;return o.wrap?o.wrap(h,inner):inner;};
+  const fig=o.n==='Figure first';
+  return {
+    pay:C({t:'Payment Breakdown',tab:'Payment',fig:f0(PAYT)+(fig?'':'/mo'),meta:fig?'a month':null,stack:PAY.map(r=>[r[1]/PAYT*100,r[2]])},rowsHtml(PAY)),
+    ctc:C({t:'Cash To Close Summary',tab:'Cash to close',fig:f0(CTCT),meta:fig?'due at closing':null,c:'var(--cyan)',stack:CTC.map(r=>[r[1]/CTCT*100,r[2]])},rowsHtml(CTC)),
+    debts:C({t:'Monthly Debts',tab:'Debts',fig:f0(DEBTT)+(fig?'':'/mo'),meta:fig?'a month · 3 accounts':(ph?null:'3 accounts'),act:sw,c:'var(--orange)'},debtTable()),
+    costs:C({t:'Closing Costs',tab:'Closing costs',fig:f2(CC),meta:fig?'1.2% of the price':null,act:`<span class="edit">${LOCK}Edit all</span>`,
+       stack:[[18,'var(--blue)'],[14,'var(--violet)'],[23,'var(--cyan)'],[10,'var(--orange)'],[35,'var(--slate)']],
+       idx:[['A','Lender'],['B',"Can't shop"],['C','Can shop'],['E','Taxes'],['H','Other']]},
+       `<div class="inset">${o.letter('A',ph)}${o.letter('B',ph)}</div>`),
+  };
+}
+const cap=(n,t)=>`<div class="cap"><div class="no"><i>SHEET</i><b>${n}</b></div><h2>${t}</h2><div class="chev">${CHEV}</div></div>`;
+document.getElementById('opts').innerHTML=OPTS.map((o,i)=>{
+  const p=cards(o,true),d=cards(o,false);
+  const phone=cap('02','Monthly Payment')+p.pay+p.ctc+cap('05','Costs')+p.costs+cap('07','Debts')+p.debts;
+  const desk=cap('02','Monthly Payment')+`<div class="two"><div>${d.pay}</div><div>${d.ctc}</div></div>`+cap('05','Costs')+`<div class="two"><div>${d.costs}</div><div>${cap('07','Debts')}${d.debts}</div></div>`;
+  return `<section class="opt o${i+1}"><div class="opt-h"><span class="k">OPTION ${i+1}</span><b>${o.n}</b></div><p class="opt-d">${o.d}</p>
+   <div class="opt-row"><div class="phone"><div class="lab">PHONE · 390</div><div class="frame">${phone}</div></div>
+   <div class="desk"><div class="lab">DESKTOP</div><div class="frame">${desk}</div></div></div></section>`;
+}).join('');
+document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#mode button').forEach(x=>x.classList.toggle('on',x===b));document.body.dataset.theme=b.dataset.m==='dark'?'dark':'';});
+if(location.hash==='#dark')document.querySelector('[data-m=dark]').click();
+</script>
+</body></html>

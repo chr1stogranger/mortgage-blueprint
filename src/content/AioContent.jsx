@@ -1,4 +1,5 @@
 import { useState } from "react";
+import TabCard from "../components/TabCard.jsx";
 import { FONT, MONO } from "../lib/fonts.js";
 import { useWidth } from "../lib/useWidth.js";
 import { normalizeAio, aioSpan, aioMaxLtv, aioUpfrontMi, AIO_RULES, AIO_TRENDS, AIO_FREQS, AIO_COMP_TERMS } from "../lib/aio.js";
@@ -67,13 +68,9 @@ function Row({ T, label, hint, children, wide }) {
 }
 function Panel({ T, Card, title, tag, children }) {
   return (
-    <Card pad="0px" style={{ overflow: "hidden" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, padding: "10px 16px", background: T.subHead, borderBottom: `1px solid ${T.subHeadBorder}` }}>
-        <span style={{ fontSize: 14, fontWeight: 700, color: T.subHeadText }}>{title}</span>
-        {tag ? <span style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.1em", textTransform: "uppercase", color: T.textTertiary }}>{tag}</span> : null}
-      </div>
-      <div style={{ marginTop: -1 }}>{children}</div>
-    </Card>
+    <TabCard T={T} title={title} chip={tag || null} style={{ background: T.card, borderRadius: 16, boxShadow: T.cardShadow, marginBottom: 12, overflow: "hidden" }}>
+      {children}
+    </TabCard>
   );
 }
 

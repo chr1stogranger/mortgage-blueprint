@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import TabCard from "../components/TabCard.jsx";
 import { FONT, MONO } from "../lib/fonts.js";
 import { useWidth } from "../lib/useWidth.js";
 import {
@@ -86,13 +87,9 @@ function makeUi(cx) {
       </div>
     ); };
     const Panel = ({ title, tag, children }) => { const { T, box, outBox, line, ro, Card } = cx.current; return (
-      <Card pad="0px" style={{ overflow: "hidden" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, padding: "10px 16px", background: T.subHead, borderBottom: `1px solid ${T.subHeadBorder}` }}>
-          <span style={{ fontSize: 14, fontWeight: 700, color: T.subHeadText }}>{title}</span>
-          {tag ? <span style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.1em", textTransform: "uppercase", color: T.textTertiary }}>{tag}</span> : null}
-        </div>
-        <div style={{ marginTop: -1 }}>{children}</div>
-      </Card>
+      <TabCard T={T} title={title} chip={tag || null} style={{ background: T.card, borderRadius: 16, boxShadow: T.cardShadow, marginBottom: 12, overflow: "hidden" }}>
+        {children}
+      </TabCard>
     ); };
     const Toggle = ({ value, options, onSet, aria }) => { const { T, box, outBox, line, ro, Card } = cx.current; return (
       <div role="group" aria-label={aria} style={{ display: "flex", gap: 6 }}>

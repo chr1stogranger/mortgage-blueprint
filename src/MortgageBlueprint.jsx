@@ -25,6 +25,7 @@ import { fixedAssessmentEstimate, CA_FIXED_ASSESSMENT_DEFAULT } from "./data/caF
 import VaResidualSummary from "./components/VaResidualSummary.jsx";
 import { DEFAULT_VA_RESIDUAL, buildVaResidualView, vaResidualPdfData } from "./lib/vaResidual.js";
 import React, { useState, useMemo, useRef, useEffect, useCallback, useId, Suspense } from "react";
+import TabCard, { TabBand } from "./components/TabCard.jsx";
 import { SharedOpenContext, sharedOpenValue } from "./lib/sharedOpen.js";
 import { lazyWithRetry } from "./lib/lazyWithRetry.js";
 import { CA_CITY_TAX_RATES, CA_CITY_NAMES, STATE_CITIES } from "./citiesData.js";
@@ -542,20 +543,16 @@ function Hero({ value, label, color, sub, small, light }) {
 function SetShell({ title, meta, tone, children }) {
  const c = tone === "danger" ? T.red : T.blue;
  return (
-  <div style={{ border: `1px solid ${tone === "danger" ? c + "40" : T.cardBorder}`, borderRadius: 14, background: T.card, marginTop: 18, marginBottom: 0, overflow: "hidden", breakInside: "avoid", display: "inline-block", width: "100%", boxSizing: "border-box" }}>
-   <div style={{ background: tone === "danger" ? `linear-gradient(135deg, ${c}18, ${c}0c)` : T.subHead, color: tone === "danger" ? c : T.subHeadText, borderBottom: `1px solid ${tone === "danger" ? c + "38" : T.subHeadBorder}`, padding: "10px 16px", fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", fontFamily: FONT, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-    <span>{title}</span>
-    {meta && <span style={{ fontSize: 11, opacity: 0.85, letterSpacing: 0.5, textTransform: "none", fontWeight: 600 }}>{meta}</span>}
-   </div>
-   <div style={{ padding: "4px 16px 14px" }}>{children}</div>
-  </div>
+  <TabCard T={T} title={title} chip={meta || null} tone={tone === "danger" ? "danger" : undefined}
+   wrapStyle={{ marginTop: 18, breakInside: "avoid", display: "inline-flex", width: "100%" }}
+   style={{ border: `1px solid ${tone === "danger" ? c + "40" : T.cardBorder}`, borderRadius: 14, background: T.card, overflow: "hidden" }}>
+   <div style={{ padding: "8px 16px 14px" }}>{children}</div>
+  </TabCard>
  );
 }
-// Sub-banner inside a SetShell body (full-bleed against its 16px padding).
+// Sub-heading inside a SetShell body (full-bleed against its 16px padding).
 function SetSub({ title }) {
- return (
-  <div style={{ margin: "14px -16px 12px", background: T.subFoot, borderTop: `1px solid ${T.subHeadBorder}`, borderBottom: `1px solid ${T.subHeadBorder}`, color: T.subHeadText, padding: "8px 16px", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", fontFamily: FONT }}>{title}</div>
- );
+ return <TabBand T={T} title={title} style={{ margin: "18px -16px 12px" }} />;
 }
 // One settings row: title + helper text on the left, control on the right,
 // hairline between rows (the Assets row rhythm).

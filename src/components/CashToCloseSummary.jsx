@@ -1,5 +1,6 @@
 import { FONT } from "../lib/fonts.js";
 import React from "react";
+import TabCard from "./TabCard.jsx";
 import { useShown, useCount } from "./Motion.jsx";
 
 
@@ -69,7 +70,7 @@ export default function CashToCloseSummary({
   const shownTotal = useCount(total, shown, 1100);
 
   const card = (
-    <div style={{
+    <TabCard T={T} title="Cash To Close Summary" style={{
       background: T.card,
       border: `1px solid ${T.cardBorder}`,
       borderRadius: 14,
@@ -78,24 +79,6 @@ export default function CashToCloseSummary({
       boxShadow: `0 0 0 1px ${ACCENT}10`,
       ...(stretch ? { flex: 1, display: "flex", flexDirection: "column" } : {}),
     }}>
-      {/* Header band */}
-      <div style={{
-        background: T.subHead,
-        borderBottom: `1px solid ${T.subHeadBorder}`,
-        padding: "12px 18px",
-      }}>
-        <div style={{
-          fontSize: 11,
-          fontWeight: 700,
-          color: T.subHeadText,
-          letterSpacing: "0.12em",
-          textTransform: "uppercase",
-          fontFamily: FONT,
-        }}>
-          Cash To Close Summary
-        </div>
-      </div>
-
       {/* Rows */}
       {/* Body — styled to match Payment Breakdown rows (no dividers, same
           label color/weight, gap between rows instead of borders). Flex-grows
@@ -173,7 +156,7 @@ export default function CashToCloseSummary({
       {/* Reserve matching Payment Breakdown's Advanced expander so the total
           bands align at rest. Transparent — nothing to show here. */}
       {stretch && footerReserve > 0 && <div aria-hidden="true" style={{ height: footerReserve }} />}
-    </div>
+    </TabCard>
   );
   if (!stretch || outsideReserve <= 0) return card;
   return (

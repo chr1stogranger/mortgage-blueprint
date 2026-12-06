@@ -2,6 +2,7 @@ import { FONT, MONO } from "../lib/fonts.js";
 import { washOn } from "../lib/onColor.js";
 import { todayLocal } from "../lib/today.js";
 import React, { useState, useMemo, useEffect, useRef, Fragment } from "react";
+import TabCard from "../components/TabCard.jsx";
 import { useSharedOpenMap } from "../lib/sharedOpen.js";
 import { ASSET_INCOME_PRESETS, computeAssetIncome, assetIncomePct, programDivisors } from "../lib/nonQm.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
@@ -1756,28 +1757,20 @@ export default function IncomeContent(props) {
           .split(/\s+/).filter(Boolean).map(w => w[0]).join("")
           .slice(0, 2).toUpperCase() || `B${n}`;
         return (
-          <div key={n} style={{
+          <TabCard key={n} T={T} title="Monthly Income"
+            figure={groups.length === 0 && otherMo === 0 ? "No income yet" : `${fmt(totalForBorrower)}/mo`}
+            sub={groups.length ? `${groups.length} ${groups.length === 1 ? "employer" : "employers"}` : null}
+            style={{
             border: `1px solid ${T.cardBorder}`, borderRadius: 14,
             overflow: "hidden", background: T.card, marginBottom: 16,
           }}>
-            {/* Slim per-borrower header (B4): initials disc in the
-                borrower accent, editable name, right-aligned subtotal.
-                No gradient fills — one separator line below. Hidden
-                entirely in 1-borrower scenarios (just rows). */}
-            {/* Blue banner — same container header as the Assets and
-                Monthly Debts tables. Multi-borrower scenarios add the
-                initials disc + editable name inline; single-borrower
-                scenarios just read "Income". */}
-            <div style={{
-              background: T.subHead,
-              color: T.subHeadText,
-              borderBottom: `1px solid ${T.subHeadBorder}`,
-              padding: showBorrowerHeaders ? "6px 10px 6px 16px" : "10px 16px",
-              fontFamily: FONT,
+            {/* The tab carries "Monthly Income" and the subtotal. With more than
+                one borrower, a slim row names whose income this card is. */}
+            {showBorrowerHeaders && (<div style={{
+              padding: "8px 10px 6px 16px", borderBottom: `1px solid ${T.separator}`, fontFamily: FONT,
               display: "flex", alignItems: "center", gap: 10, minHeight: 40, boxSizing: "border-box",
             }}>
-              <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", flexShrink: 0 }}>Monthly Income</span>
-              {showBorrowerHeaders ? (<>
+              <>
                 <div style={{
                   width: 24, height: 24, borderRadius: 9999, flexShrink: 0,
                   background: `${accent}24`, color: accent,
@@ -1798,13 +1791,8 @@ export default function IncomeContent(props) {
                     fontFamily: FONT,
                   }}
                 />
-              </>) : <div style={{ flex: 1 }} />}
+              </>
               <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.5, opacity: 0.85, whiteSpace: "nowrap", textTransform: "uppercase" }}>
-                  {groups.length === 0 && otherMo === 0
-                    ? "No income yet"
-                    : `${fmt(totalForBorrower)}/mo${groups.length ? ` · ${groups.length} ${groups.length === 1 ? "employer" : "employers"}` : ""}`}
-                </span>
                 {canRemove && showBorrowerHeaders && (
                   <button
                     type="button"
@@ -1843,7 +1831,7 @@ export default function IncomeContent(props) {
                   </button>
                 )}
               </div>
-            </div>
+            </div>)}
 
             {/* Empty state per borrower — full-width dashed bar
                 matching the '+ Add Debt' / '+ Add Property' pattern. */}
@@ -1913,7 +1901,7 @@ export default function IncomeContent(props) {
               }}
               T={T} ACCENT={ACCENT} isDesktop={isDesktop} borrowerNum={n} assetCtx={assetCtx}
             />
-          </div>
+          </TabCard>
         );
       })}
 

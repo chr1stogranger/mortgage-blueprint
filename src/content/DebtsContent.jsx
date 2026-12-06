@@ -1,5 +1,6 @@
 import { FONT } from "../lib/fonts.js";
 import React, { useState } from "react";
+import TabCard from "../components/TabCard.jsx";
 import CreditReportCard from "../components/CreditReportCard.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import AddLinkRow from "../components/AddLinkRow.jsx";
@@ -330,9 +331,6 @@ export default function DebtsContent(props) {
     </button>
   );
 
-  const bannerMeta = debtFree ? "No consumer debt"
-    : debts.length === 0 ? "No debts"
-    : `${fmt(totalMonthly)}/mo · ${debts.length} ${debts.length === 1 ? "account" : "accounts"}`;
 
   // Fannie 3.4 (MISMO XML) import — LO-only; null for borrowers / read-only.
   const importLink = openMismoImport ? (
@@ -421,23 +419,10 @@ export default function DebtsContent(props) {
     )}
 
     {/* ─── MONTHLY DEBTS — same container + banner as the Assets table ─── */}
-    <div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 14, overflow: "hidden", background: T.card, marginBottom: 16 }}>
-      <div style={{
-        background: T.subHead,
-        color: T.subHeadText,
-        borderBottom: `1px solid ${T.subHeadBorder}`,
-        padding: "10px 16px",
-        fontSize: 12, fontWeight: 700, letterSpacing: "0.08em",
-        textTransform: "uppercase", fontFamily: FONT,
-        display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap",
-      }}>
-        <span>Monthly Debts</span>
-        <span style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 11, letterSpacing: 0.5 }}>
-          <span style={{ opacity: 0.85 }}>{bannerMeta}</span>
-          {debtFreeSwitch}
-        </span>
-      </div>
-
+    <TabCard T={T} title="Monthly Debts" chip={debtFreeSwitch}
+      figure={debtFree ? null : debts.length === 0 ? "No debts" : `${fmt(totalMonthly)}/mo`}
+      sub={!debtFree && debts.length > 0 && isDesktop ? `${debts.length} ${debts.length === 1 ? "account" : "accounts"}` : null}
+      style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 14, overflow: "hidden", background: T.card, marginBottom: 16 }}>
       <div style={{ padding: isDesktop ? "12px 16px" : "12px" }}>
         {debtFree ? (
           <div style={{ padding: "18px 0", textAlign: "center" }}>
@@ -542,7 +527,7 @@ export default function DebtsContent(props) {
       {!debtFree && debts.length > 0 && (
         <AddLinkRow T={T} onClick={onAdd} label="Add debt" hint="a card, car, student loan or other monthly payment" wide={isDesktop} onImport={openMismoImport} />
       )}
-    </div>
+    </TabCard>
 
     <HouseholdRateCard T={T} isDesktop={isDesktop} fmt={fmt} info={calc.householdRate} Card={Card} />
 
