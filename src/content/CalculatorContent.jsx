@@ -994,12 +994,18 @@ export default function CalculatorContent(props) {
        )}
        {foot && <div style={{ marginTop: "auto", paddingTop: 10 }}><div style={{ borderTop: `1px solid ${T.separator}`, paddingTop: 8, display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", gap: "2px 8px", fontSize: 11.5, lineHeight: 1.4, color: T.textTertiary, fontFamily: FONT }}>{foot}</div></div>}
       </div>
-      <div data-field="get-rates" className={isPulse && isPulse("get-rates")} style={{ display: "flex", flexDirection: "column", justifyContent: "center", minWidth: 0, borderRadius: 10, containerType: fill ? "size" : "inline-size" }}>
+      <div data-field="get-rates" className={isPulse && isPulse("get-rates")} style={{ display: "flex", flexDirection: "column", justifyContent: "center", minWidth: 0, borderRadius: 10, containerType: "inline-size" }}>
        {/* A wide tile reads "30yr fixed ... 7.45%" on one line; a narrow one
            stacks the short name over the rate, as the old chips did. */}
-       <style>{`.bp-rate-grid { display: grid; gap: 7px; grid-auto-rows: minmax(48px, auto); grid-template-columns: repeat(2, minmax(0, 1fr)); } .bp-rate-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 5px 4px; } .bp-rate-tile .bp-rate-long { display: none; } .bp-rate-tile .bp-rate-name { font-size: 11px; } @container (min-width: 300px) { .bp-rate-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } } @container (min-width: 480px) { .bp-rate-tile { flex-direction: row; justify-content: space-between; gap: 8px; padding: 0 14px; } .bp-rate-tile .bp-rate-long { display: inline; } .bp-rate-tile .bp-rate-short { display: none; } .bp-rate-tile .bp-rate-name { font-size: 12.5px; } } .bp-rate-grid.fill { flex: 1; min-height: 0; grid-auto-rows: minmax(48px, 1fr); } @container (min-height: 210px) { .bp-rate-grid.fill { gap: 9px; } .bp-rate-grid.fill .bp-rate-tile { flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px; padding: 6px 16px; border-radius: 14px; } .bp-rate-grid.fill .bp-rate-tile .bp-rate-name { font-size: 13px; } .bp-rate-grid.fill .bp-rate-tile .bp-rate-fig { font-size: 23px !important; letter-spacing: -0.01em; } }`}</style>
+       <style>{`.bp-rate-grid { display: grid; gap: 7px; grid-auto-rows: minmax(48px, auto); grid-template-columns: repeat(2, minmax(0, 1fr)); } .bp-rate-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 5px 4px; } .bp-rate-tile .bp-rate-long { display: none; } .bp-rate-tile .bp-rate-name { font-size: 11px; } @container (min-width: 300px) { .bp-rate-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } } @container (min-width: 480px) { .bp-rate-tile { flex-direction: row; justify-content: space-between; gap: 8px; padding: 0 14px; } .bp-rate-tile .bp-rate-long { display: inline; } .bp-rate-tile .bp-rate-short { display: none; } .bp-rate-tile .bp-rate-name { font-size: 12.5px; } } .bp-rate-fillbox { flex: 1 1 auto; min-height: 103px; display: flex; flex-direction: column; container-type: size; } .bp-rate-grid.fill { flex: 1; min-height: 0; grid-auto-rows: minmax(48px, 1fr); } @container (min-height: 160px) { .bp-rate-grid.fill { gap: 9px; } .bp-rate-grid.fill .bp-rate-tile { flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px; padding: 6px 16px; border-radius: 14px; } .bp-rate-grid.fill .bp-rate-tile .bp-rate-name { font-size: 13px; } .bp-rate-grid.fill .bp-rate-tile .bp-rate-fig { font-size: 23px !important; letter-spacing: -0.01em; } }`}</style>
        {ratesHeader(8, false)}
+       {/* The tiles stretch inside their own box, which is never shorter than
+           two 48px rows. The panel itself is sized by its content, so the
+           source line always sits under the tiles: when the whole panel was
+           the size container, a short card (empty scenario) squeezed it and
+           the line landed on the second row. */}
        {ratesBody(tiles => (
+        <div className={fill ? "bp-rate-fillbox" : undefined}>
         <div className={`bp-rate-grid${fill ? " fill" : ""}`}>
          {tiles.map(({ label, r, est, isActive }) => (
           <button key={label} type="button" aria-pressed={isActive} onClick={(e) => { markTouched && markTouched("get-rates"); pickTile(label, r, null, est, e); }}
@@ -1009,6 +1015,7 @@ export default function CalculatorContent(props) {
            <span className="bp-rate-fig" style={{ fontSize: 15, fontWeight: 700, color: isActive ? T.blue : T.text, whiteSpace: "nowrap" }}>{fmtRate(r)}</span>
           </button>
          ))}
+        </div>
         </div>
        ))}
        {liveRates?.source && <div style={{ fontSize: 10.5, color: T.textTertiary, marginTop: 8, fontFamily: FONT }}>Source: {liveRates.source} · national averages, not priced to your credit or down payment</div>}
