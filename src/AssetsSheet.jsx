@@ -92,7 +92,7 @@ export default function AssetsSheet({
       )}
 
       {/* Reserve factors note */}
-      <Note>Reserve factors: Checking/Saving 100% · Stocks/Bonds 70% · Retirement 60% · Gift TBD</Note>
+      <Note label="Reserves · how they count">Reserve factors: Checking/Saving 100% · Stocks/Bonds 70% · Retirement 60% · Gift TBD</Note>
 
       {/* Auto-saved indicator */}
       <div style={{ textAlign: "center", marginTop: 8, marginBottom: 4 }}>

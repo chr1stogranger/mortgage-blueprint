@@ -482,7 +482,7 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
             </div>
           )}
           {decline && (Note
-            ? <Note color={T.red} style={{ marginBottom: 0 }}>{declineText}</Note>
+            ? <Note label="Income · declining" color={T.red} style={{ marginBottom: 0 }}>{declineText}</Note>
             : <div role="alert" style={{ borderLeft: `3px solid ${T.red}`, padding: "8px 12px", fontSize: 12, lineHeight: 1.5, color: T.textSecondary, fontFamily: FONT }}>{declineText}</div>)}
         </div>
 
@@ -1718,7 +1718,7 @@ export default function IncomeContent(props) {
     {/* HomeReady 3% down (not first-time buyer): qualifying income ≤ 80% AMI.
         Only income USED to qualify counts, so it can be trimmed. */}
     {calc?.homeReadyRelevant && Note && (
-      <Note color={calc.threePctPath === "homeready" ? T.green : T.orange}>
+      <Note label={calc.threePctPath === "homeready" ? "3% down · HomeReady" : "3% down · check"} color={calc.threePctPath === "homeready" ? T.green : T.orange}>
         {calc.threePctPath === "homeready"
           ? `HomeReady 3% down: qualifying income ${fmt(calc.qualifyingAnnual)}/yr is under the ${fmt(calc.homeReadyLimit)} limit (80% of area median income). `
           : `HomeReady 3% down needs qualifying income at or under ${fmt(calc.homeReadyLimit)}/yr (80% of area median income). Currently ${fmt(calc.qualifyingAnnual)}/yr. `}

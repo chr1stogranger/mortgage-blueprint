@@ -5256,9 +5256,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // A place link (?st=) gets the shared Note too.
  const placeScenarioOn = listing?.kind === "place" && !activeBorrower && listingScenarios.includes(scenarioName);
  const listingBannerEl = showListingBanner && placeScenarioOn
-  ? <Note color={T.blue} onDismiss={() => setListingDismissed(true)} style={{ margin: "4px 0 10px" }}>{placeNoteText(listing)}</Note>
+  ? <Note label="Place · set up" color={T.blue} onDismiss={() => setListingDismissed(true)} style={{ margin: "4px 0 10px" }}>{placeNoteText(listing)}</Note>
   : planActive
-  ? <Note color={T.blue} title={`Opened from ${planClientLabel(listing.client)}`} onDismiss={() => setListingDismissed(true)} style={{ margin: "4px 0 10px" }}>
+  ? <Note label="Your plan" color={T.blue} title={`Opened from ${planClientLabel(listing.client)}`} onDismiss={() => setListingDismissed(true)} style={{ margin: "4px 0 10px" }}>
      {/* Outside Chris's licensed states (data/licensing.js) the note never
          invites contact or a pre-approval for this property. */}
      {planLicensed(listing)
@@ -9763,7 +9763,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  {/* No statement: everything on this page is rebuilt from the original note
      (Refi Hunter Phase 2). Same label prints on the Summary PDF. */}
  {calc.refiFromStatement === false && (
-  <Note color={T.orange} title="Estimate" style={{ marginTop: 12, marginBottom: 0 }}
+  <Note label="Current loan" color={T.orange} title="Estimate" style={{ marginTop: 12, marginBottom: 0 }}
    action="Add the statement" onClick={() => { setRefiHasStatement(true); setTab("setup"); }}>
    The current loan is rebuilt from the original note, not read from a statement, so the balance and payment are approximate. The PDF says so too.
   </Note>
@@ -9997,7 +9997,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     );
    })()}
    {!(refiNewEscrowTax && refiNewEscrowIns) && (refiAnnualTax > 0 || refiAnnualIns > 0) && (
-    <Note color={T.orange} style={{ marginTop: 8 }}>No escrow: tax ({fmt(calc.refiCurMonthlyTax)}/mo) and insurance ({fmt(calc.refiCurMonthlyIns)}/mo) paid separately on both current and new loan. Total: {fmt(calc.refiCurMonthlyTax + calc.refiCurMonthlyIns)}/mo outside of your mortgage payment.</Note>
+    <Note label="Escrow · off" color={T.orange} style={{ marginTop: 8 }}>No escrow: tax ({fmt(calc.refiCurMonthlyTax)}/mo) and insurance ({fmt(calc.refiCurMonthlyIns)}/mo) paid separately on both current and new loan. Total: {fmt(calc.refiCurMonthlyTax + calc.refiCurMonthlyIns)}/mo outside of your mortgage payment.</Note>
    )}
   </Card>
  </Sec>}
@@ -10012,7 +10012,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    </div>
    <div style={{ borderTop: `2px solid ${T.separator}`, marginTop: 8, paddingTop: 8 }}>
     <MRow label="Interest Savings" value={fmt(calc.refiIntSavings)} color={calc.refiIntSavings > 0 ? T.green : T.red} bold />
-    {calc.refiIntSavings < 0 && <Note color={T.orange} style={{ marginTop: 6 }}>New loan pays more total interest. Often due to longer term or cash-out. Monthly savings may still justify it.</Note>}
+    {calc.refiIntSavings < 0 && <Note label="Total interest · higher" color={T.orange} style={{ marginTop: 6 }}>New loan pays more total interest. Often due to longer term or cash-out. Monthly savings may still justify it.</Note>}
    </div>
   </Card>
  </Sec>
@@ -10099,7 +10099,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  </Sec>}
  {!compact && <Sec title="">
   <Card style={{ background: T.pillBg }}>
-   <Note>Edit new loan on <strong>Calculator</strong> tab. Edit current loan on <strong>Setup</strong> tab. Closing costs on <strong>Costs</strong> tab.</Note>
+   <Note label="Where to edit">Edit new loan on <strong>Calculator</strong> tab. Edit current loan on <strong>Setup</strong> tab. Closing costs on <strong>Costs</strong> tab.</Note>
   </Card>
  </Sec>}
  </>); };
@@ -10149,7 +10149,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     <div><div style={{ fontSize: 11, color: T.textTertiary }}>New Rate</div><div style={{ fontSize: 20, fontWeight: 700, fontFamily: FONT, color: T.blue }}>{rate.toFixed(3)}%</div></div>
     <div><div style={{ fontSize: 11, color: T.textTertiary }}>Improvement</div><div style={{ fontSize: 20, fontWeight: 700, fontFamily: FONT, color: calc.refiRateDrop >= 0.5 ? T.green : T.red }}>{calc.refiRateDrop.toFixed(3)}%</div></div>
    </div>
-   <Note color={calc.refiTest1Pass ? T.green : T.orange}>A minimum 0.50% rate drop ensures enough savings to justify closing costs and reset the amortization clock.</Note>
+   <Note label="Rate drop · why" color={calc.refiTest1Pass ? T.green : T.orange}>A minimum 0.50% rate drop ensures enough savings to justify closing costs and reset the amortization clock.</Note>
   </Card>
  </Sec>
  <Sec title="Test 2: Breakeven">
@@ -10168,7 +10168,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      <div style={{ height: "100%", width: `${Math.min(100, (calc.refiBreakevenMonths / 24) * 100)}%`, background: calc.refiTest2Pass ? T.green : T.red, borderRadius: 99, transition: "width 0.5s" }} />
     </div>
    </div>}
-   <Note color={calc.refiTest2Pass ? T.green : T.orange}>Under 2 years means you recoup closing costs quickly. If you plan to stay shorter than the breakeven period, the refi doesn't pay for itself.</Note>
+   <Note label="Breakeven · why" color={calc.refiTest2Pass ? T.green : T.orange}>Under 2 years means you recoup closing costs quickly. If you plan to stay shorter than the breakeven period, the refi doesn't pay for itself.</Note>
   </Card>
  </Sec>
  <Sec title="Test 3: Accelerated Payoff">
@@ -10180,8 +10180,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      <div><div style={{ fontSize: 11, color: T.textTertiary }}>New + Extra</div><div style={{ fontSize: 18, fontWeight: 700, fontFamily: FONT, color: T.blue }}>{calc.refiAccelPayoff.newPayoffMos}<span style={{ fontSize: 12 }}> mos</span></div><div style={{ fontSize: 11, color: T.textTertiary }}>{(calc.refiAccelPayoff.newPayoffMos / 12).toFixed(1)} yrs</div></div>
      <div><div style={{ fontSize: 11, color: T.textTertiary }}>Faster By</div><div style={{ fontSize: 18, fontWeight: 700, fontFamily: FONT, color: calc.refiAccelPayoff.yearsFaster >= 1 ? T.green : T.red }}>{calc.refiAccelPayoff.yearsFaster.toFixed(1)}<span style={{ fontSize: 12 }}> yrs</span></div></div>
     </div>
-    <Note color={calc.refiTest3Pass ? T.green : T.orange}>{calc.refiTest3Pass ? "Reinvesting savings accelerates payoff by 1+ year. The refi creates real wealth." : "Savings don't accelerate payoff enough. Consider if other benefits (cash flow, dropping MI) still make it worthwhile."}</Note>
-   </> : <Note color={T.orange}>No monthly savings to reinvest. This test requires a lower P&I payment on the new loan.</Note>}
+    <Note label="Payoff · why" color={calc.refiTest3Pass ? T.green : T.orange}>{calc.refiTest3Pass ? "Reinvesting savings accelerates payoff by 1+ year. The refi creates real wealth." : "Savings don't accelerate payoff enough. Consider if other benefits (cash flow, dropping MI) still make it worthwhile."}</Note>
+   </> : <Note label="Payoff · no savings" color={T.orange}>No monthly savings to reinvest. This test requires a lower P&I payment on the new loan.</Note>}
   </Card>
  </Sec>
  <Card style={{ marginTop: 8, background: T.pillBg }}>
@@ -10755,13 +10755,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   } catch (e) { console.warn("[Blueprint] Keep PricePoint home failed:", e.message); setCloudSyncStatus("error"); setTimeout(() => setCloudSyncStatus(""), 3000); }
  };
  const ppFollowBannerEl = ppHome?.by ? (
-  <Note color={T.blue} title={`PricePoint scenario: ${ppHome.address}`} style={{ margin: "4px 0 10px" }} action={
+  <Note label="PricePoint · shown to you" color={T.blue} title={`PricePoint scenario: ${ppHome.address}`} style={{ margin: "4px 0 10px" }} action={
    ppCanKeep ? <button type="button" onClick={keepPpHome} style={{ background: T.cta || T.blue, color: "#fff", border: "none", borderRadius: 9999, padding: "7px 14px", fontSize: 12, fontWeight: 700, fontFamily: FONT, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }}>Keep this one</button> : null
   }>
    {ppHome.by} is showing you this home. Nothing here is saved to {scenarioName}{ppCanKeep ? " until you keep it" : ""}.
   </Note>
  ) : !ppPaneOpen || isRefi || scenarioReadOnly ? null : ppHome ? (
-  <Note color={T.blue} title={`PricePoint scenario: ${ppHome.address}`} style={{ margin: "4px 0 10px" }} action={
+  <Note label="PricePoint · following" color={T.blue} title={`PricePoint scenario: ${ppHome.address}`} style={{ margin: "4px 0 10px" }} action={
    <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
     {ppCanKeep && <button type="button" onClick={keepPpHome} style={{ background: T.cta || T.blue, color: "#fff", border: "none", borderRadius: 9999, padding: "7px 14px", fontSize: 12, fontWeight: 700, fontFamily: FONT, cursor: "pointer", whiteSpace: "nowrap" }}>Keep this one</button>}
     <button type="button" onClick={() => setPpFollow(false)} style={{ background: "none", color: T.textSecondary, border: `1px solid ${T.cardBorder}`, borderRadius: 9999, padding: "6px 12px", fontSize: 12, fontWeight: 600, fontFamily: FONT, cursor: "pointer", whiteSpace: "nowrap" }}>Stop following</button>
@@ -10770,7 +10770,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    A scratch copy that follows the home on the right, at your down payment percent. Nothing here is saved to {scenarioName} until you keep it.
   </Note>
  ) : !ppFollowOn ? (
-  <Note color={T.textTertiary} style={{ margin: "4px 0 10px" }} action={
+  <Note label="PricePoint · not following" color={T.textTertiary} style={{ margin: "4px 0 10px" }} action={
    <button type="button" onClick={() => setPpFollow(true)} style={{ background: "none", color: T.blue, border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "6px 12px", fontSize: 12, fontWeight: 700, fontFamily: FONT, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }}>Follow homes</button>
   }>
    PricePoint is open beside this Blueprint, but the calculator is not following the homes.
@@ -12169,7 +12169,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     {loEmail && <div style={{ fontSize: 12, color: T.textTertiary, marginBottom: 12, padding: "8px 12px", background: T.pillBg, borderRadius: 8 }}>
      BCC: {loEmail} <span style={{ fontSize: 11 }}>(you'll get a copy)</span>
     </div>}
-    {!loEmail && <Note color={T.orange}>Add your email in Settings → Team to auto-BCC yourself.</Note>}
+    {!loEmail && <Note label="Email · BCC" color={T.orange}>Add your email in Settings → Team to auto-BCC yourself.</Note>}
     {/* ── Static summary row: Email Summary + Save PDF ── */}
     <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
      <button onClick={() => { setShowEmailModal(false); handleEmailWorksheet(); }} style={{ flex: 1, padding: 16, background: T.cta || T.blue, border: "none", borderRadius: 14, color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: FONT, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
@@ -12373,7 +12373,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        note under the header, in the shared Note style. */}
    {scenarioReadOnly && !borrowerListEmpty && (
     <div style={{ padding: isDesktop ? "0 32px" : "0 20px", maxWidth: isDesktop ? "min(1600px, 92vw)" : "none", margin: isDesktop ? "0 auto 8px" : "0 0 8px" }}>
-     <Note strong style={{ marginTop: 8 }}>
+     <Note label="Scenario · locked" strong style={{ marginTop: 8 }}>
       <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
        <span style={{ display: "flex", flexShrink: 0, color: T.textSecondary }}><Icon name="lock" size={14} /></span>
        <span>View only. Your loan officer has locked this scenario.</span>

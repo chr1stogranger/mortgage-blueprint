@@ -337,7 +337,7 @@ export default function AssetsContent(props) {
           ]} />
 
         {flags.length > 0 && (
-          <Note color={T.orange}>
+          <Note label="Assets · documents" color={T.orange}>
             {flags.map((f, i) => (
               <div key={f.id} style={i > 0 ? { marginTop: 6 } : undefined}>
                 {f.trust && <><strong>{f.bank}</strong> is held in {f.trustName || "a trust (name not entered)"}: the lender will want the trust documents showing the borrower can draw on it. </>}
@@ -346,7 +346,7 @@ export default function AssetsContent(props) {
             ))}
           </Note>
         )}
-        <Note color={T.blue}>
+        <Note label="Reserves · how they count" color={T.blue}>
           {loanType === "Jumbo"
             ? "Jumbo: Reserves factor varies by account type. Checking/Saving 100%, Stocks/Bonds 70%, Retirement 60%, Gift 0%."
             : `${loanType}: All qualifying assets count at 100% toward reserves (Gift excluded).`}

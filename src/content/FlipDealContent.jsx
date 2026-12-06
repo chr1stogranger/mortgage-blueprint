@@ -224,12 +224,12 @@ export default function FlipDealContent({
   const conditionNotes = (groundUp || f.stalled) && Note ? (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
       {groundUp && (
-        <Note color={T.orange} title="This is ground-up construction, not a fix & flip">
+        <Note label="Deal type · check" color={T.orange} title="This is ground-up construction, not a fix & flip">
           With only a foundation or a vacant lot, lenders size it as ground-up: register it under the lender's construction program or it comes back ineligible. They want plans, permits, a general contractor package and a line-item budget, and some won't lend to a first-time builder.
         </Note>
       )}
       {f.stalled && (
-        <Note color={T.orange} title="Stalled construction">
+        <Note label="Deal type · check" color={T.orange} title="Stalled construction">
           Work someone started and stopped is its own risk: some lenders won't lend on it at all. Expect questions on why it stopped, liens from unpaid trades, and whether the permits are still open.
         </Note>
       )}
@@ -519,7 +519,7 @@ export default function FlipDealContent({
       )}
       {sowT.flags.length > 0 && Note && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "10px 16px 14px" }}>
-          {sowT.flags.map((x) => <Note key={x.key} color={x.tone === "orange" ? T.orange : T.blue}>{x.text}</Note>)}
+          {sowT.flags.map((x) => <Note label={x.tone === "orange" ? "Budget · check" : "Budget · note"} key={x.key} color={x.tone === "orange" ? T.orange : T.blue}>{x.text}</Note>)}
         </div>
       )}
       {!sowT.count && (

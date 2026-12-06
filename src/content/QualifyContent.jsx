@@ -515,7 +515,7 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
   // 1st + HELOC qualify differently, so it stays out rather than mislead.
   const dtiLoan = calc.qualMethod === "dti" && loanType !== "HELOC";
   const body = !dtiLoan ? (
-   <Note color={T.blue} title="What Can I Qualify For? works on DTI loans" style={{ marginTop: 0 }}>
+   <Note label="Not for this loan type" color={T.blue} title="What Can I Qualify For? works on DTI loans" style={{ marginTop: 0 }}>
     {calc.qualMethod === "dscr" ? "DSCR qualifies on the property's rent. Raise the rent or lower the loan to move the ratio."
      : calc.qualMethod === "assets" ? "Asset Qualifier qualifies on your accounts. The program table shows how much room each lender leaves."
      : "A 1st + HELOC splits the loan in two. Switch to Conventional to solve for a max price."}
@@ -545,7 +545,7 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
    // "Add income to see DTI" prompt) instead of the debts-exceed warning.
    if (!solved.ok && solved.reason === "no-income") return (
     <div onClick={() => setTab("income")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer" }}>
-     <Note color={T.orange} title="Add income to see what you qualify for" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Income tab</Note>
+     <Note label="Qualify · needs income" color={T.orange} title="Add income to see what you qualify for" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Income tab</Note>
     </div>
    );
    if (!solved.ok && solved.reason === "debts-exceed") return <Card style={{ marginBottom: 0 }}><div style={{ textAlign: "center", padding: 20, color: T.red, fontWeight: 600 }}>Your debts exceed your target DTI at this income level. Reduce debts or increase income.</div></Card>;
@@ -553,7 +553,7 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
    // read "You qualify up to $0" (Chris 2026-12-04).
    if ((!solved.ok || !(solved.maxPrice > 0)) && !(affordDown > 0)) return (
     <div onClick={() => setTab("assets")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer" }}>
-     <Note color={T.orange} title="Add cash for closing to see what you qualify for" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Assets tab</Note>
+     <Note label="Qualify · needs cash" color={T.orange} title="Add cash for closing to see what you qualify for" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Assets tab</Note>
     </div>
    );
    if (!solved.ok) return <Card style={{ marginBottom: 0 }}><div style={{ textAlign: "center", padding: 20, color: T.red, fontWeight: 600 }}>{fmt(affordDown)} for closing doesn't cover the minimum down payment plus closing costs at any workable price.</div></Card>;
@@ -898,7 +898,7 @@ export default function QualifyContent(props) {
    )}
    {calc.qualMethod === "dti" && calc.qualifyingIncome <= 0 && (
     <div data-field="qualify-needs-income" className={isPulse("qualify-needs-income")} onClick={() => setTab("income")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer" }}>
-     <Note color={T.orange} title="Add income to see DTI" style={{ marginTop: 0, marginBottom: 12 }}>{isDesktop ? "Click" : "Tap"} to go to the Income tab</Note>
+     <Note label="DTI · needs income" color={T.orange} title="Add income to see DTI" style={{ marginTop: 0, marginBottom: 12 }}>{isDesktop ? "Click" : "Tap"} to go to the Income tab</Note>
     </div>
    )}
   </div>

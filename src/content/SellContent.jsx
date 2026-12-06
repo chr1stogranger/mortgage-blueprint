@@ -138,7 +138,7 @@ export default function SellContent(props) {
     <MRow label="Gross Gain" value={fmt(calc.sellGrossGain)} bold />
     {calc.sellExclusionLimit > 0 && <MRow label={`Exclusion (${married === "MFJ" ? "MFJ" : married === "MFS" ? "MFS" : "Single/HOH"})`} value={`-${fmt(calc.sellExclusionLimit)}`} sub={`Primary res ${sellYearsOwned}+ yrs`} />}
     <MRow label="Taxable Gain" value={fmt(calc.sellTaxableGain)} bold />
-    {calc.sellTaxableGain === 0 && calc.sellGrossGain > 0 && <Note color={T.green}>Entire gain excluded under IRC §121. No federal capital gains tax owed.</Note>}
+    {calc.sellTaxableGain === 0 && calc.sellGrossGain > 0 && <Note label="Capital gains · excluded" color={T.green}>Entire gain excluded under IRC §121. No federal capital gains tax owed.</Note>}
     {calc.sellTaxableGain > 0 && <>
      <div style={{ ...overline, marginTop: 14 }}>How the tax is figured</div>
      <MRow label="Holding Period" value={<span style={{ whiteSpace: "nowrap" }}>{calc.sellIsLongTerm ? `${sellYearsOwned} yrs (Long-Term)` : `${sellYearsOwned} yr (Short-Term)`}</span>} sub={calc.sellIsLongTerm ? "Favorable LTCG rates" : "Taxed as ordinary income"} />
@@ -155,7 +155,7 @@ export default function SellContent(props) {
   <div style={{ ...ledgerRow, borderBottom: "none", minHeight: 0, padding: "16px 0 4px", alignItems: "baseline" }}>
    <span style={sign}>=</span><span style={{ fontSize: 16, fontWeight: 700 }}>Net After Tax</span><span style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.03em", color: netColor }}>{fmt(net)}</span>
   </div>
-  {calc.sellTaxableGain > 0 && <Note color={T.orange}>This is an estimate only, not tax advice. Consult a CPA for your specific situation. Depreciation recapture, installment sales, 1031 exchanges, and AMT may apply.</Note>}
+  {calc.sellTaxableGain > 0 && <Note label="Estimate · not tax advice" color={T.orange}>This is an estimate only, not tax advice. Consult a CPA for your specific situation. Depreciation recapture, installment sales, 1031 exchanges, and AMT may apply.</Note>}
  </Card>
 
  {/* RIGHT: the inputs */}

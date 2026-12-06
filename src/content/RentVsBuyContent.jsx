@@ -28,7 +28,7 @@ export default function RentVsBuyContent(props) {
    <Inp label="Current Monthly Rent" value={rbCurrentRent} onChange={setRbCurrentRent} />
    <Inp label="Annual Rent Increase" value={rbRentGrowth} onChange={setRbRentGrowth} prefix="" suffix="%" />
    <Inp label="Investment Return (if renting)" value={rbInvestReturn} onChange={setRbInvestReturn} prefix="" suffix="%" max={100} />
-   <Note>If you rent, your down payment + closing costs ({fmt(calc.cashToClose)}) could be invested at {rbInvestReturn}% instead.</Note>
+   <Note label="Renting · opportunity cost">If you rent, your down payment + closing costs ({fmt(calc.cashToClose)}) could be invested at {rbInvestReturn}% instead.</Note>
   </Card>
  </Sec>
  <Sec title="Monthly Cost Comparison">
@@ -50,7 +50,7 @@ export default function RentVsBuyContent(props) {
     <MRow label="True Net Cost of Renting" value={fmt(rbCurrentRent)} bold />
    </div>
    {calc.netPostSaleExpense < rbCurrentRent && (
-    <Note color={T.green}>When you factor in tax savings, equity, and appreciation, buying is actually <strong>cheaper</strong> than renting!</Note>
+    <Note label="Buying · ahead" color={T.green}>When you factor in tax savings, equity, and appreciation, buying is actually <strong>cheaper</strong> than renting!</Note>
    )}
   </Card>
  </Sec>

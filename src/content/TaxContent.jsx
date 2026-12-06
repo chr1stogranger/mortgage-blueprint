@@ -267,7 +267,7 @@ export default function TaxContent(props) {
      hasStateIncomeTax && { label: taxState, value: Math.max(0, calc.stateSavings || 0) },
     ] : []).filter(Boolean)} />;
   })()}
-  <Note>Estimates only, for planning. Assumes W2-type income, no AMT, and no California mental health tax on taxable income over $1M. Federal figures are 2026 (IRS Rev. Proc. 2025-32){calc.stateTaxYear ? `; ${taxState} figures are ${calc.stateTaxYear}, the latest published` : ""}. Confirm with your CPA.</Note>
+  <Note label="Estimates · assumptions">Estimates only, for planning. Assumes W2-type income, no AMT, and no California mental health tax on taxable income over $1M. Federal figures are 2026 (IRS Rev. Proc. 2025-32){calc.stateTaxYear ? `; ${taxState} figures are ${calc.stateTaxYear}, the latest published` : ""}. Confirm with your CPA.</Note>
 
   {/* 2. Educational example: how write-offs work (hardcoded teaching numbers) */}
   <Rise><Sec title="Example: How Tax Write-offs Work">
@@ -314,8 +314,8 @@ export default function TaxContent(props) {
      <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700, color: T.green }}>{fmt(calc.fedItemized)}</span>
      <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700, color: T.green }}>{fmt(calc.stateItemized)}</span>
     </div>
-    {calc.deductibleLoanPct < 1 && <Note color={T.orange}>Federal mortgage interest limited to first {married === "MFS" ? "$375K" : "$750K"} of loan balance. Your loan ({fmt(calc.loan)}) exceeds this: only {(calc.deductibleLoanPct * 100).toFixed(1)}% of interest is federally deductible.</Note>}
-    {saltIsCapped && <Note color={T.orange}>Your SALT bucket ({fmt(calc.saltUncapped)}) exceeds the federal cap. Only {fmt(calc.fedSalt)} counts federally{calc.fedPropTax <= 0 ? ", and state income tax alone fills it, so your property tax adds no federal deduction" : ""}. {taxState} still allows the full property tax.</Note>}
+    {calc.deductibleLoanPct < 1 && <Note label="Mortgage interest · capped" color={T.orange}>Federal mortgage interest limited to first {married === "MFS" ? "$375K" : "$750K"} of loan balance. Your loan ({fmt(calc.loan)}) exceeds this: only {(calc.deductibleLoanPct * 100).toFixed(1)}% of interest is federally deductible.</Note>}
+    {saltIsCapped && <Note label="SALT · capped" color={T.orange}>Your SALT bucket ({fmt(calc.saltUncapped)}) exceeds the federal cap. Only {fmt(calc.fedSalt)} counts federally{calc.fedPropTax <= 0 ? ", and state income tax alone fills it, so your property tax adds no federal deduction" : ""}. {taxState} still allows the full property tax.</Note>}
     {/* The two federal caps as meters: how much of each is used, and what
         spills past it. */}
     <div style={{ display: "grid", gridTemplateColumns: wide ? "1fr 1fr" : "1fr", gap: wide ? 28 : 18, marginTop: 16, paddingTop: 16, borderTop: `1px solid ${T.separator}` }}>
@@ -411,7 +411,7 @@ export default function TaxContent(props) {
    </Sec></Rise>
   ) : (
    <div data-field="tax-needs-income" className={isPulse("tax-needs-income")} onClick={() => setTab("income")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer", marginTop: 16 }}>
-    <Note color={T.orange} title="Add income to see tax savings" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Income tab</Note>
+    <Note label="Tax savings · needs income" color={T.orange} title="Add income to see tax savings" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Income tab</Note>
    </div>
   )}
 
@@ -516,7 +516,7 @@ export default function TaxContent(props) {
          NOT apply when you occupy one unit and rent a separate one — your unit
          isn't personal use of the rental unit. §469 is what actually limits the
          loss, and it's covered above. (Corrected 2026-07-21.) */}
-     <Note color={T.orange}>
+     <Note label="Units · confirm with your CPA" color={T.orange}>
       Each unit is normally its own dwelling unit, so occupying one doesn&rsquo;t trigger the §280A vacation-home limits, but that turns on the units being genuinely separate, and depreciation is recaptured on sale. Have your CPA confirm the allocation method and the unit treatment before filing.
      </Note>
     </Card>

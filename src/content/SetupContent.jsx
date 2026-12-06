@@ -436,7 +436,7 @@ export default function SetupContent(props) {
       </div>
      )}
      {propertyZip && propertyZip.length === 5 && (!zipKnown || (!city && !propertyCounty)) && (
-      <Note color={T.orange} style={{ flex: 1, marginTop: 0, marginBottom: 2, boxShadow: "none" }}>ZIP not in lookup. Fill manually below.</Note>
+      <Note label="ZIP · not found" color={T.orange} style={{ flex: 1, marginTop: 0, marginBottom: 2, boxShadow: "none" }}>ZIP not in lookup. Fill manually below.</Note>
      )}
     </div>
     )}
@@ -676,7 +676,7 @@ export default function SetupContent(props) {
         Start Rate (Christo 2026-11-24); only the "no" fallback stays here. */}
     {refiHasMaturity === "no" && (
      <div style={{ marginBottom: 12 }}>
-      <Note color={T.blue}>We can look up the original loan amount and funded date and work backwards.</Note>
+      <Note label="Current loan · lookup" color={T.blue}>We can look up the original loan amount and funded date and work backwards.</Note>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
        <Inp label="Loan Amount" value={refiOriginalAmount} onChange={setRefiOriginalAmount} sm
         tip="The original note amount, from the property profile or the recorded deed of trust." />
@@ -798,7 +798,7 @@ export default function SetupContent(props) {
       </div>
      )}
      {refiSecondBalance > 0 && calc.refiEffBalance > 0 && (
-      <Note color={T.blue}>
+      <Note label="Liens · blended" color={T.blue}>
        Together that's {fmt(calc.refiEffBalance + calc.refiSecondBal + (calc.refiThirdBal || 0))} at a blended{" "}
        <strong>{calc.refiBlendedRate.toFixed(3)}%</strong>
        {refiSecondPlan === "payoff"
@@ -1118,7 +1118,7 @@ export default function SetupContent(props) {
 
  {/* Compare hint: solid card like every other note (Christo 2026-10-12: no see-through alerts). */}
  {showCompareHint && scenarioList.length > 1 && (
-  <Note color={T.green} title="Compare tab available" style={{ marginTop: 0, marginBottom: 12 }}
+  <Note label="Compare · ready" color={T.green} title="Compare tab available" style={{ marginTop: 0, marginBottom: 12 }}
    onDismiss={() => setShowCompareHint(false)}
    action={<button onClick={() => { setTab("compare"); setShowCompareHint(false); }} style={{ flexShrink: 0, background: T.green, color: "#FFF", border: "none", borderRadius: 9999, padding: "7px 14px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Compare</button>}>
    You have {scenarioList.length} loan options. View them side-by-side.
@@ -1523,7 +1523,7 @@ export default function SetupContent(props) {
  )}
  {/* Refi: nudge to fill in loan details if base setup is done but refi fields are empty */}
  {isRefi && !isTabFieldsComplete("setup") && propertyZip.length >= 5 && creditScore > 0 && (
-  <Note color={T.orange} title="Fill in the current loan details below" style={{ margin: "12px 0" }}>Setup completes once the current loan is entered.</Note>
+  <Note label="Setup · current loan" color={T.orange} title="Fill in the current loan details below" style={{ margin: "12px 0" }}>Setup completes once the current loan is entered.</Note>
  )}
 
  {/* ── Refi Sections (when applicable) ──
@@ -1987,7 +1987,7 @@ export default function SetupContent(props) {
        Explanation of Amount Due (Christo 2026-08-04). */}
    {!rlStatement && refiMiNode}
    {!calc.refiFromStatement && (
-    <Note color={T.orange}>
+    <Note label="Balance · estimate" color={T.orange}>
      No statement, so the balance below is reconstructed from the closing date and rate. Everything it
      depends on (extra principal, an ARM that adjusted, a past modification) moves it. A statement
      replaces the estimate outright.
@@ -2086,7 +2086,7 @@ export default function SetupContent(props) {
      </div>
     );
    })()}
-   {!refiClosedDate && !refiCurrentBalance && <Note color={T.orange}>Enter the close date above and we'll estimate the balance, or enter the statement balance directly.</Note>}
+   {!refiClosedDate && !refiCurrentBalance && <Note label="Balance · needed" color={T.orange}>Enter the close date above and we'll estimate the balance, or enter the statement balance directly.</Note>}
    {!refiClosedDate && (
     <div className={rlStatement ? "rl-cq" : undefined}><div className={rlStatement ? "rl-g2" : undefined}>
      <Inp label="Remaining Months (manual)" value={refiRemainingMonths} onChange={setRefiRemainingMonths} prefix="" suffix="mos" />
@@ -2148,7 +2148,7 @@ export default function SetupContent(props) {
    {/* The honest exit — they may not need a refinance at all. PMI cancels off
        the FIRST lien's LTV, so a second doesn't block it. */}
    {calc.refiPmiDropEligible && (
-    <Note color={T.green} title="They may not need a refinance" style={{ marginTop: 0, marginBottom: 12 }}>
+    <Note label="Refinance · check" color={T.green} title="They may not need a refinance" style={{ marginTop: 0, marginBottom: 12 }}>
      The balance is {((calc.refiEffBalance / refiHomeValue) * 100).toFixed(1)}% of value and they're still paying{" "}
      {fmt(refiCurrentMI)}/mo in mortgage insurance. They can likely request cancellation from the servicer,
      worth {fmt(refiCurrentMI * 12)} a year with no closing costs and no new loan.
@@ -2252,7 +2252,7 @@ export default function SetupContent(props) {
      return (
       <div style={{ background: `${T.blue}08`, border: `1px solid ${T.blue}22`, borderRadius: 12, padding: "10px 12px", marginBottom: 12 }}>
        {debtFree ? (
-        <Note color={T.orange}>The Credit & Debts tab says debt-free. Turn that off there to consolidate debts here.</Note>
+        <Note label="Debts · debt-free" color={T.orange}>The Credit & Debts tab says debt-free. Turn that off there to consolidate debts here.</Note>
        ) : (<>
         <div style={{ fontSize: 11, color: T.textTertiary, lineHeight: 1.5, marginBottom: consumerDebts.length ? 8 : 4 }}>
          Balance, rate and payment drive the consolidation math. The balance rolls into the new loan, the payment joins the savings. These are the same debts as the Credit & Debts tab.
@@ -2297,7 +2297,7 @@ export default function SetupContent(props) {
        note instead of sitting there dead (Christo 2026-08-04). */}
    {refiPurpose === "Cash-Out" && (
     Math.abs((calc.refiNewLoanAmt || 0) - (calc.refiAutoLoanAmt || 0)) > 1
-     ? <Note color={T.blue}>New Loan Amount is set manually on the payment section, so the cash out falls out of the difference. See Estimated Cash Out under Net Cash Out.</Note>
+     ? <Note label="Cash out · how it's set" color={T.blue}>New Loan Amount is set manually on the payment section, so the cash out falls out of the difference. See Estimated Cash Out under Net Cash Out.</Note>
      : <Inp label="Cash Out Amount" value={refiCashOut} onChange={setRefiCashOut}
         tip="Cash in hand on top of the payoffs (including any debts being consolidated). Setting New Loan Amount manually replaces this." />
    )}

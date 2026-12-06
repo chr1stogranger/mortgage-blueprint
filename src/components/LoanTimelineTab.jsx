@@ -228,9 +228,9 @@ export default function LoanTimelineTab({ T, isDesktop, isBorrower, liveLoan, cl
             </Sec>
           )}
           <div style={{ marginTop: keyDates.length ? 0 : 20 }}>
-            <Note>Dates marked target are estimates and can move. This page updates from the same file your loan officer works in.</Note>
+            <Note label="Dates · targets">Dates marked target are estimates and can move. This page updates from the same file your loan officer works in.</Note>
             {!isBorrower && (
-              <Note title="This is what your client sees"
+              <Note label="Preview" title="This is what your client sees"
                 action={<a href="https://ops.realstack.app/#live" target="_blank" rel="noopener noreferrer" style={{ flexShrink: 0, padding: "8px 14px", borderRadius: 9999, background: T.pillBg, color: T.text, fontSize: 13, fontWeight: 600, fontFamily: FONT, textDecoration: "none" }}>Open Ops</a>}>
                 Internal steps stay in Ops. Change a step or a date on the loan's Timeline tab there and it shows here after the next sync.
               </Note>

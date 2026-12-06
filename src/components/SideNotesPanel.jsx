@@ -577,7 +577,7 @@ export default function SideNotesPanel({
    </Row>
    {dates.lockShort > 0 && Note && (
     <div style={{ padding: "8px 12px 2px" }}>
-     <Note color={T.orange} title="The lock runs out before closing" style={{ marginBottom: 0 }}>
+     <Note label="Rate lock · short" color={T.orange} title="The lock runs out before closing" style={{ marginBottom: 0 }}>
       It expires {dates.lockShort} day{dates.lockShort === 1 ? "" : "s"} before {isRefi ? "closing" : "close of escrow"}. Extend the lock or move closing up.
      </Note>
     </div>

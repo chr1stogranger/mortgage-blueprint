@@ -1140,7 +1140,7 @@ export default function CalculatorContent(props) {
          </div>
         );
        })()}
-       {calc.refiEffBalance <= 0 && <Note color={T.orange}>Enter your current loan details in Setup to see balance & equity here.</Note>}
+       {calc.refiEffBalance <= 0 && <Note label="Equity · needs setup" color={T.orange}>Enter your current loan details in Setup to see balance & equity here.</Note>}
       </>) : (<>
       {/* Even split on phones (Christo 2026-10-01): dollar-mode down payments
           need the room too. minmax(0, …) keeps content from skewing it. */}
@@ -2394,7 +2394,7 @@ export default function CalculatorContent(props) {
           {bd && (
            <>
             {clamped && (
-             <Note color={T.orange} style={{ marginTop: 0, marginBottom: 8, boxShadow: "none" }}>The note rate is lower than the buydown reduction. Early-year rates are clamped at 0%. Double-check this structure with the lender.</Note>
+             <Note label="Buydown · check" color={T.orange} style={{ marginTop: 0, marginBottom: 8, boxShadow: "none" }}>The note rate is lower than the buydown reduction. Early-year rates are clamped at 0%. Double-check this structure with the lender.</Note>
             )}
             {/* Year table — dense data, solid card (not glass) */}
             <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: "8px 12px" }}>

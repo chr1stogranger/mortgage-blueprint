@@ -492,7 +492,7 @@ export default function ReoContent(props) {
               rows: [["Rental income", `${fmt(totalRent)}/mo`], ["Expenses (PITIA + HELOC)", `${fmt(totals.expenses)}/mo`]],
               total: { key: "Net cash flow", value: `${fmt(totals.net)}/mo`, tone: totals.net >= 0 ? "good" : "bad" } },
           ]} />
-        <Note color={T.blue}>
+        <Note label="DTI · rental rule" color={T.blue}>
           DTI rule: an investment property, or a departing home you are renting out, gets 75% of gross rent netted against PITIA. Primary &amp; second-home PITIA counts as full debt.
         </Note>
       </>);

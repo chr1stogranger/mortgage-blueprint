@@ -90,7 +90,7 @@ export default function ChangesTab({ T, isDesktop, borrowerId, clientName, Sec, 
           )}
         </div>
 
-        {error && <Note color={T.red}>{error}</Note>}
+        {error && <Note label="Error" color={T.red}>{error}</Note>}
 
         {rows === null ? (
           <div style={{ ...card, padding: 28, textAlign: "center", color: T.textTertiary, fontSize: 14 }}>Loading changes…</div>

@@ -407,7 +407,7 @@ export default function TeamContent({
     return (
       <div style={{ maxWidth: 640, margin: "0 auto", paddingTop: 10 }}>
         <Hero value="Deal Team" label="Who's working this deal. Borrowers, agents, escrow, title, insurance" />
-        <Note>Open a cloud client (sign in and pick a client) to build their deal team.</Note>
+        <Note label="Deal team · cloud clients">Open a cloud client (sign in and pick a client) to build their deal team.</Note>
       </div>
     );
   }
@@ -435,7 +435,7 @@ export default function TeamContent({
         )}
       </div>
       {ariveMsg && (
-        <Note color={ariveState === "error" || ariveState === "none" ? T.orange : T.green}>{ariveMsg}</Note>
+        <Note label="Arive" color={ariveState === "error" || ariveState === "none" ? T.orange : T.green}>{ariveMsg}</Note>
       )}
 
       {loading ? (

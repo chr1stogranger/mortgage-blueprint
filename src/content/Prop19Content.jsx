@@ -34,7 +34,7 @@ export default function Prop19Content(props) {
      sub={`${fmt(prop19.annualSavings)}/yr · ${fmt(prop19.thirtyYearSavings)} over 30 yrs`}
     />
    </div>
-   <Note color={T.blue}>
+   <Note label="Estimate · confirm with assessor" color={T.blue}>
     This is an informational estimate. Prop 19 eligibility is determined by your county assessor. Always confirm with a tax professional before relying on these numbers.
    </Note>
    <Sec title="Your Eligibility Path">

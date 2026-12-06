@@ -297,12 +297,12 @@ export default function AioContent({
 
   const notes = (<>
     {fico > 0 && fico < AIO_RULES.minFico && (
-      <Note color={T.orange} title={`Credit score under ${AIO_RULES.minFico}`}>
+      <Note label="Credit · check" color={T.orange} title={`Credit score under ${AIO_RULES.minFico}`}>
         The All In One starts at a {AIO_RULES.minFico} score. The score on this Blueprint is {fico}.
       </Note>
     )}
     {ltv != null && ltv > maxLtv + 0.005 && (
-      <Note color={T.orange} title={`Over ${maxLtv}% of the home's value`}>
+      <Note label="Loan to value · over" color={T.orange} title={`Over ${maxLtv}% of the home's value`}>
         {investment
           ? `The All In One goes to ${maxLtv}% on an investment property.`
           : maxLtv < AIO_RULES.maxLtvHigh
@@ -311,21 +311,21 @@ export default function AioContent({
       </Note>
     )}
     {mi && (
-      <Note color={T.blue} title="One-time mortgage insurance above 80%">
+      <Note label="Mortgage insurance" color={T.blue} title="One-time mortgage insurance above 80%">
         About {usd(mi.amount)} at closing ({mi.pct.toFixed(2)}% of the line), paid once. There is no monthly mortgage insurance. It is not in Cash to Close yet: add it under Costs.
       </Note>
     )}
     {loanAmount > AIO_RULES.maxLine ? (
-      <Note color={T.orange} title={`Over the ${usdK(AIO_RULES.maxLine)} maximum line`}>
+      <Note label="Line size · over" color={T.orange} title={`Over the ${usdK(AIO_RULES.maxLine)} maximum line`}>
         The All In One stops at {usdK(AIO_RULES.maxLine)}. This line is {usd(loanAmount)}.
       </Note>
     ) : loanAmount > AIO_RULES.exceptionLine ? (
-      <Note color={T.orange} title={`A line over ${usdK(AIO_RULES.exceptionLine)} needs an exception`}>
+      <Note label="Line size · exception" color={T.orange} title={`A line over ${usdK(AIO_RULES.exceptionLine)} needs an exception`}>
         Lines from {usdK(AIO_RULES.exceptionLine)} to {usdK(AIO_RULES.maxLine)} are approved case by case.
       </Note>
     ) : null}
     {ready && !paysOff && (
-      <Note color={T.orange} title="The household spends what it brings in">
+      <Note label="Cash flow · check" color={T.orange} title="The household spends what it brings in">
         {leftover <= 0
           ? "With nothing left over each month the balance does not come down on its own."
           : `${usd(leftover)} a month left over does not cover the interest (about ${usd(v.monthlyInterest)} a month at the start).`}
@@ -333,7 +333,7 @@ export default function AioContent({
       </Note>
     )}
     {ready && paysOff && v.same && (
-      <Note color={T.blue} title={`The same ${usd(leftover)} a month on the ${a.compTerm}-year fixed`}>
+      <Note label="Comparison · fixed loan" color={T.blue} title={`The same ${usd(leftover)} a month on the ${a.compTerm}-year fixed`}>
         Paid toward the traditional loan instead (its payment, the rest as extra principal), it is paid off in {aioSpan(v.same.payoffMonth)} with {usd(v.same.totalInterest)} of interest.
         {" "}That money goes into the home and stays there. In the All In One it stays available, and {a.savings ? `the ${usd(a.savings)} of savings works against the balance too` : "savings parked in the line work against the balance too"}.
       </Note>

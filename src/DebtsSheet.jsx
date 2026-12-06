@@ -138,7 +138,7 @@ export default function DebtsSheet({
               </div>
               <Sel label="Payoff at Close?" value={d.payoff} onChange={v => updateDebt(d.id, "payoff", v)} options={PAYOFF_OPTIONS} sm tip="'At Escrow' pays off this debt using closing funds. Removes the payment from DTI but adds the balance to cash needed. 'Omit' excludes it entirely." />
               {(d.payoff === "Yes - at Escrow" || d.payoff === "Yes - POC") && (
-                <Note color={T.green}>Payoff {fmt(d.balance)} at escrow: excluded from DTI</Note>
+                <Note label="Payoff · at escrow" color={T.green}>Payoff {fmt(d.balance)} at escrow: excluded from DTI</Note>
               )}
             </SheetCard>
           ))}
