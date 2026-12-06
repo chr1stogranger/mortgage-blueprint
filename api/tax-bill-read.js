@@ -35,7 +35,8 @@ const KINDS = [
   { type: "application/pdf", magic: [0x25, 0x50, 0x44, 0x46] },
   { type: "image/jpeg", magic: [0xff, 0xd8, 0xff] },
   { type: "image/png", magic: [0x89, 0x50, 0x4e, 0x47] },
-  { type: "image/webp", magic: [0x52, 0x49, 0x46, 0x46] },
+  // RIFF at 0 and WEBP at 8 (bytes 4-7 are the file size, so they are skipped)
+  { type: "image/webp", magic: [0x52, 0x49, 0x46, 0x46, null, null, null, null, 0x57, 0x45, 0x42, 0x50] },
 ];
 
 const SYSTEM = [
@@ -65,7 +66,7 @@ export default async function handler(req, res) {
   const b64 = typeof b?.file === "string" ? b.file : "";
   if (!b64 || b64.length > MAX_BYTES * 1.4 || !/^[A-Za-z0-9+/]+=*$/.test(b64)) return res.status(400).json({ ok: false, reason: "file" });
   const bytes = Buffer.from(b64, "base64");
-  const kind = KINDS.find((k) => k.type === b.type && k.magic.every((v, i) => bytes[i] === v));
+  const kind = KINDS.find((k) => k.type === b.type && k.magic.every((v, i) => v === null || bytes[i] === v));
   if (!kind || bytes.length > MAX_BYTES) return res.status(400).json({ ok: false, reason: "file" });
   const address = String(b.address || "").replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 160);
 
