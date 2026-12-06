@@ -135,12 +135,12 @@ export function useTaxBill({ address, city, county, state, enabled, cityRatePct,
   };
 
   const cur = st.where === where ? st : { status: "idle" };
+  // restore writes to the scenario, so it runs here and not inside the updater
+  // (React may call an updater twice, and a setState inside one is a no-op).
   const undo = useCallback(() => {
-    setSt((s) => {
-      if (s.status === "done" && s.before) live.current.restore?.(s.before);
-      return { where: s.where, status: "idle" };
-    });
-  }, []);
+    if (st.status === "done" && st.before) live.current.restore?.(st.before);
+    setSt({ where: st.where, status: "idle" });
+  }, [st]);
 
   return {
     canPull, status: cur.status, bill: cur.bill || null, fields: cur.fields || null, candidates: cur.candidates || [], pull, undo, canUndo: cur.status === "done" && !!cur.before,
