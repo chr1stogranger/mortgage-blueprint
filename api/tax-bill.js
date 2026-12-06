@@ -35,16 +35,25 @@ const UA = "Mozilla/5.0 (compatible; MortgageBlueprint tax-bill lookup; +https:/
 
 const clean = (v, max) => String(v || "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
-async function getText(url, ms = 9000) {
+// One deadline per request, shared by every call it makes: a county site that
+// never answers runs the budget down and the lookup ends as a miss, under
+// maxDuration, instead of a 504. Each call gets the smaller of its own
+// timeout and what is left.
+const BUDGET_MS = 22000;
+const left = (dl, ms) => Math.min(ms, dl - Date.now());
+
+async function getText(url, ms = 9000, dl = Infinity) {
+  const t = left(dl, ms);
+  if (t < 200) return null;
   try {
-    const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "text/html,application/json" }, signal: AbortSignal.timeout(ms) });
+    const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "text/html,application/json" }, signal: AbortSignal.timeout(t) });
     return r.ok ? await r.text() : null;
   } catch { return null; }
 }
 
 // The search answers with JSON inside a JSON string; "NOT ALLOWED" = no match.
-async function megabyteSearch(mb, term) {
-  const raw = await getText(`https://${mb.host}/MBC/api/search/${mb.slug}/0000-CURR/situs/${encodeURIComponent(term)}`);
+async function megabyteSearch(mb, term, dl) {
+  const raw = await getText(`https://${mb.host}/MBC/api/search/${mb.slug}/0000-CURR/situs/${encodeURIComponent(term)}`, 9000, dl);
   if (!raw) return null;
   try {
     let v = JSON.parse(raw);
@@ -55,18 +64,18 @@ async function megabyteSearch(mb, term) {
   } catch { return null; }
 }
 
-async function megabyteBill(mb, c) {
+async function megabyteBill(mb, c, dl) {
   const url = `https://${mb.host}/MBC/${mb.slug}/tax/main/${c.asmt}/${c.year}/${c.rollYear}`;
-  const html = await getText(url);
+  const html = await getText(url, 9000, dl);
   const bill = html ? parseMegabyteBill(html) : null;
   return bill ? { ...bill, billUrl: url, apn: c.asmt } : null;
 }
 
-async function countyLookup(mb, address, city, asmt) {
+async function countyLookup(mb, address, city, asmt, dl) {
   let cands = [];
   let reached = false;
   for (const term of situsTerms(address)) {
-    const rows = await megabyteSearch(mb, term);
+    const rows = await megabyteSearch(mb, term, dl);
     if (rows === null) continue;
     reached = true;
     cands = matchSitus(rows, address);
@@ -78,7 +87,7 @@ async function countyLookup(mb, address, city, asmt) {
 
   // The search has no city, and one county can hold two "1000 MAIN ST"s.
   // Read up to four bills and keep the ones in the right city.
-  const bills = (await Promise.all(cands.slice(0, 4).map((c) => megabyteBill(mb, c)))).filter(Boolean);
+  const bills = (await Promise.all(cands.slice(0, 4).map((c) => megabyteBill(mb, c, dl)))).filter(Boolean);
   if (!bills.length) return { error: "unreachable" };
   const want = city.toUpperCase();
   const inCity = want ? bills.filter((b) => b.cityLine.toUpperCase().startsWith(want)) : [];
@@ -115,7 +124,7 @@ function cookieJar() {
 }
 
 // One POST to Alameda's site, following its own redirects (same host only).
-async function acPost(jar, path, { json, form, referer = "/search" }) {
+async function acPost(jar, path, { json, form, referer = "/search" }, dl) {
   let url = `${AC}${path}`;
   let init = {
     method: "POST",
@@ -123,7 +132,9 @@ async function acPost(jar, path, { json, form, referer = "/search" }) {
     headers: { "Content-Type": json ? "application/json" : "application/x-www-form-urlencoded", Accept: json ? "application/json" : "text/html" },
   };
   for (let hop = 0; hop < 5; hop++) {
-    const r = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(9000), headers: { ...init.headers, "User-Agent": UA, Origin: AC, Referer: `${AC}${referer}`, Cookie: jar.header() } });
+    const t = left(dl, 9000);
+    if (t < 200) return null;
+    const r = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(t), headers: { ...init.headers, "User-Agent": UA, Origin: AC, Referer: `${AC}${referer}`, Cookie: jar.header() } });
     jar.take(r);
     if (r.status >= 300 && r.status < 400) {
       const next = new URL(r.headers.get("location") || "", url);
@@ -137,22 +148,22 @@ async function acPost(jar, path, { json, form, referer = "/search" }) {
   return null;
 }
 
-async function alamedaLookup(address, city, asmt) {
+async function alamedaLookup(address, city, asmt, dl) {
   try {
     const jar = cookieJar();
-    const raw = await acPost(jar, "/search", { json: { type: "address", query: alamedaTerm(address) } });
+    const raw = await acPost(jar, "/search", { json: { type: "address", query: alamedaTerm(address) } }, dl);
     if (raw === null) return { error: "unreachable" };
     let cands = matchAlameda(JSON.parse(raw)?.data, address, city);
     if (asmt) cands = cands.filter((c) => c.asmt === asmt);
     if (!cands.length) return { miss: true };
     if (cands.length > 1) return { pick: cands.slice(0, 6).map((c) => ({ asmt: c.asmt, situs: [c.situs, c.city].filter(Boolean).join(", "), total: null })) };
     const c = cands[0];
-    const tok = JSON.parse(await acPost(jar, "/api/csrf-token", { json: { intent: "account-summary" } }) || "{}")?.token;
+    const tok = JSON.parse(await acPost(jar, "/api/csrf-token", { json: { intent: "account-summary" } }, dl) || "{}")?.token;
     if (!tok) return { error: "unreachable" };
-    const summary = await acPost(jar, "/api/account-summary", { form: { address: c.address, apn: c.asmt, displayApn: "", csrfToken: tok } });
+    const summary = await acPost(jar, "/api/account-summary", { form: { address: c.address, apn: c.asmt, displayApn: "", csrfToken: tok } }, dl);
     const f = /name="taxType" value="([^"]+)"\s*\/?>\s*<input type="hidden" name="tracer" value="([^"]+)"\s*\/?>\s*<input type="hidden" name="rollYear" value="([^"]+)"\s*\/?>\s*<input type="hidden" name="csrfToken" value="([^"]+)"/.exec(summary || "");
     if (!f) return summary ? { miss: true } : { error: "unreachable" };
-    const html = await acPost(jar, "/api/view-bill-link", { form: { taxType: f[1], tracer: f[2], rollYear: f[3], csrfToken: f[4] }, referer: "/account-summary" });
+    const html = await acPost(jar, "/api/view-bill-link", { form: { taxType: f[1], tracer: f[2], rollYear: f[3], csrfToken: f[4] }, referer: "/account-summary" }, dl);
     const bill = html ? parseAlamedaBill(html) : null;
     if (!bill) return { error: "unreachable" };
     if (!(bill.total > 0)) return { miss: true }; // an exempt parcel bills $0
@@ -169,13 +180,15 @@ async function alamedaLookup(address, city, asmt) {
 // "not found"; the current-year bill page is filed under the parcel number.
 const CC = "https://taxcolp.cccttc.us";
 
-async function contraCostaLookup(address, city, asmt) {
+async function contraCostaLookup(address, city, asmt, dl) {
   try {
     let apn = contraCostaApn(asmt);
     if (!apn) {
       const q = contraCostaQuery(address, city);
       if (!q) return { miss: true };
-      const r = await fetch(`${CC}/api/lookup/address?${new URLSearchParams(q)}`, { headers: { "User-Agent": UA, Accept: "application/json", Referer: `${CC}/lookup/` }, signal: AbortSignal.timeout(12000) });
+      const t = left(dl, 12000);
+      if (t < 200) return { error: "unreachable" };
+      const r = await fetch(`${CC}/api/lookup/address?${new URLSearchParams(q)}`, { headers: { "User-Agent": UA, Accept: "application/json", Referer: `${CC}/lookup/` }, signal: AbortSignal.timeout(t) });
       if (r.status === 404) return { miss: true };
       if (!r.ok) return { error: "unreachable" };
       const d = await r.json().catch(() => null);
@@ -193,7 +206,7 @@ async function contraCostaLookup(address, city, asmt) {
       if (!apn) return { miss: true };
     }
     const billUrl = `${CC}/PTS_TaxbillsHtmlCY?APN=${apn}`;
-    const html = await getText(billUrl, 12000);
+    const html = await getText(billUrl, 12000, dl);
     const bill = html ? parseContraCostaBill(html) : null;
     if (!bill) return html ? { miss: true } : { error: "unreachable" };
     if (!(bill.total > 0)) return { miss: true };
@@ -206,14 +219,15 @@ async function contraCostaLookup(address, city, asmt) {
 
 const OWN_SITE = { "Alameda": alamedaLookup, "Contra Costa": contraCostaLookup };
 
-async function zillowLookup(address, city, state) {
+async function zillowLookup(address, city, state, dl) {
   const apiKey = process.env.RAPIDAPI_KEY;
   if (!apiKey) return null;
   const host = process.env.RAPIDAPI_HOST || "real-time-real-estate-data.p.rapidapi.com";
   const headers = { "X-RapidAPI-Key": apiKey, "X-RapidAPI-Host": host };
   const full = [address, city, state].filter(Boolean).join(", ");
+  if (left(dl, 9000) < 1500) return null;
   try {
-    const sResp = await rapidFetch(`https://${host}/search?location=${encodeURIComponent(full)}`, { headers }, { timeoutMs: 9000 });
+    const sResp = await rapidFetch(`https://${host}/search?location=${encodeURIComponent(full)}`, { headers }, { timeoutMs: left(dl, 9000) });
     const sRaw = await sResp.json().catch(() => null);
     const list = (sRaw && (Array.isArray(sRaw.data) ? sRaw.data : sRaw.data?.results)) || [];
     const num = parseStreet(address)?.number || "";
@@ -222,7 +236,8 @@ async function zillowLookup(address, city, state) {
     if (!match?.zpid || !/^\d{1,12}$/.test(String(match.zpid))) return null;
     const got = String(match.streetAddress || match.address || "").trim().toUpperCase();
     if (num && got && !got.startsWith(`${num} `)) return null;
-    const dResp = await rapidFetch(`https://${host}/property-details?zpid=${match.zpid}`, { headers }, { timeoutMs: 12000 });
+    if (left(dl, 12000) < 1500) return null;
+    const dResp = await rapidFetch(`https://${host}/property-details?zpid=${match.zpid}`, { headers }, { timeoutMs: left(dl, 12000) });
     if (!dResp.ok) return null;
     const raw = await dResp.json().catch(() => null);
     const d = raw?.data || raw || {};
@@ -268,10 +283,11 @@ export default async function handler(req, res) {
     return res.status(200).json(data);
   };
 
+  const dl = Date.now() + BUDGET_MS;
   const mb = inCa ? megabyteCounty(county) : null;
   const own = inCa && Object.prototype.hasOwnProperty.call(OWN_SITE, county) ? OWN_SITE[county] : null;
   if (mb || own) {
-    const r = mb ? await countyLookup(mb, address, city, asmt) : await own(address, city, asmt);
+    const r = mb ? await countyLookup(mb, address, city, asmt, dl) : await own(address, city, asmt, dl);
     const name = mb ? mb.county : county;
     if (r.pick) return send({ ok: false, reason: "pick", county: name, candidates: r.pick });
     if (r.bill) {
@@ -286,7 +302,7 @@ export default async function handler(req, res) {
     }
   }
 
-  const z = await zillowLookup(address, city, state);
+  const z = await zillowLookup(address, city, state, dl);
   if (z) return send({ ok: true, source: "zillow", year: z.year, situs: z.situs, total: z.total, assessed: z.assessed });
   // A provider hiccup should not be remembered as "no bill".
   return send({ ok: false, reason: "not_found", county: county || null }, false);
