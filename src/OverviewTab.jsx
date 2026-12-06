@@ -15,7 +15,14 @@ import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, A
 /* ─── Collapsible section wrapper ─── */
 // `open` + `onToggle` make it controlled (Quick Start's auto-collapse);
 // `collapsedSubtitle` replaces the subtitle only while the section is shut.
-function CollapsibleSection({ title, T, defaultOpen = true, children, id, heroStyle = false, subtitle, collapsedSubtitle, collapsedBelow = null, open: openProp, onToggle, compact = false, headerRight = null }) {
+// The header is a drawing sheet's title block (Chris 2026-12-06, picked from
+// .claude/mockups/section-header-round3.html, option J): open, a navy cap
+// ruled into cells (sheet number, title, the action, the chevron); closed, a
+// white tile with the same navy block as a tab in its corner and the
+// section's `figure` ({ v, u }) on the right. The sheet number is a CSS
+// counter (.bp-sec-root), so it follows whatever sections are on the page.
+// Styles are under "Section headers" in index.css.
+function CollapsibleSection({ title, T, defaultOpen = true, children, id, subtitle, collapsedSubtitle, collapsedBelow = null, open: openProp, onToggle, compact = false, headerRight = null, figure = null }) {
   // Folding a section follows the presenter (lib/sharedOpen.js).
   const [openState, setOpenState] = useSharedOpen(id ? `sec.${id}` : null, defaultOpen);
   const open = openProp ?? openState;
@@ -30,7 +37,7 @@ function CollapsibleSection({ title, T, defaultOpen = true, children, id, heroSt
     window.addEventListener("bp:show-section", onShow);
     return () => window.removeEventListener("bp:show-section", onShow);
   }, [id]);
-  // ONE line — title, then the summary (collapsed) or explainer subtitle inline
+  // ONE line: title, then the summary (collapsed) or explainer subtitle inline
   // to its right (Christo 2026-09-24/25: two-line banners read as too big).
   const inlineText = !open && collapsedSubtitle ? collapsedSubtitle : subtitle;
   // The body fades up a few pixels the first time the section is on screen
@@ -38,53 +45,44 @@ function CollapsibleSection({ title, T, defaultOpen = true, children, id, heroSt
   // always there; a tall section counts as soon as any of it shows.
   const [riseRef, risen] = useShown(id ? `sec.${id}` : null, 0);
   const bodyClass = `bp-sec-body bp-rise${risen ? " in" : ""}`;
-  if (heroStyle) {
-    // Full-width banner (T.banner) with white text. Slim profile per Christo
-    // (2026-05-02) — shorter padding + smaller title so the banners stop
-    // dominating the vertical scroll on the Overview tab.
-    return (
-      <div id={id} ref={riseRef}>
-        <div onClick={() => setOpen(!open)} style={{
-          cursor: "pointer", marginTop: compact ? 6 : 12, marginBottom: open ? (compact ? 8 : 10) : 4,
-          background: T.banner, padding: compact ? "6px 14px" : "10px 18px", borderRadius: 12,
-          display: "flex", alignItems: "center", gap: 10,
-        }}>
-          <span style={{ fontSize: 14, lineHeight: 1, color: "rgba(255,255,255,0.85)", transition: "transform 0.2s", transform: open ? "rotate(0deg)" : "rotate(-90deg)", flexShrink: 0 }}>▾</span>
-          <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "baseline", gap: 12 }}>
-            <div style={{ fontSize: compact ? 16 : 18, fontWeight: 700, fontFamily: FONT, color: "#fff", letterSpacing: "-0.02em", lineHeight: 1.2, flexShrink: 0 }}>
-              {title}
-            </div>
-            {inlineText && (
-              <div style={{ fontSize: 13, fontWeight: 500, color: "rgba(255,255,255,0.85)", fontFamily: FONT, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {inlineText}
-              </div>
-            )}
-          </div>
-          {headerRight && <div onClick={e => e.stopPropagation()} style={{ flexShrink: 0, display: "flex", alignItems: "center" }}>{headerRight}</div>}
-        </div>
-        {open && <div className={bodyClass}>{children}</div>}
-        {!open && collapsedBelow}
-      </div>
-    );
-  }
-  // Smaller sub-section heading (same banner color, compact).
+  const chev = (
+    <svg className="bp-sec-chev" viewBox="0 0 14 14" aria-hidden="true">
+      <path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
   return (
     <div id={id} ref={riseRef}>
-      <div onClick={() => setOpen(!open)} style={{
-        cursor: "pointer", marginTop: 28, marginBottom: open ? 12 : 4,
-        background: T.banner, padding: "12px 16px", borderRadius: 12,
-        display: "flex", alignItems: "center", gap: 10,
-      }}>
-        <span style={{ fontSize: 14, color: "rgba(255,255,255,0.85)", transition: "transform 0.2s", transform: open ? "rotate(0deg)" : "rotate(-90deg)" }}>▾</span>
-        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, fontFamily: FONT, color: "#fff", letterSpacing: "-0.02em" }}>{title}</h2>
+      <div role="button" tabIndex={0} aria-expanded={open}
+        className={`bp-sec-h${open ? " open" : ""}${compact ? " compact" : ""}`}
+        onClick={() => setOpen(!open)}
+        onKeyDown={e => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setOpen(!open); } }}
+        style={{ fontFamily: FONT, "--sec-card": T.card, "--sec-ink": T.text, "--sec-dim": T.textTertiary }}>
+        <div className="bp-sec-tab">
+          <span className="bp-sec-no" style={{ fontFamily: MONO }} aria-hidden="true"><i>SHEET</i><b /></span>
+          <h2 className="bp-sec-title">{title}</h2>
+          {open && <span className="bp-sec-fill">{inlineText}</span>}
+          {open && headerRight && <span className="bp-sec-cell" onClick={e => e.stopPropagation()}>{headerRight}</span>}
+          {open && <span className="bp-sec-cell">{chev}</span>}
+        </div>
+        {!open && (
+          <div className="bp-sec-right">
+            {inlineText && <span className="bp-sec-sub">{inlineText}</span>}
+            {headerRight && <span className="bp-sec-side" onClick={e => e.stopPropagation()}>{headerRight}</span>}
+            {figure && <span className="bp-sec-fig">{figure.v}{figure.u ? <small>{figure.u}</small> : null}</span>}
+            {chev}
+          </div>
+        )}
       </div>
       {open && <div className={bodyClass}>{children}</div>}
+      {!open && collapsedBelow}
     </div>
   );
 }
 
-function SectionDivider({ T }) {
-  return <div style={{ height: 2, background: `linear-gradient(90deg, transparent, ${T.blue}30, transparent)`, margin: "28px 0 8px" }} />;
+// The space between two sections. It was a faint blue rule with 36px around
+// it; closed sections are tiles now, and a stack of them reads better close.
+function SectionDivider() {
+  return <div style={{ height: 12 }} />;
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -230,6 +228,18 @@ export default function OverviewTab(props) {
   // clear the fixed UnifiedHeader. Re-applying the safe-area inset here
   // double-counted it and left a large white gap at the top of the Overview.
   // (Christo 2026-05-27.)
+  // What a closed section shows on its tile. Views of figures the Blueprint
+  // already has (the top bar reads the same ones); nothing until there is one.
+  const c = props.calc || {};
+  const money = (n) => props.fmt ? props.fmt(n) : "$" + Math.round(n).toLocaleString();
+  const secFig = {
+    payment: c.displayPayment > 0 && (isRefi || salesPrice > 0) ? { v: money(c.displayPayment), u: "/mo" } : null,
+    costs: !isRefi && salesPrice > 0 && c.cashToClose > 0 ? { v: money(c.cashToClose), u: "to close" } : null,
+    debts: c.totalMonthlyDebts > 0 ? { v: money(c.totalMonthlyDebts), u: "/mo" } : null,
+    income: c.qualifyingIncome > 0 ? { v: money(c.qualifyingIncome), u: "/mo" } : null,
+    dti: qualTitle.startsWith("Debt") && c.qualifyingIncome > 0 ? { v: ((c.yourDTI || 0) * 100).toFixed(1) + "%", u: "DTI" } : null,
+  };
+
   // Pre-Qualified?: the five pillars and the house they build, nothing else.
   // A purchase shows it right under Monthly Payment (Chris 2026-12-02, LLM
   // council): the payment first, then the house, so nobody has to scroll past
@@ -247,7 +257,7 @@ export default function OverviewTab(props) {
     <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: T.textTertiary }}>Loading Overview...</div>}>
     {/* Edits anywhere on the page (not the sidebar/header that load other
         Blueprints) mark "the user is typing" for Quick Start's auto-collapse. */}
-    <div onPointerDownCapture={markEdit} onKeyDownCapture={markEdit} style={{ marginTop: 0, paddingTop: 0, paddingBottom: isGuided || props.quickBar ? 220 : 80 }}>
+    <div className="bp-sec-root" onPointerDownCapture={markEdit} onKeyDownCapture={markEdit} style={{ marginTop: 0, paddingTop: 0, paddingBottom: isGuided || props.quickBar ? 220 : 80 }}>
       {/* Top-of-page block removed (Christo 2026-09-23): the "Blueprint ·
           loan #" eyebrow, the mobile city/ZIP line, the inline scenario list +
           Compare chip, and the Synced / Sign-in-to-sync chip. Every piece is
@@ -324,7 +334,7 @@ export default function OverviewTab(props) {
             {isGuided && <Icon name="check" size={12} />}Guided
           </button>
         ) : null) : (
-          <span onClick={() => toggleSetup(true)} style={{ fontSize: 12, fontWeight: 600, fontFamily: FONT, color: "#fff", background: "rgba(255,255,255,0.18)", borderRadius: 9999, padding: "3px 10px", cursor: "pointer" }}>Edit</span>
+          <span className="bp-sec-act" onClick={() => toggleSetup(true)}>Edit</span>
         )}>
         {/* Phones, purchase: one card (Christo 2026-12-01, mockup A). The
             sections inside draw hairlines instead of card edges. A refi keeps
@@ -358,12 +368,9 @@ export default function OverviewTab(props) {
           through the pillars (Christo 2026-10-01). */}
       {/* Share sits on the donut's banner (Christo 2026-11-01): the payment
           is what gets sent. */}
-      {vis("new") && <CollapsibleSection compact={!isDesktop} title={isRefi ? "New Loan" : "Monthly Payment"} T={T} id="overview-payment" heroStyle={true}
+      {vis("new") && <CollapsibleSection compact={!isDesktop} title={isRefi ? "New Loan" : "Monthly Payment"} T={T} id="overview-payment" heroStyle={true} figure={secFig.payment}
         headerRight={setTab ? (
-          <button type="button" className={T.plaid || T.onColor ? "bp-rainbow-pill" : undefined} onClick={() => setTab("summary")}
-            style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: isDesktop ? "3.5px 10.5px" : "2.5px 8.5px", borderRadius: 9999, fontSize: 12, fontWeight: 700, fontFamily: FONT, cursor: "pointer", whiteSpace: "nowrap",
-              // Blueprint brand: the white pill with blue type it had before the Plaid work.
-              ...(T.plaid || T.onColor ? null : { border: "1.5px solid transparent", background: "#fff", color: T.blue }) }}>
+          <button type="button" className="bp-sec-act" onClick={() => setTab("summary")}>
             <Icon name="share" size={12} />{shareLabel || "Share"}
           </button>
         ) : null}>
@@ -434,7 +441,7 @@ export default function OverviewTab(props) {
           ═══════════════════════════════════════ */}
       {vis("costs") && <>
         {!stepMode && <SectionDivider T={T} />}
-        <CollapsibleSection compact={!isDesktop} title={isRefi ? "Estimated Refi Costs" : "Costs"} T={T} id="overview-costs" heroStyle={true}>
+        <CollapsibleSection compact={!isDesktop} title={isRefi ? "Estimated Refi Costs" : "Costs"} T={T} id="overview-costs" heroStyle={true} figure={secFig.costs}>
           <CostsContent {...props} />
         </CollapsibleSection>
       </>}
@@ -492,7 +499,7 @@ export default function OverviewTab(props) {
       </CollapsibleSection>
 
       <SectionDivider T={T} />
-      <CollapsibleSection compact={!isDesktop} title="Debts" T={T} id="overview-debts" heroStyle={true}>
+      <CollapsibleSection compact={!isDesktop} title="Debts" T={T} id="overview-debts" heroStyle={true} figure={secFig.debts}>
         <LockedSection locked={!!borrowerLocks?.debts} T={T} label="Debts"><DebtsContent {...props} part="debts" /></LockedSection>
       </CollapsibleSection>
 
@@ -528,7 +535,7 @@ export default function OverviewTab(props) {
           ═══════════════════════════════════════ */}
       {!flipLoan && <>
       <SectionDivider T={T} />
-      <CollapsibleSection compact={!isDesktop} title="Income" T={T} id="overview-income" heroStyle={true}>
+      <CollapsibleSection compact={!isDesktop} title="Income" T={T} id="overview-income" heroStyle={true} figure={secFig.income}>
         <LockedSection locked={!!borrowerLocks?.incomes} T={T} label="Income"><IncomeContent {...props} /></LockedSection>
       </CollapsibleSection>
       </>}
@@ -550,7 +557,7 @@ export default function OverviewTab(props) {
           Qualifier loans show the test they qualify on instead.
           ═══════════════════════════════════════ */}
       <SectionDivider T={T} />
-      <CollapsibleSection compact={!isDesktop} title={qualTitle} T={T} id="overview-dti" heroStyle={true}
+      <CollapsibleSection compact={!isDesktop} title={qualTitle} T={T} id="overview-dti" heroStyle={true} figure={secFig.dti}
         subtitle={flipLoan && isDesktop ? "Sized on the deal: cost, after-repair value and the as-is limit" : null}>
         {!flipLoan ? <QualifyContent {...props} part="dti" />
           : props.flipInSide ? (
