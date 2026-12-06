@@ -1101,9 +1101,17 @@
   page load (`played` in Motion.jsx), so coming back to the Overview does not
   replay it. Reduced motion, print and a live presentation on either side
   (`html[data-bp-still]`, set in MortgageBlueprint.jsx) get the finished frame.
-- **Today's rates:** a tapped tile gets one sweep of light around its edge
-  (`.bp-rate-sweep`) and the new rate rolls into the rate box over the field
-  (`ratePick` in `CalculatorContent.jsx`); the payment card's own digits roll.
+- **Today's rates (reworked 2026-12-06, Chris: "high end sexy pizzaz"):** a
+  tapped tile presses in and springs up on a glow, two comets of light chase
+  round its edge and a sheen crosses its face (`.bp-rate-sweep`). From the tap
+  a ripple spreads, small stars fly off, and a comet arcs to the rate box
+  (`src/lib/rateFx.js`: one fixed layer on `<body>`, never inside React's
+  DOM, gone after 2.4s). The box holds its ring and rolling digits until the
+  comet lands (`ratePick.wait`, `Roll`'s `wait`). Colors are `--fx-a/b/c` in
+  `index.css`, one set per brand. Phone and refinance tiles get the tile
+  effects and the comet when a rate field is on screen. The Get Today's Rates
+  pill gets the ring, sheen and spring only: the page shifts under it when
+  rates load, so nothing is drawn at the tap.
 - **Top bar:** a figure that changes rolls to its new value (`Roll`). Payment,
   Cash to Close and DTI show a small arrow for two seconds, coral up and mint
   down; the others a gray one. No arrow while a file or scenario loads in
