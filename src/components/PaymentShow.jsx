@@ -248,11 +248,24 @@ function createShow(root) {
   // ── layout (everything is laid out from the measured width) ──
   function layout() {
     const w = Math.round(root.getBoundingClientRect().width);
-    if (!w || w === W) return;
+    if (!w) return;
+    // The mockup was drawn 560 wide: everything in Today scales from that.
+    const kW = w < 470 ? clamp(w / 400, 0.6, 1) : clamp(w / 560, 0.8, 0.95);
+    // A card held taller than its content (the column beside it is longer)
+    // grows the dial to fill it instead of leaving blank space (Chris
+    // 2026-12-06). It aims 8px short of the height it is given, so it never
+    // becomes the thing that holds the row open: if the other column gets
+    // shorter, this steps back down with it.
+    let k = kW;
+    if (P.fit && view === "today" && W) {
+      const have = R.tilt.offsetHeight, room = Math.round(root.clientHeight) - 8, kCur = G.k || kW;
+      const kT = have > 40 && room > 40 ? clamp(kCur * room / have, kW, Math.max(kW, Math.min(1.4, (w - 20) / 300, w < 470 ? 9 : (w + 8) / (102 * Math.max(4, (P.pieces || []).filter((q) => q.value >= 1).length) + 1)))) : kW; // never so big the chips wrap to a second row
+      k = Math.abs(kT - kCur) < 0.012 ? kCur : kT;
+    }
+    if (w === W && Math.abs(k - (G.k || 0)) < 0.0005) return;
     W = w; root.classList.toggle("narrow", W < 470); root.classList.toggle("tiny", W < 290);
     // Today
-    // The mockup was drawn 560 wide: everything in Today scales from that.
-    const k = G.k = W < 470 ? clamp(W / 400, 0.6, 1) : clamp(W / 560, 0.8, 0.95); root.style.setProperty("--k", k.toFixed(3));
+    G.k = k; root.style.setProperty("--k", k.toFixed(3));
     G.R = Math.round(118 * k); G.cx = W / 2;
     // the arc sits as high as it can without running under the switch in the corner
     const Ro = G.R + 22 * k, room = W / 2 - 194;

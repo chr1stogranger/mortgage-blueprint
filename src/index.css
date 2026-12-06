@@ -603,21 +603,53 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
 .bp-tick { position: absolute; left: 100%; top: 50%; margin: -5px 0 0 3px; font-size: 8px; line-height: 10px; pointer-events: none; animation: bpTick 2.2s ease-out both; }
 @keyframes bpTick { 0% { opacity: 0; transform: translateY(var(--ty, 4px)); } 12%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
-/* A rate tile that was just tapped: one sweep of light around its edge */
+/* A rate tile that was just tapped (Chris 2026-12-06: "high end sexy pizzaz").
+   Two comets of iridescent light chase each other round its edge, a sheen
+   crosses its face, and it presses in then springs up on an aurora glow.
+   lib/rateFx.js adds the ripple, the stars and the comet to the rate box.
+   --fx-a / --fx-b / --fx-c are the brand's three lights. */
+:root { --fx-a: #3B6BF5; --fx-b: #5FE3E3; --fx-c: #9B8CFF; --fx-a-rgb: 59, 107, 245; --fx-b-rgb: 95, 227, 227; --fx-c-rgb: 155, 140, 255; }
+html[data-brand="plaid"] { --fx-a: #156EF5; --fx-b: #10D0B7; --fx-c: #6748D8; --fx-a-rgb: 21, 110, 245; --fx-b-rgb: 16, 208, 183; --fx-c-rgb: 103, 72, 216; }
 .bp-rate-sweep { position: relative; }
 .bp-rate-sweep::after { content: ""; position: absolute; inset: -2px; border-radius: 13px; padding: 2.5px; pointer-events: none;
-  background: conic-gradient(from var(--bp-sweep), transparent 0 62%, #3B6BF5 82%, #5FE3E3 96%, #fff 100%);
+  background: conic-gradient(from var(--bp-sweep), transparent 0 22%, var(--fx-c) 34%, var(--fx-a) 42%, var(--fx-b) 48%, #fff 50%, transparent 50.5% 72%, var(--fx-a) 84%, var(--fx-b) 92%, var(--fx-c) 98%, #fff 100%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  animation: bpRateSweep 1.5s cubic-bezier(0.45, 0, 0.25, 1) 1 forwards; filter: drop-shadow(0 0 5px rgba(59, 107, 245, 0.75)); }
-@keyframes bpRateSweep { from { --bp-sweep: 0deg; opacity: 1; } 85% { opacity: 1; } to { --bp-sweep: 360deg; opacity: 0; } }
-/* The tapped tile lifts and glows while the light goes round (2026-12-05:
-   the ring alone was too quiet to notice). */
-.bp-rate-sweep { animation: bpRatePop 1.5s cubic-bezier(0.3, 1.3, 0.4, 1) 1; z-index: 1; }
-@keyframes bpRatePop { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 107, 245, 0); } 14% { transform: scale(1.045); box-shadow: 0 10px 28px -6px rgba(59, 107, 245, 0.55); } 45% { transform: scale(1); } 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 107, 245, 0); } }
+  animation: bpRateSweep 1.8s cubic-bezier(0.3, 0, 0.15, 1) 1 forwards; filter: drop-shadow(0 0 6px rgba(var(--fx-a-rgb), 0.8)) drop-shadow(0 0 12px rgba(var(--fx-b-rgb), 0.45)); }
+@keyframes bpRateSweep { from { --bp-sweep: 0deg; opacity: 1; } 80% { opacity: 1; } to { --bp-sweep: 540deg; opacity: 0; } }
+/* The sheen: one band of light across the face of the tile */
+.bp-rate-sweep::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(112deg, transparent 38%, rgba(var(--fx-c-rgb), 0.22) 44%, rgba(255, 255, 255, 0.7) 50%, rgba(var(--fx-b-rgb), 0.28) 56%, transparent 62%) no-repeat;
+  background-size: 300% 100%; mix-blend-mode: plus-lighter; animation: bpRateSheen 1.15s cubic-bezier(0.4, 0, 0.2, 1) 0.12s 1 both; }
+html:not([data-theme="dark"]) .bp-rate-sweep::before { mix-blend-mode: normal; }
+@keyframes bpRateSheen { from { background-position: 130% 0; opacity: 1; } 85% { opacity: 1; } to { background-position: -30% 0; opacity: 0; } }
+/* Pressed in, then up on a spring, with the glow under it */
+.bp-rate-sweep { animation: bpRatePop 1.8s cubic-bezier(0.3, 1.3, 0.4, 1) 1; z-index: 1; }
+@keyframes bpRatePop {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(var(--fx-a-rgb), 0); }
+  6% { transform: scale(0.955); box-shadow: 0 0 0 0 rgba(var(--fx-a-rgb), 0); }
+  20% { transform: scale(1.06); box-shadow: 0 14px 34px -8px rgba(var(--fx-a-rgb), 0.6), -10px 6px 30px -10px rgba(var(--fx-c-rgb), 0.55), 10px 6px 30px -10px rgba(var(--fx-b-rgb), 0.55); }
+  48% { transform: scale(1); }
+  70% { box-shadow: 0 8px 26px -8px rgba(var(--fx-a-rgb), 0.4), -8px 4px 24px -10px rgba(var(--fx-c-rgb), 0.3), 8px 4px 24px -10px rgba(var(--fx-b-rgb), 0.3); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(var(--fx-a-rgb), 0); } }
 /* ...and the rate box answers: a ring that spreads and fades as the digits roll */
-.bp-rate-flash { position: absolute; inset: 0 0 6px 0; border-radius: 12px; pointer-events: none; animation: bpRateFlash 1.7s ease-out 1 forwards; }
-@keyframes bpRateFlash { 0% { box-shadow: 0 0 0 0 rgba(59, 107, 245, 0.7), 0 0 0 0 rgba(95, 227, 227, 0.5); } 30% { box-shadow: 0 0 0 3px rgba(59, 107, 245, 0.7), 0 0 22px 4px rgba(95, 227, 227, 0.45); } 100% { box-shadow: 0 0 0 9px rgba(59, 107, 245, 0), 0 0 30px 10px rgba(95, 227, 227, 0); } }
+.bp-rate-flash { position: absolute; inset: 0 0 6px 0; border-radius: 12px; pointer-events: none; animation: bpRateFlash 1.7s ease-out 1 both; }
+@keyframes bpRateFlash { 0% { box-shadow: 0 0 0 0 rgba(var(--fx-a-rgb), 0.75), 0 0 0 0 rgba(var(--fx-b-rgb), 0.5); } 30% { box-shadow: 0 0 0 3px rgba(var(--fx-a-rgb), 0.75), 0 0 26px 5px rgba(var(--fx-b-rgb), 0.5), 0 0 40px 10px rgba(var(--fx-c-rgb), 0.25); } 100% { box-shadow: 0 0 0 9px rgba(var(--fx-a-rgb), 0), 0 0 30px 10px rgba(var(--fx-b-rgb), 0), 0 0 0 0 rgba(var(--fx-c-rgb), 0); } }
+/* The layer lib/rateFx.js draws in: ripple, stars, the comet and its landing */
+.bp-fx { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; overflow: hidden; contain: strict; }
+.bp-fx > *, .bp-fx-ripple { position: absolute; will-change: transform, opacity; }
+.bp-fx-clip { overflow: hidden; }
+.bp-fx-ripple { border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, 0.85) 0, rgba(var(--fx-b-rgb), 0.5) 22%, rgba(var(--fx-a-rgb), 0.38) 44%, rgba(var(--fx-c-rgb), 0.2) 60%, transparent 70%); }
+.bp-fx-star { background: #fff; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
+.bp-fx-star.c1 { background: var(--fx-b); } .bp-fx-star.c2 { background: var(--fx-a); } .bp-fx-star.c3 { background: var(--fx-c); }
+html:not([data-theme="dark"]) .bp-fx-star { background: var(--fx-a); }
+html:not([data-theme="dark"]) .bp-fx-star.c1 { background: var(--fx-b); } html:not([data-theme="dark"]) .bp-fx-star.c3 { background: var(--fx-c); }
+.bp-fx-comet, .bp-fx-tail { left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; }
+.bp-fx-comet { background: radial-gradient(circle, #fff 0 30%, var(--fx-b) 55%, rgba(var(--fx-a-rgb), 0) 72%); box-shadow: 0 0 12px 3px rgba(var(--fx-b-rgb), 0.9), 0 0 26px 8px rgba(var(--fx-a-rgb), 0.6); }
+.bp-fx-tail { background: var(--fx-a); box-shadow: 0 0 8px 2px rgba(var(--fx-a-rgb), 0.55); }
+.bp-fx-tail.c1 { background: var(--fx-b); box-shadow: 0 0 8px 2px rgba(var(--fx-b-rgb), 0.55); }
+.bp-fx-tail.c2 { background: var(--fx-c); box-shadow: 0 0 8px 2px rgba(var(--fx-c-rgb), 0.55); }
+.bp-fx-bloom { width: 60px; height: 60px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0, rgba(var(--fx-b-rgb), 0.55) 30%, rgba(var(--fx-a-rgb), 0.3) 52%, transparent 70%); }
 .bp-rate-roll .bp-roll-s { transition-duration: 1.25s; }
 /* The rate box while the new rate rolls in over the field */
 .bp-rate-roll { position: absolute; left: 1px; top: 1px; bottom: 7px; right: 34px; padding-left: 11px; display: flex; align-items: center; border-radius: 11px 0 0 11px; pointer-events: none; font-size: 19px; font-weight: 700; }
@@ -644,13 +676,14 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
 .bp-sec-root { counter-reset: bpsec; }
 .bp-sec-h {
   counter-increment: bpsec;
-  display: flex; align-items: stretch; min-height: 44px; margin: 12px 0 4px;
+  --sec-h: 44px;
+  display: flex; align-items: stretch; min-height: var(--sec-h); margin: 12px 0 4px;
   border-radius: 16px; overflow: hidden; cursor: pointer; user-select: none;
   -webkit-tap-highlight-color: transparent;
   background: var(--sec-card, #fff);
   box-shadow: 0 1px 5px rgba(16, 27, 46, 0.08), 0 0 1px rgba(16, 27, 46, 0.06);
 }
-.bp-sec-h.compact { min-height: 38px; margin-top: 6px; }
+.bp-sec-h.compact { --sec-h: 38px; margin-top: 6px; }
 .bp-sec-h.open { margin-bottom: 10px; box-shadow: 0 6px 16px rgba(11, 37, 69, 0.18); }
 .bp-sec-h.compact.open { margin-bottom: 8px; }
 .bp-sec-h:focus-visible { outline: 2px solid #3B6BF5; outline-offset: 2px; }
@@ -691,12 +724,18 @@ html[data-theme="dark"] .bp-sec-h { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.
 .bp-sec-h.compact .bp-sec-title { font-size: 16px; padding-right: 14px; }
 .bp-sec-fill, .bp-sec-sub { min-width: 0; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bp-sec-fill { flex: 1; align-self: center; padding-right: 10px; color: rgba(255, 255, 255, 0.8); }
-.bp-sec-sub { color: var(--sec-dim, #6B7280); }
+.bp-sec-right > * { height: var(--sec-h); display: flex; align-items: center; }
+.bp-sec-sub { flex: 1 1 0; width: 0; display: block !important; line-height: var(--sec-h); text-align: right; color: var(--sec-dim, #6B7280); }
 .bp-sec-cell { display: flex; align-items: center; flex-shrink: 0; padding: 0 12px; border-left: 1px solid rgba(255, 255, 255, 0.16); color: rgba(255, 255, 255, 0.85); }
-.bp-sec-right { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: 1; min-width: 0; padding: 0 14px 0 12px; color: var(--sec-ink, #171717); }
-.bp-sec-fig { font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+/* The closed tile's right side takes what the tab leaves. It is laid out right
+   to left on one visible line (chevron, figure, action, subtitle): whatever
+   does not fit wraps to a second line that is cut off, so on a narrow phone a
+   long title keeps its words and the figure steps aside, never half shown. */
+.bp-sec-right { display: flex; flex-flow: row-reverse wrap; align-content: flex-start; column-gap: 10px; flex: 1 1 0; min-width: 40px; height: var(--sec-h); overflow: hidden; padding: 0 14px 0 12px; color: var(--sec-ink, #171717); }
+.bp-sec-fig { flex-shrink: 0; font-size: 14.5px; font-weight: 600; white-space: nowrap; align-items: baseline !important; line-height: var(--sec-h); }
 .bp-sec-fig small { margin-left: 4px; font-size: 12px; font-weight: 500; color: var(--sec-dim, #6B7280); }
 .bp-sec-chev { width: 14px; height: 14px; flex-shrink: 0; transition: transform 0.2s; }
+.bp-sec-right .bp-sec-chev { height: var(--sec-h); }
 .bp-sec-right .bp-sec-chev { transform: rotate(-90deg); color: var(--sec-dim, #6B7280); }
 /* The cap's action (Share): type in a ruled cell, not a pill on a bar */
 .bp-sec-act {
@@ -707,7 +746,7 @@ html[data-theme="dark"] .bp-sec-h { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.
 /* The same action on a closed tile: a quiet pill on white. A phone's closed
    tile has no room for it beside the figure. */
 .bp-sec-side { display: flex; align-items: center; flex-shrink: 0; }
-.bp-sec-h.compact .bp-sec-right .bp-sec-sub { display: none; }
+.bp-sec-h.compact .bp-sec-right .bp-sec-sub { display: none !important; }
 .bp-sec-right .bp-sec-act { padding: 5px 11px; border-radius: 9999px; color: var(--sec-ink, #171717); background: color-mix(in srgb, var(--sec-ink, #171717) 8%, transparent); }
 .bp-sec-h.compact .bp-sec-right .bp-sec-fig ~ .bp-sec-side, .bp-sec-h.compact .bp-sec-right .bp-sec-side:has(+ .bp-sec-fig) { display: none; }
 @media (prefers-reduced-motion: reduce) { .bp-sec-tab, .bp-sec-chev { transition: none; } }
@@ -831,15 +870,15 @@ html[data-brand="plaid"] .bp-ls-disc { background: radial-gradient(circle at 32%
 html[data-bp-still] .bp-roll-s, html[data-bp-still] .bp-stack > i, html[data-bp-still] .bp-fill, html[data-bp-still] .bp-mark, html[data-bp-still] .bp-gauge-needle { transition: none !important; }
 html[data-bp-still] .bp-rise { opacity: 1; transform: none; transition: none; }
 html[data-bp-still] .bp-bind, html[data-bp-still] .bp-rate-sweep, html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { animation: none; }
-html[data-bp-still] .bp-rate-flash { display: none; }
+html[data-bp-still] .bp-rate-flash, html[data-bp-still] .bp-fx, html[data-bp-still] .bp-rate-sweep::before { display: none; }
 html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .bp-roll-s, .bp-stack > i, .bp-fill, .bp-mark, .bp-gauge-needle { transition: none !important; }
   .bp-rise { opacity: 1; transform: none; transition: none; }
   .bp-bind, .bp-rate-sweep { animation: none; }
-  .bp-rate-sweep::after, .bp-rate-flash, .bp-tick { display: none; }
+  .bp-rate-sweep::after, .bp-rate-sweep::before, .bp-rate-flash, .bp-fx, .bp-tick { display: none; }
 }
 @media print {
   .bp-rise { opacity: 1 !important; transform: none !important; }
-  .bp-rate-sweep::after, .bp-rate-flash, .bp-tick { display: none !important; }
+  .bp-rate-sweep::after, .bp-rate-sweep::before, .bp-rate-flash, .bp-fx, .bp-tick { display: none !important; }
 }

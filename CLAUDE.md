@@ -49,7 +49,7 @@
   control lives in Settings → Appearance; the canvas honors
   `prefers-reduced-motion`.
 - Pill buttons (`border-radius: 9999px`); no emojis in UI (shared `Icon`).
-- **Overview section headers are a title block (Chris 2026-12-06)**, picked over three rounds of mockups (`.claude/mockups/section-header-round3.html`, option J). One component, `CollapsibleSection` in `OverviewTab.jsx`; CSS under "Section headers" in `index.css`. Open: a navy cap with a faint drawing grid, ruled into cells (SHEET number, title, the action, the chevron). Closed: a white tile with the same navy block as a tab in its corner and the section's `figure` on the right (payment, cash to close, debts, income, DTI: figures the top bar already reads, nothing until there is one). The tab stretches into the cap. Navy in both brands in light mode and on colored backgrounds; a lighter blueprint blue in dark mode, where navy would vanish. The sheet number is a CSS counter on `.bp-sec-root`, so it follows the sections on the page: never hard-code one. An action in the cap (Share, Edit) is `.bp-sec-act`: plain type in a cell when open, a quiet pill on the closed tile, hidden on a phone's closed tile when a figure is there. The old blue bar and the faint rule between sections are gone: don't bring them back. `T.banner` still colors the other banners (`Hero`, the Quick Start Guided chip).
+- **Overview section headers are a title block (Chris 2026-12-06)**, picked over three rounds of mockups (`.claude/mockups/section-header-round3.html`, option J). One component, `CollapsibleSection` in `OverviewTab.jsx`; CSS under "Section headers" in `index.css`. Open: a navy cap with a faint drawing grid, ruled into cells (SHEET number, title, the action, the chevron). Closed: a white tile with the same navy block as a tab in its corner and the section's `figure` on the right (payment, cash to close, debts, income, DTI: figures the top bar already reads, nothing until there is one). The tab stretches into the cap. Navy in both brands in light mode and on colored backgrounds; a lighter blueprint blue in dark mode, where navy would vanish. The sheet number is a CSS counter on `.bp-sec-root`, so it follows the sections on the page: never hard-code one. An action in the cap (Share, Edit) is `.bp-sec-act`: plain type in a cell when open, a quiet pill on the closed tile, hidden on a phone's closed tile when a figure is there. The old blue bar and the faint rule between sections are gone: don't bring them back. On a tile too narrow for both (a phone), the figure or the action steps aside whole, before the title loses a letter; nothing is ever shown half cut (`.bp-sec-right` wraps what doesn't fit onto a hidden line). The space between sections is the header's own margin, so closed tiles sit evenly (`SectionDivider` draws nothing). `T.banner` still colors the other banners (`Hero`, the Quick Start Guided chip).
 - **Subsection headers are a glass tab (Chris 2026-12-06)**, picked over two rounds of mockups (`.claude/mockups/subsection-header-round2.html`, option C). The old tinted header row inside a card (`T.subHead*`) blended into the page. One component, `src/components/TabCard.jsx`; CSS under "Subsection headers: the glass tab" in `index.css`. The card's title is a glossy navy → blue → aqua tab standing on top of the card (mint dot, one sheen the first time it is on screen), a 2px blue → aqua edge runs along the card's top, and there is no header row inside the card. `<TabCard T title figure sub chip right open onToggle tone>` wraps the card: `style` is the card's own (margins, flex and grid keys go to the wrapper). `figure` is the card's headline number in a pill beside the tab: leave it off when the card already ends on a total band (Payment Breakdown, Cash To Close Summary), so no figure shows twice. `chip` is a control (Debts' Debt-free switch); on a phone a chip wins over the figure and the title is never cut short. `onToggle` makes the tab the fold button (Costs boxes). `TabBand` (same file) is the same tab as a heading part-way down a card (refinance setup, Settings groups). One level down (Costs A / B / C) is `.bp-ls-h`: a glass disc with the letter, a blue → aqua hairline, the subtotal in a tinted pill. Anything beside the tab sits on the page background, so it has its own fill. Used on every subsection card: Overview, Costs, Qualifying, refinance setup, Settings, Flip Deal, All In One. A new card uses TabCard; never draw a `T.subHead` header row again. Not tabs on purpose: the send composers' title rows, Side Notes cards, Compare's table headings.
 - **Section banners use `T.banner` (2026-11-18), never `T.blue`:** Plaid navy `#0B2545` in light mode and on colored backgrounds, Grange blue on the dark navy canvas, where navy would vanish. Blue banners disappeared on blue backgrounds. The banner's Share / Send to pill is `.bp-rainbow-pill` (`src/index.css`), the same ink pill with a rainbow edge as Ops' Plaid theme.
 - **Anything painted straight on a colored background (Plaid etc., `T.onColor`) goes through `src/lib/onColor.js` (2026-11-18):** `canvasCta` (primary button → rainbow ink pill), `canvasGhost` (secondary → white/navy), `washOn` (tinted wash → solid card under it), `blueFill` (big blue fill → navy). `Hero` banners take `T.banner` when blue. Inside white cards, Grange blue stays.
@@ -1102,9 +1102,17 @@
   page load (`played` in Motion.jsx), so coming back to the Overview does not
   replay it. Reduced motion, print and a live presentation on either side
   (`html[data-bp-still]`, set in MortgageBlueprint.jsx) get the finished frame.
-- **Today's rates:** a tapped tile gets one sweep of light around its edge
-  (`.bp-rate-sweep`) and the new rate rolls into the rate box over the field
-  (`ratePick` in `CalculatorContent.jsx`); the payment card's own digits roll.
+- **Today's rates (reworked 2026-12-06, Chris: "high end sexy pizzaz"):** a
+  tapped tile presses in and springs up on a glow, two comets of light chase
+  round its edge and a sheen crosses its face (`.bp-rate-sweep`). From the tap
+  a ripple spreads, small stars fly off, and a comet arcs to the rate box
+  (`src/lib/rateFx.js`: one fixed layer on `<body>`, never inside React's
+  DOM, gone after 2.4s). The box holds its ring and rolling digits until the
+  comet lands (`ratePick.wait`, `Roll`'s `wait`). Colors are `--fx-a/b/c` in
+  `index.css`, one set per brand. Phone and refinance tiles get the tile
+  effects and the comet when a rate field is on screen. The Get Today's Rates
+  pill gets the ring, sheen and spring only: the page shifts under it when
+  rates load, so nothing is drawn at the tap.
 - **Top bar:** a figure that changes rolls to its new value (`Roll`). Payment,
   Cash to Close and DTI show a small arrow for two seconds, coral up and mint
   down; the others a gray one. No arrow while a file or scenario loads in
@@ -1242,6 +1250,20 @@ Work that no user would notice (refactors, fixes that restore the described beha
   escrowed only along with tax, so the insurance switch follows tax out and
   brings tax back. A refinance has both flags free.
 - The orange "Insurance not escrowed" note is gone except on Fix & Flip.
+- **The dial fills a card held taller than it (Chris 2026-12-06):** when the
+  right column is the longer one, `PaymentShow` (`fit`, desktop) grows `k`
+  toward the height it is given, capped by the card's width and by keeping the
+  chips on one row. It aims 8px short, so it never holds the row open and
+  steps back down when the other column gets shorter.
+- **A rate tile answers before the Blueprint redraws (2026-12-06):** `pickTile`
+  sets the tile's own state at once and puts every scenario setter (and
+  `markTouched`) in `React.startTransition`. Never add an urgent parent
+  `setState` to that click: one redraw of `MortgageBlueprint` is the lag Chris
+  felt. A product changed from Loan Type or Term gets the same ring on its
+  tile. The payment card no longer flashes `field-updated`; its digits roll.
+- **A narrow Rate card (under 560px) puts Your rate, APR and the status on one
+  row** (the rate box is 128px), above the tiles. Never let the rate box span
+  the card.
 - **The payment card is short on purpose:** the ring tops out at `k` 0.95
   (was 1.4). The Rate card beside it stretches to the payment card's height,
   and a tall payment card left the rates half empty or with oversized tiles.

@@ -47,15 +47,15 @@ export function CountUp({ value, shown, ms = 1300, format = (v) => String(Math.r
 /**
  * Rolling digits. Each digit is a strip of 0-9 that slides to its place, so a
  * change rolls instead of blinking. `from` rolls once on mount (the rate
- * overlay); without it the first paint is already the figure. Digits are keyed
+ * overlay), after `wait` ms; without it the first paint is already the figure. Digits are keyed
  * from the right, so "$999" to "$1,000" keeps the ones in the ones place. The
  * strip's digits are CSS content: the DOM text is only the real figure.
  */
-export function Roll({ text, from, style, className }) {
+export function Roll({ text, from, style, className, wait = 40 }) {
   const [boot, setBoot] = useState(from != null && String(from) !== String(text));
   useEffect(() => {
     if (!boot) return undefined;
-    const t = setTimeout(() => setBoot(false), 40);
+    const t = setTimeout(() => setBoot(false), wait);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
