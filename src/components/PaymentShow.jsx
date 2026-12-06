@@ -70,7 +70,7 @@ const template = (u) => `
       <button type="button" class="ps-play" data-r="play"><svg class="i-play" viewBox="0 0 12 12"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 12 12"><path d="M2.5 1.5h2.6v9H2.5zM6.9 1.5h2.6v9H6.9z" fill="currentColor"/></svg><span data-r="playT">Play</span></button>
     </div>
     <div class="ps-tagrow"><div class="ps-tag" data-r="tag"><span class="ps-yr" data-r="tYr"></span><span><b data-r="tPrin"></b> <strong>to your loan</strong></span><span class="ps-dim"><span data-r="tInt"></span> interest</span><span class="ps-dim ps-owe">you owe <span data-r="tBal"></span></span></div></div>
-    <svg class="ps-chart" data-r="tSvg" height="190">
+    <svg class="ps-chart" data-r="tSvg" height="190" tabindex="0" role="slider" aria-label="Month" aria-valuemin="1" aria-valuemax="360" aria-valuenow="1">
       <defs>
         <linearGradient id="psP${u}" x1="0" y1="0" x2="0" y2="1"><stop class="ps-p0" offset="0"/><stop class="ps-p1" offset="1"/></linearGradient>
         <linearGradient id="psX${u}" x1="0" y1="0" x2="1" y2="0"><stop class="ps-x0" offset="0"/><stop class="ps-x1" offset="1"/></linearGradient>
@@ -207,7 +207,7 @@ function createShow(root) {
   const parts = Array.from({ length: 30 }, () => ({ u: Math.random(), v: Math.random(), s: 0.018 + Math.random() * 0.04, r: 0.6 + Math.random() * 1.2, ph: Math.random() * 6.28, n: svgEl("circle", { fill: "#fff" }, R.parts) }));
   // tax, insurance, HOA: a band each above the loan payment, in the colors Today uses
   const bands = Array.from({ length: 4 }, () => ({ r: svgEl("rect", { class: "ps-oband" }, R.others), t: svgEl("text", { class: "ps-tl ps-l-top" }, R.otherLs) }));
-  let dragged = false, shownM = 1, month = 1, lastM = 360, autoRun = false;
+  let dragged = false, shownM = 1, month = 1, lastM = 360, autoRun = false, sliderKey = "";
   const lapse = { t0: 0, fwd: 0, hold: 1300, back: 1400, end: 360 };
   const nMonths = () => Math.max(12, Math.round(P.months || 360));
   const tX = (m) => T.X0 + (m - 1) / (nMonths() - 1) * T.W;
@@ -228,6 +228,15 @@ function createShow(root) {
   };
   R.tSvg.addEventListener("pointerdown", (ev) => { try { R.tSvg.setPointerCapture(ev.pointerId); } catch { /* fine */ } scrub(ev); });
   R.tSvg.addEventListener("pointermove", (ev) => { if (ev.buttons) scrub(ev); });
+  // keyboard: a year per arrow, Home and End to the first and last payment
+  R.tSvg.addEventListener("keydown", (ev) => {
+    const cur = clamp(Math.round(shownM), 1, lastM); let next = null;
+    if (ev.key === "ArrowRight" || ev.key === "ArrowUp") next = cur + 12; else if (ev.key === "ArrowLeft" || ev.key === "ArrowDown") next = cur - 12; else if (ev.key === "Home") next = 1; else if (ev.key === "End") next = lastM;
+    if (next == null) return;
+    ev.preventDefault(); month = clamp(next, 1, lastM); lapse.t0 = 0; autoRun = false;
+    if (!dragged) { dragged = true; R.pulse.style.display = "none"; }
+    kick();
+  });
   R.play.addEventListener("click", () => { if (lapse.t0) { month = Math.round(shownM); lapse.t0 = 0; kick(); } else startLapse(11000); });
   const showExtra = () => { R.xVal.value = (extra ? "+" : "") + money(extra); R.xVal.classList.toggle("on", extra > 0); R.extra.style.setProperty("--f", Math.min(100, extra / EXTRA_MAX * 100) + "%"); R.xRes.classList.toggle("on", extra > 0); };
   R.extra.addEventListener("input", () => { extra = +R.extra.value || 0; showExtra(); kick(); });
@@ -447,6 +456,7 @@ function createShow(root) {
     put(R.burst2, { cx: x, cy: y, r: 6 + 30 * eo(clamp(hold * 1.6 - 0.25)) }); R.burst2.style.opacity = hold < 0.16 ? 0 : clamp(1.2 - hold * 1.6);
     R.year.textContent = yearOf(mi2); put(R.year, { x: T.X0 + 6 }); R.year.style.opacity = on * (la ? 0.2 : 0.11);
     R.tYr.textContent = mi2 === 1 ? "TODAY" : mi2 === L.last ? (hold >= 0 ? "PAID OFF" : "LAST ONE") : `YEAR ${Math.ceil(mi2 / 12)}`;
+    if (sliderKey !== `${mi2}|${L.last}`) { sliderKey = `${mi2}|${L.last}`; put(R.tSvg, { "aria-valuenow": mi2, "aria-valuemax": L.last, "aria-valuetext": `Month ${mi2} of ${L.last}, year ${Math.ceil(mi2 / 12)}` }); }
     R.tPrin.textContent = money(L.prin[mi2]); R.tInt.textContent = money(L.intr[mi2]); R.tBal.textContent = money(L.bal[mi2]);
     const w = R.tag.offsetWidth || 300;
     R.tag.style.transform = `translateX(${clamp(x - w / 2, 0, Math.max(0, W - w))}px) translateY(${(1 - on) * 8}px)`;
