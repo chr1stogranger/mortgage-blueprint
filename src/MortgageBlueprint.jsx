@@ -11306,7 +11306,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      {/* The corner (Chris 2026-11-29): navy in light mode and exactly as tall as
          the top bar beside it, so the bar reads as one flat strip across. Row
          one is the logo, row two the app switch, level with the bar's numbers. */}
-     <div style={{ padding: (sidebarCollapsed && isDesktop) ? "10px 8px" : "10px 12px 9px", background: SH.bg, borderBottom: `1px solid ${SH.sep}`, boxSizing: "border-box", flexShrink: 0,
+     <div className={navyChrome && appMode === "blueprint" ? "bp-navy-grid" : undefined} style={{ padding: (sidebarCollapsed && isDesktop) ? "10px 8px" : "10px 12px 9px", backgroundColor: SH.bg, borderBottom: `1px solid ${SH.sep}`, boxSizing: "border-box", flexShrink: 0,
        display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 10,
        ...(isDesktop ? { height: appMode === "blueprint" ? "var(--bp-header-h, 96px)" : 96 } : { paddingTop: navyChrome ? "calc(12px + max(0px, env(safe-area-inset-top)))" : 12 }) }}>
       {(!sidebarCollapsed || !isDesktop) && <>
