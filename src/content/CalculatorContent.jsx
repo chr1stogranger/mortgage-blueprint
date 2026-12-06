@@ -702,7 +702,7 @@ export default function CalculatorContent(props) {
   const selfBills = [outTax ? `tax (${fmt(outTax * 12)} a year)` : null, outIns ? `insurance (${fmt(outIns * 12)} a year)` : null].filter(Boolean);
   const showProps = {
     pieces: legendRows.filter((r) => r.value > 0.5).map((r) => ({ k: r.k || r.label, label: r.label, value: r.value, color: r.color, separate: !!r.separate, toggle: escrowToggle(r) })),
-    onToggle: pickEscrow,
+    onToggle: pickEscrow, fit: isDesktop,
     note: escrowAvail && selfBills.length ? `You pay ${selfBills.join(" and ")} yourself. It still counts in DTI.` : "",
     // The big figure is what goes to the lender (Chris 2026-12-05); what is
     // paid outside it, and the all-in total, sit on the line under it.
@@ -749,14 +749,19 @@ export default function CalculatorContent(props) {
   // carries the loan officer's adjustment.
   const pickTile = (label, r, onPick, est, e) => {
    const prod = TILE_PRODUCT[label];
+   // The tile answers at once (lit, lifted, the comet on its way); the
+   // scenario change behind it redraws the whole Blueprint, so it goes in a
+   // transition and never holds up the tap (Chris 2026-12-06: "laggy").
    const flying = !!(e && e.currentTarget) && playRateFx(e.currentTarget, e.clientX, e.clientY);
-   setRatePick({ label, from: rate, n: Date.now(), wait: flying ? RATE_FX_FLIGHT : 0 });
-   if (prod && applyMarketRate && !est) applyMarketRate(r); else setRate(r);
-   if (prod) {
-    if (!prod.types.includes(loanType)) { const t = prod.types[0]; setLoanType(t); userLoanTypeRef.current = t; setAutoJumboSwitch(false); }
-    if (term !== prod.term) setTerm(prod.term);
-   }
-   onPick && onPick();
+   setRatePick({ label, from: rate, n: Date.now(), wait: flying ? RATE_FX_FLIGHT : 0, pick: true });
+   React.startTransition(() => {
+    if (prod && applyMarketRate && !est) applyMarketRate(r); else setRate(r);
+    if (prod) {
+     if (!prod.types.includes(loanType)) { const t = prod.types[0]; setLoanType(t); userLoanTypeRef.current = t; setAutoJumboSwitch(false); }
+     if (term !== prod.term) setTerm(prod.term);
+    }
+    onPick && onPick();
+   });
   };
   // The six products, with the one matching the scenario marked active.
   const rateTileData = () => !liveRates ? [] : [["30yr", "30yr_fixed"], ["15yr", "15yr_fixed"], ["FHA", "30yr_fha"],
@@ -773,8 +778,20 @@ export default function CalculatorContent(props) {
    // 2026-10-27: a cleared or hand-typed rate kept the chip lit).
    // With the loan officer's adjustment the tile is lit at market + adjustment.
    const near = (x) => Math.abs(Number(x) - Number(rate)) < 0.0005;
-   return { ...t, isActive: matchesType && (near(t.r) || (!t.est && !rateCustom && rateAdj !== 0 && near(withAdj(t.r, rateAdj)))) };
+   const active = matchesType && (near(t.r) || (!t.est && !rateCustom && rateAdj !== 0 && near(withAdj(t.r, rateAdj))));
+   // A tile just tapped is the lit one until the scenario catches up.
+   return { ...t, matchesType, isActive: ratePick && ratePick.pick ? t.label === ratePick.label : active };
   });
+  // The product changed some other way (Loan Type or Term in Quick Start):
+  // its tile gets the same ring of light, and the rate rolls.
+  const activeTile = liveRates ? (rateTileData().find((t) => t.matchesType) || {}).label || "" : "";
+  const tileSeen = useRef({ label: activeTile, rate });
+  React.useEffect(() => {
+   const was = tileSeen.current; tileSeen.current = { label: activeTile, rate };
+   if (!activeTile || !was.label || was.label === activeTile || (ratePick && ratePick.label === activeTile)) return;
+   setRatePick({ label: activeTile, from: was.rate, n: Date.now() });
+   // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTile, rate]);
   // "2026-10-09" → "Oct 9".
   const ratesWhen = () => {
    const d = liveRates?.date && /^\d{4}-\d{2}-\d{2}$/.test(liveRates.date) ? new Date(liveRates.date + "T12:00:00") : null;
@@ -966,6 +983,43 @@ export default function CalculatorContent(props) {
    return (
     <div ref={rateCardRef} style={fill ? { flex: 1, display: "flex", flexDirection: "column", minHeight: 0 } : undefined}>
      <div style={{ display: "grid", gridTemplateColumns: stacked ? "minmax(0, 1fr)" : `${leftW}px minmax(0, 1fr)`, gap: stacked ? 14 : 22, alignItems: "stretch", ...(fill ? { flex: 1, minHeight: 0 } : {}) }}>
+      {stacked ? (
+      /* A narrow card stacks the panels; there the rate, APR and status share
+         one row so the rate box stays the size of a rate, not the width of
+         the card (Chris 2026-12-06). */
+      <div style={{ background: T.subFoot, borderRadius: 12, padding: "10px 12px", minWidth: 0 }}>
+       <div style={{ display: "flex", alignItems: "flex-end", flexWrap: "wrap", gap: "8px 16px" }}>
+        <div style={{ width: 128, flexShrink: 0 }}>
+         <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
+          <span style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary, whiteSpace: "nowrap" }}>{borrowerAdj ? "Est. rate" : "Your rate"}</span><span style={{ color: T.red, marginLeft: 5, fontFamily: FONT, fontSize: 13, fontWeight: 700, lineHeight: 1 }}>*</span>
+          <InfoTip text="Your annual interest rate. Depends on loan type, FICO, down payment %, loan amount, property type, and market conditions." />
+         </div>
+         <div style={{ marginBottom: -6, position: "relative" }}>
+          <Inp value={rate} onChange={v => { if (v > 0) setRate(v); }} prefix="" suffix="%" step={0.001} max={30} sm lg fieldBg={T.card} req ariaLabel="Interest rate" />
+          {ratePick && <div key={`f${ratePick.n}`} aria-hidden="true" className="bp-rate-flash" style={ratePick.wait ? { animationDelay: `${ratePick.wait}ms` } : undefined} />}
+          {ratePick && Number(ratePick.from) !== Number(rate) && (
+           <div key={ratePick.n} aria-hidden="true" className="bp-rate-roll" style={{ background: T.card, color: T.text, fontFamily: FONT }}>
+            <Roll text={rateRollText(rate)} from={rateRollText(ratePick.from)} wait={ratePick.wait || undefined} />
+           </div>
+          )}
+         </div>
+        </div>
+        {showApr && (
+         <div style={{ paddingBottom: 3, minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary }}>APR<InfoTip text={`APR (${calc.apr.toFixed(3)}%) reflects the true cost of borrowing including fees. Finance charges: ${fmt(calc.aprFinanceCharges)} (origination ${fmt(underwritingFee + processingFee)}, points ${fmt(calc.pointsCost)}${calc.fhaUp > 0 ? ", UFMIP " + fmt(calc.fhaUp) : ""}${calc.vaFundingFee > 0 ? ", VA FF " + fmt(calc.vaFundingFee) : ""}).`} /></div>
+          <div aria-label="APR, calculated" style={{ fontSize: 17, fontWeight: 600, color: T.text, fontFamily: FONT, marginTop: 9, lineHeight: 1.2 }}>{calc.apr.toFixed(3)}%</div>
+         </div>
+        )}
+        {foot && <div style={{ marginLeft: "auto", paddingBottom: 4, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3, textAlign: "right", fontSize: 11.5, lineHeight: 1.35, color: T.textTertiary, fontFamily: FONT, minWidth: 0 }}>{foot}</div>}
+       </div>
+       {adjOn && (
+        <div aria-label="How your rate is set" style={{ marginTop: 8 }}>
+         <div style={row}><span>Today's {borrowerAdj ? "average · " : ""}{productName}</span><span style={fig}>{fmtRate(live)}</span></div>
+         <div style={row}><span>{borrowerAdj ? `${loFirst ? `${loFirst}'s adjustment` : "Loan officer's adjustment"}${rateAdjReason ? ` · ${rateAdjReason.toLowerCase()}` : ""}` : (rateAdjReason || "Your adjustment")}</span><span style={{ ...fig, color: rateAdj < 0 ? T.green : T.text }}>{fmtAdj(rateAdj)}</span></div>
+        </div>
+       )}
+      </div>
+      ) : (
       <div style={{ background: T.subFoot, borderRadius: 12, padding: "11px 12px", display: "flex", flexDirection: "column", minWidth: 0 }}>
        <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
         <span style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary }}>{borrowerAdj ? "Your estimated rate" : "Your rate"}</span><span style={{ color: T.red, marginLeft: 5, fontFamily: FONT, fontSize: 13, fontWeight: 700, lineHeight: 1 }}>*</span>
@@ -994,6 +1048,7 @@ export default function CalculatorContent(props) {
        )}
        {foot && <div style={{ marginTop: "auto", paddingTop: 10 }}><div style={{ borderTop: `1px solid ${T.separator}`, paddingTop: 8, display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", gap: "2px 8px", fontSize: 11.5, lineHeight: 1.4, color: T.textTertiary, fontFamily: FONT }}>{foot}</div></div>}
       </div>
+      )}
       <div data-field="get-rates" className={isPulse && isPulse("get-rates")} style={{ display: "flex", flexDirection: "column", justifyContent: "center", minWidth: 0, borderRadius: 10, containerType: fill ? "size" : "inline-size" }}>
        {/* A wide tile reads "30yr fixed ... 7.45%" on one line; a narrow one
            stacks the short name over the rate, as the old chips did. */}
@@ -1002,7 +1057,7 @@ export default function CalculatorContent(props) {
        {ratesBody(tiles => (
         <div className={`bp-rate-grid${fill ? " fill" : ""}`}>
          {tiles.map(({ label, r, est, isActive }) => (
-          <button key={label} type="button" aria-pressed={isActive} onClick={(e) => { markTouched && markTouched("get-rates"); pickTile(label, r, null, est, e); }}
+          <button key={label} type="button" aria-pressed={isActive} onClick={(e) => pickTile(label, r, () => markTouched && markTouched("get-rates"), est, e)}
            title={est ? "Estimated off the 30yr, not a published rate" : `Use the ${label} rate`}
            className={`bp-rate-tile${sweepOf(label)}`} style={{ minWidth: 0, background: isActive ? `${T.blue}14` : T.inputBg, border: `1px solid ${isActive ? `${T.blue}66` : T.inputBorder}`, borderRadius: 11, cursor: "pointer", fontFamily: FONT }}>
            <span className="bp-rate-name" style={{ fontWeight: 600, color: isActive ? T.blue : T.textSecondary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}><span className="bp-rate-long">{TILE_LONG[label] || label}</span><span className="bp-rate-short">{label}</span>{est ? " est." : ""}</span>
@@ -1028,7 +1083,7 @@ export default function CalculatorContent(props) {
     {ratesBody(tiles => (
      <div className="bp-rate-strip">
       {tiles.map(({ label, r, est, isActive }) => (
-       <button key={label} type="button" aria-pressed={isActive} onClick={(e) => { markTouched && markTouched("get-rates"); pickTile(label, r, null, est, e); }}
+       <button key={label} type="button" aria-pressed={isActive} onClick={(e) => pickTile(label, r, () => markTouched && markTouched("get-rates"), est, e)}
         title={est ? "Estimated off the 30yr, not a published rate" : `Use the ${label} rate`}
         className={sweepOf(label).trim() || undefined}
         style={{ minWidth: 0, background: isActive ? `${T.blue}14` : T.inputBg, border: `1px solid ${isActive ? `${T.blue}55` : T.inputBorder}`, borderRadius: 10, padding: "6px 2px 7px", cursor: "pointer", textAlign: "center", fontFamily: FONT }}>
@@ -1586,7 +1641,7 @@ export default function CalculatorContent(props) {
    {/* 2. Donut block: Escrow toggle row spans the top, donut centered below.
        On a solid card — the block used to sit bare on the blueprint canvas and
        the wireframe read straight through the ring (Christo 2026-07-19). */}
-   <div ref={donutCardRef} className={changedFields && changedFields.size > 0 ? "field-updated" : ""} style={{ display: "flex", flexDirection: "column", marginTop: 0, marginBottom: isDesktop ? 0 : 8, ...(isDesktop ? { flex: 1 } : {}), background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, boxShadow: T.cardShadow, padding: isDesktop ? "14px 18px 18px" : "12px 14px 14px" }}>
+   <div ref={donutCardRef} style={{ display: "flex", flexDirection: "column", marginTop: 0, marginBottom: isDesktop ? 0 : 8, ...(isDesktop ? { flex: 1 } : {}), background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, boxShadow: T.cardShadow, padding: isDesktop ? "14px 18px 18px" : "12px 14px 14px" }}>
     {/* Escrow header row.
         PURCHASE — one master toggle (includeEscrow), unchanged.
         REFI — a toggle per component (Christo 2026-07-22): taxes and

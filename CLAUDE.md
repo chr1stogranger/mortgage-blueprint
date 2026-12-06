@@ -1249,6 +1249,20 @@ Work that no user would notice (refactors, fixes that restore the described beha
   escrowed only along with tax, so the insurance switch follows tax out and
   brings tax back. A refinance has both flags free.
 - The orange "Insurance not escrowed" note is gone except on Fix & Flip.
+- **The dial fills a card held taller than it (Chris 2026-12-06):** when the
+  right column is the longer one, `PaymentShow` (`fit`, desktop) grows `k`
+  toward the height it is given, capped by the card's width and by keeping the
+  chips on one row. It aims 8px short, so it never holds the row open and
+  steps back down when the other column gets shorter.
+- **A rate tile answers before the Blueprint redraws (2026-12-06):** `pickTile`
+  sets the tile's own state at once and puts every scenario setter (and
+  `markTouched`) in `React.startTransition`. Never add an urgent parent
+  `setState` to that click: one redraw of `MortgageBlueprint` is the lag Chris
+  felt. A product changed from Loan Type or Term gets the same ring on its
+  tile. The payment card no longer flashes `field-updated`; its digits roll.
+- **A narrow Rate card (under 560px) puts Your rate, APR and the status on one
+  row** (the rate box is 128px), above the tiles. Never let the rate box span
+  the card.
 - **The payment card is short on purpose:** the ring tops out at `k` 0.95
   (was 1.4). The Rate card beside it stretches to the payment card's height,
   and a tall payment card left the rates half empty or with oversized tiles.
