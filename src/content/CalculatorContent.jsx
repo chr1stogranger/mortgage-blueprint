@@ -19,7 +19,7 @@ import { CA_CITY_TAX_INFO } from "../data/caTaxRates.js";
 import { CA_FIXED_ASSESSMENT_CITIES } from "../data/caFixedAssessments.js";
 import { CA_TAX_BILL_LOOKUP } from "../data/caTaxBillLookup.js";
 import TaxBillPull from "../components/TaxBillPull.jsx";
-import { getPMIRate } from "../lib/finance.js";
+import { getPMIRate, vaFundingFeeRate } from "../lib/finance.js";
 import { miRemoval, miKindOf } from "../lib/miRemoval.js";
 import { pmiDropOff } from "../lib/sideNotes.js";
 import { downPctForLoan, unevenPct } from "../lib/loanLock.js";
@@ -1426,6 +1426,41 @@ export default function CalculatorContent(props) {
       <Sel label="Term" value={30} onChange={() => {}} options={[{ value: 30, label: "30-Year Line" }]} req sm={!isDesktop} />
      ) : <Sel label="Term" value={term} onChange={v => setTerm(parseInt(v))} options={[30, 25, 20, 15, 10, ...Array.from({length: 26}, (_, i) => 30 - i).filter(y => ![30, 25, 20, 15, 10].includes(y))].map(y => ({value: y, label: `${y} Year${y === 1 ? "" : "s"}`}))} req sm={!isDesktop} />}
     </div>
+    {/* VA funding fee (Chris 2026-12-06: the old "VA Usage" dropdown was a bare
+        full-width box floating between the cards, and its labels quoted the
+        zero-down percents whatever the down payment). It lives in the loan
+        card now: three choices, each with the percent this down payment
+        gets, and what the pick adds to the loan. Stored values unchanged. */}
+    {loanType === "VA" && setVaUsage && (() => {
+     const dn = Number(downPct) || 0;
+     const pc = (r) => `${parseFloat((r * 100).toFixed(2))}%`;
+     const names = { "First Use": "First use", "Subsequent": "Used before", "Disabled": "Exempt" };
+     const exempt = vaUsage === "Disabled";
+     const hint = exempt ? "No funding fee with VA disability compensation or a Purple Heart"
+      : dn >= 10 ? "The lowest fee: 10% down or more"
+      : dn >= 5 ? `10% down brings it to ${pc(vaFundingFeeRate(vaUsage, 10))}`
+      : `5% down brings it to ${pc(vaFundingFeeRate(vaUsage, 5))}, 10% to ${pc(vaFundingFeeRate(vaUsage, 10))}`;
+     return (
+      <div data-field="calc-va-fee" style={{ gridColumn: "1 / -1", borderTop: `1px solid ${T.separator}`, marginTop: isDesktop ? 2 : 6, paddingTop: 12, paddingBottom: isDesktop ? 0 : 8, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px 16px", minWidth: 0 }}>
+       <span style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary, whiteSpace: "nowrap" }}>VA funding fee</span>
+       <div role="radiogroup" aria-label="VA funding fee" style={{ ...(isDesktop ? { display: "inline-flex", borderRadius: 9999 } : { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", width: "100%", borderRadius: 16 }), gap: 4, padding: 3, background: T.pillBg, border: `1px solid ${T.inputBorder}` }}>
+        {VA_USAGE.map(v => {
+         const on = vaUsage === v;
+         return (
+          <button key={v} type="button" role="radio" aria-checked={on} onClick={() => setVaUsage(v)}
+           style={{ display: "inline-flex", border: "none", ...(isDesktop ? { alignItems: "baseline", gap: 6, borderRadius: 9999, padding: "6px 13px" } : { flexDirection: "column", alignItems: "center", gap: 1, borderRadius: 13, padding: "7px 4px", minWidth: 0 }), cursor: "pointer", fontFamily: FONT, fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", background: on ? T.blue : "transparent", color: on ? "#fff" : T.textSecondary }}>
+           {names[v] || v}<span style={{ fontSize: 12, fontWeight: 500, opacity: on ? 0.85 : 0.7 }}>{pc(vaFundingFeeRate(v, dn))}</span>
+          </button>
+         );
+        })}
+       </div>
+       <div style={{ marginLeft: "auto", textAlign: "right", minWidth: 0, fontFamily: FONT }}>
+        <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text, whiteSpace: "nowrap" }}>{calc.vaFundingFee > 0 ? <>{fmt(calc.vaFundingFee)} <span style={{ fontWeight: 400, color: T.textSecondary }}>added to the loan</span></> : "No funding fee"}</div>
+        <div style={{ fontSize: 11.5, color: T.textTertiary, lineHeight: 1.35 }}>{hint}</div>
+       </div>
+      </div>
+     );
+    })()}
    </div>
   </>);
 
@@ -1555,12 +1590,6 @@ export default function CalculatorContent(props) {
  {nonQm && setNonQm && loanType === "Asset Qualifier" && (
   <AssetQualifierInputs T={T} calc={calc} nonQm={nonQm} setNonQm={setNonQm} Inp={Inp} isDesktop={isDesktop}
    onOpenPrograms={setTab ? () => setTab("qualify") : null} />
- )}
-
- {loanType === "VA" && (
-  <div style={{ marginBottom: 12 }}>
-   <Sel label="VA Usage" value={vaUsage} onChange={setVaUsage} options={VA_USAGE.map(v => ({value:v,label:v === "First Use" ? "First Use (2.15%)" : v === "Subsequent" ? "Subsequent (3.3%)" : "Disabled (0%)"}))} sm />
-  </div>
  )}
 
  {/* The big 5-pillar StopLight that used to live here was removed per Christo —

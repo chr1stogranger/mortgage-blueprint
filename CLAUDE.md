@@ -1276,3 +1276,14 @@ Work that no user would notice (refactors, fixes that restore the described beha
   (was 1.4). The Rate card beside it stretches to the payment card's height,
   and a tall payment card left the rates half empty or with oversized tiles.
   The card's tint fills its full height (`.bp-pay` stretches, Today centers).
+
+## VA funding fee: a row in the loan card (Chris 2026-12-06)
+- The "VA Usage" dropdown (a bare full-width box between the cards) is gone.
+  On a VA loan the loan card (Occupancy / Property Type / Loan Type / Term)
+  grows a "VA funding fee" row: First use / Used before / Exempt as pills,
+  each with the percent this down payment gets (`vaFundingFeeRate`), and on
+  the right what it adds to the loan plus what the next down payment tier
+  would do. Never quote a fixed percent in a label: the old ones said 2.15%
+  at 10% down, where the fee is 1.25%. Stored values stay `First Use` /
+  `Subsequent` / `Disabled`. On a phone the pills are three across, name over
+  percent.
