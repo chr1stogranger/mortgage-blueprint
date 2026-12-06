@@ -61,7 +61,7 @@ const template = (u) => `
         <div class="ps-ctr" data-r="ctr"><span class="ps-over" data-r="over"></span><div class="ps-odo" data-r="num"></div><div class="ps-sub" data-r="sub"></div><div class="ps-sub2" data-r="sub2"></div></div>
       </div>
       <div class="ps-chips" data-r="chips"></div>
-      <div class="ps-line" data-r="line"><span><b data-r="lineN"></b> of your first payment pays down the loan</span></div>
+      <div class="ps-line" data-r="line"><span data-r="lineA"><b data-r="lineN"></b> of your first payment pays down the loan</span><span data-r="lineB" style="display:none"></span></div>
     </div>
   </div>
   <div class="ps-view ps-time" data-r="vTime">
@@ -163,12 +163,14 @@ function createShow(root) {
   const comet = svgEl("circle", { class: "ps-comet", r: 5.5 }, arcSvg);
   const chips = Array.from({ length: MAX_PIECES }, (_, i) => {
     const d = document.createElement("div"); d.className = "ps-chip"; d.style.display = "none";
-    d.innerHTML = `<div class="ps-cl"><i></i><span></span><em></em></div><div class="ps-cv"></div><u><i></i></u>`;
+    d.innerHTML = `<div class="ps-cl"><i></i><span></span><em></em></div><div class="ps-cv"></div><u><i></i></u><button type="button" class="ps-sw" role="switch"><b></b><span></span></button>`;
+    // Tax and Insurance carry their own escrow switch (Chris 2026-12-05).
+    d.querySelector(".ps-sw").addEventListener("click", (ev) => { ev.stopPropagation(); const pc = P.pieces[i]; if (pc && pc.toggle && !pc.toggle.locked && P.onToggle) P.onToggle(pc.k, !pc.toggle.on); });
     d.addEventListener("mouseenter", () => { hov.i = i; kick(); }); d.addEventListener("mouseleave", () => { hov.i = -1; kick(); });
     R.chips.appendChild(d);
-    return { d, name: d.querySelector(".ps-cl span"), tag: d.querySelector("em"), val: d.querySelector(".ps-cv"), bar: d.querySelector("u i") };
+    return { d, name: d.querySelector(".ps-cl span"), tag: d.querySelector("em"), val: d.querySelector(".ps-cv"), bar: d.querySelector("u i"), barBox: d.querySelector("u"), sw: d.querySelector(".ps-sw"), swT: d.querySelector(".ps-sw span") };
   });
-  const arcS = { done: new Array(MAX_PIECES).fill(0), rolled: false, ranges: [], out: [] };
+  const arcS = { done: new Array(MAX_PIECES).fill(0), rolled: false, ranges: [], out: [], note: null };
 
   // The total as rolling digits: each digit is a strip of 0-9 twice, so the first roll goes a full turn.
   const odo = (() => {
@@ -241,7 +243,7 @@ function createShow(root) {
     W = w; root.classList.toggle("narrow", W < 470); root.classList.toggle("tiny", W < 290);
     // Today
     // The mockup was drawn 560 wide: everything in Today scales from that.
-    const k = G.k = W < 470 ? clamp(W / 400, 0.6, 1) : clamp(W / 560, 0.8, 1.2); root.style.setProperty("--k", k.toFixed(3));
+    const k = G.k = W < 470 ? clamp(W / 400, 0.6, 1) : clamp(W / 560, 0.8, 0.95); root.style.setProperty("--k", k.toFixed(3));
     G.R = Math.round(118 * k); G.cx = W / 2;
     // the arc sits as high as it can without running under the switch in the corner
     const Ro = G.R + 22 * k, room = W / 2 - 194;
@@ -314,7 +316,10 @@ function createShow(root) {
       ch.d.style.display = vals[i] < 1 && pc.value < 1 ? "none" : ""; ch.d.style.opacity = clamp(ce * 1.4);
       ch.d.style.transform = `translateY(${(1 - ce) * 18 - (on ? 4 : 0)}px) scale(${on ? 1.05 : 1})`;
       ch.d.classList.toggle("on", on); ch.d.style.setProperty("--cc", pc.color);
-      ch.name.textContent = pc.label; ch.tag.textContent = pc.separate ? "you pay" : ""; ch.d.classList.toggle("self", !!pc.separate); ch.val.textContent = money(vals[i]);
+      ch.name.textContent = pc.label; const tg = pc.toggle || null; ch.tag.textContent = pc.separate && !tg ? "you pay" : ""; ch.d.classList.toggle("self", !!pc.separate);
+      // a piece with a switch shows it in place of its share bar
+      ch.sw.style.display = tg ? "" : "none"; ch.barBox.style.display = tg ? "none" : "";
+      if (tg) { ch.sw.setAttribute("aria-checked", tg.on ? "true" : "false"); ch.sw.classList.toggle("lock", !!tg.locked); ch.swT.textContent = tg.on ? "in payment" : "I pay it"; ch.sw.title = tg.locked || (tg.on ? `In your payment: the lender collects 1/12 of this bill each month and pays it for you (escrow). Switch off to pay it yourself.` : `You pay this bill yourself. Switch on to have the lender collect it with your payment (escrow).`); ch.sw.setAttribute("aria-label", `${pc.label} in the payment (escrow)`); } ch.val.textContent = money(vals[i]);
       ch.bar.style.width = (vals[i] / tot * 100 * clamp(ce)).toFixed(1) + "%";
     }
     // chips: one line when they fit (four always do), never more than two
@@ -358,6 +363,7 @@ function createShow(root) {
     const prin = pcs.find((q) => q.k === "prin");
     R.line.style.opacity = eo(seg(p, 0.85, 1)); R.line.style.display = !P.empty && prin && prin.value > 0 ? "" : "none";
     R.lineN.textContent = money(prin ? prin.value : 0);
+    if (arcS.note !== (P.note || "")) { arcS.note = P.note || ""; R.lineA.style.display = arcS.note ? "none" : ""; R.lineB.textContent = arcS.note; R.lineB.style.display = arcS.note ? "" : "none"; }
     // tilt
     const idle = tiltS.inside || STILL ? 0 : 1;
     tiltS.x += (tiltS.tx - tiltS.x) * 0.09; tiltS.y += (tiltS.ty - tiltS.y) * 0.09;

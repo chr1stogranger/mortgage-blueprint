@@ -426,6 +426,19 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
 .bp-pay.narrow .ps-chips { --gap: 5px; }
 .bp-pay .ps-chip { border-radius: calc(12px * var(--k, 1)); padding: calc(7px * var(--k, 1)) calc(11px * var(--k, 1)) calc(8px * var(--k, 1)); box-sizing: border-box; min-width: 0; flex: 0 1 calc((100% - (var(--cols, 4) - 1) * var(--gap)) / var(--cols, 4)); max-width: calc(132px * var(--k, 1)); cursor: default; background: rgba(255,255,255,.72); border: 1px solid var(--ps-line); box-shadow: 0 1px 3px rgba(16,27,46,.06); transition: border-color .2s, box-shadow .25s; }
 .bp-pay.dark .ps-chip { background: rgba(255,255,255,.06); box-shadow: none; }
+.bp-pay { display: flex; flex-direction: column; align-self: stretch; }
+.bp-pay .ps-views { flex: 1; }
+.bp-pay .ps-today { display: flex; flex-direction: column; justify-content: center; }
+.bp-pay .ps-sw { display: flex; align-items: center; gap: 5px; margin-top: 5px; padding: 0; border: 0; background: none; cursor: pointer; font-size: 10px; font-weight: 600; color: var(--ps-t3); white-space: nowrap; max-width: 100%; }
+.bp-pay .ps-sw b { width: 26px; height: 15px; border-radius: 9999px; background: rgba(16,27,46,.22); position: relative; flex-shrink: 0; transition: background .3s; }
+.bp-pay.dark .ps-sw b { background: rgba(255,255,255,.25); }
+.bp-pay .ps-sw b::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .35s cubic-bezier(.3,1.6,.4,1); }
+.bp-pay .ps-sw[aria-checked="true"] b { background: var(--cc); }
+.bp-pay .ps-sw[aria-checked="true"] b::after { left: 13px; }
+.bp-pay .ps-sw.lock { cursor: not-allowed; opacity: .6; }
+.bp-pay .ps-sw span { overflow: hidden; text-overflow: ellipsis; }
+.bp-pay.narrow .ps-sw span { display: none; }
+.bp-pay.narrow .ps-sw { margin-top: 4px; }
 .bp-pay .ps-chip.self { border-style: dashed; border-color: var(--cc); }
 .bp-pay .ps-chip.self .ps-cl em { color: var(--cc); font-family: var(--ps-mono); letter-spacing: .08em; text-transform: uppercase; font-size: 8.5px; }
 .bp-pay .ps-chip.on { border-color: var(--cc); box-shadow: 0 12px 22px -10px var(--cc); }

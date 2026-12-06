@@ -26,7 +26,6 @@ import { repayPillar, HELOC_RULES } from "../lib/nonQm.js";
 import { FLIP, isFlip } from "../lib/flip.js";
 import { isAio, AIO_RULES } from "../lib/aio.js";
 import PaymentShow from "../components/PaymentShow.jsx";
-import EscrowPockets from "../components/EscrowPockets.jsx";
 import { Roll } from "../components/Motion.jsx";
 import { amortPayment } from "../lib/payoffSim.js";
 
@@ -682,11 +681,29 @@ export default function CalculatorContent(props) {
     : showValue > 0 ? { monthly: dispMI, mode: "ltv", value: showValue } : { monthly: dispMI, mode: "life" };
   const showTotal = (calc.displayPayment || 0) + outsideTotal;
   const showProduct = helocAlone ? `HELOC · variable${calc.heloc.rateEstimated ? " · est." : ""}` : isFlip(loanType) && flip ? `${flip.months}-mo interest-only · ${loanType}` : isAio(loanType) ? "30-yr line · interest-only · variable" : `${term}-yr · ${loanType === "Conventional" ? "Conv." : loanType}`;
+  // Escrow is a switch on the Tax and Insurance chips of the payment card
+  // (Chris 2026-12-05, after the pill and a separate escrow card were both
+  // tried). A purchase has three states (both, tax only, neither): insurance
+  // is escrowed only along with tax, so it follows tax out and brings tax back.
+  const escrowAvail = !helocAlone && !isFlip(loanType) && !!(isRefi ? (setRefiNewEscrowTax && setRefiNewEscrowIns) : setIncludeEscrow);
+  const escrowLockedBy = loanType === "FHA" || loanType === "VA" ? `${loanType} loans require escrow for tax and insurance` : "";
+  const pickEscrow = (k, on) => {
+   if (escrowLockedBy) return;
+   const bill = k === "Tax" ? "tax" : "ins";
+   if (isRefi) { (bill === "tax" ? setRefiNewEscrowTax : setRefiNewEscrowIns)(on); return; }
+   if (bill === "tax") { if (on && !escIns && setEscrowInsWaived) setEscrowInsWaived(true); setIncludeEscrow(on); return; }
+   if (on) setIncludeEscrow(true);
+   if (setEscrowInsWaived) setEscrowInsWaived(!on);
+  };
+  const escrowToggle = (r) => !escrowAvail ? null : r.label === "Tax" ? { on: escTax, locked: escrowLockedBy } : r.label === "Insurance" ? { on: escIns, locked: escrowLockedBy } : null;
+  const selfBills = [outTax ? `tax (${fmt(outTax * 12)} a year)` : null, outIns ? `insurance (${fmt(outIns * 12)} a year)` : null].filter(Boolean);
   const showProps = {
-    pieces: legendRows.filter((r) => r.value > 0.5).map((r) => ({ k: r.k || r.label, label: r.label, value: r.value, color: r.color, separate: !!r.separate })),
+    pieces: legendRows.filter((r) => r.value > 0.5).map((r) => ({ k: r.k || r.label, label: r.label, value: r.value, color: r.color, separate: !!r.separate, toggle: escrowToggle(r) })),
+    onToggle: pickEscrow,
+    note: escrowAvail && selfBills.length ? `You pay ${selfBills.join(" and ")} yourself. It still counts in DTI.` : "",
     // The big figure is what goes to the lender (Chris 2026-12-05); what is
     // paid outside it, and the all-in total, sit on the line under it.
-    total: showTotal, head: outsideTotal > 0 ? (calc.displayPayment || 0) : showTotal, label: outsideTotal > 0 ? "Payment to lender" : "Monthly payment",
+    total: showTotal, head: outsideTotal > 0 ? (calc.displayPayment || 0) : showTotal, label: outsideTotal > 0 ? "Mortgage payment" : "Monthly payment",
     sub: `${(helocAlone ? calc.heloc.rate : showRate).toFixed(3)}% · ${showProduct}`,
     sub2: outsideTotal > 0 ? `+ ${fmt(outsideTotal)} you pay yourself\n${fmt(showTotal)} all in` : (calc.apr > 0 && !helocAlone ? `APR ${calc.apr.toFixed(2)}%` : ""),
     loan: showLoan, rate: showRate, months: showMonths, mi: showMi,
@@ -695,29 +712,6 @@ export default function CalculatorContent(props) {
     firstPay: calc.firstPayDate ? new Date(calc.firstPayDate) : null,
     timeOk: showTimeOk, empty: noPrice, dark: isDarkTheme(T),
   };
-  // Who pays the tax and insurance bills (components/EscrowPockets.jsx, Chris
-  // 2026-12-05). On a desktop purchase it is its own card under Rate, which
-  // is what keeps the payment card short and the right column full; phones
-  // and refinances keep it at the foot of the payment card.
-  const escrowAvail = !helocAlone && !!(isRefi ? (setRefiNewEscrowTax && setRefiNewEscrowIns) : setIncludeEscrow);
-  const escrowInRight = escrowAvail && isDesktop && !isRefi && !!props.loanStructureInQuickStart;
-  const escrowLockedBy = loanType === "FHA" || loanType === "VA" ? loanType : "";
-  const pickEscrow = (bill, on) => {
-   if (escrowLockedBy) return;
-   if (isRefi) { (bill === "tax" ? setRefiNewEscrowTax : setRefiNewEscrowIns)(on); return; }
-   // A purchase has three states (both, tax only, neither): insurance is
-   // escrowed only along with tax, so it follows tax out and brings tax back.
-   if (bill === "tax") { if (on && !escIns && setEscrowInsWaived) setEscrowInsWaived(true); setIncludeEscrow(on); return; }
-   if (on) setIncludeEscrow(true);
-   if (setEscrowInsWaived) setEscrowInsWaived(!on);
-  };
-  const escrowPockets = !escrowAvail ? null : (
-   <EscrowPockets T={T} fmt={fmt} lender={noPrice ? 0 : (calc.displayPayment || 0)} locked={escrowLockedBy} onPick={pickEscrow}
-    note={[!isRefi && !escTax ? "Here insurance is escrowed only along with tax." : "", (!escTax && dispTax > 0) || (!escIns && dispIns > 0) ? "What you pay yourself still counts in your DTI." : ""].filter(Boolean).join(" ")}
-    bills={[{ k: "tax", label: "Property tax", short: "Tax", monthly: noPrice ? 0 : dispTax, color: T.orange, escrowed: escTax }, { k: "ins", label: "Home insurance", short: "Insurance", monthly: noPrice ? 0 : dispIns, color: INS_COLOR, escrowed: escIns }]}
-    extras={noPrice ? [] : [{ label: "HOA", monthly: outHoa }]}
-    inPayment={legendRows.filter((r) => r.value > 0.5 && !r.separate).map((r, i) => (i === 0 || /^[A-Z]{2,}/.test(r.label) ? r.label : r.label.toLowerCase()))} />
-  );
   // Desktop legend type scales with how many rows it holds (Christo
   // 2026-10-12): two rows (escrow off, no PMI/HOA) read big, six step down.
   const nLeg = legendRows.length;
@@ -942,7 +936,7 @@ export default function CalculatorContent(props) {
    const stacked = rateCardW > 0 && rateCardW < 560;
    // The card is as tall as the payment card beside it: the tiles take that
    // height instead of leaving the card half empty (Chris 2026-12-05).
-   const fill = !stacked && !!props.loanStructureInQuickStart && !escrowInRight;
+   const fill = !stacked && !!props.loanStructureInQuickStart;
    // The rate panel is one more column the size of a rate tile, not a hero
    // (Chris 2026-12-02: the bigger the rate box, the more it reads as
    // something to haggle over). Four equal columns, held to 160-210px.
@@ -1648,7 +1642,7 @@ export default function CalculatorContent(props) {
     {/* Ring + stacked legend + rate — the phone layout, now on desktop too
         (Christo 2026-10-01), just larger there. */}
     {true ? (
-     <div ref={donutSlotRef} style={{ display: "flex", alignItems: "center", marginTop: 2, ...(isDesktop ? { flex: 1 } : {}) }}>
+     <div ref={donutSlotRef} style={{ display: "flex", alignItems: "stretch", marginTop: 2, ...(isDesktop ? { flex: 1 } : {}) }}>
       <PaymentShow {...showProps} />
      </div>
     ) : (() => { const sideBySide = isDesktop && (donutSlotW === 0 || donutSlotW >= 340); return (
@@ -1685,9 +1679,6 @@ export default function CalculatorContent(props) {
      </div>
     </div>
     ); })()}
-    {/* Who pays tax and insurance: here on phones and refinances, its own
-        card under Rate on a desktop purchase (escrowInRight). */}
-    {escrowAvail && !escrowInRight && <div style={{ marginTop: isDesktop ? 14 : 10 }}>{escrowPockets}</div>}
    </div>
 
 
@@ -2623,7 +2614,7 @@ export default function CalculatorContent(props) {
    {/* With loan structure in Quick Start, Rate is the right column's last
        card, so it flexes to meet the payment card's bottom edge (Christo
        2026-10-12) and centers its row in the extra height. */}
-   <Card style={isDesktop ? (loanStructureInQuickStart && !escrowInRight ? { marginBottom: 0, flex: 1, ...(rateRow && !isAio(loanType) ? { display: "flex", flexDirection: "column" } : {}) } : { marginBottom: 12 }) : { marginBottom: 8, padding: "10px 14px" }}>
+   <Card style={isDesktop ? (loanStructureInQuickStart ? { marginBottom: 0, flex: 1, ...(rateRow && !isAio(loanType) ? { display: "flex", flexDirection: "column" } : {}) } : { marginBottom: 12 }) : { marginBottom: 8, padding: "10px 14px" }}>
     {isAio(loanType) ? aioRatePanel() : rateRow ? rateTwoPanel() : (<>
     <div style={{ display: "flex", gap: 12, alignItems: isDesktop ? "flex-start" : "flex-end", marginBottom: isDesktop ? 0 : 6 }}>
      <div style={{ flex: 1 }}>
@@ -2685,7 +2676,6 @@ export default function CalculatorContent(props) {
     </>)}
     </>)}
    </Card>
-   {escrowInRight && <Card style={{ marginBottom: 0, flex: 1, display: "flex", flexDirection: "column", justifyContent: "center" }}>{escrowPockets}</Card>}
 
    {/* Loan structure moved into Quick Start on the Overview (Christo
        2026-10-01) — rendered there via loanStructureOnly. */}

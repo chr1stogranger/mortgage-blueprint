@@ -1222,27 +1222,25 @@ Work that no user would notice (refactors, fixes that restore the described beha
   California average" stay on the reported figures. It is the person's own
   setting: never in the scenario, never sent to a follower.
 
-## Escrow: two pockets, not a pill (Chris 2026-12-05)
-- The Tax + Ins / Tax only / P&I only pill is gone. `src/components/EscrowPockets.jsx`
-  (option A from `.claude/mockups/escrow-control-options.html`) asks "Who pays the
-  property tax and insurance bills?" with one switch per bill (Lender pays it /
-  I pay it), says in one line what escrow is, and shows two pockets: To your
-  lender, every month, and what the person pays themselves (with HOA), each
-  bill by the year. Never bring back "P&I only" style jargon.
-- **Where:** on a desktop purchase it is its own card under Rate in the right
-  column (`escrowInRight` in `CalculatorContent.jsx`), which is what keeps the
-  payment card short and the right column full. The rate tiles are their
-  natural size there; they only stretch (`fill`) when there is no escrow card.
-  Phones and refinances have it at the foot of the payment card.
-- **The ring's big figure is the payment to the lender** whenever something is
-  paid outside it (`head` on `PaymentShow`; "+ $X you pay yourself / $Y all
-  in" under it). This replaces the all-in headline of 2026-11-30. A piece paid
-  outside springs out of the ring and thins, and its chip goes dashed with
-  "you pay". Over time still runs on the all-in total.
+## Escrow: a switch on the Tax and Insurance chips (Chris 2026-12-05)
+- The Tax + Ins / Tax only / P&I only pill is gone, and so is the separate
+  "two pockets" escrow card that replaced it for a few hours (Chris: "kill the
+  escrow card"). The Tax and Insurance chips of the payment card each carry a
+  small switch, "in payment" / "I pay it" (`toggle` on a piece, `onToggle` on
+  `PaymentShow`; `pickEscrow` in `CalculatorContent.jsx`). A phone shows the
+  switch without its words. FHA and VA lock both on. Never bring back a
+  separate escrow control or "P&I only" jargon.
+- **The ring's big figure is the mortgage payment** whenever something is paid
+  outside it (`head`; "+ $X you pay yourself / $Y all in" under it). This
+  replaces the all-in headline of 2026-11-30. A piece paid outside springs out
+  of the ring and thins, its chip goes dashed, and the line under the chips
+  says what the person pays themselves by the year and that it still counts in
+  DTI (`note`). Over time still runs on the all-in total.
 - A purchase still has three states (both, tax only, neither): insurance is
   escrowed only along with tax, so the insurance switch follows tax out and
-  brings tax back (`pickEscrow`). A refinance has both flags free.
-- The orange "Insurance not escrowed" note is gone except on Fix & Flip: the
-  pocket says it, and the escrow line adds that it still counts in DTI.
-- The payment card's ring tops out at `k` 1.2 (was 1.4): Chris found the card
-  too tall beside the right column.
+  brings tax back. A refinance has both flags free.
+- The orange "Insurance not escrowed" note is gone except on Fix & Flip.
+- **The payment card is short on purpose:** the ring tops out at `k` 0.95
+  (was 1.4). The Rate card beside it stretches to the payment card's height,
+  and a tall payment card left the rates half empty or with oversized tiles.
+  The card's tint fills its full height (`.bp-pay` stretches, Today centers).
