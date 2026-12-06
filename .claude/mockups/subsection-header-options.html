@@ -1,0 +1,232 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Subsection headers: four options (Costs)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(../../public/fonts/inter-latin.woff2) format("woff2")}
+@font-face{font-family:'Geist Mono';font-style:normal;font-weight:100 900;font-display:swap;src:url(../../public/fonts/geist-mono-latin.woff2) format("woff2")}
+</style>
+<style>
+:root{
+  --blue:#3B6BF5;--blue2:#2B4FCE;--aqua:#10D0B7;--navy:#0B2545;
+  --ground:#edf2f8;--gridl:rgba(59,107,245,.07);
+  --card:#fff;--ink:#0f1a2c;--t2:#4B5563;--t3:#6B7280;--sep:rgba(16,27,46,.10);
+  --inset:#f3f6fb;--ice:#eaf0fa;--inp:#eef3f9;--inpb:rgba(16,27,46,.16);
+  --shadow:0 1px 4px rgba(16,27,46,.07),0 0 1px rgba(16,27,46,.08);
+  --lift:0 10px 28px -12px rgba(11,37,69,.35),0 2px 6px rgba(11,37,69,.08);
+  --navyg:radial-gradient(120% 180% at 0% 0%,#17407A 0%,#0B2545 45%,#081A33 100%);
+  --gridw:linear-gradient(rgba(255,255,255,.06) 1px,transparent 1px) 0 0/12px 12px,linear-gradient(90deg,rgba(255,255,255,.06) 1px,transparent 1px) 0 0/12px 12px;
+  --cA:#3B6BF5;--cB:#7C5CF0;--cC:#10B5A0;--cE:#F59E0B;--cH:#94A3B8;
+}
+body[data-theme=dark]{
+  --ground:#0a1120;--gridl:rgba(120,160,255,.06);
+  --card:#111a2c;--ink:#EAF0FA;--t2:#A9B4C6;--t3:#8391A7;--sep:rgba(255,255,255,.09);
+  --inset:#0d1526;--ice:#16233d;--inp:#18233a;--inpb:rgba(255,255,255,.14);
+  --shadow:0 0 0 1px rgba(255,255,255,.07);
+  --lift:0 0 0 1px rgba(255,255,255,.09),0 12px 28px -14px rgba(0,0,0,.7);
+  --navyg:radial-gradient(120% 180% at 0% 0%,#2A56B0 0%,#1A3672 50%,#13264F 100%);
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#e6ebf2;font-variant-numeric:tabular-nums}
+body[data-theme=dark]{background:#060b16}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;text-transform:uppercase;letter-spacing:.15em}
+.board{padding:28px 32px 48px}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:22px;flex-wrap:wrap}
+.top h1{font-size:24px;letter-spacing:-.02em;margin:0 0 6px}
+.top p{color:var(--t2);margin:0;font-size:14px;max-width:880px;line-height:1.5}
+body[data-theme=dark] .top h1{color:#fff}
+.seg{display:inline-flex;background:rgba(16,27,46,.08);border-radius:9999px;padding:3px}
+.seg button{border:0;background:none;font:inherit;font-size:13px;font-weight:600;padding:7px 14px;border-radius:9999px;color:var(--t2);cursor:pointer}
+.seg button.on{background:#fff;color:#0f1a2c;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+body[data-theme=dark] .seg{background:rgba(255,255,255,.08)}
+
+.opt{margin:0 0 40px}
+.opt-h{display:flex;align-items:baseline;gap:12px;margin:0 0 4px}
+.opt-h .k{font-family:'Geist Mono',monospace;font-size:12px;letter-spacing:.15em;color:var(--blue);font-weight:600}
+.opt-h b{font-size:19px;letter-spacing:-.01em}
+.opt-d{color:var(--t2);font-size:13.5px;margin:0 0 14px;max-width:1000px;line-height:1.5}
+.opt-row{display:flex;gap:24px;align-items:flex-start}
+.lab{font-family:'Geist Mono',monospace;font-size:10px;letter-spacing:.18em;color:var(--t3);margin:0 0 6px}
+
+/* frames: graph-paper ground like the app */
+.frame{border-radius:22px;overflow:hidden;background:
+  linear-gradient(var(--gridl) 1px,transparent 1px) 0 0/22px 22px,
+  linear-gradient(90deg,var(--gridl) 1px,transparent 1px) 0 0/22px 22px,var(--ground);
+  box-shadow:0 0 0 1px rgba(16,27,46,.1);padding:14px 16px 18px}
+.phone{width:390px;flex-shrink:0}
+.desk{flex:1;min-width:860px;max-width:1180px}
+.desk .two{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+
+/* the real section cap (Sheet 05 Costs), for context */
+.cap{display:flex;align-items:stretch;min-height:44px;border-radius:16px;overflow:hidden;color:#fff;background:var(--gridw),var(--navyg);margin:0 0 12px;position:relative;box-shadow:0 6px 16px rgba(11,37,69,.18)}
+.cap::after{content:"";position:absolute;left:14px;bottom:0;width:180px;height:1.5px;background:linear-gradient(90deg,#6B9BFF,#10D0B7,transparent)}
+.cap .no{display:flex;flex-direction:column;justify-content:center;gap:2px;padding:0 10px 0 14px;border-right:1px solid rgba(255,255,255,.16)}
+.cap .no i{font-style:normal;font-size:7px;letter-spacing:.2em;color:rgba(255,255,255,.5);font-family:'Geist Mono',monospace}
+.cap .no b{font-size:13px;font-weight:600;font-family:'Geist Mono',monospace}
+.cap h2{margin:0;align-self:center;padding:0 12px;font-size:18px;letter-spacing:-.02em;flex:1}
+.cap .chev{display:flex;align-items:center;padding:0 14px;border-left:1px solid rgba(255,255,255,.16)}
+
+/* shared row + input bits */
+.rows{padding:4px 16px 10px}
+.r{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;font-size:14.5px}
+.r .l{display:flex;align-items:center;gap:7px;color:var(--t2)}
+.r .l i{font-style:normal;width:17px;height:17px;border-radius:50%;background:rgba(59,107,245,.12);color:var(--blue);font-size:10px;font-weight:700;display:grid;place-items:center}
+.r .v{font-weight:500;color:var(--ink)}
+.r .pin{margin-left:auto;margin-right:14px;padding:3px 12px;border-radius:9999px;background:var(--inp);border:1px solid var(--inpb);font-size:13px;min-width:80px;text-align:right}
+svg{display:block}
+.ic{width:13px;height:13px}
+
+/* ============ OPTION 1 · Title block ============ */
+.o1 .mh{border-radius:16px 16px 0 0;background:var(--gridw),var(--navyg);color:#fff;display:flex;align-items:center;gap:12px;padding:12px 14px 12px 16px;position:relative}
+.o1 .mh::after{content:"";position:absolute;left:16px;right:16px;bottom:0;height:1px;background:linear-gradient(90deg,rgba(107,155,255,.9),rgba(16,208,183,.8),transparent 80%)}
+.o1 .mh .t{flex:1;min-width:0}
+.o1 .mh .t small{display:block;font-size:8.5px;color:rgba(255,255,255,.55);margin-bottom:3px}
+.o1 .mh .t b{font-size:16px;letter-spacing:-.01em}
+.o1 .mh .edit{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:5px 11px;border-radius:9999px;border:1px solid rgba(255,255,255,.28);color:#fff;background:rgba(255,255,255,.06)}
+.o1 .mh .tot{font-size:18px;font-weight:700;letter-spacing:-.01em}
+.o1 .body{background:var(--inset);border-radius:0 0 16px 16px;padding:10px;box-shadow:var(--shadow)}
+.o1 .ls{background:var(--card);border-radius:14px;overflow:hidden;margin-bottom:10px;box-shadow:var(--shadow)}
+.o1 .lh{display:flex;align-items:center;gap:11px;padding:11px 14px 11px 11px;background:var(--ice);border-bottom:1px solid var(--sep)}
+.o1 .lh .chip{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-weight:700;font-size:14px;color:#fff;background:var(--gridw),var(--navyg);flex-shrink:0;box-shadow:0 3px 8px -2px rgba(11,37,69,.45)}
+.o1 .lh .tt{flex:1;min-width:0;font-size:14.5px;font-weight:700;letter-spacing:-.01em;color:var(--ink)}
+body:not([data-theme=dark]) .o1 .lh .tt{color:var(--navy)}
+.o1 .lh .edit{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--t3);padding:4px 9px;border-radius:9999px;border:1px solid var(--sep);background:var(--card)}
+.o1 .lh .tot{font-size:15.5px;font-weight:700}
+.o1 .band{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;border-radius:12px;border:1px dashed rgba(59,107,245,.45);color:var(--blue);font-weight:700;font-size:13.5px;margin-bottom:10px}
+
+/* ============ OPTION 2 · Callout + share bar ============ */
+.o2 .mh{background:var(--card);border-radius:18px 18px 0 0;padding:14px 16px 14px;box-shadow:var(--shadow);position:relative}
+.o2 .mh .top2{display:flex;align-items:center;gap:10px}
+.o2 .mh .ov{flex:1;font-size:10px;color:var(--t3);font-weight:600}
+.o2 .mh .edit{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:5px 11px;border-radius:9999px;background:rgba(59,107,245,.1);color:var(--blue)}
+.o2 .mh .big{display:flex;align-items:baseline;gap:10px;margin:6px 0 10px}
+.o2 .mh .big b{font-size:30px;letter-spacing:-.03em;font-weight:700}
+.o2 .mh .big span{font-size:12.5px;color:var(--t3)}
+.o2 .stack{display:flex;height:8px;border-radius:9999px;overflow:hidden;gap:2px}
+.o2 .stack i{display:block;height:100%}
+.o2 .leg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:9px;font-size:11.5px;color:var(--t2)}
+.o2 .leg span{display:inline-flex;align-items:center;gap:5px}
+.o2 .leg span::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
+.o2 .body{background:var(--inset);border-radius:0 0 18px 18px;padding:10px;box-shadow:var(--shadow);border-top:1px solid var(--sep)}
+.o2 .ls{background:var(--card);border-radius:14px;overflow:hidden;margin-bottom:10px;box-shadow:var(--shadow)}
+.o2 .lh{display:flex;align-items:center;gap:12px;padding:12px 14px 10px 12px;position:relative}
+.o2 .bub{width:34px;height:34px;border-radius:50%;border:2px solid var(--c);display:grid;place-items:center;font-weight:700;font-size:15px;color:var(--c);flex-shrink:0;position:relative;background:color-mix(in srgb,var(--c) 9%,var(--card))}
+.o2 .bub::after{content:"";position:absolute;right:-8px;top:50%;width:8px;height:2px;background:var(--c)}
+.o2 .lh .tt{flex:1;min-width:0}
+.o2 .lh .tt b{display:block;font-size:14.5px;letter-spacing:-.01em}
+.o2 .lh .tt small{display:block;font-size:11.5px;color:var(--t3);margin-top:2px}
+.o2 .lh .rt{text-align:right}
+.o2 .lh .rt b{display:block;font-size:16px;font-weight:700}
+.o2 .lh .rt span{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:600;color:var(--t3);margin-top:3px}
+.o2 .share{height:3px;margin:0 14px;border-radius:9999px;background:var(--sep);overflow:hidden}
+.o2 .share i{display:block;height:100%;background:var(--c);border-radius:9999px}
+.o2 .band{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;margin-bottom:10px;font-weight:700;font-size:13.5px;border-top:2px solid var(--ink);border-bottom:1px solid var(--ink)}
+
+/* ============ OPTION 3 · Liquid glass ============ */
+.o3 .mh{border-radius:20px;padding:14px 14px 14px 16px;color:#fff;display:flex;align-items:center;gap:12px;position:relative;overflow:hidden;
+  background:radial-gradient(140% 120% at 100% 0%,rgba(16,208,183,.35),transparent 55%),linear-gradient(135deg,#3B6BF5 0%,#2B4FCE 55%,#1d3aa6 100%);
+  box-shadow:0 14px 30px -14px rgba(43,79,206,.75),inset 0 1px 0 rgba(255,255,255,.35)}
+.o3 .mh::before{content:"";position:absolute;left:0;right:0;top:0;height:50%;background:linear-gradient(rgba(255,255,255,.16),transparent);pointer-events:none}
+.o3 .mh .t{flex:1}
+.o3 .mh .t small{display:block;font-size:8.5px;color:rgba(255,255,255,.7);margin-bottom:3px}
+.o3 .mh .t b{font-size:16.5px;letter-spacing:-.01em}
+.o3 .mh .edit{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:5px 11px;border-radius:9999px;background:rgba(255,255,255,.16);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.3)}
+.o3 .mh .tot{font-size:16px;font-weight:700;padding:6px 12px;border-radius:9999px;background:rgba(255,255,255,.95);color:#1d3aa6}
+.o3 .body{padding:12px 0 0}
+.o3 .ls{background:var(--card);border-radius:20px;overflow:hidden;margin-bottom:12px;box-shadow:var(--lift)}
+.o3 .lh{display:flex;align-items:center;gap:12px;padding:13px 14px 12px 13px;position:relative}
+.o3 .lh::after{content:"";position:absolute;left:13px;right:13px;bottom:0;height:1.5px;background:linear-gradient(90deg,var(--blue),var(--aqua) 45%,transparent)}
+.o3 .disc{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;color:#fff;flex-shrink:0;
+  background:radial-gradient(circle at 30% 25%,#8fb0ff,#3B6BF5 45%,#2B4FCE);box-shadow:0 0 0 4px rgba(59,107,245,.12),0 6px 14px -4px rgba(59,107,245,.7)}
+.o3 .lh .tt{flex:1;min-width:0;font-size:14.5px;font-weight:700;letter-spacing:-.01em}
+.o3 .lh .edit{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--t3);padding:4px 9px;border-radius:9999px;background:rgba(16,27,46,.05)}
+body[data-theme=dark] .o3 .lh .edit{background:rgba(255,255,255,.07)}
+.o3 .lh .tot{font-size:15px;font-weight:700;color:var(--blue);padding:4px 11px;border-radius:9999px;background:rgba(59,107,245,.1)}
+body[data-theme=dark] .o3 .lh .tot{color:#8fb0ff}
+.o3 .band{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-radius:9999px;margin-bottom:12px;font-weight:700;font-size:13.5px;color:var(--blue);background:color-mix(in srgb,var(--card) 70%,transparent);backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(59,107,245,.3)}
+
+/* ============ OPTION 4 · Index tabs ============ */
+.o4 .mh{background:var(--card);border-radius:18px;padding:14px 16px 12px;box-shadow:var(--shadow);border-top:3px solid var(--navy);position:relative}
+body[data-theme=dark] .o4 .mh{border-top-color:#5b86ff}
+.o4 .mh .r1{display:flex;align-items:center;gap:10px}
+.o4 .mh .r1 b{flex:1;font-size:17px;letter-spacing:-.02em}
+.o4 .mh .edit{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:5px 11px;border-radius:9999px;border:1px solid var(--sep);color:var(--t2)}
+.o4 .mh .tot{font-size:18px;font-weight:700}
+.o4 .idx{display:flex;gap:6px;margin-top:11px;overflow-x:auto}
+.o4 .idx a{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;font-size:11.5px;font-weight:600;padding:5px 10px 5px 5px;border-radius:9999px;background:var(--inset);color:var(--t2);text-decoration:none;border:1px solid var(--sep)}
+.o4 .idx a i{font-style:normal;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:var(--navy);color:#fff;font-size:10px}
+body[data-theme=dark] .o4 .idx a i{background:#3d63c9}
+.o4 .body{padding:22px 0 0}
+.o4 .ls{position:relative;background:var(--card);border-radius:0 16px 16px 16px;margin-bottom:28px;box-shadow:var(--shadow)}
+.o4 .tab{position:absolute;left:0;top:-20px;height:21px;padding:0 12px 0 10px;display:flex;align-items:center;gap:7px;border-radius:10px 10px 0 0;background:var(--gridw),var(--navyg);color:#fff;font-size:9.5px}
+.o4 .tab b{font-family:Inter,sans-serif;font-size:11.5px;letter-spacing:0}
+.o4 .tab::after{content:"";position:absolute;right:-10px;bottom:0;width:10px;height:10px;background:radial-gradient(circle at 100% 0,transparent 10px,#0B2545 10.5px)}
+body[data-theme=dark] .o4 .tab::after{background:radial-gradient(circle at 100% 0,transparent 10px,#1A3672 10.5px)}
+.o4 .lh{display:flex;align-items:center;gap:10px;padding:13px 14px 11px 16px;border-bottom:1px solid var(--sep)}
+.o4 .lh .tt{flex:1;min-width:0;font-size:15.5px;font-weight:700;letter-spacing:-.015em}
+.o4 .lh .edit{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--t3);padding:4px 9px;border-radius:9999px;border:1px solid var(--sep)}
+.o4 .lh .tot{font-size:16px;font-weight:700}
+.o4 .band{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;margin:-12px 0 28px;border-radius:14px;color:#fff;font-weight:700;font-size:13.5px;background:var(--gridw),var(--navyg)}
+.o4 .band span:first-child{font-weight:600}
+</style></head>
+<body>
+<div class="board">
+  <div class="top">
+    <div>
+      <h1>Subsection headers: four options</h1>
+      <p>The cards inside a section (Closing Costs, then A. Origination Charges, B. Services You Cannot Shop For…) on the Costs sheet. Today they are 11px gray caps on white over a pale-blue ground, so they melt into it. Each option keeps the navy Sheet cap above as level one and gives levels two and three a clear step down. Same figures in every option; phone on the left, desktop on the right.</p>
+    </div>
+    <div class="seg" id="mode"><button class="on" data-m="light">Light</button><button data-m="dark">Dark</button></div>
+  </div>
+  <div id="opts"></div>
+</div>
+
+<script>
+const LOCK='<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
+const CHEV='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l4 4 4-4"/></svg>';
+const f=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const SECS={
+  A:{t:'Origination Charges',sh:"Lender",hint:'Your lender',c:'var(--cA)',rows:[['Discount Points',0,'0'],['Origination Fee',0],['Administration Fee',795],['Lender Wire Fee',295],['Underwriting Fee',1250]]},
+  B:{t:'Services You Cannot Shop For',sh:"Can't shop",hint:'Lender picks the vendor',c:'var(--cB)',rows:[['Appraisal Fee',850],['Credit Report Fee',134],['Flood Certificate Fee',8],['Tax Service Fee',85],["Title – Lender's Policy",720]]},
+  C:{t:'Services You Can Shop For',sh:"Can shop",hint:'You can pick the vendor',c:'var(--cC)',rows:[['Escrow / Settlement Fee',2150],['Title – Endorsements',345],['Notary Fee',250],['Sub-Escrow Fee',175]]},
+  E:{t:'Taxes and Government Fees',sh:"Taxes",hint:'Recording and transfer',c:'var(--cE)',rows:[['Recording Fees',155],['County Transfer Tax',1100]]},
+  H:{t:'Other',sh:"Other",hint:'Owner side',c:'var(--cH)',rows:[["Title – Owner's Policy",4500]]},
+  F:{t:'Prepaids',sh:"Prepaids",hint:'Paid ahead at closing',c:'var(--cA)',rows:[['Prepaid Interest (15 days)',1410],["Homeowner's Insurance (12 mo)",1800]]},
+  G:{t:'Initial Escrow Payment',sh:"Escrow",hint:'Starts your escrow account',c:'var(--cC)',rows:[['Property Tax (3 mo)',3125],["Homeowner's Insurance (3 mo)",450]]},
+};
+for(const k in SECS)SECS[k].tot=SECS[k].rows.reduce((s,r)=>s+r[1],0);
+const CC=['A','B','C','E','H'].reduce((s,k)=>s+SECS[k].tot,0); // 12,812
+const D=SECS.A.tot+SECS.B.tot+SECS.C.tot;
+const rows=s=>`<div class="rows">${s.rows.map(r=>`<div class="r"><span class="l">${r[0]} <i>i</i></span>${r[2]!=null?`<span class="pin">${r[2]} %</span>`:''}<span class="v">${f(r[1])}</span></div>`).join('')}</div>`;
+const pct=k=>Math.round(SECS[k].tot/(k==='F'||k==='G'?SECS.F.tot+SECS.G.tot:CC)*100);
+
+const OPTS=[
+ {k:'OPTION 1',n:'Title block',d:'A smaller cousin of the navy Sheet cap: Closing Costs becomes a navy title block with the blue-to-aqua line of light, and each lettered card gets an ice-blue header with a navy letter chip and navy title. Three clear steps: navy, ice, white. The most "of a piece" with the section headers we just shipped.',
+  card:(k,ph)=>{const s=SECS[k];return `<div class="ls"><div class="lh"><span class="chip">${k}</span><span class="tt">${s.t}</span><span class="edit">${LOCK}${ph?'':'Edit'}</span><span class="tot">${f(s.tot)}</span></div>${rows(s)}</div>`},
+  master:(t,tot,ph,inner,ks=['A','B','C','E','H'])=>`<div class="mh"><div class="t"><small class="mono">Sections A – H</small><b>${t}</b></div><span class="edit">${LOCK}Edit all</span><span class="tot">${f(tot)}</span></div><div class="body">${inner}</div>`,
+  band:()=>`<div class="band"><span>D. Total Loan Costs (A + B + C)</span><span>${f(D)}</span></div>`},
+ {k:'OPTION 2',n:'Callout + where the money goes',d:'Closing Costs leads with the total as a big figure and one bar split by section, color-keyed. Each card\'s letter is a drawing callout bubble in that color, with a plain-English line under the title ("Your lender") and a thin bar for its share. You can see at a glance which section is the big one. Most informative, the most "pizzazz".',
+  card:(k,ph)=>{const s=SECS[k];return `<div class="ls" style="--c:${s.c}"><div class="lh"><span class="bub">${k}</span><span class="tt"><b>${s.t}</b><small>${s.hint} · ${pct(k)}% of ${k==='F'||k==='G'?'prepaids':'closing costs'}</small></span><span class="rt"><b>${f(s.tot)}</b><span>${LOCK}Edit</span></span></div><div class="share"><i style="width:${pct(k)}%"></i></div>${rows(s)}</div>`},
+  master:(t,tot,ph,inner,ks=['A','B','C','E','H'])=>`<div class="mh"><div class="top2"><span class="ov mono">${t}</span><span class="edit">${LOCK}Edit all</span></div><div class="big"><b>${f(tot)}</b><span>${(tot/1000000*100).toFixed(1)}% of the price</span></div><div class="stack">${ks.map(k=>`<i style="width:${SECS[k].tot/tot*100}%;background:${SECS[k].c}"></i>`).join('')}</div><div class="leg">${ks.map(k=>`<span style="--c:${SECS[k].c}">${k} ${Math.round(SECS[k].tot/tot*100)}%</span>`).join('')}</div></div><div class="body">${inner}</div>`,
+  band:()=>`<div class="band"><span>D. Total Loan Costs (A + B + C)</span><span>${f(D)}</span></div>`},
+ {k:'OPTION 3',n:'Liquid glass',d:'The Grange blue gradient with a soft aqua glow becomes the Closing Costs capsule, total in a white pill. Lettered cards float on a real shadow with a glowing blue letter disc, a blue-to-aqua hairline under the title and the subtotal in a blue pill. Glossiest and most "app-store"; the cards lift right off the graph paper.',
+  card:(k,ph)=>{const s=SECS[k];return `<div class="ls"><div class="lh"><span class="disc">${k}</span><span class="tt">${s.t}</span><span class="edit">${LOCK}${ph?'':'Edit'}</span><span class="tot">${f(s.tot)}</span></div>${rows(s)}</div>`},
+  master:(t,tot,ph,inner,ks=['A','B','C','E','H'])=>`<div class="mh"><div class="t"><small class="mono">A – H</small><b>${t}</b></div><span class="edit">${LOCK}Edit all</span><span class="tot">${f(tot)}</span></div><div class="body">${inner}</div>`,
+  band:()=>`<div class="band"><span>D. Total Loan Costs (A + B + C)</span><span>${f(D)}</span></div>`},
+ {k:'OPTION 4',n:'Index tabs',d:'Each lettered card is a folder with a navy tab on top ("A · Origination"), like the closed section tiles. Closing Costs is a white card with a navy top edge and a row of index chips (A B C E H) that jump to each card. The D total is a navy band between the folders. Best for scanning a long sheet on a phone.',
+  card:(k,ph)=>{const s=SECS[k];return `<div class="ls"><span class="tab mono"><b>${k}</b>${s.sh}</span><div class="lh"><span class="tt">${s.t}</span><span class="edit">${LOCK}${ph?'':'Edit'}</span><span class="tot">${f(s.tot)}</span></div>${rows(s)}</div>`},
+  master:(t,tot,ph,inner,ks=['A','B','C','E','H'])=>`<div class="mh"><div class="r1"><b>${t}</b><span class="edit">${LOCK}Edit all</span><span class="tot">${f(tot)}</span></div><div class="idx">${ks.map(k=>`<a><i>${k}</i>${SECS[k].sh}</a>`).join('')}</div></div><div class="body">${inner}</div>`,
+  band:()=>`<div class="band"><span>D. Total Loan Costs (A + B + C)</span><span>${f(D)}</span></div>`},
+];
+const cap=`<div class="cap"><div class="no"><i>SHEET</i><b>05</b></div><h2>Costs</h2><div class="chev">${CHEV}</div></div>`;
+document.getElementById('opts').innerHTML=OPTS.map((o,i)=>{
+  const phone=cap+`<div class="o${i+1}">`+o.master('Closing Costs',CC,true,o.card('A',true)+o.card('B',true))+`</div>`;
+  const left=`<div class="o${i+1}">`+o.master('Closing Costs',CC,false,o.card('A')+o.card('B')+o.card('C')+o.band()+o.card('E')+o.card('H'))+`</div>`;
+  const right=`<div class="o${i+1}">`+o.master('Prepaid Expenses',SECS.F.tot+SECS.G.tot,false,o.card('F')+o.card('G'),['F','G'])+`</div>`;
+  return `<section class="opt"><div class="opt-h"><span class="k">${o.k}</span><b>${o.n}</b></div><p class="opt-d">${o.d}</p>
+   <div class="opt-row"><div class="phone"><div class="lab">PHONE · 390</div><div class="frame">${phone}</div></div>
+   <div class="desk"><div class="lab">DESKTOP</div><div class="frame">${cap}<div class="two">${left}${right}</div></div></div></div></section>`;
+}).join('');
+document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#mode button').forEach(x=>x.classList.toggle('on',x===b));document.body.dataset.theme=b.dataset.m==='dark'?'dark':'';});
+if(location.hash==='#dark')document.querySelector('[data-m=dark]').click();
+</script>
+</body></html>
