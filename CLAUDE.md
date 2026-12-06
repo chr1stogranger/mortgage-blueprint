@@ -470,6 +470,7 @@
   Only signed-in loan officers set it (`canAdjustRate`), never on a flyer.
 
 ## Rate card: two panels on a desktop purchase (Chris 2026-12-02)
+- **Superseded 2026-12-06 (Chris: "APR should be in line with your rate"):** the left panel is gone. `rateTwoPanel` is now one tinted row at every width: YOUR RATE and APR labels on one line, the 128px rate box with the APR figure level with it, the status / Adjust on the right (under them when the card is under 470px), then the tiles at their own height (no more `fill`: stretched tiles spilled out of the card on a wide screen). The notes below about the panel's contents still say what goes in the row.
 - Picked from side-by-side mockups (`.claude/mockups/rate-card-options.html`).
   Left, a tinted panel (`T.subFoot`) the size of one rate tile column: YOUR
   RATE in a modest field (`Inp sm lg`, 19px). Keep it small: the bigger the
