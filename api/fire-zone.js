@@ -22,6 +22,16 @@ const LABELS = { 0: "Not in a zone", 1: "Moderate", 2: "High", 3: "Very High" };
 
 const cache = new Map(); // address -> { at, body }
 const TTL = 24 * 60 * 60 * 1000;
+const CACHE_MAX = 300;
+// Per warm instance, capped the way tax-bill is: past the cap the stale entries go, then the oldest.
+function remember(key, body) {
+  cache.set(key, { at: Date.now(), status: 200, body });
+  if (cache.size > CACHE_MAX) {
+    const now = Date.now();
+    for (const [k, v] of cache) if (now - v.at > TTL) cache.delete(k);
+    while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
+  }
+}
 
 async function getJson(url, ms = 8000) {
   const ctl = new AbortController();
@@ -69,7 +79,7 @@ export default async function handler(req, res) {
     const m = g?.result?.addressMatches?.[0];
     if (!m) {
       const body = { zone: null, error: "not_found" };
-      cache.set(key, { at: Date.now(), status: 200, body });
+      remember(key, body);
       res.status(200).json(body);
       return;
     }
@@ -79,7 +89,7 @@ export default async function handler(req, res) {
     const [lra, sra] = await Promise.all([zoneAt(LRA, lng, lat), zoneAt(SRA, lng, lat)]);
     const zone = Math.max(lra, sra);
     const body = { zone, label: LABELS[zone], area: zone ? (sra >= lra ? "SRA" : "LRA") : null, matched: m.matchedAddress };
-    cache.set(key, { at: Date.now(), status: 200, body });
+    remember(key, body);
     res.status(200).json(body);
   } catch {
     res.status(502).json({ error: "lookup_failed" });
