@@ -12,15 +12,16 @@ import PillarHouse from "../components/PillarHouse.jsx";
 import { useWidth } from "../lib/useWidth.js";
 import { useShown, useCount, CountUp, DtiGauge } from "../components/Motion.jsx";
 import { AMI_YEAR } from "../data/countyAmi.js";
-// Area median income is its own card beside the Debt to Income Summary (Chris
-// 2026-12-02), not a column inside it. Figures come from the engine
+// Area median income is its own card in the Debt-to-Income section (Chris
+// 2026-12-02), not a column inside the summary table. Figures come from the engine
 // (calc.amiAnnual, FHFA's county file in src/data/countyAmi.js).
 
 
 // ─────────────────────────────────────────────────────────────────────────
 // Debt to Income Summary — mirrors Christo's client-walkthrough spreadsheet.
-// 2-column body (Income | Debts), with Qualifying Ratios and the Area Median
-// Income card beside it on desktop and under it on a phone.
+// 2-column body (Income | Debts). Desktop: Qualifying Ratios beside it at the
+// same height, the Area Median Income band across the full width under both.
+// Phone: the ratios are the card's footer and AMI is a card under it.
 //
 // MATH:
 //   Income Min  = totalDebts ÷ maxDTI      → minimum monthly income to qualify
@@ -71,6 +72,9 @@ function MaxDtiEdit({ T, valuePct, defaultPct, loanType, onSet, onClear }) {
     </button>
   );
 }
+
+// The section width from which area median income is the full-width band.
+const AMI_BAND_MIN = 820;
 
 function DebtToIncomeSummary({
   T, fmt, pct, isDesktop = true,
@@ -128,6 +132,7 @@ function DebtToIncomeSummary({
   const [gaugeRef, gaugeShown] = useShown("dti-gauge");
   const dtiCount = useCount(personalDTI * 100, gaugeShown, 1300);
   const [amiRef, amiShown] = useShown("dti-ami");
+  const [secRef, secW] = useWidth();
 
   // ─── Render helpers ───
   const subHeaderStyle = {
@@ -198,7 +203,9 @@ function DebtToIncomeSummary({
 
       {/* 2-column body — Income | Debts rendered as ONE grid so each row's two
           cells share a height (grid row = tallest cell). AMI is its own card. */}
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 0, alignItems: "stretch" }}>
+      {/* flex: 1 lets the rows share out any extra height when the card is
+          stretched to match Qualifying Ratios beside it (desktop). */}
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 0, alignItems: "stretch", flex: 1 }}>
         {/* Sub-headers */}
         <div style={{ ...subHeaderStyle, borderRight: divider }}>Income</div>
         <div style={subHeaderStyle}>Debts</div>
@@ -286,9 +293,9 @@ function DebtToIncomeSummary({
   const fthbLimit = Number(calc?.fthbAmiLimit) || Math.round(amiAnnual * fthbPct / 100);
   const fthbSub = calc?.amiHighCost ? "first-time buyer limit, high-cost county" : "first-time buyer limit";
   const amiLevels = [
-    { pct: 80, value: amiLimit, sub: "HomeReady limit", strong: true },
-    { pct: 100, value: amiAnnual, sub: fthbPct === 100 ? fthbSub : "the median", strong: fthbPct === 100 },
-    { pct: 120, value: Math.round(amiAnnual * 1.2), sub: fthbPct === 120 ? fthbSub : null, strong: fthbPct === 120 },
+    { pct: 80, value: amiLimit, sub: "HomeReady limit", tick: "HomeReady limit", strong: true },
+    { pct: 100, value: amiAnnual, sub: fthbPct === 100 ? fthbSub : "the median", tick: fthbPct === 100 ? "first-time buyer limit" : "the median", strong: fthbPct === 100 },
+    { pct: 120, value: Math.round(amiAnnual * 1.2), sub: fthbPct === 120 ? fthbSub : null, tick: fthbPct === 120 ? "first-time buyer limit" : null, strong: fthbPct === 120 },
   ];
   const amiGap = amiLimit - totalAnnualIncome;
   const amiUnder = amiGap >= 0;
@@ -371,6 +378,57 @@ function DebtToIncomeSummary({
     </TabCard>
   );
 
+  // Desktop, with room (Chris 2026-12-06): the same card laid on its side, the
+  // full width of the section under the table and the ratios. As a third card
+  // in the right-hand column it ran twice the height of the table beside it.
+  // The bar is the card: each line's dollar figure sits under its tick, the
+  // year's income is on the top line, and the two under / over answers sit
+  // side by side at the foot. Income far past 120% stops at the end of the bar
+  // so the three ticks keep room for their labels.
+  const bandScale = Math.max(amiAnnual * 1.2, Math.min(totalAnnualIncome, amiAnnual * 1.45)) * 1.12 || 1;
+  const bandPos = (v) => `${Math.max(0, Math.min(99, (v / bandScale) * 100))}%`;
+  const gapCell = (under, label, gap, first) => {
+    const tone = under ? T.green : T.orange;
+    return (
+      <div style={{ ...rowStyle, borderBottom: "none", borderRight: first ? divider : "none", padding: "11px 20px", gap: 12, background: `${tone}10`, fontWeight: 700 }}>
+        <span style={{ fontSize: 11, letterSpacing: 0.6, textTransform: "uppercase", color: tone }}>{label}</span>
+        <span style={{ color: tone, fontFamily: FONT, fontSize: 14 }}>{fmt(Math.abs(gap))}</span>
+      </div>
+    );
+  };
+  const amiBand = amiAnnual <= 0 ? amiCard : (
+    <TabCard T={T} title="Area Median Income" style={{ ...cardStyle, marginBottom: 0 }}>
+      <div style={{ padding: "16px 20px 14px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, flexWrap: "wrap", fontSize: 13, color: T.textSecondary }}>
+          <span><strong style={{ color: T.text, fontWeight: 700 }}>{amiCounty ? `${amiCounty} County` : "This county"}</strong> <span style={{ color: T.textTertiary }}>FHFA {AMI_YEAR}</span></span>
+          <span>Total annual income <strong style={{ color: T.text, fontWeight: 700 }}>{fmt(totalAnnualIncome)}</strong>, <strong style={{ color: T.text, fontWeight: 700 }}>{Math.round((totalAnnualIncome / amiAnnual) * 100)}%</strong> of the median</span>
+        </div>
+        <div ref={amiRef} role="img" aria-label={`Total annual income ${fmt(totalAnnualIncome)} is ${Math.round((totalAnnualIncome / amiAnnual) * 100)} percent of the area median income`}
+          style={{ position: "relative", height: 84, marginTop: 12 }}>
+          <div style={{ position: "absolute", left: 0, right: 0, top: 23, height: 12, borderRadius: 99, background: T.ringTrack, overflow: "hidden" }}>
+            <div className="bp-fill" style={{ height: "100%", width: amiShown ? bandPos(totalAnnualIncome) : 0, background: barTone, borderRadius: 99 }} />
+          </div>
+          {totalAnnualIncome > 0 && <span aria-hidden="true" className="bp-mark" style={{ position: "absolute", top: 19, left: amiShown ? bandPos(totalAnnualIncome) : 0, width: 20, height: 20, marginLeft: -10, borderRadius: "50%", boxSizing: "border-box", background: T.card, border: `3px solid ${barTone}`, boxShadow: "0 2px 6px rgba(11,37,69,0.3)", zIndex: 1 }} />}
+          {amiLevels.map(l => (
+            <div key={l.pct} style={{ position: "absolute", left: bandPos(l.value), top: 0, transform: "translateX(-50%)", display: "flex", flexDirection: "column", alignItems: "center", whiteSpace: "nowrap" }}>
+              <span style={{ fontFamily: MONO, fontSize: 10.5, fontWeight: 600, letterSpacing: "0.06em", color: l.strong ? T.text : T.textTertiary }}>{l.pct}%</span>
+              <span style={{ width: l.strong ? 2 : 1, height: 26, marginTop: 2, background: l.strong ? T.text : T.textTertiary, opacity: l.strong ? 0.8 : 0.5 }} />
+              <span style={{ marginTop: 5, fontSize: 14, fontWeight: l.strong ? 700 : 600, color: l.strong ? T.text : T.textSecondary, fontFamily: FONT }}>{fmt(l.value)}</span>
+              {l.tick && <span style={{ fontSize: 11, color: T.textTertiary, marginTop: 1 }}>{l.tick}</span>}
+            </div>
+          ))}
+        </div>
+      </div>
+      {totalAnnualIncome > 0 && (<>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", borderTop: divider }}>
+          {gapCell(amiUnder, amiUnder ? "Under the 80% limit" : "Over the 80% limit", amiGap, true)}
+          {gapCell(fthbUnder, `${fthbUnder ? "Under" : "Over"} the ${fthbPct}% first-time buyer limit`, fthbGap, false)}
+        </div>
+        <div style={{ padding: "10px 20px", fontSize: 12, color: T.textSecondary, lineHeight: 1.5, borderTop: divider }}>{amiNote}</div>
+      </>)}
+    </TabCard>
+  );
+
   const dialOver = personalDTI > maxDTI;
   const dialMax = (maxDTI * 100).toFixed((maxDTI * 100) % 1 ? 2 : 0);
   const dial = (size) => (
@@ -391,28 +449,30 @@ function DebtToIncomeSummary({
     </TabCard>
     <div style={{ marginBottom: 16 }}>{amiCard}</div>
   </>);
-  // Desktop: the section is the full page width (Chris 2026-12-02), so the
-  // table and the ratios sit side by side instead of one stretched card.
+  // Desktop (Chris 2026-12-06: "completely unbalanced"): the table and the
+  // ratios side by side at ONE height, then area median income across the full
+  // width under them. AMI used to be a third card stacked under the ratios, so
+  // the right side ran more than twice as tall as the table. Where the section
+  // is too narrow for the band's tick labels, AMI keeps its stacked card.
+  // flexGrow on a TabCard makes its card fill the stretched wrapper.
   const over = personalDTI > maxDTI;
-  const maxPctLabel = (maxDTI * 100).toFixed((maxDTI * 100) % 1 ? 2 : 0);
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.5fr) minmax(0, 1fr)", gap: 20, alignItems: "start", marginBottom: 16 }}>
-      <TabCard T={T} title="Debt to Income Summary" style={{ ...cardStyle, marginBottom: 0 }}>{table}</TabCard>
-      {/* Right-hand side: the ratios, then the AMI limits as their own card. */}
-      <div style={{ display: "grid", gap: 20, minWidth: 0 }}>
-      <TabCard T={T} title="Qualifying Ratios" style={{ ...cardStyle, marginBottom: 0 }}>
-        {dial(250)}
-        <div style={{ padding: "6px 16px 10px", textAlign: "center" }}>
-          <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>
-            {over
-              ? <>Over by <strong style={{ color: T.text }}>{fmt(debtsDelta)}/mo</strong> of debt, or <strong style={{ color: T.text }}>{fmt(Math.abs(incomeDelta))}/mo</strong> of income short.</>
-              : <>Room for <strong style={{ color: T.text }}>{fmt(Math.abs(debtsDelta))}/mo</strong> more debt at this income.</>}
+    <div ref={secRef} style={{ display: "grid", gap: 20, marginBottom: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.5fr) minmax(0, 1fr)", gap: 20, alignItems: "stretch" }}>
+        <TabCard T={T} title="Debt to Income Summary" style={{ ...cardStyle, marginBottom: 0, flexGrow: 1, display: "flex", flexDirection: "column" }}>{table}</TabCard>
+        <TabCard T={T} title="Qualifying Ratios" style={{ ...cardStyle, marginBottom: 0, flexGrow: 1 }}>
+          {dial(250)}
+          <div style={{ padding: "6px 16px 10px", textAlign: "center" }}>
+            <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>
+              {over
+                ? <>Over by <strong style={{ color: T.text }}>{fmt(debtsDelta)}/mo</strong> of debt, or <strong style={{ color: T.text }}>{fmt(Math.abs(incomeDelta))}/mo</strong> of income short.</>
+                : <>Room for <strong style={{ color: T.text }}>{fmt(Math.abs(debtsDelta))}/mo</strong> more debt at this income.</>}
+            </div>
           </div>
-        </div>
-        <div style={{ borderTop: `1px solid ${T.separator}` }}>{ratioRows}</div>
-      </TabCard>
-      {amiCard}
+          <div style={{ borderTop: `1px solid ${T.separator}` }}>{ratioRows}</div>
+        </TabCard>
       </div>
+      {secW >= AMI_BAND_MIN ? amiBand : amiCard}
     </div>
   );
 }
