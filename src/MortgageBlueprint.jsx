@@ -33,7 +33,7 @@ import { CA_CITY_TAX_RATES, CA_CITY_NAMES, STATE_CITIES } from "./citiesData.js"
 import {
  calcPI, calcBalance, balanceAfter, calcAPR, calcTempBuydown, computeLTV, computeDTI,
  getPMIRate, getFHAMipRate, vaFundingFeeRate, incomeRowMonthly, incomeMethodOf, progressiveTax,
- computeTaxSavings, computeRentalTaxEffect, computePassiveLossAllowance, buildAmortization, computeProp19,
+ computeTaxSavings, computeRentalTaxEffect, computePassiveLossAllowance, buildAmortization, firstYearInterest, computeProp19,
  VA_FUNDING_FEES, FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax, longTermGainFedTax, gainNIIT,
 } from "./lib/finance.js";
 import SendWorksheetModal, { downloadWorksheetPdf, renderWorksheetBlob, BorrowerSendModal } from "./components/SendWorksheetModal.jsx";
@@ -8579,7 +8579,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    fedTaxableBeforeDelta, stTaxableBeforeDelta,
    stateIncomeTax, fedStateIncomeTax, saltUncapped, fedSalt, fedDeductionBefore, fedDeductionAfter,
    propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, stateTaxYear,
-  } = computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare: personalUseShare });
+  } = computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare: personalUseShare, yearOneInterest: firstYearInterest({ loan, mr, pi }) });
   const monthlyTaxSavings = totalTaxSavings / 12;
   // ── Net-payment ladder — SINGLE SOURCE OF TRUTH ──
   // Rendered by components/NetPaymentLadder.jsx in two places (the Advanced

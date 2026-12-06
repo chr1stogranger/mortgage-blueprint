@@ -802,6 +802,10 @@ export function gainNIIT(gain, income, married) {
  * @param {number} p.yearlyTax  annual property tax ($)
  * @param {number} p.loan       total loan amount ($)
  * @param {number} p.rate       annual interest rate in percent
+ * @param {number} [p.yearOneInterest] Interest actually paid in the first
+ *   twelve payments, from the amortization schedule (firstYearInterest). The
+ *   balance falls a little every month, so this runs a touch under
+ *   loan x rate; without it the simple product stands in.
  * @param {number} [p.schedAShare=1] Fraction of property tax and mortgage
  *   interest that belongs on SCHEDULE A (personal use). On an owner-occupied
  *   duplex the borrower lives in half the building, so only half the tax and
@@ -810,7 +814,7 @@ export function gainNIIT(gain, income, married) {
  *   1 = fully personal (a plain primary residence). 0 = pure investment.
  * @returns {object} every intermediate + totalTaxSavings (≥ 0)
  */
-export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare = 1 }) {
+export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare = 1, yearOneInterest }) {
   // Number(x) never yields null/undefined, so `?? 1` was a no-op; NaN must be
   // caught explicitly or it poisons every downstream figure.
   const shareNum = Number(schedAShare);
@@ -838,7 +842,7 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
   const schedATax = yearlyTax * share;
   const mortIntDeductLimit = married === "MFS" ? 375000 : 750000;
   const deductibleLoanPct = loan > 0 ? Math.min(1, mortIntDeductLimit / loan) : 1;
-  const totalMortInt = loan * (rate / 100);
+  const totalMortInt = Number.isFinite(yearOneInterest) && yearOneInterest > 0 ? yearOneInterest : loan * (rate / 100);
   const schedAMortInt = totalMortInt * share;
   const fedMortInt = schedAMortInt * deductibleLoanPct;
   // State return: no SALT cap, property tax in full, mortgage interest up to the
@@ -983,6 +987,22 @@ export function computeRentalTaxEffect({ schedEIncome = 0, ...base }) {
  *  totalIntStandard:number, yearlyData:object[], intSaved:number, monthsSaved:number,
  *  lastPayDate:Date|null, firstPayDate:Date}}
  */
+/**
+ * Interest in the first twelve payments of the standard schedule: the same
+ * month-by-month math as buildAmortization, without the extra payment. For
+ * an interest-only payment (flip, All In One) it is exactly loan x rate.
+ */
+export function firstYearInterest({ loan, mr, pi, months = 12 }) {
+  let bal = Number(loan) || 0, sum = 0;
+  if (!(bal > 0) || !(mr >= 0) || !(pi > 0)) return 0;
+  for (let m = 1; m <= months && bal > 0.01; m++) {
+    const int = bal * mr;
+    sum += int;
+    bal = Math.max(0, bal - Math.min(bal, pi - int));
+  }
+  return sum;
+}
+
 export function buildAmortization({ loan, mr, np, pi, extra, closeDate, now: _now }) {
   const amortSchedule = [], amortStandard = [];
   let bal = loan, stdBal = loan;

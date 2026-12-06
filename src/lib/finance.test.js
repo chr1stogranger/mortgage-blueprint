@@ -10,7 +10,7 @@ import { describe, it, expect } from "vitest";
 import {
   calcPI, calcBalance, balanceAfter, computeLTV, computeDTI,
   getPMIRate, getFHAMipRate, vaFundingFeeRate, toMonthly, computeRentalTaxEffect,
-  computeTaxSavings, buildAmortization, computeProp19, calcTempBuydown,
+  computeTaxSavings, buildAmortization, firstYearInterest, computeProp19, calcTempBuydown,
   computeIncomeMethods, isDecliningIncome, incomeDecline, computePassiveLossAllowance, stateGainTax, stateGainBreakNote, shortTermGainFedTax,
   longTermGainFedTax, gainNIIT,
 } from "./finance.js";
@@ -132,6 +132,19 @@ describe("computeTaxSavings", () => {
     expect(t.deductibleLoanPct).toBeCloseTo(750000 / 800000, 10);
     expect(t.totalMortInt).toBeCloseTo(52000, 5); // 800000 × 6.5% (year-1 estimate)
     expect(t.totalTaxSavings).toBeGreaterThan(0);
+  });
+  it("takes year-1 interest from the schedule when given, and falls back to loan x rate", () => {
+    // $720k at 6.5% over 30 years: the balance falls every month, so the first
+    // twelve payments carry $46,563 of interest, not the flat $46,800.
+    const pi = calcPI(720000, 6.5, 30);
+    const y1 = firstYearInterest({ loan: 720000, mr: 6.5 / 1200, pi });
+    expect(y1).toBeCloseTo(46563, -1);
+    const base = { yearlyInc: 300000, married: "MFJ", taxState: "California", yearlyTax: 10000, loan: 720000, rate: 6.5 };
+    expect(computeTaxSavings({ ...base, yearOneInterest: y1 }).totalMortInt).toBeCloseTo(y1, 6);
+    expect(computeTaxSavings({ ...base, yearOneInterest: 0 }).totalMortInt).toBeCloseTo(46800, 6);
+    expect(computeTaxSavings({ ...base, yearOneInterest: NaN }).totalMortInt).toBeCloseTo(46800, 6);
+    // interest-only (a flip or All In One payment) is exactly loan x rate
+    expect(firstYearInterest({ loan: 720000, mr: 6.5 / 1200, pi: 720000 * 6.5 / 1200 })).toBeCloseTo(46800, 6);
   });
   it("never returns negative savings", () => {
     const t = computeTaxSavings({ yearlyInc: 0, married: "Single", taxState: "California", yearlyTax: 0, loan: 0, rate: 0 });
