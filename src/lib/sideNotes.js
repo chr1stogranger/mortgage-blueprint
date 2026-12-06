@@ -267,3 +267,9 @@ export function pmiDropOff({ loan, annualRate, termYears, value, firstPayment = 
 
 /** "today", "tomorrow", "in 12 days". */
 export const inDays = (n) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);
+
+// The side notes dock: its width range and the key the width is kept under.
+// Here, not in SideNotesPanel.jsx, so the panel itself can load on demand.
+export const SIDE_PANEL_MIN_W = 360;
+export const SIDE_PANEL_MAX_W = 640;
+export const SIDE_PANEL_W_KEY = "bp_side_notes_w";

@@ -2,7 +2,7 @@ import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMem
 import { createPortal } from "react-dom";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon";
-import { toYmd, parseYmd, inDays, SIDE_CARDS_KEY, cardLayout, moveCard } from "../lib/sideNotes.js";
+import { toYmd, parseYmd, inDays, SIDE_CARDS_KEY, cardLayout, moveCard, SIDE_PANEL_MIN_W, SIDE_PANEL_MAX_W, SIDE_PANEL_W_KEY } from "../lib/sideNotes.js";
 import { evalCalcLines, formatCalc } from "../lib/noteCalc.js";
 import { SHEET_COLS, evalSheet, sheetRows } from "../lib/miniSheet.js";
 import { DOCK_Z, dockHost } from "../lib/layers.js";
@@ -40,10 +40,6 @@ import { canFrameTaxSite, openTaxSitePanel } from "./TaxSitePanel.jsx";
 // Live co-editing: onLocal({ card, off }) reports the card at the top of the
 // panel and how far through it I've scrolled; `follow` is the presenter's
 // { card, off } and the panel moves with it. `strip` says who's along.
-
-export const SIDE_PANEL_MIN_W = 360;
-export const SIDE_PANEL_MAX_W = 640;
-export const SIDE_PANEL_W_KEY = "bp_side_notes_w";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const fmtDay = (d) => (d ? d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) }) : "");

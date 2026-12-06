@@ -37,8 +37,6 @@ import {
  VA_FUNDING_FEES, FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax, longTermGainFedTax, gainNIIT,
 } from "./lib/finance.js";
 import SendWorksheetModal, { downloadWorksheetPdf, renderWorksheetBlob, BorrowerSendModal } from "./components/SendWorksheetModal.jsx";
-import SendBlueprintModal from "./components/SendBlueprintModal.jsx";
-import RefiSendComposer from "./components/RefiSendComposer.jsx";
 import RefiVerdict from "./components/RefiVerdict.jsx";
 import { refiEmailFigures, purchaseEmailFigures } from "./lib/refiEmail.js";
 import { firstNameOf } from "./lib/blueprintEmail.js";
@@ -66,7 +64,7 @@ import { readLoCode, identityFromLoCard } from "./lib/loLink.js";
 import Icon from "./Icon";
 import { CA_TAX_HUB_URL } from "./lib/seoPaths.js";
 import TaxSitePanel, { TAX_PANEL_MIN_W, TAX_PANEL_MAX_W, canFrameTaxSite, openTaxSitePanel } from "./components/TaxSitePanel.jsx";
-import SideNotesPanel, { SIDE_PANEL_MIN_W, SIDE_PANEL_MAX_W, SIDE_PANEL_W_KEY } from "./components/SideNotesPanel.jsx";
+import { SIDE_PANEL_MIN_W, SIDE_PANEL_MAX_W, SIDE_PANEL_W_KEY } from "./lib/sideNotes.js";
 import { isAio, normalizeAio, aioRate, aioCompare, aioMaxLtv, AIO_RULES } from "./lib/aio.js";
 import { normalizeSaleAfter, afterSale, oldHomePayment, saleAfterApplies } from "./lib/afterSale.js";
 import { FLIP, isFlip, FLIP_MIN_FICO, normalizeFlip, flipSizing, flipInterest, flipCash, flipExit } from "./lib/flip.js";
@@ -106,11 +104,17 @@ const ChangesTab = lazyWithRetry(() => import("./components/ChangesTab"));
 const IncomeSheet = lazyWithRetry(() => import("./IncomeSheet"));
 const DebtsSheet = lazyWithRetry(() => import("./DebtsSheet"));
 const AssetsSheet = lazyWithRetry(() => import("./AssetsSheet"));
+// Desktop panels and the LO's send and new-client forms: opened on purpose, never on first paint.
+const SideNotesPanel = lazyWithRetry(() => import("./components/SideNotesPanel.jsx"));
+const NotesTab = lazyWithRetry(() => import("./components/NotesTab.jsx"));
+const SendBlueprintModal = lazyWithRetry(() => import("./components/SendBlueprintModal.jsx"));
+const RefiSendComposer = lazyWithRetry(() => import("./components/RefiSendComposer.jsx"));
+const CreateClientModal = lazyWithRetry(() => import("./components/CreateClientModal"));
 import { miRemoval } from "./lib/miRemoval.js";
 import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, AmortContent, SellContent, RentVsBuyContent, InvestContent, CostsContent, CalculatorContent, QualifyContent, TaxContent, Prop19Content, TeamContent, CompareContent, FlipDealContent, AioContent } from "./content/index.js";
 import MyHomeTab from "./components/MyHomeTab";
 import LoanTimelineTab, { LoanTimelineChip, readLiveLoan } from "./components/LoanTimelineTab";
-import NotesTab, { useScenarioNotes } from "./components/NotesTab.jsx";
+import { useScenarioNotes } from "./lib/useScenarioNotes.js";
 import UnifiedHeader from "./UnifiedHeader";
 import RefiPdfPagesPreview from "./components/RefiPdfPagesPreview";
 import StatementIntake from "./components/StatementIntake.jsx";
@@ -148,7 +152,6 @@ import VersionTimeline from "./components/VersionTimeline";
 import useVersionHistory from "./hooks/useVersionHistory";
 import BorrowerPicker from "./components/BorrowerPicker";
 import ImportAriveModal from "./components/ImportAriveModal";
-import CreateClientModal from "./components/CreateClientModal";
 import Mismo34ImportModal from "./components/Mismo34ImportModal";
 import SidebarSwitcher from "./components/SidebarSwitcher";
 import useBlueprintShelf from "./hooks/useBlueprintShelf";
@@ -9758,7 +9761,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      arrives beside it. It replaced a Share card, a second Email / Print PDF
      row and the two PDF buttons that sat under the old hero. */}
  {isSignedInLO ? (
-  <RefiSendComposer key={`${activeScenarioId || "local"}:${scenarioName}`} T={T}
+  <Suspense fallback={null}><RefiSendComposer key={`${activeScenarioId || "local"}:${scenarioName}`} T={T}
    firstName={firstNameOf(borrowerName)} borrowerName={borrowerName} scenarioName={scenarioName}
    defaultTo={borrowerEmail}
    figures={refiEmailFigures({ calc, rate, term, loanType, currentRate: calc.refiCurTotalDebt > calc.refiEffBalance && calc.refiBlendedRate > 0 ? calc.refiBlendedRate : calc.refiCurRateEff })}
@@ -9774,7 +9777,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    onPrintPdf={() => openRefiSummaryPdf(true, refiSendFees)}
    pdfBusy={refiPdfBusy}
    onSent={(list) => { if (!borrowerEmail.trim() && list[0]) setBorrowerEmail(list[0]); markHunterOfferSent(); }}
-  />
+  /></Suspense>
  ) : (
   <div id="refi-send" style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 18, boxShadow: T.cardShadow, padding: "18px 20px", marginTop: 12, marginBottom: 12, scrollMarginTop: 120 }}>
    <div style={{ fontFamily: FONT, fontSize: 17, fontWeight: 700, letterSpacing: "-0.01em", color: T.text }}>Keep a copy</div>
@@ -10988,10 +10991,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      others={shownUsers.filter(u => u.tax_panel && u.tax_field && u.scenario_id === activeScenarioId).map(u => ({ email: u.email, name: u.name, field: u.tax_field, active: u.tax_field_active, view: u.tax_view }))} />
   )}
   {sidePanelProps && (!isDesktop || dockEl) && (
-   <SideNotesPanel host={dockEl} T={T} darkMode={darkMode} Note={Note} fmt2={fmt2} onClose={closeSideNotes}
+   <Suspense fallback={null}><SideNotesPanel host={dockEl} T={T} darkMode={darkMode} Note={Note} fmt2={fmt2} onClose={closeSideNotes}
     docked={isDesktop} squeezes={sideDocked} width={sideDocked ? sideDockW : Math.min(sidePanelW, Math.round(taxWinW * 0.5))} setWidth={setSidePanelW}
     onLocal={(p) => sync.setPresenceInfo({ side_card: p.card, side_off: p.off })}
-    {...sidePanelProps} />
+    {...sidePanelProps} /></Suspense>
   )}
   {isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC" && dockEl && createPortal(
    <div style={{ position: "fixed", top: 96, right: 0, bottom: 0, width: refiPreviewW, zIndex: DOCK_Z, display: "flex", flexDirection: "column", background: darkMode ? "rgba(10,17,32,0.88)" : "rgba(240,246,252,0.92)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", borderLeft: `1px solid ${T.glassBorder || T.separator}`, boxShadow: darkMode ? "-8px 0 30px rgba(0,0,0,0.35)" : "-8px 0 30px rgba(10,17,32,0.10)", overflow: "hidden" }}>
@@ -12069,7 +12072,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    onSent={isRefi ? markHunterOfferSent : undefined}
   />}
   {/* ═══ EMAIL THE LIVE BLUEPRINT (preview → send from the LO's mailbox) ═══ */}
-  {sendBlueprint && <SendBlueprintModal
+  {sendBlueprint && <Suspense fallback={null}><SendBlueprintModal
    open
    onClose={() => setSendBlueprint(null)}
    T={T}
@@ -12084,9 +12087,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    realtorPartner={realtorPartner}
    authEmail={auth?.user?.email || ""}
    onSent={markHunterOfferSent}
-  />}
+  /></Suspense>}
   {/* ═══ CREATE NEW CLIENT ═══ */}
-  {createClientOpen && <CreateClientModal
+  {createClientOpen && <Suspense fallback={null}><CreateClientModal
    open={createClientOpen}
    onClose={() => setCreateClientOpen(false)}
    onCreate={handleCreateClient}
@@ -12097,7 +12100,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    onImportArive={handleImportAriveLoan}
    fetchOpsContacts={fetchOpsContacts}
    T={T}
-  />}
+  /></Suspense>}
   {/* ═══ IMPORT CLIENT FROM ARIVE ═══ */}
   {mismoImportOpen && <Mismo34ImportModal
    open={mismoImportOpen}
@@ -12422,7 +12425,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {tab === "sell" && <SellContent {...{T, isDesktop, calc, fmt, reos, debts, saleAfter, setSaleAfter, saleAfterLocked: roEnforced, openCompare: () => setTab("compare"), sellLinkedReoId, setSellLinkedReoId, sellPrice, setSellPrice, sellMortgagePayoff, setSellMortgagePayoff, sellCommission, setSellCommission, sellTransferTaxCity, setSellTransferTaxCity, sellEscrow, setSellEscrow, sellTitle, setSellTitle, sellOther, setSellOther, sellSellerCredit, setSellSellerCredit, sellSellerCreditPct, setSellSellerCreditPct, sellCostBasis, setSellCostBasis, sellImprovements, setSellImprovements, sellYearsOwned, setSellYearsOwned, sellPrimaryRes, setSellPrimaryRes, married, taxState, TT_CITY_NAMES, getTTForCity, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton}} />}
 {/* ═══ DEAL TEAM ═══ */}
 {tab === "myhome" && homeReportLink && <MyHomeTab T={T} url={homeReportLink} />}
-{tab === "notes" && showNotesTab && <NotesTab T={T} isDesktop={isDesktop} isBorrower={isBorrower} clientName={activeBorrower?.name || ""} scenarioId={activeScenarioId} notesApi={notesApi} vars={noteVars} />}
+{tab === "notes" && showNotesTab && <Suspense fallback={null}><NotesTab T={T} isDesktop={isDesktop} isBorrower={isBorrower} clientName={activeBorrower?.name || ""} scenarioId={activeScenarioId} notesApi={notesApi} vars={noteVars} /></Suspense>}
 {tab === "changes" && canSeeChanges && (
  <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: T.textTertiary, fontFamily: FONT, fontSize: 13 }}>Loading changes...</div>}>
   <ChangesTab T={T} isDesktop={isDesktop} borrowerId={activeBorrower.id} clientName={activeBorrower?.name || ""} Sec={Sec} Note={Note} />
@@ -12581,7 +12584,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      </Card>
     ) : isSignedInLO ? (
      <div style={{ marginTop: 12 }}>
-      <SendBlueprintModal key={activeBorrower.id} inline open T={T}
+      <Suspense fallback={null}><SendBlueprintModal key={activeBorrower.id} inline open T={T}
        borrowerId={activeBorrower.id}
        defaultTo={toEmail ? [toEmail] : []}
        firstName={firstName}
@@ -12594,7 +12597,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        authEmail={auth?.user?.email || ""}
        onSent={markHunterOfferSent}
        footer={liveLinks}
-      />
+      /></Suspense>
      </div>
     ) : (
      <Card style={{ padding: 18, marginTop: 12 }}>
@@ -12606,7 +12609,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      </Card>
     )
    ) : isSignedInLO ? (
-    <RefiSendComposer key={`share:${activeScenarioId || "local"}:${scenarioName}:${isRefi ? "refi" : "fees"}`} T={T}
+    <Suspense fallback={null}><RefiSendComposer key={`share:${activeScenarioId || "local"}:${scenarioName}:${isRefi ? "refi" : "fees"}`} T={T}
      docKind={isRefi ? "refi" : "fees"}
      firstName={firstName || firstNameOf(borrowerName)} borrowerName={borrowerName} scenarioName={scenarioName}
      defaultTo={toEmail || borrowerEmail}
@@ -12625,7 +12628,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      onPrintPdf={isRefi ? () => openRefiSummaryPdf(true, refiSendFees) : undefined}
      pdfBusy={isRefi ? refiPdfBusy : false}
      onSent={(list) => { if (!borrowerEmail.trim() && list[0]) setBorrowerEmail(list[0]); if (isRefi) markHunterOfferSent(); }}
-    />
+    /></Suspense>
    ) : (
     <Card style={{ padding: 18, marginTop: 12 }}>
      {optionHead("file", pdfTitle, "A snapshot of today's numbers and fees to print or forward. It won't update when you do.")}
