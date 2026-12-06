@@ -66,10 +66,10 @@ function CollapsibleSection({ title, T, defaultOpen = true, children, id, subtit
         </div>
         {!open && (
           <div className="bp-sec-right">
-            {inlineText && <span className="bp-sec-sub">{inlineText}</span>}
-            {headerRight && <span className="bp-sec-side" onClick={e => e.stopPropagation()}>{headerRight}</span>}
-            {figure && <span className="bp-sec-fig">{figure.v}{figure.u ? <small>{figure.u}</small> : null}</span>}
             {chev}
+            {figure && <span className="bp-sec-fig">{figure.v}{figure.u ? <small>{figure.u}</small> : null}</span>}
+            {headerRight && <span className="bp-sec-side" onClick={e => e.stopPropagation()}>{headerRight}</span>}
+            {inlineText && <span className="bp-sec-sub">{inlineText}</span>}
           </div>
         )}
       </div>
@@ -79,10 +79,11 @@ function CollapsibleSection({ title, T, defaultOpen = true, children, id, subtit
   );
 }
 
-// The space between two sections. It was a faint blue rule with 36px around
-// it; closed sections are tiles now, and a stack of them reads better close.
+// Sections used to be parted by a faint blue rule with 36px around it. Closed
+// sections are tiles now and the header carries its own margins, so every gap
+// on the page is the same (Quick Start never had a divider after it).
 function SectionDivider() {
-  return <div style={{ height: 12 }} />;
+  return null;
 }
 
 /* ═══════════════════════════════════════════════════════════════
