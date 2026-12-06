@@ -490,6 +490,12 @@
   (160 to 210px), a tile reads "30yr fixed ... 7.45%" on one line only when the
   grid has 480px, and under 560px of card the panels stack. Tile rates always
   show two decimals (`fmtRate`).
+- The tiles stretch inside `.bp-rate-fillbox` (the size container, never
+  shorter than two 48px rows), not the whole right panel: the panel is sized
+  by its content so the Source line always sits under the tiles. With the
+  panel as the size container, a short card (empty scenario, 1700px window)
+  squeezed it and the Source line was drawn over the second row (fixed
+  2026-12-06). The tall-tile query is on the box's height (160px).
 - Refinances and phones keep the old Rate / APR row and chips.
 
 ## Run-through with Gina (Chris 2026-12-03)
