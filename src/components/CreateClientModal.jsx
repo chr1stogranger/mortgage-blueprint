@@ -24,7 +24,7 @@ import { FONT, MONO } from "../lib/fonts.js";
  * them on the Leads tab in RealStack Ops. A contact picked from Ops is in the
  * CRM already, so the toggle is replaced by a line saying so.
  */
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useId, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import Icon from "../Icon";
 
@@ -67,6 +67,7 @@ const SOURCE_LABEL = { blueprint: "Blueprint", arive: "Arive", ops: "Ops" };
 const SOURCE_ACTION = { blueprint: "Open", arive: "Import", ops: "Use" };
 
 export default function CreateClientModal({ open, onClose, onCreate, initialName, T, clients, onOpenExisting, searchArive, onImportArive, fetchOpsContacts }) {
+  const ids = useId();
   const [name, setName] = useState(initialName || "");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -164,8 +165,8 @@ export default function CreateClientModal({ open, onClose, onCreate, initialName
           <button aria-label="Close" onClick={() => !locked && onClose()} style={{ background: T.pillBg, border: "none", borderRadius: 20, width: 32, height: 32, cursor: "pointer", color: T.textSecondary, display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="x" size={15} /></button>
         </div>
 
-        <label style={labelStyle}>Client Name {(searchArive || fetchOpsContacts) && <span style={hintStyle}>(type to find them in Arive or Ops)</span>}</label>
-        <input autoFocus autoComplete="off" value={name}
+        <label htmlFor={`${ids}-name`} style={labelStyle}>Client Name {(searchArive || fetchOpsContacts) && <span style={hintStyle}>(type to find them in Arive or Ops)</span>}</label>
+        <input id={`${ids}-name`} autoFocus autoComplete="off" value={name}
           onChange={(e) => { setName(e.target.value); if (picked) setPicked(null); }}
           placeholder="Jane Homebuyer" style={{ ...inputStyle, marginBottom: 12 }} />
 
@@ -210,10 +211,10 @@ export default function CreateClientModal({ open, onClose, onCreate, initialName
           </div>
         )}
 
-        <label style={labelStyle}>Email <span style={hintStyle}>(optional: enables live links & worksheet sends)</span></label>
-        <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jane@email.com" inputMode="email" autoCapitalize="none" style={{ ...inputStyle, marginBottom: 12, borderColor: emailOk ? T.inputBorder : T.red }} />
-        <label style={labelStyle}>Phone <span style={hintStyle}>(optional: lets you text their live link)</span></label>
-        <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(510) 555-0123" inputMode="tel" style={{ ...inputStyle, marginBottom: 14, borderColor: phoneOk ? T.inputBorder : T.red }} />
+        <label htmlFor={`${ids}-email`} style={labelStyle}>Email <span style={hintStyle}>(optional: enables live links & worksheet sends)</span></label>
+        <input id={`${ids}-email`} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jane@email.com" inputMode="email" autoCapitalize="none" style={{ ...inputStyle, marginBottom: 12, borderColor: emailOk ? T.inputBorder : T.red }} />
+        <label htmlFor={`${ids}-phone`} style={labelStyle}>Phone <span style={hintStyle}>(optional: lets you text their live link)</span></label>
+        <input id={`${ids}-phone`} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(510) 555-0123" inputMode="tel" style={{ ...inputStyle, marginBottom: 14, borderColor: phoneOk ? T.inputBorder : T.red }} />
 
         {picked ? (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0 16px", gap: 10 }}>
