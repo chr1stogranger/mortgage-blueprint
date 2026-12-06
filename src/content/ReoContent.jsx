@@ -1,5 +1,6 @@
 import { FONT } from "../lib/fonts.js";
 import React, { useState } from "react";
+import TabCard from "../components/TabCard.jsx";
 import { useSharedOpenMap } from "../lib/sharedOpen.js";
 import PlacesAddressInput from "../components/AddressAutocomplete.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
@@ -50,7 +51,6 @@ export default function ReoContent(props) {
   // Sub-section banners use a soft light-indigo gradient (matches the Payment
   // Breakdown header style) with INDIGO text. Reads as a child of the main
   // 'Real Estate Owned' bright-indigo banner above without competing.
-  const SUB_BG = T.subHead;
   // One row open at a time; which one follows the presenter (lib/sharedOpen.js).
   const [reoOpenMap, setReoOpenMap] = useSharedOpenMap("reo.row.", useState({}));
   const expandedRowId = Object.keys(reoOpenMap).find((k) => reoOpenMap[k]) ?? null;
@@ -121,22 +121,12 @@ export default function ReoContent(props) {
     `}</style>
   );
 
-  const banner = (
-    <div style={{
-      background: SUB_BG, color: T.subHeadText,
-      borderBottom: `1px solid ${T.subHeadBorder}`,
-      borderRadius: "13px 13px 0 0",
-      padding: "10px 16px",
-      fontSize: 12, fontWeight: 700, letterSpacing: "0.08em",
-      textTransform: "uppercase", fontFamily: FONT,
-      display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap",
-    }}>
-      <span>Real Estate Owned</span>
-      <span style={{ fontSize: 11, opacity: 0.85, fontFamily: FONT, letterSpacing: 0.5 }}>
-        {reos.length === 0 ? "No properties" : `${fmt(totals.value)} value · ${reos.length} ${reos.length === 1 ? "property" : "properties"}`}
-      </span>
-    </div>
-  );
+  // The glass tab's figure for both the empty and the filled card.
+  const tabProps = {
+    T, title: "Real Estate Owned",
+    figure: reos.length === 0 ? "No properties" : fmt(totals.value),
+    sub: reos.length === 0 ? null : `value · ${reos.length} ${reos.length === 1 ? "property" : "properties"}`,
+  };
 
   const addButton = (
     <button onClick={addReo} style={{
@@ -189,8 +179,7 @@ export default function ReoContent(props) {
   if (!reos || reos.length === 0) {
     return (<>
       <div style={{ marginTop: 20 }}>
-        <div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 14, overflow: "hidden", background: T.card }}>
-          {banner}
+        <TabCard {...tabProps} style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 14, overflow: "hidden", background: T.card }}>
           <div style={{ padding: "24px 16px", textAlign: "center" }}>
             <button onClick={addReo} style={{
               background: "none", border: `2px dashed ${T.separator}`, color: ACCENT,
@@ -201,7 +190,7 @@ export default function ReoContent(props) {
               Primary, second-home, or investment properties. Investment rentals get the 75% income offset in DTI.
             </div>
           </div>
-        </div>
+        </TabCard>
       </div>
       {GuidedNextButton && <GuidedNextButton />}
     </>);
@@ -211,8 +200,7 @@ export default function ReoContent(props) {
     {eqfStyle}
     {/* overflow stays visible so the address suggestion list can drop past
         the card edge; the banner carries the top corner radius instead. */}
-    <div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 14, background: T.card, marginTop: 20, marginBottom: 16 }}>
-      {banner}
+    <TabCard {...tabProps} style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 14, background: T.card, marginTop: 20, marginBottom: 16 }}>
       <div style={{ padding: isDesktop ? "12px 16px" : "12px" }}>
       {isDesktop ? (<>
         {/* Column headers — Assets style */}
@@ -427,7 +415,7 @@ export default function ReoContent(props) {
         {addButton}
       </>)}
       </div>
-    </div>
+    </TabCard>
 
     {/* ─── Planning to sell: picks the home being sold. The Seller Net sheet
         itself is its own section, right after REO on the Overview (and its own

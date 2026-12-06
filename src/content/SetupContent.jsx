@@ -1,6 +1,7 @@
 import { FONT, MONO } from "../lib/fonts.js";
 import ArmViewToggle from "../components/ArmViewToggle.jsx";
 import React, { useState } from "react";
+import { TabBand } from "../components/TabCard.jsx";
 import { useSharedOpen } from "../lib/sharedOpen.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { looksLikeEmail } from "../lib/cityRequest.js";
@@ -209,21 +210,9 @@ export default function SetupContent(props) {
   const BORROWER_BANNERS = { "Loan Profile": "About your loan", "Account Information": "Your loan today", "Current Loan": "Your loan today", "Explanation of Amount Due": "Your monthly payment", "Current Property Taxes & Insurance": "Your taxes & insurance", "Other Liens & History": "Other loans on the home" };
   const bannerTitle = (t) => (props.isBorrower && BORROWER_BANNERS[t]) || t;
   const refiBanner = (title, first = false, meta = null) => (
-   <div style={{
-    margin: first ? "-18px -18px 14px" : "18px -18px 14px",
-    borderRadius: first ? "16px 16px 0 0" : 0,
-    background: T.subHead,
-    borderTop: first ? "none" : `1px solid ${T.subHeadBorder}`,
-    borderBottom: `1px solid ${T.subHeadBorder}`,
-    color: T.subHeadText, padding: "10px 18px",
-    fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", fontFamily: FONT,
-    display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
-   }}>
-    <span>{bannerTitle(title)}</span>
-    {meta && <span style={{ fontSize: 11, opacity: 0.85, letterSpacing: 0.5 }}>{meta}</span>}
-   </div>
+   <TabBand T={T} title={bannerTitle(title)} meta={meta} first={first}
+    style={{ margin: first ? "-18px -18px 14px" : "22px -18px 14px", paddingTop: first ? 8 : 0, borderRadius: first ? "16px 16px 0 0" : 0, overflow: first ? "hidden" : undefined }} />
   );
-
   /* Middle FICO input + slider. Extracted for the same reason as the location
      card: purchase renders it inside Quick Start (or under the ZIP on
      Overview), refi renders it on the right. Defined before the location card,

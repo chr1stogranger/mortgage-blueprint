@@ -1,5 +1,6 @@
 import { FONT } from "../lib/fonts.js";
 import React from "react";
+import TabCard from "../components/TabCard.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import AddLinkRow from "../components/AddLinkRow.jsx";
 import SummaryCard from "../components/SummaryCard.jsx";
@@ -101,28 +102,13 @@ export default function AssetsContent(props) {
 
     {/* ─── DESKTOP: tabular with blue banner header (consistent with Debts / Income) ─── */}
     {isDesktop ? (
-      <div style={{
+      <TabCard T={T} title="Assets" figure={assets.length === 0 ? "No accounts" : fmt(totalValue)} sub={assets.length === 0 ? null : "total"} style={{
         border: `1px solid ${T.cardBorder}`,
         borderRadius: 14,
         overflow: "hidden",
         background: T.card,
         marginBottom: 16,
       }}>
-        {/* Blue banner header — soft tint matching Payment Breakdown header style */}
-        <div style={{
-          background: T.subHead,
-          color: T.subHeadText,
-          borderBottom: `1px solid ${T.subHeadBorder}`,
-          padding: "10px 16px",
-          fontSize: 12, fontWeight: 700, letterSpacing: "0.08em",
-          textTransform: "uppercase", fontFamily: FONT,
-          display: "flex", alignItems: "center", justifyContent: "space-between",
-        }}>
-          <span>Assets</span>
-          <span style={{ fontSize: 11, opacity: 0.85, fontFamily: FONT, letterSpacing: 0.5 }}>
-            {assets.length === 0 ? "No accounts" : `${fmt(totalValue)} total`}
-          </span>
-        </div>
         <div style={{ padding: "12px 16px" }}>
           {/* Header row */}
           <div style={{
@@ -254,7 +240,7 @@ export default function AssetsContent(props) {
         {(assets.length > 0 || saleProceeds > 0) && (
           <AddLinkRow T={T} onClick={onAdd} label="Add account" hint="checking, savings, retirement, a gift…" onImport={openMismoImport} />
         )}
-      </div>
+      </TabCard>
     ) : (
       /* ─── MOBILE: card-per-account (preserve previous responsive UX) ─── */
       <Sec title="Accounts" action="+ Add" onAction={onAdd}>

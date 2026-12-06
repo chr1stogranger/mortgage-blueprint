@@ -3,6 +3,7 @@ import { useWidth } from "../lib/useWidth.js";
 import { liveRateFor, isEstimatedRate } from "../lib/liveRates.js";
 import { withAdj, fmtAdj, fmtRate, clampAdj, RATE_ADJ_PICKS, reasonsFor, RATE_ADJ_STEP, RATE_ADJ_MAX } from "../lib/rateAdj.js";
 import React, { useState, useRef } from "react";
+import TabCard from "../components/TabCard.jsx";
 import CashToCloseSummary from "../components/CashToCloseSummary";
 import NetPaymentLadder from "../components/NetPaymentLadder";
 import PricePointPriceCheck from "../components/PricePointPriceCheck.jsx";
@@ -1764,7 +1765,7 @@ export default function CalculatorContent(props) {
        element in each card and the row body flex-grows. */}
    <div style={isDesktop ? { gridColumn: 1, gridRow: stripHidden ? 2 : 3, minWidth: 0, display: "flex", flexDirection: "column" } : { order: 4 }}>
    <div data-field="payment-breakdown" className={isPulse && isPulse("payment-breakdown")} style={{ borderRadius: 14, transition: "all 0.3s", marginBottom: 16, flex: 1, display: "flex", flexDirection: "column" }}>
-   <div style={{
+   <TabCard T={T} title="Payment Breakdown" style={{
      background: T.card,
      border: `1px solid ${T.cardBorder}`,
      borderRadius: 14,
@@ -1775,23 +1776,6 @@ export default function CalculatorContent(props) {
      display: "flex",
      flexDirection: "column",
    }}>
-    {/* Header band — same style as CashToCloseSummary */}
-    <div style={{
-      background: T.subHead,
-      borderBottom: `1px solid ${T.subHeadBorder}`,
-      padding: "12px 18px",
-    }}>
-     <div style={{
-       fontSize: 11,
-       fontWeight: 700,
-       color: T.subHeadText,
-       letterSpacing: "0.12em",
-       textTransform: "uppercase",
-       fontFamily: FONT,
-     }}>
-      Payment Breakdown
-     </div>
-    </div>
     {/* Body — keeps existing row styling per Christo; flex-grows so the
         Total Payment band pins to the card's bottom edge. */}
     <div style={{ padding: "12px 18px 14px", display: "flex", flexDirection: "column", gap: 10, flex: 1 }}>
@@ -2574,7 +2558,7 @@ export default function CalculatorContent(props) {
       />
      </div>
     )}
-   </div>
+   </TabCard>
    {(() => {
      // Guided step 9 gate: Tax caret must be expanded (when escrow shown) and
      // the PMI caret too when PMI applies. Carets share toggles above.

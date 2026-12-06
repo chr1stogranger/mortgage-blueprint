@@ -1,6 +1,7 @@
 import { FONT, MONO } from "../lib/fonts.js";
 import { blueFill } from "../lib/onColor.js";
 import React from "react";
+import TabCard, { TabBand } from "../components/TabCard.jsx";
 import Icon from "../Icon";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { getApplyUrl } from "../lib/applyUrl.js";
@@ -129,21 +130,6 @@ function DebtToIncomeSummary({
   const [amiRef, amiShown] = useShown("dti-ami");
 
   // ─── Render helpers ───
-  // Headers (Debt to Income Summary / Qualifying Ratios) use the same soft
-  // light-indigo tint + indigo text treatment as the Payment Breakdown header
-  // in CalculatorContent so all sub-section banners read consistently.
-  const headerStyle = {
-    background: T.subHead,
-    color: T.subHeadText,
-    borderBottom: `1px solid ${T.subHeadBorder}`,
-    padding: "10px 16px",
-    fontSize: 11,
-    fontWeight: 700,
-    fontFamily: FONT,
-    letterSpacing: 1.5,
-    textTransform: "uppercase",
-    textAlign: "center",
-  };
   const subHeaderStyle = {
     background: `${T.blue}12`,
     padding: "8px 12px",
@@ -208,11 +194,7 @@ function DebtToIncomeSummary({
     marginBottom: 16,
     boxShadow: `0 0 0 1px ${T.blue}10`,
   };
-  const topHeader = T.plaid ? { ...headerStyle, ...T.band, boxShadow: "none", borderBottom: "none" } : headerStyle;
   const table = (<>
-      {/* Top header band */}
-      {/* Title on the Plaid band, white type (Chris 2026-11-29). */}
-      <div style={topHeader}>Debt to Income Summary</div>
 
       {/* 2-column body — Income | Debts rendered as ONE grid so each row's two
           cells share a height (grid row = tallest cell). AMI is its own card. */}
@@ -329,8 +311,7 @@ function DebtToIncomeSummary({
   const amiScale = Math.max(amiAnnual * 1.2, totalAnnualIncome) * 1.06 || 1;
   const amiPos = (v) => `${Math.max(0, Math.min(100, (v / amiScale) * 100))}%`;
   const amiCard = (
-    <div style={{ ...cardStyle, marginBottom: 0 }}>
-      <div style={topHeader}>Area Median Income</div>
+    <TabCard T={T} title="Area Median Income" style={{ ...cardStyle, marginBottom: 0 }}>
       {amiAnnual <= 0 ? (
         <div style={{ padding: "14px 16px", fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>
           {!amiCounty ? "Pick the property's county to see its area median income."
@@ -387,7 +368,7 @@ function DebtToIncomeSummary({
           </>)}
         </div>
       </>)}
-    </div>
+    </TabCard>
   );
 
   const dialOver = personalDTI > maxDTI;
@@ -401,13 +382,13 @@ function DebtToIncomeSummary({
   );
   // Phones: one card, the ratios as its footer; the AMI card under it.
   if (!isDesktop) return (<>
-    <div style={cardStyle}>
+    <TabCard T={T} title="Debt to Income Summary" style={cardStyle}>
       {table}
-      {/* Qualifying Ratios footer, same soft tint as the top header */}
-      <div style={{ ...headerStyle, borderBottom: "none", borderTop: `1px solid ${T.subHeadBorder}`, padding: "8px 16px" }}>Qualifying Ratios</div>
+      {/* Qualifying Ratios: the same tab, inside the card */}
+      <TabBand T={T} title="Qualifying Ratios" style={{ marginTop: 10 }} />
       {totalMonthlyIncome > 0 && dial(220)}
       {ratioRows}
-    </div>
+    </TabCard>
     <div style={{ marginBottom: 16 }}>{amiCard}</div>
   </>);
   // Desktop: the section is the full page width (Chris 2026-12-02), so the
@@ -416,11 +397,10 @@ function DebtToIncomeSummary({
   const maxPctLabel = (maxDTI * 100).toFixed((maxDTI * 100) % 1 ? 2 : 0);
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.5fr) minmax(0, 1fr)", gap: 20, alignItems: "start", marginBottom: 16 }}>
-      <div style={{ ...cardStyle, marginBottom: 0 }}>{table}</div>
+      <TabCard T={T} title="Debt to Income Summary" style={{ ...cardStyle, marginBottom: 0 }}>{table}</TabCard>
       {/* Right-hand side: the ratios, then the AMI limits as their own card. */}
       <div style={{ display: "grid", gap: 20, minWidth: 0 }}>
-      <div style={{ ...cardStyle, marginBottom: 0 }}>
-        <div style={topHeader}>Qualifying Ratios</div>
+      <TabCard T={T} title="Qualifying Ratios" style={{ ...cardStyle, marginBottom: 0 }}>
         {dial(250)}
         <div style={{ padding: "6px 16px 10px", textAlign: "center" }}>
           <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5 }}>
@@ -430,7 +410,7 @@ function DebtToIncomeSummary({
           </div>
         </div>
         <div style={{ borderTop: `1px solid ${T.separator}` }}>{ratioRows}</div>
-      </div>
+      </TabCard>
       {amiCard}
       </div>
     </div>
@@ -459,12 +439,8 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
   const wide = isDesktop && (w === 0 || w >= 760);
   const gap = wide ? 20 : 12;
   const card = { background: T.card, borderRadius: 16, boxShadow: T.cardShadow, overflow: "hidden", minWidth: 0, display: "flex", flexDirection: "column" };
-  const cardHead = (title, sub) => (
-   <div style={{ background: T.subHead, borderBottom: `1px solid ${T.subHeadBorder}`, padding: "12px 20px", display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-    <div style={{ fontSize: 11, fontWeight: 700, color: T.subHeadText, letterSpacing: "0.12em", textTransform: "uppercase", fontFamily: FONT, whiteSpace: "nowrap" }}>{title}</div>
-    {sub && wide && <div style={{ fontSize: 11.5, color: T.textTertiary, fontFamily: FONT, textAlign: "right" }}>{sub}</div>}
-   </div>
-  );
+  // Under a glass tab: what the card's bars mean, in one quiet line.
+  const cardSub = (sub) => wide && sub ? <div style={{ padding: "12px 20px 0", fontSize: 11.5, color: T.textTertiary, fontFamily: FONT }}>{sub}</div> : null;
   // How much of a limit the max price uses: a full bar is a limit that binds.
   const meter = (v, on) => {
    const pctW = Math.max(0, Math.min(1, Number(v) || 0)) * 100;
@@ -651,8 +627,8 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
     {/* 2. Two cards, one height. The three scenario rows share the height of
         the four limits, so the card bottoms line up. */}
     <div style={{ display: "grid", gridTemplateColumns: wide ? "minmax(0, 1fr) minmax(0, 1fr)" : "minmax(0, 1fr)", gap, marginTop: gap, alignItems: "stretch" }}>
-     <div style={card}>
-      {cardHead("What sets your max", "A full bar is a limit this price reaches")}
+     <TabCard T={T} title="What sets your max" style={card}>
+      {cardSub("A full bar is a limit this price reaches")}
       <div style={{ padding: "4px 20px 8px", flex: 1, display: "flex", flexDirection: "column" }}>
        {limits.map((l, i) => (
         <div key={l.key} className={l.binds && affFresh ? "bp-bind" : undefined} style={{ "--bind": `${T.blue}73`, flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", padding: "13px 0", borderBottom: i < limits.length - 1 ? `1px solid ${T.separator}` : "none" }}>
@@ -670,9 +646,9 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
         </div>
        ))}
       </div>
-     </div>
-     <div style={card}>
-      {cardHead("Quick scenarios", "The same file at each DTI ceiling")}
+     </TabCard>
+     <TabCard T={T} title="Quick scenarios" style={card}>
+      {cardSub("The same file at each DTI ceiling")}
       <div style={{ padding: "4px 20px 8px", flex: 1, display: "flex", flexDirection: "column" }}>
        {scenarioRows.map((sc, si) => {
         const { price: qPrice, payment: qResult, maxHousing: mhp } = sc.q;
@@ -693,7 +669,7 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
         );
        })}
       </div>
-     </div>
+     </TabCard>
     </div>
    </>);
   })();
