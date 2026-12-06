@@ -9,7 +9,7 @@
 import { describe, it, expect } from "vitest";
 import {
   calcPI, calcBalance, balanceAfter, computeLTV, computeDTI,
-  getPMIRate, getFHAMipRate, vaFundingFeeRate, toMonthly, computeRentalTaxEffect,
+  getPMIRate, conventionalPmiRate, getFHAMipRate, vaFundingFeeRate, toMonthly, computeRentalTaxEffect,
   computeTaxSavings, buildAmortization, firstYearInterest, computeProp19, calcTempBuydown,
   computeIncomeMethods, isDecliningIncome, incomeDecline, computePassiveLossAllowance, stateGainTax, stateGainBreakNote, shortTermGainFedTax,
   longTermGainFedTax, gainNIIT,
@@ -57,6 +57,18 @@ describe("buildAmortization", () => {
 });
 
 // ── 3. PMI matrix — bucket boundaries + FICO default ─────────────────────────
+describe("conventionalPmiRate", () => {
+  it("charges nothing at 80% LTV even with a custom rate left unlocked", () => {
+    expect(conventionalPmiRate({ ltv: 0.80, autoRate: 0, locked: false, override: 0.48 })).toBe(0);
+    expect(conventionalPmiRate({ ltv: 0.75, autoRate: 0, locked: false, override: 0.48 })).toBe(0);
+  });
+  it("uses the custom rate above 80% when unlocked, else the card", () => {
+    expect(conventionalPmiRate({ ltv: 0.95, autoRate: 0.0048, locked: false, override: 0.6 })).toBeCloseTo(0.006);
+    expect(conventionalPmiRate({ ltv: 0.95, autoRate: 0.0048, locked: true, override: 0.6 })).toBe(0.0048);
+    expect(conventionalPmiRate({ ltv: 0.95, autoRate: 0.0048, locked: false, override: 0 })).toBe(0.0048);
+  });
+});
+
 describe("getPMIRate", () => {
   it("95% LTV / 760 FICO → 0.38% (Radian card)", () => {
     expect(getPMIRate(0.95, 760)).toBe(0.0038);

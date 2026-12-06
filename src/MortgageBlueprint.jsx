@@ -32,7 +32,7 @@ import { CA_CITY_TAX_RATES, CA_CITY_NAMES, STATE_CITIES } from "./citiesData.js"
 // Pure, unit-tested (src/lib/finance.test.js). Change formulas THERE, not here.
 import {
  calcPI, calcBalance, balanceAfter, calcAPR, calcTempBuydown, computeLTV, computeDTI,
- getPMIRate, getFHAMipRate, vaFundingFeeRate, incomeRowMonthly, incomeMethodOf, progressiveTax,
+ getPMIRate, conventionalPmiRate, getFHAMipRate, vaFundingFeeRate, incomeRowMonthly, incomeMethodOf, progressiveTax,
  computeTaxSavings, computeRentalTaxEffect, computePassiveLossAllowance, buildAmortization, firstYearInterest, computeProp19,
  VA_FUNDING_FEES, FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax, longTermGainFedTax, gainNIIT,
 } from "./lib/finance.js";
@@ -7769,7 +7769,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ? getUwmPmiRate({ ltv: l, fico: creditScore, borrowers: numBorrowers, termYears: term, occupancy: loanPurpose === "Purchase Investment" ? "investment" : "primary" })
    : getPMIRate(l, creditScore);
   const autoPmiRate = ltv > 0.80 ? (pmiChartRate || pmiCardRate(ltv)) : 0;
-  const pmiRate = (!pmiRateLocked && pmiRateOverride > 0) ? pmiRateOverride / 100 : autoPmiRate;
+  // No PMI at or under 80% LTV, custom rate or not: a rate typed at 5% down
+  // kept charging after the down payment went to 20% (Chris 2026-12-06).
+  const pmiRate = conventionalPmiRate({ ltv, autoRate: autoPmiRate, locked: pmiRateLocked, override: pmiRateOverride });
   const monthlyPMI = loanType === "Conventional" ? (baseLoan * pmiRate) / 12 : 0;
   // FHA MIP: own HUD schedule (not the Radian PMI matrix). Rate by base
   // loan amount + LTV; charged on the base loan amount (consistent with

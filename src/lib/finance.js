@@ -326,6 +326,18 @@ export function getPMIRate(ltv, fico) {
 }
 
 /**
+ * The conventional PMI rate a purchase is charged: the loan officer's custom
+ * rate when the lock is off, else the card's rate. Nothing at or under 80%
+ * LTV, whatever was typed: PMI does not exist there.
+ * @param {{ltv:number, autoRate:number, locked:boolean, override:number}} p
+ *   ltv as a fraction, autoRate as a fraction, override in percent
+ */
+export function conventionalPmiRate({ ltv, autoRate, locked, override }) {
+ if (!(ltv > 0.80)) return 0;
+ return (!locked && override > 0) ? override / 100 : (autoRate || 0);
+}
+
+/**
  * FHA annual MIP rate — FHA's own schedule, NOT the Radian PMI matrix.
  * Source: FHA Mortgage Insurance table (eff. 3/1/2023). Keyed off the BASE
  * loan amount ($726,200 FHA base loan limit) and LTV bucket.
