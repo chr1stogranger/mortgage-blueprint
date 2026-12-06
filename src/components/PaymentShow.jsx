@@ -170,7 +170,7 @@ function createShow(root) {
     R.chips.appendChild(d);
     return { d, name: d.querySelector(".ps-cl span"), tag: d.querySelector("em"), val: d.querySelector(".ps-cv"), bar: d.querySelector("u i"), barBox: d.querySelector("u"), sw: d.querySelector(".ps-sw"), swT: d.querySelector(".ps-sw span") };
   });
-  const arcS = { done: new Array(MAX_PIECES).fill(0), rolled: false, ranges: [], out: [], note: null };
+  const arcS = { done: new Array(MAX_PIECES).fill(0), rolled: false, ranges: [], out: [], note: null, chipW: 132 };
 
   // The total as rolling digits: each digit is a strip of 0-9 twice, so the first roll goes a full turn.
   const odo = (() => {
@@ -312,20 +312,21 @@ function createShow(root) {
       }
       const since = arcS.done[i] ? now - arcS.done[i] : 1e6, pop = since < 900 ? 8 * Math.exp(-since / 190) * Math.cos(since / 62) : 0;
       s.style.opacity = hov.i >= 0 && hov.i !== i ? 0.2 : 1; s.setAttribute("stroke-width", Math.max(5, sw * (1 - 0.52 * out) + (pop + (hov.i === i ? 6 : 0)) * G.k));
-      const ce = back(seg(p, 0.6 + i * 0.05, 0.88 + i * 0.05)), on = hov.i === i;
+      const ce = back(seg(p, 0.6 + i * 0.04, Math.min(1, 0.84 + i * 0.04))), on = hov.i === i; // every chip lands by the end, a fifth one included
       ch.d.style.display = vals[i] < 1 && pc.value < 1 ? "none" : ""; ch.d.style.opacity = clamp(ce * 1.4);
       ch.d.style.transform = `translateY(${(1 - ce) * 18 - (on ? 4 : 0)}px) scale(${on ? 1.05 : 1})`;
       ch.d.classList.toggle("on", on); ch.d.style.setProperty("--cc", pc.color);
       ch.name.textContent = pc.label; const tg = pc.toggle || null; ch.tag.textContent = pc.separate && !tg ? "you pay" : ""; ch.d.classList.toggle("self", !!pc.separate);
       // a piece with a switch shows it in place of its share bar
       ch.sw.style.display = tg ? "" : "none"; ch.barBox.style.display = tg ? "none" : "";
-      if (tg) { ch.sw.setAttribute("aria-checked", tg.on ? "true" : "false"); ch.sw.classList.toggle("lock", !!tg.locked); ch.swT.textContent = tg.on ? "in payment" : "I pay it"; ch.sw.title = tg.locked || (tg.on ? `In your payment: the lender collects 1/12 of this bill each month and pays it for you (escrow). Switch off to pay it yourself.` : `You pay this bill yourself. Switch on to have the lender collect it with your payment (escrow).`); ch.sw.setAttribute("aria-label", `${pc.label} in the payment (escrow)`); } ch.val.textContent = money(vals[i]);
+      if (tg) { ch.sw.setAttribute("aria-checked", tg.on ? "true" : "false"); ch.sw.classList.toggle("lock", !!tg.locked); ch.swT.textContent = tg.on ? (arcS.chipW < 104 ? "included" : "in payment") : "I pay it"; ch.sw.title = tg.locked || (tg.on ? `In your payment: the lender collects 1/12 of this bill each month and pays it for you (escrow). Switch off to pay it yourself.` : `You pay this bill yourself. Switch on to have the lender collect it with your payment (escrow).`); ch.sw.setAttribute("aria-label", `${pc.label} in the payment (escrow)`); } ch.val.textContent = money(vals[i]);
       ch.bar.style.width = (vals[i] / tot * 100 * clamp(ce)).toFixed(1) + "%";
     }
     // chips: one line when they fit (four always do), never more than two
     const nCh = pcs.filter((pc, i) => !(vals[i] < 1 && pc.value < 1)).length, per = W < 470 ? Math.max(4, Math.floor((W + 4) / 60)) : Math.max(4, Math.floor((W + 8) / (102 * G.k)));
     const cols = Math.max(1, nCh <= per ? nCh : Math.ceil(nCh / 2));
     if (arcS.cols !== cols) { arcS.cols = cols; R.chips.style.setProperty("--cols", cols); R.chips.dataset.cols = cols; }
+    arcS.chipW = Math.min(132 * G.k, (W - (cols - 1) * 8 * G.k) / cols); // short switch words on a narrow chip
     R.chips.classList.toggle("tight", W < 470 && (W + 4) / cols < 80); // small type when a phone row is crowded
     // tick ring: drawn in behind the spark, then a slow wave keeps travelling it
     const wave = running ? hf : ((now / 5200) % 1.5) - 0.25, hr = hov.i >= 0 ? arcS.ranges[hov.i] : null;
