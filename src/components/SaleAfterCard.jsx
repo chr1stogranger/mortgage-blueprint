@@ -128,7 +128,7 @@ export default function SaleAfterCard({ T, isDesktop, fmt, calc, saleAfter, setS
             )}
           </div>
 
-          <Note color={T.orange} grip={false}>
+          <Note color={T.orange}>
             {v.closing.old
               ? <><b>Until it sells you carry both homes:</b> {fmt(v.closing.total)} a month{v.monthsSet ? ` for about ${v.months} month${v.months === 1 ? "" : "s"}` : ""}. The old home's {fmt(v.closing.old)} stays in the debt-to-income ratio until the sale.</>
               : <><b>Until it sells you carry both homes.</b> Link the home under Your Numbers to show its payment here. Its payment stays in the debt-to-income ratio until the sale.</>}

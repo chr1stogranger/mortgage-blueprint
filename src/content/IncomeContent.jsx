@@ -482,7 +482,7 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
             </div>
           )}
           {decline && (Note
-            ? <Note color={T.red} grip={false} style={{ marginBottom: 0 }}>{declineText}</Note>
+            ? <Note color={T.red} style={{ marginBottom: 0 }}>{declineText}</Note>
             : <div role="alert" style={{ borderLeft: `3px solid ${T.red}`, padding: "8px 12px", fontSize: 12, lineHeight: 1.5, color: T.textSecondary, fontFamily: FONT }}>{declineText}</div>)}
         </div>
 

@@ -1,5 +1,6 @@
 import { getUwmPmiRate } from "./lib/uwmPmi.js";
 import { FONT, MONO } from "./lib/fonts.js";
+import { useWidth } from "./lib/useWidth.js";
 import RefiSteps from "./components/RefiSteps.jsx";
 import { REFI_STEPS } from "./lib/refiSteps.js";
 import { initialThemeMode } from './lib/themeMode.js';
@@ -794,7 +795,17 @@ function Spark({ data, color, w, h }) {
 // call sites reading as emphasized (darker body) without the tinted wash.
 // `onDismiss` makes it swipeable (Christo 2026-10-01): drag it sideways past
 // ~80px and it slides away. Whoever owns the note decides when it comes back.
-function Note({ children, color, strong, title, action, onClick, style, onDismiss, grip = true }) {
+// The "Ledger line" (Chris 2026-12-06, picked from .claude/mockups/alert-options.html):
+// a white card with a colored hairline that draws across the top. `label` is
+// a small uppercase overline in the note's color (the title is then ink);
+// `fact` pulls the figure or state out on the right: { value, unit, label }
+// for a number, { icon, value, label } for a state such as "Locked on".
+// Without a label the title keeps the note's color. Under 440px of its own
+// width the fact / action drop under the words. Motion is CSS (.bp-note in
+// index.css) and plays once, on arrival.
+function Note({ children, color, strong, title, label, fact, action, onClick, style, onDismiss }) {
+ const [wRef, w] = useWidth();
+ const narrow = w > 0 && w < 440 && !!(fact || action);
  const c = color || T.blue;
  const [dx, setDx] = useState(0);
  const [gone, setGone] = useState(false);
@@ -817,24 +828,25 @@ function Note({ children, color, strong, title, action, onClick, style, onDismis
   onPointerCancel: () => { startX.current = null; setDx(0); },
  } : {};
  return (
-  <div onClick={onClick} {...swipe} title={onDismiss ? "Swipe to dismiss" : undefined} className={onDismiss && nudge ? "bp-note-nudge" : undefined} style={{ display: "flex", alignItems: "center", gap: 10, background: T.card, border: `1px solid ${T.cardBorder}`, borderLeft: `3px solid ${c}`, borderRadius: 12, boxShadow: T.cardShadow, padding: "8px 12px", marginTop: 8, fontFamily: FONT, cursor: onClick ? "pointer" : onDismiss ? "grab" : undefined, ...(onDismiss ? { touchAction: "pan-y", userSelect: "none", transform: `translateX(${dx}px)`, opacity: gone ? 0 : Math.max(0.3, 1 - Math.abs(dx) / 240), transition: startX.current !== null ? "none" : "transform 0.18s ease, opacity 0.18s ease" } : {}), ...style }}>
-   <div style={{ flex: 1, minWidth: 0, fontSize: 12, lineHeight: 1.45, color: strong ? T.text : T.textSecondary, fontWeight: strong && !title ? 500 : 400 }}>
-    {title && <strong style={{ display: "block", color: c, fontSize: 12.5, fontWeight: 700 }}>{title}</strong>}
-    {children && <span style={title ? { fontSize: 11.5, color: T.textTertiary } : undefined}>{children}</span>}
+  <div ref={wRef} onClick={onClick} {...swipe} title={onDismiss ? "Swipe to dismiss" : undefined} className={onDismiss && nudge ? "bp-note bp-note-nudge" : "bp-note"} style={{ "--note-c": c, position: "relative", display: "flex", alignItems: "center", flexWrap: narrow ? "wrap" : "nowrap", gap: narrow ? "8px 12px" : 14, background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, boxShadow: T.cardShadow, padding: label ? "12px 10px 12px 16px" : "10px 10px 10px 16px", marginTop: 8, fontFamily: FONT, cursor: onClick ? "pointer" : onDismiss ? "grab" : undefined, ...(onDismiss ? { touchAction: "pan-y", userSelect: "none", transform: `translateX(${dx}px)`, opacity: gone ? 0 : Math.max(0.3, 1 - Math.abs(dx) / 240), transition: startX.current !== null ? "none" : "transform 0.18s ease, opacity 0.18s ease" } : {}), ...style }}>
+   <div style={{ flex: narrow ? "1 1 calc(100% - 40px)" : 1, minWidth: 0, fontSize: 12.5, lineHeight: 1.45, color: strong ? T.text : T.textSecondary, fontWeight: strong && !title ? 500 : 400 }}>
+    {label && <span style={{ display: "block", fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: "0.15em", textTransform: "uppercase", color: c, marginBottom: 3 }}>{label}</span>}
+    {title && <strong style={{ display: "block", color: label ? T.text : c, fontSize: label ? 14 : 13, fontWeight: label ? 650 : 700, letterSpacing: "-0.01em" }}>{title}</strong>}
+    {children && <span style={title ? { fontSize: label ? 12.5 : 12, color: T.textTertiary } : undefined}>{children}</span>}
    </div>
-   {action}
-   {/* Swipe affordance: a faint grip on the right edge, plus a one-time
-       nudge (slides a few px and back) until the first swipe ever. */}
-   {onDismiss && grip && <span aria-hidden="true" style={{ flexShrink: 0, display: "flex", gap: 2, opacity: 0.35, marginRight: -4 }}>
-    <span style={{ width: 2, height: 14, borderRadius: 1, background: T.textTertiary }} />
-    <span style={{ width: 2, height: 14, borderRadius: 1, background: T.textTertiary }} />
-   </span>}
-   {/* Swipe-only dismiss isn't reachable by keyboard or switch users. */}
+   {fact && <div className="bp-note-late" style={{ flexShrink: 0, order: narrow ? 3 : 0, ...(narrow ? { display: "flex", alignItems: "baseline", gap: 8 } : { textAlign: "right", paddingLeft: 14, borderLeft: `1px solid ${T.separator}` }) }}>
+    {fact.icon
+     ? <div style={{ display: "inline-flex", alignItems: "center", gap: 6, color: c, fontSize: 13, fontWeight: 650, whiteSpace: "nowrap" }}><Icon name={fact.icon} size={14} />{fact.value}</div>
+     : <div style={{ fontSize: 20, fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.1, color: T.text, whiteSpace: "nowrap" }}>{fact.value}{fact.unit && <span style={{ fontSize: 12, fontWeight: 600, color: T.textTertiary, letterSpacing: 0 }}>{fact.unit}</span>}</div>}
+    {fact.label && <div style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: "0.14em", textTransform: "uppercase", color: T.textTertiary, marginTop: narrow ? 0 : 3, whiteSpace: "nowrap" }}>{fact.label}</div>}
+   </div>}
+   {action && <span className="bp-note-late" style={{ flexShrink: 0, order: narrow ? 3 : 0, display: "inline-flex" }}>{action}</span>}
+   {/* Swipe-only dismiss isn't reachable by keyboard or switch users. A
+       one-time nudge (slides a few px and back) hints at the swipe. */}
    {onDismiss && <button type="button" aria-label="Dismiss" onClick={(e) => { e.stopPropagation(); onDismiss(); }}
-    style={{ flexShrink: 0, alignSelf: grip ? "flex-start" : "center", background: "none", border: "none", padding: 2, margin: grip ? "-2px -6px 0 0" : "0 -6px 0 0", color: T.textTertiary, cursor: "pointer", lineHeight: 0, borderRadius: 9999 }}>
+    style={{ flexShrink: 0, order: narrow ? 2 : 0, alignSelf: label || narrow ? "flex-start" : "center", background: "none", border: "none", padding: 4, margin: label || narrow ? "-4px 0 0 -6px" : "0 0 0 -6px", color: T.textTertiary, cursor: "pointer", lineHeight: 0, borderRadius: 9999 }}>
     <Icon name="x" size={14} />
    </button>}
-   {onDismiss && nudge && <style>{`@keyframes bp-note-nudge { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-16px); } 55% { transform: translateX(4px); } } .bp-note-nudge { animation: bp-note-nudge 0.9s ease 0.6s 1; }`}</style>}
   </div>
  );
 }

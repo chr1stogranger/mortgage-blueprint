@@ -882,3 +882,24 @@ html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { displa
   .bp-rise { opacity: 1 !important; transform: none !important; }
   .bp-rate-sweep::after, .bp-rate-sweep::before, .bp-rate-flash, .bp-fx, .bp-tick { display: none !important; }
 }
+
+/* Notes and alerts: the "Ledger line" (Note in MortgageBlueprint.jsx). A
+   hairline in the note's color draws across the top as the card rises in;
+   the figure or button on the right lands last. Plays once, on arrival. */
+.bp-note::before {
+  content: ""; position: absolute; left: 14px; right: 14px; top: -1px; height: 2px; border-radius: 2px;
+  background: var(--note-c);
+  background: linear-gradient(90deg, var(--note-c), color-mix(in srgb, var(--note-c) 35%, transparent) 55%, transparent 85%);
+  transform-origin: 0 50%; pointer-events: none;
+  animation: bpNoteDraw 0.8s cubic-bezier(0.3, 0.7, 0.2, 1) 0.12s backwards;
+}
+.bp-note { animation: bpNoteIn 0.55s cubic-bezier(0.2, 0.85, 0.2, 1) backwards; }
+.bp-note.bp-note-nudge { animation: bpNoteIn 0.55s cubic-bezier(0.2, 0.85, 0.2, 1) backwards, bpNoteNudge 0.9s ease 0.7s 1; }
+.bp-note-late { animation: bpNoteLate 0.4s ease 0.32s backwards; }
+@keyframes bpNoteIn { from { opacity: 0; transform: translateY(10px); filter: blur(6px); } }
+@keyframes bpNoteDraw { from { transform: scaleX(0); } }
+@keyframes bpNoteLate { from { opacity: 0; transform: translateY(3px); } }
+@keyframes bpNoteNudge { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-16px); } 55% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .bp-note, .bp-note.bp-note-nudge, .bp-note::before, .bp-note-late { animation: none; }
+}

@@ -1428,19 +1428,20 @@ export default function CalculatorContent(props) {
   // and returns (escrow on → off, down payment fixed then short again…).
   const shortUsd = (v) => v >= 1e6 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`;
   const minDownSuffix = loanType === "Conventional" && calc.threePctPath === "fthb" ? " (FTHB)" : loanType === "Conventional" && calc.threePctPath === "homeready" ? " (HomeReady)" : "";
+  // An alert's button: the primary pill (the ink pill under Plaid).
+  const alertBtn = { flexShrink: 0, background: T.cta || T.blue, border: "none", borderRadius: 9999, padding: "7px 13px", color: "#fff", fontSize: 12, fontWeight: 650, cursor: "pointer", fontFamily: FONT, whiteSpace: "nowrap" };
   const alerts = [
    // Held until there's a price: a red "needs 5% down" on a blank form read
    // as an error before the user had typed anything (QA 2026-10-27).
-   { key: "down-min", show: !isRefi && salesPrice > 0 && calc.dpWarning === "fail", color: T.red,
+   { key: "down-min", label: "Down payment · short", fact: { value: `+${(calc.minDPpct - downPct).toFixed(1)}%`, label: "To qualify" }, show: !isRefi && salesPrice > 0 && calc.dpWarning === "fail", color: T.red,
      title: `${loanType} needs ${calc.minDPpct}% down${minDownSuffix}`,
-     body: `You're at ${downPct}% · add ${(calc.minDPpct - downPct).toFixed(1)}% to qualify` },
+     body: `You're at ${downPct}% down` },
    { key: "jumbo", show: !!autoJumboSwitch, color: T.orange,
      // One line (Christo 2026-12-01: "way too big"): says the APP made the
      // switch, Undo goes back to Conventional, the X keeps Jumbo (adopts the
      // choice so the alert stops coming back). The 20% / 700 / DTI guidance
      // lives on the pillars row, which checks each one.
      title: <span style={{ display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Now Jumbo<span style={{ color: T.textSecondary, fontWeight: 500 }}> · over the {shortUsd(getHighBalLimit(propType))}{UNIT_COUNT[propType] > 1 ? ` ${propType.toLowerCase()}` : ""} limit</span></span>,
-     grip: false,
      onDismiss: () => { userLoanTypeRef.current = "Jumbo"; setAutoJumboSwitch(false); },
      action: <button type="button" title="Back to Conventional" onClick={() => {
        // Bring today's conventional rate back with it, if Jumbo's was in use.
@@ -1450,53 +1451,53 @@ export default function CalculatorContent(props) {
        style={{ flexShrink: 0, background: "none", border: "none", padding: "2px 4px", color: T.blue, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Undo</button> },
    // "Keep Conventional" on an over-limit loan used to clear every warning
    // and read as fully eligible (QA 2026-10-27). Stays up while it's true.
-   { key: "conv-over-limit", show: !isRefi && loanType === "Conventional" && !autoJumboSwitch && salesPrice > 0 && downPct > 0 && salesPrice * (1 - downPct / 100) > getHighBalLimit(propType), color: T.red,
-     title: `Over the conventional limit by ${fmt(Math.ceil(salesPrice * (1 - downPct / 100) - getHighBalLimit(propType)))}`,
+   { key: "conv-over-limit", label: "Loan limit · over", fact: { value: fmt(Math.ceil(salesPrice * (1 - downPct / 100) - getHighBalLimit(propType))), label: "Over the limit" }, show: !isRefi && loanType === "Conventional" && !autoJumboSwitch && salesPrice > 0 && downPct > 0 && salesPrice * (1 - downPct / 100) > getHighBalLimit(propType), color: T.red,
+     title: "Over the conventional limit",
      body: `A conventional loan here tops out at ${fmt(getHighBalLimit(propType))}. Put about that much more down, or use a Jumbo loan.` },
-   { key: "dscr-occupancy", show: !isRefi && loanType === "DSCR" && loanPurpose !== "Purchase Investment", color: T.red,
+   { key: "dscr-occupancy", label: "Loan type · check", show: !isRefi && loanType === "DSCR" && loanPurpose !== "Purchase Investment", color: T.red,
      title: "DSCR is for investment properties",
      body: "It qualifies on rent, so the home has to be a rental.",
      action: <button type="button" onClick={() => { setRate(prev => Math.round((prev + 1.0) * 1000) / 1000); setLoanPurpose("Purchase Investment"); }}
-       style={{ flexShrink: 0, background: "none", border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "4px 10px", color: T.blue, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Make it Investment</button> },
-   { key: "dscr-refi", show: isRefi && loanType === "DSCR", color: T.red,
+       style={alertBtn}>Make it Investment</button> },
+   { key: "dscr-refi", label: "Loan type · check", show: isRefi && loanType === "DSCR", color: T.red,
      title: "DSCR refinances aren't modeled yet",
      body: "Refi occupancy is primary-only here, and DSCR needs a rental. Price it as a purchase-style DSCR or switch loan type.",
      action: <button type="button" onClick={() => { setLoanType("Conventional"); userLoanTypeRef.current = "Conventional"; }}
-       style={{ flexShrink: 0, background: "none", border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "4px 10px", color: T.blue, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Conventional</button> },
-   { key: "flip-occupancy", show: !isRefi && isFlip(loanType) && loanPurpose !== "Purchase Investment", color: T.red,
+       style={alertBtn}>Conventional</button> },
+   { key: "flip-occupancy", label: "Loan type · check", show: !isRefi && isFlip(loanType) && loanPurpose !== "Purchase Investment", color: T.red,
      title: "Fix & Flip is for investment properties",
      body: "It is a business-purpose loan for a home bought to renovate and sell.",
      action: <button type="button" onClick={() => setLoanPurpose("Purchase Investment")}
-       style={{ flexShrink: 0, background: "none", border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "4px 10px", color: T.blue, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Make it Investment</button> },
-   { key: "flip-refi", show: isRefi && isFlip(loanType), color: T.red,
+       style={alertBtn}>Make it Investment</button> },
+   { key: "flip-refi", label: "Loan type · check", show: isRefi && isFlip(loanType), color: T.red,
      title: "A Fix & Flip refinance starts from Purchase",
      body: "Switch the transaction to Purchase, then pick Refinance in the Flip Deal tab: the as-is value, payoff and cash out go there.",
      action: <button type="button" onClick={() => { setLoanType("Conventional"); userLoanTypeRef.current = "Conventional"; }}
-       style={{ flexShrink: 0, background: "none", border: `1px solid ${T.blue}40`, borderRadius: 9999, padding: "4px 10px", color: T.blue, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Conventional</button> },
-   { key: "flip-rate", show: !isRefi && isFlip(loanType), color: T.blue,
+       style={alertBtn}>Conventional</button> },
+   { key: "flip-rate", label: "Rate · your quote", show: !isRefi && isFlip(loanType), color: T.blue,
      title: "Fix & Flip rate: enter your lender's quote",
      body: calc.flip?.sizing ? "Interest-only, usually 10–13%. Points go in Costs." : "Interest-only, usually 10–13%. Add the rehab budget and after-repair value in the Fix & Flip workup to size the loan." },
-   { key: "aio-rate", show: isAio(loanType), color: T.blue,
+   { key: "aio-rate", label: "How it works", show: isAio(loanType), color: T.blue,
      title: "All In One: a 30-year line with checking built in",
      body: "Interest only, on each day's balance. The rate is the index plus the margin and changes monthly. The payoff comparison is on the All In One tab." },
-   { key: "nonqm-rate", show: loanType === "DSCR" || loanType === "Asset Qualifier", color: T.blue,
+   { key: "nonqm-rate", label: "Rate · your quote", show: loanType === "DSCR" || loanType === "Asset Qualifier", color: T.blue,
      title: `${loanType} rate: enter your lender's quote`,
      body: "Non-QM pricing isn't in the live rate feed. It usually runs 1.00–1.50% above conventional." },
-   { key: "heloc-rate", show: loanType === "HELOC" && !!calc.heloc && calc.heloc.rateEstimated && (calc.heloc.standalone || (calc.heloc.split && calc.heloc.split.heloc > 0)), color: T.orange,
-     title: `HELOC rate is an estimate (${calc.heloc ? calc.heloc.rate.toFixed(3) : ""}%)`,
+   { key: "heloc-rate", label: "Rate · estimate", fact: { value: calc.heloc ? calc.heloc.rate.toFixed(3) : "", unit: "%", label: "Estimated" }, show: loanType === "HELOC" && !!calc.heloc && calc.heloc.rateEstimated && (calc.heloc.standalone || (calc.heloc.split && calc.heloc.split.heloc > 0)), color: T.orange,
+     title: "HELOC rate is an estimate",
      body: "First-lien rate + 1.25% until you enter the HELOC quote below." },
-   { key: "investment", show: loanPurpose === "Purchase Investment" && !isFlip(loanType), color: T.orange,
-     title: "Investment property · +1.000% added to the rate",
+   { key: "investment", label: "Rate · investment", fact: { value: "+1.000", unit: "%", label: "Added to the rate" }, show: loanPurpose === "Purchase Investment" && !isFlip(loanType), color: T.orange,
+     title: "Investment property",
      body: "Typical range 0.750–1.250%. Change the rate if your lender quotes differently." },
-   { key: "three-pct", show: !isRefi && loanType === "Conventional" && !calc.threePctPath && downPct >= 3 && downPct < 5, color: T.orange,
+   { key: "three-pct", label: "Down payment · 3%", show: !isRefi && loanType === "Conventional" && !calc.threePctPath && downPct >= 3 && downPct < 5, color: T.orange,
      title: "3% down needs HomeReady or a first-time buyer",
      body: `Conforming primary purchase, plus FTHB or income ≤ 80% of area median${calc.homeReadyLimit > 0 ? ` (${fmt(calc.homeReadyLimit)}/yr here)` : ""}. Or go to 5%.` },
    // Only Fix & Flip keeps this note (Chris 2026-12-05): everywhere else the
    // escrow card's "You pay this yourself" pocket already says it.
-   { key: "escrow-off", show: isFlip(loanType) && (!escTax || !escIns), color: T.orange,
-     title: `${!escTax && !escIns ? "Escrow off" : !escTax ? "Taxes not escrowed" : "Insurance not escrowed"} · ${fmt(excludedEscrowAmt)}/mo ${!escTax && !escIns ? "tax + ins" : !escTax ? "tax" : "insurance"}`,
+   { key: "escrow-off", label: "Escrow · off", fact: { value: fmt(excludedEscrowAmt), unit: "/mo", label: !escTax && !escIns ? "Tax + insurance" : !escTax ? "Tax" : "Insurance" }, show: isFlip(loanType) && (!escTax || !escIns), color: T.orange,
+     title: !escTax && !escIns ? "Escrow off" : !escTax ? "Taxes not escrowed" : "Insurance not escrowed",
      body: isFlip(loanType) ? "Fix & Flip lenders don't escrow · paid separately" : "Paid separately · still counted in DTI" },
-   { key: "escrow-required", show: loanType === "FHA" || loanType === "VA", color: T.blue,
+   { key: "escrow-required", label: "Escrow · required", fact: { icon: "lock", value: "Locked on", label: "Tax + insurance" }, show: loanType === "FHA" || loanType === "VA", color: T.blue,
      title: `${loanType} loans require escrow`,
      body: "Tax and insurance are always impounded; the escrow switch is locked." },
   ];
@@ -1520,7 +1521,7 @@ export default function CalculatorContent(props) {
    return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, ...wrapStyle }}>
      {list.map(a => (
-      <Note key={a.key} color={a.color} title={a.title} action={a.action} style={{ marginTop: 0 }} grip={a.grip}
+      <Note key={a.key} color={a.color} label={a.label} title={a.title} fact={a.fact} action={a.action} style={{ marginTop: 0 }}
        onDismiss={a.onDismiss || (() => setHiddenAlerts(h => ({ ...h, [a.key]: true })))}>{a.body}</Note>
      ))}
     </div>
