@@ -1697,7 +1697,8 @@ export default function CostsContent(props) {
       </div>{/* end two-column grid */}
 
       {/* First payment: a line from closing day to the first due date. */}
-      <FirstPayment T={T} closingMonth={closingMonth} closingDay={closingDay} days={calc.autoPrepaidDays} style={{ marginTop: 22 }} />
+      <FirstPayment T={T} closingMonth={closingMonth} closingDay={closingDay} closingYear={closingYear}
+        onDate={(y, m, d) => { setClosingYear(y); setClosingMonth(m); setClosingDay(d); }} days={calc.autoPrepaidDays} style={{ marginTop: 22 }} />
 
       {typeof ClusterContinue === "function" && <ClusterContinue stepId="credits" />}
       <GuidedNextButton />

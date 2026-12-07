@@ -989,6 +989,11 @@ html[data-theme="dark"] .bp-fp { --fp-a: #4A78FF; }
 .bp-fp-seg.s2 .bp-fp-dot { border-color: var(--fp-b); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fp-b) 22%, transparent), 0 0 14px color-mix(in srgb, var(--fp-b) 70%, transparent); }
 .bp-fp-end { left: auto; right: 0; width: 12px; height: 12px; top: 6px; border-width: 3px; border-color: var(--fp-dim) !important; box-shadow: none !important; }
 .bp-fp-when { font-family: "Geist Mono", "JetBrains Mono", ui-monospace, monospace; font-size: 10.5px; font-weight: 600; letter-spacing: 0.15em; text-transform: uppercase; color: var(--fp-dim); }
+.bp-fp-date { display: inline-flex; align-items: center; gap: 9px; flex-wrap: wrap; cursor: pointer; }
+.bp-fp-date input { height: 30px; padding: 0 12px; box-sizing: border-box; border-radius: 9999px; cursor: pointer; outline: none; font: inherit; font-size: 13.5px; font-weight: 700; line-height: 1; color: var(--fp-a); background: var(--fp-in); border: 1px solid color-mix(in srgb, var(--fp-a) 45%, var(--fp-inb)); box-shadow: 0 6px 14px -9px var(--fp-a); transition: box-shadow 0.15s, border-color 0.15s; }
+.bp-fp-date input:hover, .bp-fp-date input:focus-visible { border-color: var(--fp-a); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fp-a) 18%, transparent); }
+html[data-theme="dark"] .bp-fp-date input { color-scheme: dark; }
+.bp-fp-date + .bp-fp-what { margin-top: 7px; }
 .bp-fp-what { margin-top: 3px; font-size: 17px; font-weight: 700; letter-spacing: -0.015em; color: var(--fp-ink); }
 .bp-fp-why { margin-top: 3px; padding-right: 18px; font-size: 12.5px; line-height: 1.5; color: var(--fp-sub); }
 .bp-fp-why b { color: var(--fp-ink); font-weight: 600; }

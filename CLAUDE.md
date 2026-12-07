@@ -772,7 +772,10 @@
   interest paid at closing) through the month with no payment to the first
   due date and the 15th. Stacked under 640px. It replaced an orange-edged
   card of four sentences; `days` is `calc.autoPrepaidDays`, nothing is worked
-  out in the component.
+  out in the component. The closing date is a date box in the card (`onDate`,
+  Chris 2026-12-07): the same date the Prepaid Interest row edits, so the
+  timeline, the pill and the prepaid days follow it. Without `onDate` it is
+  plain text.
 - **Tax Savings subsections wear the glass tab** like every other section
   (the plain 22px `Sec` headings are gone there). The two return cards are
   tabs of their own ("Federal taxes · 2026", "<State> taxes · <year>") in
