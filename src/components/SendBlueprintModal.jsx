@@ -59,7 +59,7 @@ export default function SendBlueprintModal({
   const seedTo = seed.to;
   const [people, setPeople] = useState(() => seedTo.map((email) => ({ email, kind: "borrower" })));
   const [picked, setPicked] = useState(() => new Set(seedTo));
-  const [subject, setSubject] = useState(() => defaultBlueprintSubject({ firstName, isRefi }));
+  const [subject, setSubject] = useState(() => defaultBlueprintSubject({ firstName, isRefi, applyUrl: loInfo.applyUrl }));
   const [message, setMessage] = useState(seed.message);
   const [buttonLabel, setButtonLabel] = useState(seed.buttonLabel);
   const [usingSaved, setUsingSaved] = useState(seed.saved);
@@ -118,7 +118,7 @@ export default function SendBlueprintModal({
   const pickWording = (kind) => {
     if (kind === wording || busy) return;
     const tpl = loadEmailTemplate(kind);
-    const base = wordingDefaults(kind, { firstName, isRefi });
+    const base = wordingDefaults(kind, { firstName, isRefi, applyUrl: loInfo.applyUrl });
     const filled = tpl ? fillEmailTemplate(tpl, { firstName }) : { message: base.message, buttonLabel: BLUEPRINT_EMAIL_BUTTON };
     setWording(kind);
     setSubject(base.subject);
@@ -127,7 +127,7 @@ export default function SendBlueprintModal({
     setUsingSaved(!!tpl);
     setSavedNote("");
   };
-  const fallbackSubject = wordingDefaults(wording, { firstName, isRefi }).subject;
+  const fallbackSubject = wordingDefaults(wording, { firstName, isRefi, applyUrl: loInfo.applyUrl }).subject;
 
   const handleSend = async () => {
     if (!ready || busy) return;
@@ -181,7 +181,7 @@ export default function SendBlueprintModal({
   };
   const resetDefault = () => {
     clearEmailTemplate(wording);
-    setMessage(wordingDefaults(wording, { firstName, isRefi }).message);
+    setMessage(wordingDefaults(wording, { firstName, isRefi, applyUrl: loInfo.applyUrl }).message);
     setButtonLabel(BLUEPRINT_EMAIL_BUTTON);
     setUsingSaved(false);
     setSavedNote("Back to the built-in wording");
@@ -243,6 +243,11 @@ export default function SendBlueprintModal({
               );
             })}
           </div>
+          {wording === "next" && (
+            <div style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginTop: 8, lineHeight: 1.5 }}>
+              For a new client: what the Blueprint is, then application, Blueprint, call. Words in [brackets](https://…) go out as a link.
+            </div>
+          )}
           {wording === "past" && (
             <div style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginTop: 8, lineHeight: 1.5 }}>
               For clients who have a Google Sheets Blueprint. It says their numbers are in the app, so check this Blueprint before you send.

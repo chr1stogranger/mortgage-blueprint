@@ -1235,6 +1235,15 @@
   badly. No loan numbers in it either. Every send from the composer passes
   `log.borrowerId` and `log.kind` (`invite` / `past_client`) so Ops can stamp
   the client and show it in the Leads tab's Invite column.
+- **Third wording, Next steps (Chris 2026-12-07):** a condensed version of
+  Chris's "next steps" email (`nextStepsMessage` in `lib/blueprintEmail.js`):
+  what the Blueprint is, then 1. application + document portal, 2. the real
+  numbers go in, 3. the call (60 / 90 minutes). It links the App Store listing
+  and the loan officer's own application (`loInfo.applyUrl`, unlinked words
+  when there is none). The message box is plain text; a link is written
+  `[words](https://…)` and `linkify` / `unlinkify` draw it (https only). It
+  logs as `invite`. No Gina, realtor or Calendly in the built-in text: every
+  loan officer gets it.
 - **LO identity + email signature flow from Ops on every load** (marketing
   profile → roster → Signature Studio via `?_route=signatures`). Settings →
   Your profile shows them read-only with Edit in Ops; only the 1003 link,

@@ -12247,7 +12247,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    borrowerName={sendBlueprint.name}
    isRefi={isRefi}
    shareUrl={OPEN_URL}
-   loInfo={{ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls }}
+   loInfo={{ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls, applyUrl }}
    signature={loSignature}
    realtorPartner={realtorPartner}
    authEmail={auth?.user?.email || ""}
@@ -12756,7 +12756,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        borrowerName={activeBorrower?.name || ""}
        isRefi={isRefi}
        shareUrl={OPEN_URL}
-       loInfo={{ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls }}
+       loInfo={{ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls, applyUrl }}
        signature={loSignature}
        realtorPartner={realtorPartner}
        authEmail={auth?.user?.email || ""}

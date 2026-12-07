@@ -85,17 +85,65 @@ export function pastClientMessage({ firstName = "" } = {}) {
   ].join("\n");
 }
 
-/** The two wordings the composer offers. "past" is the announcement above. */
+// ── Next steps: the first email to a new client (Chris 2026-12-07) ──────────
+// A condensed version of Chris's "next steps" email: what the Blueprint is,
+// then application → Blueprint → call. Two links, written [text](https://…)
+// in the message and drawn as links by the email (`linkify`): the App Store
+// listing and the loan officer's own application (bp_lo_info.applyUrl). No
+// application link on file: the words stay, unlinked. True before and after
+// the real numbers are in ("If they're not in yet").
+export const APP_STORE_URL = "https://apps.apple.com/us/app/mortgage-blueprint/id6773117288";
+
+export function nextStepsSubject({ firstName = "" } = {}) {
+  return firstName ? `${firstName}, next steps and your Mortgage Blueprint` : "Next steps and your Mortgage Blueprint";
+}
+
+export function nextStepsMessage({ firstName = "", applyUrl = "" } = {}) {
+  const url = String(applyUrl || "").trim();
+  const app = /^https:\/\/\S+$/i.test(url)
+    ? `[complete the online loan application](${url})`
+    : "complete the online loan application";
+  return [
+    firstName ? `Hi ${firstName},` : "Hi there,",
+    "",
+    `It's nice to meet you. Here's your Mortgage Blueprint, an app I built so you can plan, stress-test and fully understand your mortgage options. It works on your computer or your phone (get [Mortgage Blueprint on the App Store](${APP_STORE_URL})), and we'll use it together to run scenarios so there are no surprises along the way.`,
+    "",
+    "Here's how the next steps go:",
+    "",
+    `1. Your part: ${app}. When you submit it, you'll get a secure document portal with a checklist for your situation.`,
+    "2. My part: once your application and documents are in, I update your Blueprint with your real numbers. If they're not in yet, the numbers you see are placeholders, so feel free to play with it.",
+    "3. Our call: we walk through it together. Plan on about 60 minutes (90 for first-time homebuyers). It usually answers about 95% of questions up front.",
+    "",
+    "Questions in the meantime? Reply here or call me.",
+  ].join("\n");
+}
+
+/** The wordings the composer offers. */
 export const EMAIL_WORDINGS = [
   { key: "new", label: "New client" },
   { key: "past", label: "Past client" },
+  { key: "next", label: "Next steps" },
 ];
 
 /** Subject and built-in message for a wording. */
-export function wordingDefaults(kind, { firstName = "", isRefi = false } = {}) {
-  return kind === "past"
-    ? { subject: pastClientSubject({ firstName }), message: pastClientMessage({ firstName }) }
-    : { subject: defaultBlueprintSubject({ firstName, isRefi }), message: defaultBlueprintMessage({ firstName }) };
+export function wordingDefaults(kind, { firstName = "", isRefi = false, applyUrl = "" } = {}) {
+  if (kind === "past") return { subject: pastClientSubject({ firstName }), message: pastClientMessage({ firstName }) };
+  if (kind === "next") return { subject: nextStepsSubject({ firstName }), message: nextStepsMessage({ firstName, applyUrl }) };
+  return { subject: defaultBlueprintSubject({ firstName, isRefi }), message: defaultBlueprintMessage({ firstName }) };
+}
+
+// A link in the message is written [words](https://…). Only https links.
+const LINK_RE = /\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)/g;
+
+/** One escaped message line with its [words](https://…) links drawn as anchors. */
+export function linkify(escapedLine) {
+  return String(escapedLine).replace(LINK_RE, (_, words, url) =>
+    `<a href="${url}" target="_blank" style="color:#2B4FCE;text-decoration:underline;">${words}</a>`);
+}
+
+/** Plain text: [words](url) reads "words (url)". */
+export function unlinkify(text) {
+  return String(text).replace(LINK_RE, (_, words, url) => `${words} (${url})`);
 }
 
 /** The sign-in line. One address is named; with several, each uses their own. */
@@ -135,7 +183,7 @@ export function buildBlueprintEmailHtml({ message = "", buttonLabel, shareUrl, s
   const shown = esc(httpsUrl(shareUrl).replace(/^https:\/\//i, "").replace(/[/?].*$/, ""));
   const label = esc(String(buttonLabel || "").trim() || BLUEPRINT_EMAIL_BUTTON);
   const msgHtml = esc(String(message).replace(/\s+$/, "")).split("\n")
-    .map((ln) => (ln.trim() === "" ? '<div style="height:12px;line-height:12px;font-size:12px;">&nbsp;</div>' : `<div>${ln}</div>`))
+    .map((ln) => (ln.trim() === "" ? '<div style="height:12px;line-height:12px;font-size:12px;">&nbsp;</div>' : `<div>${linkify(ln)}</div>`))
     .join("");
   const sigHtml = isHtml(signature)
     ? signature
@@ -176,7 +224,7 @@ export function buildBlueprintEmailHtml({ message = "", buttonLabel, shareUrl, s
 export function buildBlueprintEmailText({ message = "", buttonLabel, shareUrl, signInEmails = [], loInfo = {} } = {}) {
   const label = String(buttonLabel || "").trim() || BLUEPRINT_EMAIL_BUTTON;
   return [
-    String(message).replace(/\s+$/, ""),
+    unlinkify(String(message).replace(/\s+$/, "")),
     "",
     `${label}: ${httpsUrl(shareUrl)}`,
     "",
