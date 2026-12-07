@@ -885,6 +885,8 @@ html[data-brand="plaid"] .bp-ls-disc { background: radial-gradient(circle at 32%
 
 html[data-bp-still] .bp-roll-s, html[data-bp-still] .bp-stack > i, html[data-bp-still] .bp-fill, html[data-bp-still] .bp-mark, html[data-bp-still] .bp-gauge-needle { transition: none !important; }
 html[data-bp-still] .bp-rise { opacity: 1; transform: none; transition: none; }
+html[data-bp-still] .bp-tax-bar { transition: none !important; }
+html[data-bp-still] .bp-tax-row, html[data-bp-still] .bp-tax-hero { opacity: 1 !important; transform: none !important; transition: none !important; }
 html[data-bp-still] .bp-bind, html[data-bp-still] .bp-rate-sweep, html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { animation: none; }
 html[data-bp-still] .bp-rate-flash, html[data-bp-still] .bp-fx, html[data-bp-still] .bp-rate-sweep::before { display: none; }
 html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { display: none; }

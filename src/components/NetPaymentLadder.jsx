@@ -1,5 +1,6 @@
 import { FONT } from "../lib/fonts.js";
 import React from "react";
+import NetCostShow from "./NetCostShow";
 
 /* ═══════════════════════════════════════════════════════════════
    NET PAYMENT LADDER
@@ -20,7 +21,9 @@ import React from "react";
      • variant="compact" — the Advanced disclosure under Payment Breakdown.
        Rent and Net Payment already sit in that card (2026-10-27), so the
        compact ladder opens AT Net Payment instead of repeating the rent step.
-     • variant="full"    — the bottom of the Tax Savings section
+     • variant="full"    — the bottom of the Tax Savings section. Drawn by
+       NetCostShow.jsx as a waterfall (Chris 2026-12-06): same steps, same
+       figures. A step added here must be added there too.
    Renders bare rows (no card wrapper) so each caller supplies its own
    surface.
    ═══════════════════════════════════════════════════════════════ */
@@ -32,6 +35,7 @@ export default function NetPaymentLadder({
   variant = "compact",
 }) {
   const compact = variant === "compact";
+  if (!compact) return <NetCostShow T={T} fmt={fmt} calc={calc} appreciationRate={appreciationRate} setAppreciationRate={setAppreciationRate} includeEscrow={includeEscrow} />;
   const pad = compact ? 8 : 10;
 
   const rentCredit = calc.ladderRentCredit || 0;

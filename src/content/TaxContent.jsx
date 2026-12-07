@@ -257,9 +257,20 @@ export default function TaxContent(props) {
  };
 
  const saltBucket = calc.saltUncapped ?? calc.yearlyTax ?? 0;
+ const estimateNotice = (style) => (
+  <Note label="Estimate · not tax advice" color={T.orange} strong style={style}
+   title="This is an estimate for illustration purposes only, not tax advice."
+   fact={{ icon: "info", value: "Confirm with your CPA" }}>
+   Tax situations vary based on individual circumstances. Please confirm with your CPA or tax professional before making financial decisions based on these projections.
+  </Note>
+ );
  const fedLoanCap = calc.mortIntDeductLimit || (married === "MFS" ? 375000 : 750000);
 
  return (<div ref={rootRef} className="bp-tax" style={{ marginTop: 20 }}>
+
+  {/* The estimate notice opens and closes the section (Chris 2026-12-06):
+      it used to be small orange type at the very bottom only. */}
+  {estimateNotice({ marginTop: 0, marginBottom: 12 })}
 
   {/* 1. Hero — kept */}
   {/* "Year 1": interest is computed on the full starting balance, so savings
@@ -284,7 +295,7 @@ export default function TaxContent(props) {
      hasStateIncomeTax && { label: taxState, value: part(calc.stateSavings) },
     ] : []).filter(Boolean)} />;
   })()}
-  <Note label="Estimates · assumptions">Estimates only, for planning. Assumes W2-type income, no AMT, and no California mental health tax on taxable income over $1M. Federal figures are 2026 (IRS Rev. Proc. 2025-32){calc.stateTaxYear ? `; ${taxState} figures are ${calc.stateTaxYear}, the latest published` : ""}. Confirm with your CPA.</Note>
+  <Note label="Assumptions">Assumes W2-type income, no AMT, and no California mental health tax on taxable income over $1M. Federal figures are 2026 (IRS Rev. Proc. 2025-32){calc.stateTaxYear ? `; ${taxState} figures are ${calc.stateTaxYear}, the latest published` : ""}.</Note>
 
   {/* 2. Educational example: how write-offs work (hardcoded teaching numbers) */}
   <Rise><Sec title="Example: How Tax Write-offs Work">
@@ -554,9 +565,7 @@ export default function TaxContent(props) {
   )}
 
   {/* 8. Disclaimer */}
-  <div style={{ marginTop: 12, padding: "10px 14px", background: washOn(T, `${T.orange}08`), borderRadius: 10, border: `1px solid ${T.orange}18` }}>
-   <div style={{ fontSize: 11, color: T.orange, fontWeight: 600, lineHeight: 1.6 }}>This is an estimate for illustration purposes only, not tax advice. Tax situations vary based on individual circumstances. Please confirm with your CPA or tax professional before making financial decisions based on these projections.</div>
-  </div>
+  {estimateNotice({ marginTop: 16 })}
 
  </div>);
 })()}

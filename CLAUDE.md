@@ -1357,3 +1357,21 @@ Work that no user would notice (refactors, fixes that restore the described beha
   a lien paid at escrow, a free-and-clear home and a home sold before closing
   do not count.
 - The client sees the figure and "set by <LO> from DU", never the editor.
+
+## Adjusted Housing Expense is a waterfall (Chris 2026-12-06)
+- The full-size walkdown at the foot of Tax Savings is
+  `src/components/NetCostShow.jsx` (mounted by `NetPaymentLadder` for
+  `variant="full"`): every running total is a bar on one scale, the full
+  payment, and each thing taken off is the hatched slice that leaves it.
+  It ends on the brand band: True Net Cost of Owning, its share of the
+  payment, and "Where the payment goes" as one split bar. The appreciation
+  stepper lives in the Monthly Appreciation row. Same steps and figures as
+  before; a step added to `NetPaymentLadder` goes in both. The compact rows
+  under Payment Breakdown's Advanced are unchanged.
+- The slices must share the running totals' bar column: the accent and indent
+  sit on the label cell only, never on the row.
+- **The estimate notice opens and closes Tax Savings** (`estimateNotice` in
+  `TaxContent.jsx`): a shared `Note`, "Estimate · not tax advice", with
+  "Confirm with your CPA" pulled out on the right. It was small orange type at
+  the very bottom only. The assumptions (W2 income, no AMT, tax years) are a
+  second, quiet note under the hero.
