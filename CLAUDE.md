@@ -1315,6 +1315,49 @@ Work that no user would notice (refactors, fixes that restore the described beha
   `Subsequent` / `Disabled`. On a phone the pills are three across, name over
   percent.
 
+## VA eligibility and residual income (Chris 2026-12-06)
+- Built from `.claude/mockups/va-entitlement-residual-SPEC.md` and its mockup
+  (`va-entitlement-residual.html`). Rules read from va.gov on 2026-12-06: never
+  swap in a remembered figure.
+- **Entitlement is one engine, `src/lib/vaEntitlement.js`** (pinned in
+  `vaEntitlement.test.js`). Full entitlement means no VA loan limit. With part
+  in use: the most VA stands behind is 25% of the county's one-unit limit
+  (`getCountyLimits(state, county, 1).highBalance`), less the entitlement
+  charged; $0 down goes to 4x what is left; above that the lender wants 25% of
+  the difference (`downNeeded`). A loan of $144,000 or less is `smallLoan` and
+  gets no figure. With no COE figure the charged amount can be estimated as
+  25% of the old loan, always shown as an estimate. No county or no charged
+  figure means no number, only a note saying what to add.
+- Stored on the scenario as `vaElig` (`normalizeVaElig`: status Full / Part
+  in use, reason, charged, priorLoan, restoreOnSale, COE state, service). The
+  live engine adds `calc.vaEnt`; `calc` is a thin memo over `calcBase` in
+  MortgageBlueprint.jsx that adds the VA fields. With part in use the VA
+  minimum down is the down the entitlement needs (`vaMinDownPct`), so the Down
+  pillar and What Can I Qualify For? (`vaEntLeft` in `affordability.js`) both
+  follow it. Picking Part in use moves the funding fee to Used before
+  (`pickVaStatus`).
+- **Where it shows:** a "VA entitlement" row in the loan card under the
+  funding fee row (Full | Part in use and the answer in one line, "Work it
+  out" opens the section), and the Overview section **VA Eligibility**
+  (`src/content/VaEligibilityContent.jsx`): Entitlement, Why part is in use
+  (with the what-if for an old home that sells, naming the Departing REO row)
+  and Service check (`vaServiceCheck`: era minimums, active duty, Guard and
+  Reserve 6 years, spouses and other than honorable go to "ask"; every answer
+  ends with "The Certificate of Eligibility is what counts"). Open by default
+  only with part in use. A refinance shows it only on a cash-out: an IRRRL
+  cannot be told apart, and needs no entitlement check.
+- **Residual income keeps its math in `src/lib/vaResidual.js`.** The section
+  (`VaResidualContent.jsx`) is TabCards: Left over each month (the figure, one
+  bar for gross income building piece by piece with a mark at what VA needs,
+  the verdict Note), Household, Income and taxes, Home and debts, Ratio and
+  notes. A blank living area is the `incomplete` verdict ("Needs square
+  feet"): upkeep and utilities would be $0 and the leftover would read high.
+  The scenario stores no square feet, so nothing is filled in for it.
+- **On a VA loan the DTI pillar needs residual too** (`vaDtiPillar`): only a
+  failing residual turns it red, with the reason "Residual income short $X";
+  caution and incomplete leave it alone. The DTI section's dial carries a
+  residual line with "See it".
+
 ## Tax Savings: the Current column, and a home owned today (Chris 2026-12-06)
 - On a primary-home purchase the Write-Offs table reads Item · **Current** ·
   New home · Federal · State. Current is what they write off today: a renter

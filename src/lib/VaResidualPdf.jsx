@@ -23,7 +23,7 @@ const TINT = "#EFF3FE";
 
 const usd = (v) => (v == null || !isFinite(v)) ? "$0" : (v < 0 ? "−" : "") + "$" + Math.round(Math.abs(v)).toLocaleString("en-US");
 const pct = (r) => (r == null || !isFinite(r)) ? "—" : `${(r * 100).toFixed(1)}%`;
-const verdictColor = (key) => ({ pass: GREEN, caution: ORANGE, fail: RED, none: MUTED }[key] || MUTED);
+const verdictColor = (key) => ({ pass: GREEN, caution: ORANGE, fail: RED, incomplete: ORANGE, none: MUTED }[key] || MUTED);
 
 const s = StyleSheet.create({
   page: { paddingTop: 22, paddingBottom: 16, paddingHorizontal: 34, fontFamily: "Inter", fontSize: 9, color: INK, backgroundColor: "#FFFFFF" },
@@ -109,7 +109,7 @@ export function VaResidualPage(p) {
         </View>
         <Text style={s.vWhy}>
           {d.verdict.detail}{d.pctOfGuideline != null ? ` Residual income is ${Math.round(d.pctOfGuideline * 100)}% of the guideline.` : ""}
-          {d.headroom >= 0 ? ` Cushion of ${usd(d.headroom)} a month before the test ${d.ratioHigh ? "drops under 120%" : "fails"}.` : ` Needs ${usd(-d.headroom)} a month more to ${d.ratioHigh ? "reach 120% of the guideline" : "meet the guideline"}.`}
+          {d.verdict.key === "incomplete" || d.verdict.key === "none" ? "" : d.headroom >= 0 ? ` Cushion of ${usd(d.headroom)} a month before the test ${d.ratioHigh ? "drops under 120%" : "fails"}.` : ` Needs ${usd(-d.headroom)} a month more to ${d.ratioHigh ? "reach 120% of the guideline" : "meet the guideline"}.`}
         </Text>
       </View>
 

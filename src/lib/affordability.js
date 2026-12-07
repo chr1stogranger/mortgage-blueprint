@@ -31,6 +31,9 @@
  * @property {number} [closingCostFixed] closing items that don't move with price (debts paid off at escrow) ($)
  * @property {number|null} [minDownPct] the scenario's own minimum down (percent) for the chosen
  *           program, e.g. 3% first-time buyer Conventional; null → program default
+ * @property {number|null} [vaEntLeft] VA with part of the entitlement in use: the entitlement
+ *           left ($). Most lenders want guaranty + down ≥ 25% of the price, so a price above
+ *           4 × this needs 25% of the difference down. null → full entitlement (no rule).
  */
 
 /**
@@ -92,6 +95,9 @@ export function affordabilityModel(p) {
   const closingFor = (price) => ccFixed + price * ccPct;
   const cashForDown = (price) => Math.max(0, affordDown - closingFor(price));
   const minDownOverride = p.minDownPct != null && p.minDownPct >= 0 ? p.minDownPct : null;
+  const vaLeft = affordLoanType === "VA" && p.vaEntLeft != null && p.vaEntLeft >= 0 ? p.vaEntLeft : null;
+  // Down percent the entitlement needs at a price (lib/vaEntitlement.js rule).
+  const vaEntPct = (price) => vaLeft === null || !(price > 0) ? 0 : Math.max(0, price * 0.25 - vaLeft) / price * 100;
   // Dynamic loan program: if loan > conforming limit, switch to Jumbo rules
   const getProgram = (price, dpAmt) => {
    const loan = price - dpAmt;
@@ -100,7 +106,7 @@ export function affordabilityModel(p) {
    if (isJumbo) return { type: "Jumbo", minDPpct: 20, maxDTI: Math.min(43, maxOverride ?? 43), fhaUp: 0, vaFF: 0, miRate: 0 };
    if (affordLoanType === "Jumbo") return { type: "Jumbo", minDPpct: minDownOverride ?? 20, maxDTI: programDTI, fhaUp: 0, vaFF: 0, miRate: 0 };
    if (affordLoanType === "FHA") return { type: "FHA", minDPpct: minDownOverride ?? 3.5, maxDTI: programDTI, fhaUp: 0.0175, vaFF: 0, miRate: 0.0055 };
-   if (affordLoanType === "VA") return { type: "VA", minDPpct: minDownOverride ?? 0, maxDTI: programDTI, fhaUp: 0, vaFF: 0.023, miRate: 0 };
+   if (affordLoanType === "VA") return { type: "VA", minDPpct: Math.max(minDownOverride ?? 0, vaEntPct(price)), maxDTI: programDTI, fhaUp: 0, vaFF: 0.023, miRate: 0 };
    return { type: "Conventional", minDPpct: minDownOverride ?? 5, maxDTI: programDTI, fhaUp: 0, vaFF: 0, miRate: 0 };
   };
   const calcPmt = (price) => {

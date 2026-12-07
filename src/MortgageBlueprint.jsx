@@ -24,7 +24,8 @@ import { computeRentVsBuy } from "./lib/rentVsBuy.js";
 import { STATE_PROPERTY_TAX_RATES, getAutoTaxRate } from "./data/propertyTax.js";
 import { fixedAssessmentEstimate, CA_FIXED_ASSESSMENT_DEFAULT } from "./data/caFixedAssessments.js";
 import VaResidualSummary from "./components/VaResidualSummary.jsx";
-import { DEFAULT_VA_RESIDUAL, buildVaResidualView, vaResidualPdfData } from "./lib/vaResidual.js";
+import { DEFAULT_VA_RESIDUAL, buildVaResidualView, vaResidualPdfData, vaDtiPillar } from "./lib/vaResidual.js";
+import { DEFAULT_VA_ELIG, normalizeVaElig, vaEntitlement, vaMinDownPct } from "./lib/vaEntitlement.js";
 import React, { useState, useMemo, useRef, useEffect, useCallback, useId, Suspense } from "react";
 import TabCard, { TabBand } from "./components/TabCard.jsx";
 import { SharedOpenContext, sharedOpenValue } from "./lib/sharedOpen.js";
@@ -2547,6 +2548,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [showVaResidual, setShowVaResidual] = useState(null);
  const [vaResidual, setVaResidual] = useState({ ...DEFAULT_VA_RESIDUAL });
  const vaResidualOn = loanType === "VA" && showVaResidual !== false;
+ // VA entitlement (Chris 2026-12-06): Full or Part in use, the COE's
+ // Entitlement Charged and the service check. Per scenario as `vaElig`; the
+ // math is lib/vaEntitlement.js. Shown on a VA purchase or cash-out refinance.
+ const [vaElig, setVaEligRaw] = useState(() => normalizeVaElig(null));
+ const setVaElig = React.useCallback((v) => setVaEligRaw((cur) => normalizeVaElig(typeof v === "function" ? v(cur) : v)), []);
  const [invMonthlyRent, setInvMonthlyRent] = useState(4500);
  const [invVacancy, setInvVacancy] = useState(5);
  const [invMgmt, setInvMgmt] = useState(8);
@@ -3003,7 +3009,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   refiHasMaturity, refiMaturityDate, refiPayoffDebts, refiPdfHousehold,
   showInvestor, showRentVsBuy, invMonthlyRent, invVacancy, invMgmt, invMaintPct, invCapEx, invRentGrowth, invHoldYears, invSellerComm, invSellClosing,
   showRateLadder, rateLadder,
-  showVaResidual, vaResidual,
+  showVaResidual, vaResidual, vaElig,
   rbCurrentRent, rbRentGrowth, rbInvestReturn,
   showProp19, prop19Eligibility, prop19OldTaxableValue, prop19OldSalePrice, prop19TransfersUsed, prop19SaleDate, prop19PurchaseDate, prop19RateOverride,
   rentMode, unitRents, occupiedUnits,
@@ -3341,6 +3347,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (s.rateLadder && typeof s.rateLadder === "object") setRateLadder({ rungs: [], baseIdx: 0, holdYears: 5, taxMode: "auto", taxManualPct: 0, asOf: "", ltvBand: "", estimated: false, ...s.rateLadder });
   if (s.showVaResidual !== undefined) setShowVaResidual(s.showVaResidual);
   if (s.vaResidual && typeof s.vaResidual === "object") setVaResidual({ ...DEFAULT_VA_RESIDUAL, ...s.vaResidual });
+  setVaEligRaw(normalizeVaElig(s.vaElig));
   if (s.invMonthlyRent !== undefined) setInvMonthlyRent(s.invMonthlyRent);
   if (s.invVacancy !== undefined) setInvVacancy(s.invVacancy);
   if (s.invMgmt !== undefined) setInvMgmt(s.invMgmt);
@@ -5483,7 +5490,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   setOtherIncome(0); setOtherIncome2(0); setAssets([]); setCreditScore(0); setCreditReport(null); setExtraPayment(0); setPayExtra(false);
   setHasSellProperty(false); setOwnsProperties(false); setIsRefi(null); setShowInvestor(false);
   setShowRateLadder(false); setRateLadder({ rungs: [], baseIdx: 0, holdYears: 5, taxMode: "auto", taxManualPct: 0, asOf: "", ltvBand: "", estimated: false });
-  setShowVaResidual(null); setVaResidual({ ...DEFAULT_VA_RESIDUAL });
+  setShowVaResidual(null); setVaResidual({ ...DEFAULT_VA_RESIDUAL }); setVaEligRaw(normalizeVaElig(null));
   // Reset Prop 19
   setShowProp19(false); setProp19Eligibility("age55"); setProp19OldTaxableValue(0); setProp19OldSalePrice(0);
   setProp19TransfersUsed(0); setProp19SaleDate(""); setProp19PurchaseDate(""); setProp19RateOverride(0);
@@ -7727,7 +7734,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const getCountyHighBal = React.useCallback((pt) => countyLimitsFor(pt).highBalance, [countyLimitsFor]);
  // Auto-Jumbo lives BELOW the calc memo — it needs calc.refiNewLoanAmt, which
  // does not exist until calc runs. See the effect after calc.
- const calc = useMemo(() => {
+ const calcBase = useMemo(() => {
   // Fix & Flip (lib/flip.js): the deal sizes the loan. The rehab budget is
   // held back for draws, so the down payment is price − the money at closing,
   // and the loan is that advance plus the holdback.
@@ -9023,6 +9030,41 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   refiThirdLien, refiThirdKind, refiThirdBalance, refiThirdRate, refiThirdPlan, refiThirdPmtOverride,
   refiModified, refiPrepayPenalty, refiExtraCadence, refiExtraOnceDate, refiEscrowUnsure,
   refiHasMaturity, refiMaturityDate, refiPayoffDebts, debtFree]);
+ // VA additions on top of the engine (Chris 2026-12-06). Entitlement: with
+ // part in use on a purchase, the minimum down is what the entitlement needs
+ // (the down payment warning and the Down pillar read it); the borrower's
+ // down payment is never moved for them. Residual income: a failing test
+ // holds the DTI pillar (vaDtiPillar, one rule); no verdict never does.
+ const vaEligOn = loanType === "VA" && (!isRefi || refiPurpose === "Cash-Out");
+ const calc = useMemo(() => {
+  if (loanType !== "VA") return calcBase;
+  const out = { ...calcBase };
+  if (vaEligOn) {
+   const hasCounty = !!String(propertyCounty || "").trim();
+   const lim = hasCounty ? getCountyLimits(propertyState, propertyCounty, 1) : null;
+   const ent = vaEntitlement({
+    status: vaElig.status, charged: vaElig.charged, priorLoan: vaElig.priorLoan,
+    countyLimit1Unit: lim ? lim.highBalance : null,
+    price: isRefi ? 0 : salesPrice, loanWithFee: isRefi ? (calcBase.refiNewLoanAmt || calcBase.loan) : calcBase.loan,
+   });
+   out.vaEnt = { ...ent, countyLimit: lim ? lim.highBalance : null, county: hasCounty ? String(propertyCounty).trim() : "" };
+   if (!isRefi && !ent.full) {
+    out.minDPpct = vaMinDownPct(ent);
+    out.recDPpct = out.minDPpct;
+    // Dollars decide, so a down payment typed to the dollar is not a cent short in percent.
+    out.dpWarning = ent.downNeeded > 0 && (calcBase.dp || 0) + 0.5 < ent.downNeeded ? "fail" : null;
+   }
+  }
+  if (vaResidualOn) {
+   const view = buildVaResidualView({ calc: calcBase, isRefi, propertyState, married, taxState, vaResidual });
+   const r = view.result;
+   out.vaRes = { residual: r.residual, required: r.requiredResidual, guideline: r.guideline, headroom: r.headroom, verdict: { key: r.verdict.key, label: r.verdict.label }, familyAuto: view.familyAuto };
+   const p = vaDtiPillar(calcBase.dtiCheck, r.verdict, Math.max(0, -r.headroom));
+   out.dtiCheck = p.check;
+   out.vaDtiReason = p.reason;
+  }
+  return out;
+ }, [calcBase, loanType, vaEligOn, vaElig, isRefi, salesPrice, propertyState, propertyCounty, vaResidualOn, married, taxState, vaResidual]);
  // Fix & Flip: the deal sets the down payment (lib/flip.js). Keep the Price /
  // Down card's field in step, so every place that reads downPct agrees.
  // The Flip Deal tab exists only while the loan type is Fix & Flip.
@@ -10324,11 +10366,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   { id: "overview-payment",       label: "Monthly Payment" },
   // Purchase: Pre-Qualified? sits right under Monthly Payment. Refi: after Costs.
   ...(!isRefi ? [{ id: "overview-qualification", label: "Pre-Qualified?" }, { id: "overview-modules", label: "Add Sections" }] : []),
+  ...(!isRefi && vaEligOn ? [{ id: "overview-vaelig", label: "VA Eligibility" }] : []),
   ...(isRefi && loanType !== "HELOC" ? [{ id: "overview-refi", label: "Refi Summary" }] : []),
   ...(isRefi && showRefi3 && loanType !== "HELOC" ? [{ id: "overview-refi3", label: "3-Point Test" }] : []),
   { id: "overview-costs",         label: isRefi ? "Refi Costs" : "Costs" },
   ...(showRateLadder && calc.qualMethod !== "flip" ? [{ id: "overview-rateladder", label: "Rate & Points" }] : []),
   ...(isRefi ? [{ id: "overview-qualification", label: "Pre-Qualified?" }] : []),
+  ...(isRefi && vaEligOn ? [{ id: "overview-vaelig", label: "VA Eligibility" }] : []),
   { id: "overview-assets",        label: "Assets" },
   { id: "overview-credit",        label: "Credit" },
   { id: "overview-debts",         label: "Debts" },
@@ -12439,7 +12483,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 <TabIntro id={tab} />
 <Suspense fallback={null}>
 {/* ═══ CALCULATOR ═══ */}
-{tab === "calc" && <CalculatorContent {...{T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, flip, setFlip, aio, setAio, aioView, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), taxBill, taxBillNudge: !!ppTaxNudge && ppTaxNudge === propertyAddress, CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, pmiSource, setPmiSource, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
+{tab === "calc" && <CalculatorContent {...{T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, flip, setFlip, aio, setAio, aioView, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, vaElig, setVaElig, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), taxBill, taxBillNudge: !!ppTaxNudge && ppTaxNudge === propertyAddress, CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, pmiSource, setPmiSource, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
 {tab === "amort" && <AmortContent {...{T, isDesktop, calc, fmt, payExtra, setPayExtra, extraPayment, setExtraPayment: setExtraPaymentByUser, amortView, setAmortView, term, rate, salesPrice, appreciationRate, setAppreciationRate, isPulse, markTouched, Hero, Card, Inp, Tab, MRow, GuidedNextButton}} />}
 {/* ═══ COSTS ═══ */}
 {tab === "costs" && <CostsContent {...{T, isDesktop, calc, fmt, fmt2, isRefi, downPct, underwritingFee, setUnderwritingFee, processingFee, setProcessingFee, adminFee, setAdminFee, lenderWireFee, setLenderWireFee, discountPts, setDiscountPts, originatorComp, setOriginatorComp, appraisalFee, setAppraisalFee, creditReportFee, setCreditReportFee, floodCertFee, setFloodCertFee, mersFee, setMersFee, taxServiceFee, setTaxServiceFee, escrowFee, setEscrowFee: setEscrowFeeManual, courierFee, setCourierFee, loanTieInFee, setLoanTieInFee, notaryFee, setNotaryFee, envProtectionLien, setEnvProtectionLien, titleInsurance, setTitleInsurance: setTitleInsuranceManual, titleSearch, setTitleSearch, settlementFee, setSettlementFee, transferTaxCity, setTransferTaxCity, transferTaxSplit, setTransferTaxSplit, transferTaxCountySplit, setTransferTaxCountySplit, city, propertyState, propertyCounty, salesPrice, getTTCitiesForState, getTTForCity, recordingFee, setRecordingFee, ownersTitleIns, setOwnersTitleIns, homeWarranty, setHomeWarranty, hoa, hoaTransferFee, setHoaTransferFee, buyerPaysComm, setBuyerPaysComm, buyerCommPct, setBuyerCommPct, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, propertyTaxesInstallment, setPropertyTaxesInstallment, sellersProratedTaxCredit, setSellersProratedTaxCredit, annualIns, setAnnualIns: setAnnualInsManual, includeEscrow, setIncludeEscrow, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, setRefiNewEscrowIns: setRefiNewEscrowInsManual, lenderCredit, setLenderCredit, sellerCredit, setSellerCredit, sellerCreditPct, setSellerCreditPct, realtorCredit, setRealtorCredit, emd, setEmd, emdPct, setEmdPct, emdPaid, setEmdPaid, emdLocked, setEmdLocked, emdFlat, setEmdFlat, customFees, setCustomFees, hiddenFees, setHiddenFees, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton, skillLevel, isPulse, markTouched, ClusterContinue}} />}
@@ -12990,7 +13034,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    showInvestor, setShowInvestor, showRentVsBuy, setShowRentVsBuy,
    showProp19, setShowProp19,
    showRateLadder, setShowRateLadder, rateLadder, setRateLadder,
-   showVaResidual, setShowVaResidual, vaResidualOn, vaResidual, setVaResidual,
+   showVaResidual, setShowVaResidual, vaResidualOn, vaResidual, setVaResidual, vaElig, setVaElig, vaEligOn,
    /* Refi fold-in sections (Christo 7.24) */
    renderRefiSummarySection: loanType === "HELOC" ? null : renderRefiSummarySection,
    renderRefi3Section: loanType === "HELOC" ? null : renderRefi3Section,
@@ -13516,7 +13560,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     { title: "Property Taxes & Your Tax Bill", icon: "landmark", desc: "Every California city's rate, a tax calculator, and your county's bill lookup", href: CA_TAX_HUB_URL },
    ]},
    { cat: "Loan Programs", items: [
-    { title: "VA Loans: The Best Loan in America", icon: "shield", desc: "0% down, no PMI, lower rates, no loan limits", body: "If you're a veteran or active-duty service member, the VA loan is hands down the best mortgage product available.\n\n• 0% Down Payment. Buy a home with nothing down.\n• No PMI: Save hundreds per month vs. FHA or Conventional with <20% down.\n• Lower Rates: VA rates are typically 0.25–0.50% lower than conventional.\n• No Loan Limits. With full entitlement and no active VA loans, there's no cap from the VA. Many lenders go up to $4,000,000.\n• Lenient DTI: Up to 60% DTI allowed.\n• Min 580 FICO.\n\nThe VA Funding Fee (1.25–3.3% depending on use) can be rolled into the loan. Disabled veterans are exempt.\n\nMyth-busting: Sellers used to avoid VA offers. With longer days on market and softened competition, that's changing fast." },
+    { title: "VA Loans: The Best Loan in America", icon: "shield", desc: "0% down, no PMI, lower rates, no loan limit with full entitlement", body: "If you're a veteran or active-duty service member, the VA loan is hands down the best mortgage product available.\n\n• 0% Down Payment. Buy a home with nothing down.\n• No PMI: Save hundreds per month vs. FHA or Conventional with <20% down.\n• Lower Rates: VA rates are typically 0.25–0.50% lower than conventional.\n• No Loan Limit with full entitlement. With no VA loan still open, there's no cap from the VA. Many lenders go up to $4,000,000. With an old VA loan still open, part of the entitlement is in use: the VA Eligibility section on the Overview works out how much is $0 down.\n• Lenient DTI: Up to 60% DTI allowed.\n• Min 580 FICO.\n\nThe VA Funding Fee (1.25–3.3% depending on use) can be rolled into the loan. Disabled veterans are exempt.\n\nMyth-busting: Sellers used to avoid VA offers. With longer days on market and softened competition, that's changing fast." },
     { title: "FHA Loans & The FHA Duplex", icon: "home", desc: "3.5% down, 580 FICO, and a house-hacking cheat code", body: "FHA loans are government-backed mortgages designed for buyers who need a lower barrier to entry: 3.5% down with a 580+ credit score.\n\nThe trade-off: FHA requires both upfront (1.75%) and monthly mortgage insurance (MIP) for the life of the loan. If you put 20%+ down, conventional is usually the better play.\n\nThe Power Move: FHA Duplex:\nBuy a duplex with 3.5% down, live in one unit, rent the other. A $1M duplex requires just $35K down. If rent covers $2,000/mo of your $7,500 payment, your net housing cost is $5,500. For a million-dollar income-producing asset.\n\nFHA duplex limits are higher than single-family: " + fmt(FHA_LIMITS.floor[2]) + " in most counties, up to " + fmt(FHA_LIMITS.ceiling[2]) + " in high-cost areas like the Bay Area (" + FHA_LIMITS.year + ").\n\nOccupancy rule: You must live in one unit for at least 12 months. After that, you can move out and keep it as an investment." },
     { title: "ARMs: Lower Rates for Strategic Buyers", icon: "activity", desc: "~0.50% lower starting rate, but have a game plan", body: "An Adjustable-Rate Mortgage (ARM) gives you a lower starting rate, typically about 0.50% below a 30-year fixed. On a $600K loan, that can save ~$300+/month.\n\nHow it works: Your rate is fixed for an initial period (3, 5, 7, or 10 years), then adjusts annually based on market conditions.\n\nARMs make sense when you:\n• Plan to sell before the adjustment period\n• Expect to refinance when rates drop\n• Want to maximize cash flow in the short term\n\nARMs do NOT make sense when:\n• This is your forever home\n• You have no exit strategy\n• You can't absorb a potential payment increase\n\nAvailable on Conventional, FHA, and VA loans. Always have a game plan before going adjustable." },
     { title: "1% Down Programs", icon: "info", desc: "Bring 1%, get a 2% grant. 3% total down from you", body: "Some lenders offer programs where you bring just 1% down and receive a 2% grant. Giving you 3% total down payment with only 1% out of pocket. The grant does not need to be repaid.\n\nWho qualifies:\n• First-time homebuyers\n• Income caps apply (varies by area. Check AMI limits)\n• Must be a primary residence\n• Conforming loan amounts\n\nThis is one of the most powerful affordability tools available right now for buyers who have income but limited savings." },

@@ -22,7 +22,7 @@ const LABELS = {
   otherIncome: "Other income", debts: "Debts", assets: "Assets", reos: "Properties owned",
   unitRents: "Unit rents", sideNotes: "Side notes", creditReport: "Credit report",
   buydownType: "Buydown", buydownPaidBy: "Buydown paid by", nonQm: "Non-QM details",
-  vaResidual: "VA residual income", maxDtiOverrides: "Max DTI", rateLadder: "Rate options",
+  vaResidual: "VA residual income", vaElig: "VA entitlement", maxDtiOverrides: "Max DTI", rateLadder: "Rate options",
   sellPrice: "Sale price", sellPayoff: "Sale payoff",
   insEffectiveDate: "Insurance start date", taxBaseRateOverride: "Tax rate",
 };

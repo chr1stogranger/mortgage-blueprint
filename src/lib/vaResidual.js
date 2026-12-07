@@ -187,6 +187,10 @@ export function computeVaResidual(i) {
     verdict = { key: "none", label: "Pick a region", detail: "The property state is not in a VA region table; choose one to run the test." };
   } else if (grossIncome <= 0) {
     verdict = { key: "none", label: "Add income", detail: "Enter the household's gross monthly income to run the test." };
+  } else if (i.maintKnown === false) {
+    // Blank living area makes upkeep and utilities $0 and the leftover read
+    // high: no verdict until square feet or a typed figure is in.
+    verdict = { key: "incomplete", label: "Needs square feet", detail: "Upkeep and utilities are not counted until the living area (or a monthly figure) is in, so the leftover would read high." };
   } else if (ratioHigh) {
     if (pctOfGuideline >= VA_RATIO_RESIDUAL_MULTIPLIER - 1e-9) {
       verdict = { key: "pass", label: "Passes · 120% rule", detail: `Ratio is over 41%, but residual income is ${Math.round(pctOfGuideline * 100)}% of the guideline, so no further justification is required.` };
@@ -207,6 +211,22 @@ export function computeVaResidual(i) {
     residual, guideline, guidelineBase: guide.base, guide, surplus, pctOfGuideline,
     ratio, ratioIncome, ratioHigh, requiredResidual, headroom, grossUp, verdict,
   };
+}
+
+/**
+ * The DTI pillar on a VA loan also needs the residual test not to fail
+ * (Chris 2026-12-06). `incomplete` and `none` do not block: there is no
+ * verdict to hold it on. Returns the DTI check to show and, when residual is
+ * what holds it, the reason for the pillar list.
+ * @param {string} dtiCheck  "Good!" | "Too High" | "—"
+ * @param {{ key: string }|null} verdict
+ * @param {number} [shortBy]  monthly shortfall against what VA needs
+ */
+export function vaDtiPillar(dtiCheck, verdict, shortBy = 0) {
+  if (verdict && verdict.key === "fail" && dtiCheck === "Good!") {
+    return { check: "Too High", reason: `Residual income short ${fmtUSD(shortBy)}` };
+  }
+  return { check: dtiCheck, reason: null };
 }
 
 const fmtUSD = (v) => "$" + Math.round(Math.abs(v || 0)).toLocaleString("en-US");
@@ -266,6 +286,8 @@ export function buildVaResidualView({ calc, isRefi, propertyState, married, taxS
     : { fed: est.fed, state: est.state, fica: est.fica };
 
   const maintAuto = Math.round(Math.max(0, +V.sqft || 0) * Math.max(0, +V.maintRate || 0) * 100) / 100;
+  const maintIsOverride = V.maintUtilOverride !== null && V.maintUtilOverride !== undefined && V.maintUtilOverride !== "";
+  const maintKnown = maintIsOverride || (+V.sqft || 0) > 0;
   const maintUtil = (V.maintUtilOverride !== null && V.maintUtilOverride !== undefined && V.maintUtilOverride !== "") ? Math.max(0, +V.maintUtilOverride || 0) : maintAuto;
 
   const appDebts = Math.max(0, (c.totalMonthlyDebts || 0) + (c.reoNegativeDebt || 0));
@@ -276,13 +298,14 @@ export function buildVaResidualView({ calc, isRefi, propertyState, married, taxS
     pi, propertyTax, hazardIns, specialAssessments: V.specialAssessments, maintUtil, hoa,
     debts, childcare: V.childcare, supportPaid: V.supportPaid, jobExpenses: V.jobExpenses, otherObligations: V.otherObligations,
     region, familySize, loanAmount, activeDuty: V.activeDuty, grossUpPct: V.grossUp ? VA_DEFAULT_GROSS_UP : 0,
+    maintKnown,
   });
 
   return {
     V, result, region, autoRegion, regionIsOverride: !!V.regionOverride && V.regionOverride !== autoRegion,
     familySize, familyAuto: !(V.familySize > 0), loanAmount, isRefi: !!isRefi,
     taxes: { ...taxes, mode: V.taxMode, est, stateType: est.stateType },
-    maintUtil, maintAuto, maintIsOverride: V.maintUtilOverride !== null && V.maintUtilOverride !== undefined && V.maintUtilOverride !== "",
+    maintUtil, maintAuto, maintIsOverride, maintKnown,
     appIncome, appDebts, sources: { income: V.incomeMode, debts: V.debtMode },
     propertyState: propertyState || "", taxState: taxState || propertyState || "", married: married || "Single",
   };

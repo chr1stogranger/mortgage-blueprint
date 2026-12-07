@@ -8,7 +8,7 @@ import { describe, it, expect } from "vitest";
 import {
   regionForState, vaGuideline, estimatePayrollTaxes, computeVaResidual,
   buildVaResidualView, vaResidualPdfData, normalizeVaResidual, DEFAULT_VA_RESIDUAL,
-  VA_REGIONS,
+  VA_REGIONS, vaDtiPillar,
 } from "./vaResidual.js";
 
 describe("regionForState", () => {
@@ -210,5 +210,26 @@ describe("normalizeVaResidual", () => {
     expect(normalizeVaResidual(undefined)).toEqual(DEFAULT_VA_RESIDUAL);
     expect(normalizeVaResidual({ sqft: 1200 }).sqft).toBe(1200);
     expect(normalizeVaResidual({ sqft: 1200 }).maintRate).toBe(0.14);
+  });
+});
+
+describe("incomplete verdict and the DTI pillar (2026-12-06)", () => {
+  const calc = { loan: 600000, pi: 3500, monthlyTax: 600, ins: 120, monthlyHOA: 250, qualifyingIncome: 12000, totalMonthlyDebts: 700, reoNegativeDebt: 0 };
+  it("gives no verdict while living area is blank", () => {
+    const v = buildVaResidualView({ calc, isRefi: false, propertyState: "California", married: "MFJ", taxState: "California", vaResidual: {} });
+    expect(v.maintKnown).toBe(false);
+    expect(v.result.verdict.key).toBe("incomplete");
+  });
+  it("a typed monthly figure stands in for square feet", () => {
+    const v = buildVaResidualView({ calc, isRefi: false, propertyState: "California", married: "MFJ", taxState: "California", vaResidual: { maintUtilOverride: 300 } });
+    expect(v.result.verdict.key).not.toBe("incomplete");
+  });
+  it("the DTI pillar is held only by a failing residual", () => {
+    expect(vaDtiPillar("Good!", { key: "fail" }, 412.4)).toEqual({ check: "Too High", reason: "Residual income short $412" });
+    expect(vaDtiPillar("Good!", { key: "incomplete" })).toEqual({ check: "Good!", reason: null });
+    expect(vaDtiPillar("Good!", { key: "none" })).toEqual({ check: "Good!", reason: null });
+    expect(vaDtiPillar("Good!", { key: "pass" })).toEqual({ check: "Good!", reason: null });
+    expect(vaDtiPillar("Good!", null)).toEqual({ check: "Good!", reason: null });
+    expect(vaDtiPillar("—", { key: "fail" }, 10).check).toBe("—");
   });
 });

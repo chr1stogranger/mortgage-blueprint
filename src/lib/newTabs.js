@@ -12,7 +12,7 @@ export const ADDON_TABS = Object.freeze([
   "flipdeal", "aio", "refi", "refi3", "reo", "sell", "invest", "rentvbuy", "prop19",
 ]);
 export const ADDON_SECTIONS = Object.freeze([
-  "overview-refi", "overview-refi3", "overview-reo", "overview-seller", "overview-varesidual",
+  "overview-refi", "overview-refi3", "overview-reo", "overview-seller", "overview-vaelig", "overview-varesidual",
   "overview-rentvbuy", "overview-investor", "overview-prop19", "overview-rateladder",
 ]);
 const WATCHED = new Set([...ADDON_TABS, ...ADDON_SECTIONS]);
