@@ -599,7 +599,7 @@ export default function UnifiedHeader({
   }, []);
 
   return (
-    <div ref={headerRef} style={{
+    <div ref={headerRef} className={navyBar ? "bp-navy-grid" : undefined} style={{
       position: "fixed",
       top: 0,
       // Borrowers get the sidebar too (2026-05-12), so the header starts
@@ -607,7 +607,9 @@ export default function UnifiedHeader({
       left: sidebarW,
       right: rightInset,
       zIndex: HEADER_Z,
-      background: darkMode ? "rgba(5,5,5,0.92)" : navyBar ? HEADER_NAVY : "#FFFFFF",
+      // backgroundColor, not the shorthand: the navy bar's drawing grid is a
+      // background-image from .bp-navy-grid (index.css).
+      backgroundColor: darkMode ? "rgba(5,5,5,0.92)" : navyBar ? HEADER_NAVY : "#FFFFFF",
       // iOS 26 Safari tints the status-bar strip from a solid fixed bar at the
       // top; a backdrop filter makes it ignore the bar (strip went light over
       // the navy). The navy bar is opaque anyway, so the blur bought nothing.

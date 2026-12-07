@@ -673,6 +673,21 @@ html:not([data-theme="dark"]) .bp-fx-star.c1 { background: var(--fx-b); } html:n
    tab in its corner. The tab stretches into the cap (flex-grow). Navy in
    light mode and on colored backgrounds; a lighter blueprint blue in dark
    mode, where navy would vanish into the ground. */
+/* The same drawing grid on Blueprint's navy top bar and the sidebar corner
+   beside it (Chris 2026-12-06), at about half the caps' strength because the
+   bar carries live figures. Fixed to the window so the lines run unbroken
+   across the corner and the bar. Light mode only (the navy bar), never in the
+   Ops panel, and never on PricePoint's bar: graph paper is Blueprint's. The
+   brighter bottom line keeps a section's navy cap from merging into the bar
+   when it scrolls up under it. */
+.bp-navy-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 12px 12px;
+  background-attachment: fixed;
+  border-bottom-color: rgba(255, 255, 255, 0.24) !important;
+}
 .bp-sec-root { counter-reset: bpsec; }
 .bp-sec-h {
   counter-increment: bpsec;
