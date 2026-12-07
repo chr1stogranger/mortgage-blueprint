@@ -156,6 +156,8 @@ describe("Alameda County", () => {
     expect(matchAlameda(rows, "1 Lakeside Dr", "Alameda").map((c) => c.asmt)).toEqual(["70-1-1"]);
     expect(matchAlameda(rows.slice(1, 3), "1 Lakeside Dr", "Oakland")).toHaveLength(2);
     expect(matchAlameda(null, "1 Lakeside Dr", "Oakland")).toEqual([]);
+    // A parcel number with a letter in the map book (4934 Stoneridge Ct, Oakland).
+    expect(matchAlameda([{ address: "4934 STONERIDGE CT, OAKLAND, CA 94605-3872", apn: "37A-3157-44" }], "4934 Stoneridge Ct", "Oakland").map((c) => c.asmt)).toEqual(["37A-3157-44"]);
   });
   it("reads the rate, the fixed charges and the taxable value off the bill", () => {
     const html = `<p>Tax Year: 2026-2027</p><td>Parcel Number:</td><td>57-2025-1</td><td>Location of Property:</td><td>2000 SHATTUCK AVE, BERKELEY</td><td>Date of Assessement:</td>
