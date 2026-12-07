@@ -127,6 +127,9 @@ export default function PipelineImportModal({ open, row, onClose, T, fetchPayloa
           borrowerEmail: clientEmail,
           borrowerName: payload?.borrower?.name || "",
           scenarioName: "Blueprint invite (Arive import)",
+          // Ops stamps the client's row so the Leads tab shows it was sent.
+          borrowerId: borrower?.id || undefined,
+          kind: "invite",
           loEmail: loInfo.loEmail || "",
           sentVia: mailName().toLowerCase(),
         },

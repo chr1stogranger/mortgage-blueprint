@@ -25,6 +25,7 @@ import {
   BLUEPRINT_EMAIL_BUTTON, buildBlueprintEmailHtml, buildBlueprintMailto,
   defaultBlueprintMessage, defaultBlueprintSubject,
   loadEmailTemplate, saveEmailTemplate, clearEmailTemplate, fillEmailTemplate,
+  EMAIL_WORDINGS, wordingDefaults,
 } from "../lib/blueprintEmail.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -62,6 +63,10 @@ export default function SendBlueprintModal({
   const [message, setMessage] = useState(seed.message);
   const [buttonLabel, setButtonLabel] = useState(seed.buttonLabel);
   const [usingSaved, setUsingSaved] = useState(seed.saved);
+  // Which wording is in the fields: "new" (the first invite) or "past" (the
+  // past-client "your spreadsheet is now an app" email). Never remembered:
+  // the wrong one in front of a new lead would read badly.
+  const [wording, setWording] = useState("new");
   const [savedNote, setSavedNote] = useState("");
   const [cc, setCc] = useState([]);           // from CcPicker: loan team + saved addresses
   const [phase, setPhase] = useState("idle"); // idle | sending | sent | error
@@ -108,13 +113,29 @@ export default function SendBlueprintModal({
     return next;
   });
 
+  // Picking a wording refills subject, message and button from that wording's
+  // saved default, else its built-in text.
+  const pickWording = (kind) => {
+    if (kind === wording || busy) return;
+    const tpl = loadEmailTemplate(kind);
+    const base = wordingDefaults(kind, { firstName, isRefi });
+    const filled = tpl ? fillEmailTemplate(tpl, { firstName }) : { message: base.message, buttonLabel: BLUEPRINT_EMAIL_BUTTON };
+    setWording(kind);
+    setSubject(base.subject);
+    setMessage(filled.message);
+    setButtonLabel(filled.buttonLabel);
+    setUsingSaved(!!tpl);
+    setSavedNote("");
+  };
+  const fallbackSubject = wordingDefaults(wording, { firstName, isRefi }).subject;
+
   const handleSend = async () => {
     if (!ready || busy) return;
     setPhase("sending"); setError(null);
     try {
       await sendMailViaOps({
         to: recipients.join(", "),
-        subject: subject.trim() || defaultBlueprintSubject({ firstName, isRefi }),
+        subject: subject.trim() || fallbackSubject,
         htmlBody: buildBlueprintEmailHtml(emailArgs),
         fromName: loInfo.loanOfficer || undefined,
         cc: cc.length ? cc.join(", ") : undefined,
@@ -126,6 +147,9 @@ export default function SendBlueprintModal({
           loEmail: loInfo.loEmail || "",
           sentVia: mailName().toLowerCase(),
           ccRealtor: realtorOn,
+          // Ops stamps the client's row so the Leads tab shows it was sent.
+          borrowerId: borrowerId || undefined,
+          kind: wording === "past" ? "past_client" : "invite",
         },
       });
       setPhase("sent");
@@ -142,7 +166,7 @@ export default function SendBlueprintModal({
     if (!ready) return;
     window.open(buildBlueprintMailto({
       to: recipients,
-      subject: subject.trim() || defaultBlueprintSubject({ firstName, isRefi }),
+      subject: subject.trim() || fallbackSubject,
       cc, bcc: loInfo.loEmail,
       message, buttonLabel, shareUrl, loInfo,
     }), "_self");
@@ -151,13 +175,13 @@ export default function SendBlueprintModal({
   };
 
   const saveDefault = () => {
-    saveEmailTemplate({ message, buttonLabel, firstName });
+    saveEmailTemplate({ message, buttonLabel, firstName, kind: wording });
     setUsingSaved(true);
     setSavedNote("Saved as your default on this device");
   };
   const resetDefault = () => {
-    clearEmailTemplate();
-    setMessage(defaultBlueprintMessage({ firstName }));
+    clearEmailTemplate(wording);
+    setMessage(wordingDefaults(wording, { firstName, isRefi }).message);
     setButtonLabel(BLUEPRINT_EMAIL_BUTTON);
     setUsingSaved(false);
     setSavedNote("Back to the built-in wording");
@@ -204,6 +228,26 @@ export default function SendBlueprintModal({
 
         <div style={{ marginBottom: 14 }}>
           <CcPicker T={T} borrowerId={borrowerId} authEmail={authEmail} exclude={ccExclude} extra={ccExtra} onChange={setCc} />
+        </div>
+
+        <div style={{ marginBottom: 14 }}>
+          <span style={label} id="bp-send-wording">Wording</span>
+          <div role="group" aria-labelledby="bp-send-wording" style={{ display: "inline-flex", gap: 4, padding: 3, borderRadius: 9999, background: T.pillBg }}>
+            {EMAIL_WORDINGS.map((w) => {
+              const on = wording === w.key;
+              return (
+                <button key={w.key} type="button" aria-pressed={on} onClick={() => pickWording(w.key)}
+                  style={{ border: "none", borderRadius: 9999, padding: "7px 14px", fontSize: 12.5, fontWeight: 600, fontFamily: FONT, cursor: on ? "default" : "pointer", background: on ? T.blue : "transparent", color: on ? "#fff" : T.textSecondary }}>
+                  {w.label}
+                </button>
+              );
+            })}
+          </div>
+          {wording === "past" && (
+            <div style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginTop: 8, lineHeight: 1.5 }}>
+              For clients who have a Google Sheets Blueprint. It says their numbers are in the app, so check this Blueprint before you send.
+            </div>
+          )}
         </div>
 
         <div style={{ marginBottom: 14 }}>
@@ -288,7 +332,7 @@ export default function SendBlueprintModal({
         <span style={label}>Preview{firstName ? `, as ${firstName} sees it` : ""}</span>
         <div style={{ background: "#ffffff", border: `1px solid ${T.inputBorder}`, borderRadius: 14, overflow: "hidden" }}>
           <div style={{ padding: "12px 16px", borderBottom: "1px solid #E5E8EE" }}>
-            <div style={{ fontFamily: FONT, fontSize: 14.5, fontWeight: 700, color: "#111827", overflowWrap: "anywhere" }}>{subject.trim() || defaultBlueprintSubject({ firstName, isRefi })}</div>
+            <div style={{ fontFamily: FONT, fontSize: 14.5, fontWeight: 700, color: "#111827", overflowWrap: "anywhere" }}>{subject.trim() || fallbackSubject}</div>
             <div style={{ fontFamily: FONT, fontSize: 12, color: "#6B7280", marginTop: 2, overflowWrap: "anywhere" }}>
               {loInfo.loanOfficer || "You"} to {recipients.length ? recipients.join(", ") : "nobody yet"}
             </div>
