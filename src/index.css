@@ -668,9 +668,10 @@ html:not([data-theme="dark"]) .bp-fx-star.c1 { background: var(--fx-b); } html:n
 .bp-bind { animation: bpBind 1s ease-out 1.5s 2 both; border-radius: 10px; }
 @keyframes bpBind { 0% { box-shadow: 0 0 0 0 var(--bind, rgba(59, 107, 245, 0.45)); } 100% { box-shadow: 0 0 0 12px transparent; } }
 
-/* Section headers (Chris 2026-12-06): a drawing sheet's title block. Open, a
-   navy cap ruled into cells; closed, a white tile with the same block as a
-   tab in its corner. The tab stretches into the cap (flex-grow). Navy in
+/* Section headers (Chris 2026-12-06): a drawing sheet's title block. Open, or
+   closed, a navy cap ruled into cells (Chris 2026-12-07: the closed white
+   tile with a navy tab read as a subsection, so closed is the same bar with
+   its figure on the right). Navy in
    light mode and on colored backgrounds; a lighter blueprint blue in dark
    mode, where navy would vanish into the ground. */
 /* The same drawing grid on Blueprint's navy top bar and the sidebar corner
@@ -703,15 +704,13 @@ html:not([data-theme="dark"]) .bp-fx-star.c1 { background: var(--fx-b); } html:n
 .bp-sec-h.compact.open { margin-bottom: 8px; }
 .bp-sec-h:focus-visible { outline: 2px solid #3B6BF5; outline-offset: 2px; }
 .bp-sec-tab {
-  position: relative; display: flex; align-items: stretch; flex: 0 1 auto; min-width: 0;
-  color: #fff; border-radius: 0 0 16px 0;
+  position: relative; display: flex; align-items: stretch; flex: 1 1 auto; min-width: 0;
+  color: #fff;
   background:
     linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px) 0 0 / 12px 12px,
     linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px) 0 0 / 12px 12px,
     radial-gradient(120% 180% at 0% 0%, #17407A 0%, #0B2545 45%, #081A33 100%);
-  transition: flex-grow 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), border-radius 0.45s ease;
 }
-.bp-sec-h.open .bp-sec-tab { flex-grow: 1; border-radius: 0; }
 html[data-theme="dark"] .bp-sec-tab {
   background:
     linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px) 0 0 / 12px 12px,
@@ -740,32 +739,34 @@ html[data-theme="dark"] .bp-sec-h { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.
 .bp-sec-fill, .bp-sec-sub { min-width: 0; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bp-sec-fill { flex: 1; align-self: center; padding-right: 10px; color: rgba(255, 255, 255, 0.8); }
 .bp-sec-right > * { height: var(--sec-h); display: flex; align-items: center; }
-.bp-sec-sub { flex: 1 1 0; width: 0; display: block !important; line-height: var(--sec-h); text-align: right; color: var(--sec-dim, #6B7280); }
+.bp-sec-sub { flex: 1 1 0; width: 0; display: block !important; line-height: var(--sec-h); text-align: right; color: rgba(255, 255, 255, 0.72); }
 .bp-sec-cell { display: flex; align-items: center; flex-shrink: 0; padding: 0 12px; border-left: 1px solid rgba(255, 255, 255, 0.16); color: rgba(255, 255, 255, 0.85); }
-/* The closed tile's right side takes what the tab leaves. It is laid out right
+/* The closed bar's right side takes what the title leaves. It is laid out right
    to left on one visible line (chevron, figure, action, subtitle): whatever
    does not fit wraps to a second line that is cut off, so on a narrow phone a
    long title keeps its words and the figure steps aside, never half shown. */
-.bp-sec-right { display: flex; flex-flow: row-reverse wrap; align-content: flex-start; column-gap: 10px; flex: 1 1 0; min-width: 40px; height: var(--sec-h); overflow: hidden; padding: 0 14px 0 12px; color: var(--sec-ink, #171717); }
+.bp-sec-right { display: flex; flex-flow: row-reverse wrap; align-content: flex-start; flex: 1 1 0; min-width: 0; height: var(--sec-h); overflow: hidden; color: #fff; }
+/* A zero-width first item: with it on the line, a figure too wide for the
+   space wraps away whole instead of sitting there clipped. */
+.bp-sec-right > i { width: 0; }
+.bp-sec-right > :not(i) { margin-right: 12px; }
 .bp-sec-fig { flex-shrink: 0; font-size: 14.5px; font-weight: 600; white-space: nowrap; align-items: baseline !important; line-height: var(--sec-h); }
-.bp-sec-fig small { margin-left: 4px; font-size: 12px; font-weight: 500; color: var(--sec-dim, #6B7280); }
+.bp-sec-fig small { margin-left: 4px; font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, 0.65); }
 .bp-sec-chev { width: 14px; height: 14px; flex-shrink: 0; transition: transform 0.2s; }
-.bp-sec-right .bp-sec-chev { height: var(--sec-h); }
-.bp-sec-right .bp-sec-chev { transform: rotate(-90deg); color: var(--sec-dim, #6B7280); }
+.bp-sec-h:not(.open) .bp-sec-chev { transform: rotate(-90deg); }
 /* The cap's action (Share): type in a ruled cell, not a pill on a bar */
 .bp-sec-act {
   display: inline-flex; align-items: center; gap: 6px; padding: 6px 2px; border: 0; background: none;
   color: #fff; font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
 }
 .bp-sec-act:hover { opacity: 0.8; }
-/* The same action on a closed tile: a quiet pill on white. A phone's closed
+/* The same action on a closed bar. A phone's closed
    tile has no room for it beside the figure. */
 .bp-sec-side { display: flex; align-items: center; flex-shrink: 0; }
 .bp-sec-h.compact .bp-sec-right .bp-sec-sub { display: none !important; }
-.bp-sec-right .bp-sec-act { padding: 5px 11px; border-radius: 9999px; color: var(--sec-ink, #171717); background: color-mix(in srgb, var(--sec-ink, #171717) 8%, transparent); }
 .bp-sec-h.compact .bp-sec-right .bp-sec-fig ~ .bp-sec-side, .bp-sec-h.compact .bp-sec-right .bp-sec-side:has(+ .bp-sec-fig) { display: none; }
-@media (prefers-reduced-motion: reduce) { .bp-sec-tab, .bp-sec-chev { transition: none; } }
-html[data-bp-still] .bp-sec-tab, html[data-bp-still] .bp-sec-chev { transition: none; }
+@media (prefers-reduced-motion: reduce) { .bp-sec-chev { transition: none; } }
+html[data-bp-still] .bp-sec-chev { transition: none; }
 
 /* ── Subsection headers: the glass tab (Chris 2026-12-06; components/TabCard.jsx) ──
    Option C of .claude/mockups/subsection-header-round2.html. Every card inside
