@@ -55,3 +55,15 @@ export function flyerLeadsLabel(n) {
   if (c <= 0) return "";
   return `${c.toLocaleString("en-US")} ${c === 1 ? "lead" : "leads"}`;
 }
+
+// Blueprint clients whose name or email holds the search, minus the ones
+// already on a pipeline row. Nothing without a search; at most 20.
+export function matchClients(clients, query, shownIds = [], off = false) {
+  const q = String(query || "").trim().toLowerCase();
+  if (off || !q || !Array.isArray(clients)) return [];
+  const shown = new Set(shownIds.filter((x) => x != null).map(String));
+  return clients
+    .filter((c) => c && c.id != null && !shown.has(String(c.id)))
+    .filter((c) => String(c.name || "").toLowerCase().includes(q) || String(c.email || "").toLowerCase().includes(q))
+    .slice(0, 20);
+}

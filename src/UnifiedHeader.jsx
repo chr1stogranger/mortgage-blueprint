@@ -743,27 +743,34 @@ export default function UnifiedHeader({
         </div>
 
         {/* Spacer */}
-        <div style={{ flex: 1, minWidth: 4 }} />
+        <div style={{ flex: isDesktop ? 1 : "0 1 0px", minWidth: isDesktop ? 4 : 0 }} />
 
         {/* Mobile: scenario switcher rides on Row 1, right-aligned next to the
             controls (Christo 2026-09-22) — it had its own row, which cost the
             borrower's share view ~40px of phone screen. Truncates to fit. */}
         {!isDesktop && (
-          <div style={{ display: "flex", justifyContent: "flex-end", minWidth: 0, flexShrink: 1 }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", minWidth: 0, flex: "1 1 auto" }}>
             <ScenarioPill compact
               T={T} P={P} scenarioName={scenarioName} scenarioList={scenarioList || []}
               clientLabel={(!isBorrower && activeBorrower && (activeBorrower.name || "").trim()) ? activeBorrower.name.trim() : ""}
               switchScenario={switchScenario} actions={scenarioActions} canEdit={!!canEditScenarios}
               shared={sharedBlueprints}
               ariveUrl={!isBorrower ? clientAriveUrl : ""}
+              onSwitchClient={isCloud && !isBorrower && !embed ? () => {
+                try { window.__bpClientSearch = true; } catch { /* no window */ }
+                onOpenMobileMenu?.();
+                try { window.dispatchEvent(new CustomEvent("bp:open-client-search")); } catch { /* old browser */ }
+              } : null}
+              nameColor={nameBlue}
             />
           </div>
         )}
 
         {headerActions}
 
-        {/* Divider before controls */}
-        <div style={{ width: 1, height: 22, background: T.separator, flexShrink: 0, opacity: 0.4 }} />
+        {/* Divider before controls (desktop; on a phone the room goes to the
+            client's name in the pill) */}
+        {isDesktop && <div style={{ width: 1, height: 22, background: T.separator, flexShrink: 0, opacity: 0.4 }} />}
 
         {/* Controls: Dark/Light only. The privacy/eye button was removed
             (2026-05-03) — Christo confirmed nobody uses it, and the
@@ -958,7 +965,7 @@ export default function UnifiedHeader({
  * scenario, with a per-row kebab revealing Rename / Duplicate / Delete inline,
  * and a "+ New scenario" footer. Mirrors the desktop sidebar's scnMenu.
  */
-function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, switchScenario, actions, canEdit, compact = false, shared = null, ariveUrl = "" }) {
+function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, switchScenario, actions, canEdit, compact = false, shared = null, ariveUrl = "", onSwitchClient = null, nameColor = null }) {
   const [open, setOpen] = useState(false);
   const [menuFor, setMenuFor] = useState(null);      // scenario name with the action strip open
   const [editing, setEditing] = useState(null);      // scenario name being renamed
@@ -967,7 +974,12 @@ function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, sw
   const btnRef = useRef(null);
   // Blueprints a loan officer shared with this person (phones reach them here).
   const hasShared = (shared?.items || []).some((b) => b?.share_token && b.share_token !== shared.currentToken);
-  const interactive = scenarioList.length > 1 || canEdit || hasShared || !!ariveUrl;
+  // A signed-in loan officer gets the client on top and the scenario under it
+  // (Chris 2026-12-07: on a phone he couldn't tell whose file he was in, and
+  // "Client · Scenario" on one line was cut off before the name). The menu
+  // then leads with Switch client, which opens the client search.
+  const lo = !!onSwitchClient;
+  const interactive = lo || scenarioList.length > 1 || canEdit || hasShared || !!ariveUrl;
   const label = clientLabel ? `${clientLabel} · ${scenarioName || "Scenario 1"}` : (scenarioName || "Scenario 1");
   const openMenu = () => {
     if (!interactive) return;
@@ -979,22 +991,27 @@ function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, sw
   useEscape(open, close);
   const nextName = () => { let n = scenarioList.length + 1; while (scenarioList.includes(`Scenario ${n}`)) n++; return `Scenario ${n}`; };
   const pillStyle = {
-    display: "flex", alignItems: "center", gap: compact ? 5 : 6, minHeight: compact ? 30 : 32,
+    display: "flex", alignItems: "center", gap: lo ? 4 : compact ? 5 : 6, minHeight: compact ? 30 : 32,
     maxWidth: compact ? "100%" : 250, minWidth: 0,
-    padding: compact ? "5px 9px 5px 9px" : "6px 12px 6px 10px", borderRadius: 9999, boxSizing: "border-box",
+    padding: compact ? (lo ? "4px 7px 4px 11px" : "5px 9px 5px 9px") : "6px 12px 6px 10px", borderRadius: 9999, boxSizing: "border-box",
     background: open ? "rgba(59,107,245,0.15)" : (T.glass || T.pillBg),
     border: `1px solid ${open ? (T.blue || "#3B6BF5") : (T.glassBorder || T.separator)}`,
     color: T.text, fontFamily: FONT, cursor: interactive ? "pointer" : "default",
     WebkitTapHighlightColor: "transparent",
   };
-  const nameSpan = <span style={{ fontSize: compact ? 12.5 : 13, fontWeight: 700, letterSpacing: "-0.01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{label}</span>;
+  const nameSpan = lo ? (
+    <span style={{ display: "flex", flexDirection: "column", minWidth: 0, lineHeight: 1.15, textAlign: "left" }}>
+      <span className="bp-pill-client" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: "-0.02em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, color: clientLabel ? (nameColor || T.text) : "#F5A524" }}>{clientLabel || "No client"}</span>
+      <span style={{ fontSize: 10.5, fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, color: T.textSecondary }}>{scenarioName || "Scenario 1"}</span>
+    </span>
+  ) : <span style={{ fontSize: compact ? 12.5 : 13, fontWeight: 700, letterSpacing: "-0.01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{label}</span>;
   return (
     <>
       {interactive ? (
-        <button ref={btnRef} type="button" onClick={open ? close : openMenu} aria-haspopup="listbox" aria-expanded={open} aria-label="Switch scenario" style={pillStyle}>
-          <Icon name="copy" size={13} color={T.blue} />
+        <button ref={btnRef} type="button" onClick={open ? close : openMenu} aria-haspopup="listbox" aria-expanded={open} aria-label={lo ? `${clientLabel || "No client open"}, ${scenarioName || "Scenario 1"}. Switch client or scenario` : "Switch scenario"} style={pillStyle}>
+          {!lo && <Icon name="copy" size={13} color={T.blue} />}
           {nameSpan}
-          <Icon name={open ? "chevron-up" : "chevron-down"} size={14} color={T.textSecondary} />
+          <Icon name={open ? "chevron-up" : "chevron-down"} size={lo ? 12 : 14} color={T.textSecondary} style={{ flexShrink: 0 }} />
         </button>
       ) : (
         <div style={pillStyle}><Icon name="copy" size={13} color={T.blue} />{nameSpan}</div>
@@ -1003,6 +1020,21 @@ function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, sw
         <>
           <div onClick={close} onWheel={close} style={{ position: "fixed", inset: 0, zIndex: 99998 }} />
           <div role="listbox" style={{ position: "fixed", left: 12, right: 12, top: rect.bottom + 6, maxHeight: "calc(100vh - 160px)", overflowY: "auto", background: (P || T).card, border: `1px solid ${(P || T).cardBorder}`, borderRadius: 16, padding: 8, boxShadow: "0 10px 30px rgba(0,0,0,0.38)", zIndex: 99999, fontFamily: FONT }}>
+            {/* Switch client (loan officers): opens the menu with the client
+                search, pinned and recent Blueprints at the top. */}
+            {lo && (
+              <>
+                <div style={{ padding: "6px 12px 2px", fontSize: 11, fontWeight: 600, letterSpacing: 0.2, color: (P || T).textTertiary }}>Client</div>
+                <div style={{ padding: "0 12px 6px", fontSize: 15, fontWeight: 700, color: clientLabel ? (P || T).text : ((P || T).orange || "#d98a0b"), whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{clientLabel || "No client open"}</div>
+                <button type="button" onClick={() => { close(); onSwitchClient(); }}
+                  style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: 46, padding: "0 12px", background: (P || T).tabActiveBg, border: "none", borderRadius: 10, cursor: "pointer", color: (P || T).blue, fontSize: 13.5, fontWeight: 700, fontFamily: FONT, textAlign: "left" }}>
+                  <Icon name="search" size={15} />
+                  <span style={{ flex: 1 }}>{clientLabel ? "Switch client" : "Open a client"}</span>
+                  <Icon name="chevron-right" size={15} />
+                </button>
+                <div style={{ height: 1, background: (P || T).separator, margin: "6px 8px 4px" }} />
+              </>
+            )}
             {/* The client's file in Arive (LO only) — phones have no name in the
                 header to tap, so it leads this menu (Chris 2026-11-29). */}
             {ariveUrl && (

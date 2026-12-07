@@ -112,6 +112,17 @@ export default function BorrowerPicker({
 
   useEffect(() => { setHighlightIdx(0); }, [search, step]);
 
+  // Phones: the top bar's "Switch client" opens the menu and asks for the
+  // search straight away (Chris 2026-12-07). The menu mounts this picker in
+  // the same moment, so the request waits on window until a picker takes it.
+  useEffect(() => {
+    if (isDesktop || typeof window === 'undefined') return undefined;
+    const take = () => { if (window.__bpClientSearch) { window.__bpClientSearch = false; setIsOpen(true); } };
+    const t = setTimeout(take, 0);
+    window.addEventListener('bp:open-client-search', take);
+    return () => { clearTimeout(t); window.removeEventListener('bp:open-client-search', take); };
+  }, [isDesktop]);
+
   // Outside-click-to-close only applies to the desktop popover. The popover is
   // portaled to document.body, so containerRef.contains() alone would treat
   // every click INSIDE it as outside and close before a row's click registers

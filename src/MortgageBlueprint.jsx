@@ -4792,6 +4792,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // refresh-restore path) instead of defaulting to the newest.
  const openClient = async (entry, opts = {}) => {
   if (!entry || entry.borrowerId == null || isBorrower) return;
+  if (!isDesktop) setMobileMenuOpen(false); // a phone lands on the file, not the menu
   const b = borrowerList.find(x => x.id === entry.borrowerId) || { id: entry.borrowerId, name: entry.borrowerName, status: entry.status };
   setActiveBorrower(b);
   setActiveScenarioId(null);
@@ -12537,7 +12538,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ MY PIPELINE (LO only — per-LO Ops/Arive loans, B5) ═══ */}
 {tab === "pipeline" && isCloud && !isBorrower && (
  <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: T.textTertiary, fontFamily: FONT, fontSize: 13 }}>Loading Pipeline...</div>}>
-  <LoPipelinePanel T={T} FONT={FONT} auth={auth} isDesktop={isDesktop} blueprintTouch={blueprintTouch} onOpenFlyer={openFlyer} onOpenClient={(entry) => { setTab("overview"); openClient(entry); }}
+  <LoPipelinePanel T={T} FONT={FONT} auth={auth} isDesktop={isDesktop} blueprintTouch={blueprintTouch} clients={borrowerList} onOpenFlyer={openFlyer} onOpenClient={(entry) => { setTab("overview"); openClient(entry); }}
    importCtx={{
     // row.guid (sysGUID) is the Arive detail key; older deployed Ops rows
     // lack it — row.id then degrades to a friendly in-modal error.

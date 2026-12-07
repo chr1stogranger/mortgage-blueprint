@@ -35,7 +35,7 @@ import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
 import { fetchMyPipeline, fetchMyFlyers } from "../api.js";
 import { clientStage, STAGES } from "../lib/clientStage.js";
-import { readPipelineSort, writePipelineSort, splitByRecent, flyerKind, filterFlyers, flyerLeadsLabel } from "../lib/pipelineView.js";
+import { readPipelineSort, writePipelineSort, splitByRecent, flyerKind, filterFlyers, flyerLeadsLabel, matchClients } from "../lib/pipelineView.js";
 import PipelineImportModal from "./PipelineImportModal.jsx";
 
 // Milestone group order — mirrors the server's MY_PIPELINE_MILESTONES labels.
@@ -121,7 +121,7 @@ function agoLabel(ts) {
   return `updated ${hrs}h ago`;
 }
 
-export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, onOpenClient, onOpenFlyer, importCtx, blueprintTouch = {} }) {
+export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, onOpenClient, onOpenFlyer, importCtx, blueprintTouch = {}, clients = [] }) {
   const font = FONT_PROP || FONT;
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -219,6 +219,10 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
     ? [["Recently used", recent.used], ["No recent Blueprint activity", recent.rest]].filter(([, list]) => list.length > 0)
     : [...loanGroups, ...leadGroups];
   const visibleCount = visibleLoans.length + visibleLeads.length;
+  // A search also looks through the LO's Blueprint clients (Chris 2026-12-07:
+  // a test file with no Arive loan never showed here). Clients already on a
+  // pipeline row are left out, so a name shows once.
+  const clientHits = matchClients(clients, query, [...loans, ...leads].map((l) => l.bpClientId || importedIds[l.id]), onFlyers || !onOpenClient);
 
   const microLabel = {
     fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: 1.2,
@@ -397,7 +401,32 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
       )}
 
       {/* Empty states */}
-      {!loading && !error && data && !onFlyers && visibleCount === 0 && (
+      {/* Blueprint clients that match the search (no Arive row of their own) */}
+      {!loading && clientHits.length > 0 && (
+        <div style={{ marginBottom: 14 }}>
+          <div style={{ ...microLabel, padding: "0 4px 6px" }}>Blueprint clients · {clientHits.length}</div>
+          <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 14, overflow: "hidden" }}>
+            {clientHits.map((c, i) => (
+              <button key={c.id} type="button" onClick={() => onOpenClient({ borrowerId: c.id, borrowerName: c.name || "" })}
+                title={`Open ${c.name || "this client"} in Blueprint`}
+                style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: 48, padding: "10px 14px", background: "transparent", border: "none", borderBottom: i < clientHits.length - 1 ? `1px solid ${T.separator}` : "none", cursor: "pointer", textAlign: "left", fontFamily: font }}>
+                <Icon name="user" size={15} style={{ color: T.textTertiary, flexShrink: 0 }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.name || c.email || "Unnamed client"}</div>
+                  <div style={{ marginTop: 2, fontSize: 12, color: T.textSecondary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {[c.email || null, blueprintTouch[c.id] ? `Blueprint ${touchAgo(blueprintTouch[c.id])}` : null].filter(Boolean).join(" · ") || "No Arive file"}
+                  </div>
+                </div>
+                <span style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 10px", borderRadius: 9999, background: `${T.accent}14`, border: `1px solid ${T.accent}40`, color: T.accent, fontSize: 11, fontWeight: 700 }}>
+                  Open
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!loading && !error && data && !onFlyers && visibleCount === 0 && clientHits.length === 0 && (
         q
           ? emptyCard("search", "No matches", `Nothing in ${({ all: "your pipeline", live: "live loans", pre: "pre-approved files", leads: "leads", funded: "funded loans" })[view] || "your pipeline"} matches "${query.trim()}".`)
           : view === "leads"
