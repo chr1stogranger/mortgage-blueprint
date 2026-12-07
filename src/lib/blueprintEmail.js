@@ -63,6 +63,41 @@ export function defaultBlueprintMessage({ firstName = "" } = {}) {
   ].join("\n");
 }
 
+// ── Past clients: "your spreadsheet is now an app" (Chris 2026-12-07) ───────
+// Clients who were given a Google Sheets Blueprint get the app with this
+// wording. The loan officer reviews the Blueprint first, so "I've moved your
+// numbers into it" is true by the time it goes. The sheet stays theirs to use.
+export function pastClientSubject({ firstName = "" } = {}) {
+  return firstName ? `${firstName}, your Blueprint got an upgrade` : "Your Blueprint got an upgrade";
+}
+
+export function pastClientMessage({ firstName = "" } = {}) {
+  return [
+    firstName ? `Hi ${firstName},` : "Hi there,",
+    "",
+    "Remember the Blueprint spreadsheet I built for you? I've been turning it into a real app, and I've moved your numbers into it.",
+    "",
+    "Same idea, a lot easier to use. It works on your phone, it follows today's rates, and you can try a different price, down payment or a refinance in a few taps. We both see the same file, so if you want to talk something through we're looking at the same page.",
+    "",
+    "Your Google Sheet isn't going anywhere. If you like it, keep using it.",
+    "",
+    "I'm really excited about this one and I hope you are too. Take a look and tell me what you think. And if anything has changed on your end, like a move, a refinance question or a friend who's buying, just reply here.",
+  ].join("\n");
+}
+
+/** The two wordings the composer offers. "past" is the announcement above. */
+export const EMAIL_WORDINGS = [
+  { key: "new", label: "New client" },
+  { key: "past", label: "Past client" },
+];
+
+/** Subject and built-in message for a wording. */
+export function wordingDefaults(kind, { firstName = "", isRefi = false } = {}) {
+  return kind === "past"
+    ? { subject: pastClientSubject({ firstName }), message: pastClientMessage({ firstName }) }
+    : { subject: defaultBlueprintSubject({ firstName, isRefi }), message: defaultBlueprintMessage({ firstName }) };
+}
+
 /** The sign-in line. One address is named; with several, each uses their own. */
 export function signInLine(signInEmails = []) {
   const list = (signInEmails || []).filter(Boolean);
@@ -164,24 +199,26 @@ export function buildBlueprintMailto({ to = [], subject, cc = [], bcc, ...rest }
 // Saved with the client's first name swapped for {first}, so one template
 // serves every client.
 const TPL_KEY = "bp_share_email_tpl";
+// Each wording keeps its own saved default ("past" = the past-client one).
+const tplKey = (kind) => (kind === "past" ? `${TPL_KEY}_past` : TPL_KEY);
 
-export function loadEmailTemplate() {
+export function loadEmailTemplate(kind = "new") {
   try {
-    const t = JSON.parse(localStorage.getItem(TPL_KEY) || "null");
+    const t = JSON.parse(localStorage.getItem(tplKey(kind)) || "null");
     return t && typeof t.message === "string" && t.message.trim() ? t : null;
   } catch { return null; }
 }
 
-export function saveEmailTemplate({ message, buttonLabel, firstName = "" }) {
+export function saveEmailTemplate({ message, buttonLabel, firstName = "", kind = "new" }) {
   const name = String(firstName || "").trim();
   const re = name ? new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g") : null;
   const tpl = { message: re ? String(message).replace(re, "{first}") : String(message), buttonLabel: String(buttonLabel || "").trim() };
-  try { localStorage.setItem(TPL_KEY, JSON.stringify(tpl)); } catch { /* private mode */ }
+  try { localStorage.setItem(tplKey(kind), JSON.stringify(tpl)); } catch { /* private mode */ }
   return tpl;
 }
 
-export function clearEmailTemplate() {
-  try { localStorage.removeItem(TPL_KEY); } catch { /* private mode */ }
+export function clearEmailTemplate(kind = "new") {
+  try { localStorage.removeItem(tplKey(kind)); } catch { /* private mode */ }
 }
 
 export function fillEmailTemplate(tpl, { firstName = "" } = {}) {

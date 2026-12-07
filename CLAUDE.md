@@ -1167,6 +1167,16 @@
   `lib/refiEmail.js`). No window opens from this tab. People with access and
   the folded permissions sit below. Without Gmail or Outlook it falls back to
   the plain buttons.
+- **Two wordings in the live-Blueprint composer (Chris 2026-12-07):** a
+  "Wording" switch, New client | Past client. Past client is the announcement
+  for clients who were given a Google Sheets Blueprint (`pastClientMessage` /
+  `pastClientSubject` in `lib/blueprintEmail.js`): the app is new, their
+  numbers are in it, the sheet is still theirs to use. Each wording keeps its
+  own saved default on the device (`bp_share_email_tpl`, `_past`). The pick is
+  never remembered: the past-client email in front of a new lead would read
+  badly. No loan numbers in it either. Every send from the composer passes
+  `log.borrowerId` and `log.kind` (`invite` / `past_client`) so Ops can stamp
+  the client and show it in the Leads tab's Invite column.
 - **LO identity + email signature flow from Ops on every load** (marketing
   profile → roster → Signature Studio via `?_route=signatures`). Settings →
   Your profile shows them read-only with Edit in Ops; only the 1003 link,

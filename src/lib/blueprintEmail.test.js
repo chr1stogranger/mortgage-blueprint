@@ -84,3 +84,23 @@ describe("saved wording", () => {
     expect(fillEmailTemplate({ message: "Hi {first}," }, {}).message).toBe("Hi there,");
   });
 });
+
+describe("past-client wording", () => {
+  it("greets by first name and keeps the spreadsheet", async () => {
+    const { pastClientMessage, pastClientSubject, wordingDefaults } = await import("./blueprintEmail.js");
+    const msg = pastClientMessage({ firstName: "Dana" });
+    expect(msg.startsWith("Hi Dana,")).toBe(true);
+    expect(msg).toContain("Your Google Sheet isn't going anywhere");
+    expect(pastClientSubject({ firstName: "Dana" })).toBe("Dana, your Blueprint got an upgrade");
+    expect(pastClientSubject()).toBe("Your Blueprint got an upgrade");
+    expect(wordingDefaults("past", { firstName: "Dana" }).message).toBe(msg);
+    expect(wordingDefaults("new", { firstName: "Dana", isRefi: true }).subject).toBe("Dana, your Refinance Blueprint is ready");
+  });
+
+  it("carries no loan numbers and no long dashes", async () => {
+    const { pastClientMessage } = await import("./blueprintEmail.js");
+    const msg = pastClientMessage({ firstName: "Dana" });
+    expect(/[$%]|\d{3}/.test(msg)).toBe(false);
+    expect(/[–—]/.test(msg)).toBe(false);
+  });
+});
