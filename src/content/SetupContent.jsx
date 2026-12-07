@@ -967,6 +967,23 @@ export default function SetupContent(props) {
      </div>
     </div>
   </>);
+  // VA Residual Income: VA loans only; on by default, No hides it (2026-09-13).
+  // It sits at the foot of whichever column is shorter.
+  const vaRow = loanType === "VA" ? (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", borderTop: `1px solid ${T.separator}`, transition: "background 0.2s" }}>
+     <div>
+      <div style={{ fontSize: 12, fontWeight: 600, color: T.text }}>VA Residual Income?</div>
+      <div style={{ fontSize: 10, color: T.textTertiary, marginTop: 1 }}>Balance available for family support vs the VA regional table</div>
+     </div>
+     <YesNoSeg
+      T={T}
+      value={showVaResidual !== false}
+      onYes={() => { setShowVaResidual(true); }}
+      onNo={() => { setShowVaResidual(false); }}
+     />
+    </div>
+  ) : null;
+  const prop19Row = propertyState === "California" && !isRefi;
   // Modules — full-width toggles with descriptions. Purchase only.
   const modulesCard = !isRefi && (
    <div data-field="modules" className={isPulse("modules")} style={{ marginTop: isDesktop || modulesOnly ? 0 : 10, background: T.card, borderRadius: 14, border: `1px solid ${T.separator}`, overflow: "hidden", transition: "all 0.3s", ...(modulesOnly ? {} : isDesktop ? { flex: 1, display: "flex", flexDirection: "column" } : {}) }}>
@@ -975,11 +992,18 @@ export default function SetupContent(props) {
         full-width row doesn't strand the Yes/No far from its label. */}
     {/* marginTop -1 tucks the first rows' borderTop under the card edge
         (no "Modules" title above them here). */}
+    {/* Two columns, each read top to bottom (Chris 2026-12-07). Left is
+        about the buyer and what they own: first home, other properties,
+        selling, Prop 19. Right is the analysis to add: rent vs buy, the down
+        payment, rate and points, investor numbers. A phone stacks left over
+        right, so the order holds. */}
     <div style={modulesOnly ? { marginTop: -1, ...(isDesktop ? { display: "grid", gridTemplateColumns: "1fr 1fr", columnGap: 24 } : {}) } : {}}>
+    <div>
     {/* First-Time Homebuyer — Yes/No (purchase only). Yes answers No to
-        "Own other properties?" and "Selling a home too?" (Chris 2026-11-29):
-        a first-time buyer owns nothing to list or sell. Either can still be
-        flipped back by hand. */}
+        "Own other properties?", "Selling a home too?" and "California Prop
+        19?", and a Yes to any of those answers No here (Chris 2026-12-07): a
+        first-time buyer owns nothing to list, sell or carry a tax base from.
+        The rule is lib/firstHome.js, applied by the shell's setters. */}
     {!isRefi && (
     <div data-field="fthb" className={isPulse("fthb")} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", borderTop: `1px solid ${T.separator}`, transition: "background 0.2s" }}>
      <div>
@@ -991,7 +1015,7 @@ export default function SetupContent(props) {
      <YesNoSeg
       T={T}
       value={firstTimeBuyer}
-      onYes={() => { setFirstTimeBuyer(true); setOwnsProperties(false); setHasSellProperty(false); markTouched("fthb"); }}
+      onYes={() => { setFirstTimeBuyer(true); markTouched("fthb"); }}
       onNo={() => { setFirstTimeBuyer(false); markTouched("fthb"); }}
      />
     </div>
@@ -1024,21 +1048,24 @@ export default function SetupContent(props) {
      />
     </div>
     )}
-    {/* Investment Analysis */}
-    {!isRefi && (
+    {/* California Prop 19 Transfer — CA purchases only */}
+    {propertyState === "California" && !isRefi && (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", borderTop: `1px solid ${T.separator}`, transition: "background 0.2s" }}>
      <div>
-      <div style={{ fontSize: 12, fontWeight: 600, color: T.text }}>Run the investor numbers?</div>
-      <div style={{ fontSize: 10, color: T.textTertiary, marginTop: 1 }}>Adds cash flow, cap rate and ROI</div>
+      <div style={{ fontSize: 12, fontWeight: 600, color: T.text }}>California Prop 19?</div>
+      <div style={{ fontSize: 10, color: T.textTertiary, marginTop: 1 }}>Transfer your property tax base (55+, disabled, or disaster)</div>
      </div>
      <YesNoSeg
       T={T}
-      value={showInvestor}
-      onYes={() => { setShowInvestor(true); }}
-      onNo={() => { setShowInvestor(false); }}
+      value={showProp19}
+      onYes={() => { setShowProp19(true); }}
+      onNo={() => { setShowProp19(false); }}
      />
     </div>
     )}
+    {!prop19Row && vaRow}
+    </div>
+    <div>
     {/* Buy vs Rent — NEW MODULE */}
     {!isRefi && (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", borderTop: `1px solid ${T.separator}`, transition: "background 0.2s" }}>
@@ -1082,36 +1109,23 @@ export default function SetupContent(props) {
       onNo={() => { setShowRateLadder(false); }}
      />
     </div>
-    {/* VA Residual Income — VA loans only; on by default, No hides it (2026-09-13) */}
-    {loanType === "VA" && (
+    {/* Investment Analysis */}
+    {!isRefi && (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", borderTop: `1px solid ${T.separator}`, transition: "background 0.2s" }}>
      <div>
-      <div style={{ fontSize: 12, fontWeight: 600, color: T.text }}>VA Residual Income?</div>
-      <div style={{ fontSize: 10, color: T.textTertiary, marginTop: 1 }}>Balance available for family support vs the VA regional table</div>
+      <div style={{ fontSize: 12, fontWeight: 600, color: T.text }}>Run the investor numbers?</div>
+      <div style={{ fontSize: 10, color: T.textTertiary, marginTop: 1 }}>Adds cash flow, cap rate and ROI</div>
      </div>
      <YesNoSeg
       T={T}
-      value={showVaResidual !== false}
-      onYes={() => { setShowVaResidual(true); }}
-      onNo={() => { setShowVaResidual(false); }}
+      value={showInvestor}
+      onYes={() => { setShowInvestor(true); }}
+      onNo={() => { setShowInvestor(false); }}
      />
     </div>
     )}
-    {/* California Prop 19 Transfer — CA purchases only */}
-    {propertyState === "California" && !isRefi && (
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", borderTop: `1px solid ${T.separator}`, transition: "background 0.2s" }}>
-     <div>
-      <div style={{ fontSize: 12, fontWeight: 600, color: T.text }}>California Prop 19?</div>
-      <div style={{ fontSize: 10, color: T.textTertiary, marginTop: 1 }}>Transfer your property tax base (55+, disabled, or disaster)</div>
-     </div>
-     <YesNoSeg
-      T={T}
-      value={showProp19}
-      onYes={() => { setShowProp19(true); }}
-      onNo={() => { setShowProp19(false); }}
-     />
+    {prop19Row && vaRow}
     </div>
-    )}
     </div>{/* end toggle grid */}
     <div style={{ padding: "4px 14px 12px" }}>
      <ClusterContinue stepId="modules" />

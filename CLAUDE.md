@@ -1488,3 +1488,18 @@ Work that no user would notice (refactors, fixes that restore the described beha
   "Confirm with your CPA" pulled out on the right. It was small orange type at
   the very bottom only. The assumptions (W2 income, no AMT, tax years) are a
   second, quiet note under the hero.
+
+## Add to this Blueprint: order, and the first-home rule (Chris 2026-12-07)
+- Two columns, each read top to bottom (a phone stacks left over right).
+  Left is the buyer and what they own: Buying your first home, Own other
+  properties, Selling a home too, California Prop 19. Right is the analysis
+  to add: Compare renting vs buying, Down payment or keep it invested, Rate &
+  Points Breakeven, Run the investor numbers. VA Residual Income sits at the
+  foot of whichever column is shorter.
+- **A first home excludes owning, selling and Prop 19, both ways.** Yes to
+  first home answers No to the other three; Yes to any of those answers No
+  to first home. A No changes nothing else. One rule, `src/lib/firstHome.js`,
+  applied by `pickHomeAnswer` in `MortgageBlueprint.jsx`: every component
+  gets the pick handlers in place of the raw setters, so "Do you own any
+  properties?" in Debts, the REO tab's sell picker and an import that brings
+  in REO rows follow it too. Loading a saved scenario does not run the rule.
