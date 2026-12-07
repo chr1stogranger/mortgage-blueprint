@@ -15,6 +15,7 @@ import {
   incomeMethodOf, ytdMonthsOf, incomeRowDecline, incomeRowMethods, incomeRowMonthly,
   rawIncomeMethods, ytdAverageMonths, incomeRowYearsUsed, lumpSumPaid,
 } from "../lib/finance.js";
+import { RSU_VEST_OPTIONS, RSU_YEARS_LEFT, rsuYearsLabel, rsuTag, rsuCheck } from "../lib/rsuVesting.js";
 
 
 const FREQ_OPTIONS = [
@@ -225,6 +226,12 @@ function tenureLabel(start, end) {
  * engine is using. `warn` marks declining income.
  */
 function countedAs(inc) {
+  const base = countedAsBase(inc);
+  const tag = inc.payType === "RSU" ? rsuTag(inc) : "";
+  return tag ? { ...base, text: `${base.text} · ${tag}` } : base;
+}
+
+function countedAsBase(inc) {
   if (moOverrideOf(inc) !== null) return { text: "set by hand" };
   const method = incomeMethodOf(inc);
   if (method === "Amount") {
@@ -458,6 +465,40 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
             : (lump ? "The pay period end date on the most recent paystub." : "Add the pay period end date so the year-to-date pace is right. Without it, year-to-date is read as running through this month.")}
         </span>
       </div>
+
+      {inc.payType === "RSU" && (() => {
+        // Two questions that decide whether stock vesting can be used and
+        // with which investor (Chris 2026-12-06). Rules in lib/rsuVesting.js.
+        const pill = (on, onClick, text, aria) => (
+          <button key={text} type="button" onClick={onClick} aria-pressed={on} aria-label={aria}
+            style={{
+              padding: "5px 12px", borderRadius: 9999, fontSize: 12, fontWeight: 600, fontFamily: FONT, cursor: "pointer",
+              border: `1px solid ${on ? ACCENT : T.inputBorder}`, background: on ? `${ACCENT}14` : T.inputBg,
+              color: on ? ACCENT : T.textSecondary, whiteSpace: "nowrap",
+            }}>{text}</button>
+        );
+        const check = rsuCheck(inc);
+        const toneColor = check && (check.tone === "warn" ? T.orange : check.tone === "ok" ? T.green : T.blue);
+        return (
+          <div style={{ marginBottom: 14 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: isDesktop ? 24 : 12 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                <span style={{ ...lbl, marginRight: 4, flexBasis: isDesktop ? "auto" : "100%" }}>How it vests</span>
+                {RSU_VEST_OPTIONS.map(o => pill(inc.rsuVest === o.value,
+                  () => updateIncome(inc.id, "rsuVest", inc.rsuVest === o.value ? "" : o.value), o.label, `Vests: ${o.label}`))}
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                <span style={{ ...lbl, marginRight: 4, flexBasis: isDesktop ? "auto" : "100%" }}>Vesting left</span>
+                {RSU_YEARS_LEFT.map(n => pill(Number(inc.rsuYearsLeft) === n,
+                  () => updateIncome(inc.id, "rsuYearsLeft", Number(inc.rsuYearsLeft) === n ? 0 : n), rsuYearsLabel(n), `Vesting left: ${rsuYearsLabel(n)}`))}
+              </div>
+            </div>
+            {check && Note && (
+              <Note label={check.label} color={toneColor} style={{ marginTop: 10, marginBottom: 0 }}>{check.text}</Note>
+            )}
+          </div>
+        );
+      })()}
 
       <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "minmax(0, 1fr) 330px" : "minmax(0, 1fr)", gap: isDesktop ? 28 : 16, alignItems: "start" }}>
         <div style={{ display: "grid", gap: isDesktop ? 9 : 12 }}>

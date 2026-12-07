@@ -696,6 +696,15 @@
   too much weight. `rawIncomeMethods` / `ytdAverageMonths` in `finance.js`; a
   once-a-year bonus counts as 12 months. The panel's math line shows the same
   division.
+- **Stock vesting (RSU) asks two questions (Chris 2026-12-06):** how it
+  vests (Time-based | Performance-based, `rsuVest`) and how many years the
+  vesting schedule runs (1 / 2 / 3 / 4+, `rsuYearsLeft`), as pills at the top
+  of the RSU row's averaging panel. Neither changes the figure; they put a
+  Note under the pills (`rsuCheck` in `src/lib/rsuVesting.js`, Fannie Mae
+  B3-3.3-07 as of 2026-10-07: a one-time time-based grant needs 3 years of
+  scheduled vesting; performance-based wants 2 years of history) and ride on
+  the employer row's "counted as" line. Jumbo investors set their own rules:
+  the note says to check theirs and never states one as if it were theirs.
 - **Most recent paystub date** (`ytdThru` on each row, one date per employer):
   year-to-date pay is annualized over January 1 to that date (`ytdMonthsOf`).
   With no date it falls back to the current month number. The same date is
