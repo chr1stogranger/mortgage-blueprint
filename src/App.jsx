@@ -312,7 +312,7 @@ function App() {
 
   // ── Borrower mode: authenticated, load full calculator ──────────────────
   if (borrowerContext) {
-    const { scenarios, shareToken: st, account, borrower, sessionToken, accessLevel } = borrowerContext;
+    const { scenarios, shareToken: st, account, borrower, sessionToken, accessLevel, guestLevel } = borrowerContext;
 
     // Every scenario the LO hasn't hidden arrives here (Ops filters hidden,
     // oldest first). Open ?scenario=<id> when it's one of them, else the first;
@@ -336,6 +336,9 @@ function App() {
           borrower: borrower || {},
           account: account || {},
           accessLevel: accessLevel || 'can_adjust',
+          // This person's own level on the guest list: full | view | realtor
+          // (lib/guestLevels.js). Ops decides it and strips the data to match.
+          guestLevel: guestLevel || 'full',
           scenarios: list,
         }}
       />

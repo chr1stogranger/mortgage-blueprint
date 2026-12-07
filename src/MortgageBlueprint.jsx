@@ -75,6 +75,7 @@ import DownPaymentOptimizer from "./components/DownPaymentOptimizer.jsx";
 import { normalizeReserveReq, otherFinancedHomes, reservesRequired } from "./lib/reserves.js";
 import { FLIP, isFlip, FLIP_MIN_FICO, normalizeFlip, flipSizing, flipInterest, flipCash, flipExit } from "./lib/flip.js";
 import { nextNewKeys, seenKey, NEW_SETTLE_MS } from "./lib/newTabs.js";
+import { guestFlags, realtorHidesSection, realtorHidesTab } from "./lib/guestLevels.js";
 import { firstHomeRule } from "./lib/firstHome.js";
 import { useHomeInsurance } from "./lib/useHomeInsurance.js";
 import { useTaxBill } from "./lib/useTaxBill.js";
@@ -1267,6 +1268,14 @@ const GUIDE_KEY_STEP = {
 export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // ── Borrower mode detection ──
  const isBorrower = !!borrowerMode?.enabled;
+ // This person's level on the guest list (lib/guestLevels.js, Chris
+ // 2026-12-07). Below full the page is read-only and fed by Ops alone; a
+ // realtor's page also holds no income, assets, debts or credit, because Ops
+ // never sends them.
+ // `/?guest=realtor` on the dev server previews a realtor's page without a
+ // share link (sections and tabs only: the data is whatever is open).
+ const guest = guestFlags(isBorrower ? borrowerMode?.guestLevel
+  : (import.meta.env.DEV && typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("guest") : null) || "full");
 
  // ── Auth context (from BlueprintAuth wrapper — unused in borrower mode) ──
  const rawAuth = useBlueprintAuth(); // Always called (React hook rules)
@@ -1397,6 +1406,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const scenarioReadOnly = isBorrower && (
   activeRow?.borrower_visibility === 'view_only'
   || borrowerMode.accessLevel === 'view_only'
+  || guest.restricted
   || !!(activeScenarioId && serverSaidReadOnly[activeScenarioId])
  );
  // Every scenario hidden mid-session → "still building" empty state.
@@ -3421,7 +3431,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      setBorrowerScenarios(prev => prev.map(s => s.id === outgoingId ? { ...s, state_data: outgoing } : s));
     }
    }
-   let row = await fetchScenarioRow(id, borrowerMode.borrower?.id).catch(() => null);
+   // A view-only guest or a realtor cannot read the row itself (row security,
+   // migration 032): theirs comes from Ops, already cut to their level.
+   let row = guest.restricted
+    ? ((await fetchSharedData(borrowerMode.shareToken).catch(() => null))?.scenarios?.find(x => x.id === id) || null)
+    : await fetchScenarioRow(id, borrowerMode.borrower?.id).catch(() => null);
    if (!row?.state_data) {
     const cached = (borrowerScenariosRef.current || []).find(s => s.id === id);
     if (cached?.state_data) row = { ...cached, ...(row || {}), state_data: cached.state_data };
@@ -3451,7 +3465,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Rename / delete work on any scenario the LO left editable, the LO's too;
  // view-only ones stay protected (Ops enforces the same), and a deleted one
  // is kept as a version (migration 024). A view-only LINK can't create.
- const borrowerCanManageRow = (row) => !!row && (row.borrower_visibility || 'editable') === 'editable';
+ const borrowerCanManageRow = (row) => !!row && !guest.restricted && (row.borrower_visibility || 'editable') === 'editable';
  const borrowerCanCreate = isBorrower && borrowerMode.accessLevel !== 'view_only';
  const borrowerCreateScenario = async (name, stateData, type) => {
   if (!borrowerCanCreate || !borrowerMode.shareToken || !stateData) return null;
@@ -3929,6 +3943,20 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (!Array.isArray(shared?.scenarios)) return null;
   const fresh = shared.scenarios;
   const prev = borrowerScenariosRef.current || [];
+  // A view-only guest or a realtor gets no realtime row, so this refresh is
+  // also how new numbers reach them: reload the open scenario when its row
+  // was saved since the copy on screen.
+  if (guest.restricted) {
+   const openId = borrowerActiveIdRef.current;
+   const now = fresh.find(x => x.id === openId);
+   const was = prev.find(x => x.id === openId);
+   if (now?.state_data && was && now.updated_at && now.updated_at !== was.updated_at && !borrowerSwitchingRef.current) {
+    borrowerScenariosRef.current = fresh;
+    setBorrowerScenarios(fresh);
+    loadStateRef.current(now.state_data);
+    return fresh;
+   }
+  }
   if (borrowerListSig(fresh) === borrowerListSig(prev)) return fresh;
   const byId = new Map(prev.map(x => [x.id, x]));
   const merged = fresh.map(x => {
@@ -3967,7 +3995,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   }) : { unsubscribe: () => {} };
   const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
   document.addEventListener("visibilitychange", onVisible);
-  const iv = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 60000);
+  const iv = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, guest.restricted ? 20000 : 60000);
   return () => { dead = true; clearTimeout(timer); clearInterval(iv); sub.unsubscribe(); document.removeEventListener("visibilitychange", onVisible); };
  }, [isBorrower, borrowerMode?.shareToken, borrowerMode?.borrower?.id]);
 
@@ -6245,7 +6273,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   try { const w = parseInt(localStorage.getItem(SIDE_PANEL_W_KEY), 10); if (w >= SIDE_PANEL_MIN_W && w <= SIDE_PANEL_MAX_W) return w; } catch { /* ignore */ }
   return 420;
  });
- const sideAllowed = appMode === "blueprint" && !EMBED;
+ // Not for a realtor: the cards are mostly income, assets and the loan notes.
+ const sideAllowed = appMode === "blueprint" && !EMBED && !guest.realtor;
  const sideShown = sideOpen && sideAllowed && !taxPanelShown && !(isRefi && refiPreviewOpen && isDesktop && loanType !== "HELOC");
  const openSideNotes = () => { setSideOpen(true); setTaxPanelOpen(false); setRefiPreviewOpen(false); try { localStorage.setItem('bp_side_notes_open', '1'); } catch { /* ignore */ } };
  // A link elsewhere that opens the panel at one card (Insurance's "Insurance
@@ -10437,8 +10466,15 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // Settings is now visible to borrowers too (2026-05-12, per Christo: "i want
   // them all to have the same view"). Multi-client BorrowerPicker remains
   // broker-only via the gate inside UnifiedHeader.jsx line 337.
-  ["settings","Settings"]];
+  ["settings","Settings"]]
+  // A realtor's page has no qualifying side (lib/guestLevels.js).
+  .filter(([k]) => !(guest.realtor && realtorHidesTab(k)));
  const visibleTabs = TABS.map(([k]) => k).filter(k => isTabUnlocked(k));
+ // Folded tabs stay routable (deep links, a presenter's tab): never for a realtor.
+ useEffect(() => {
+  if (guest.realtor && realtorHidesTab(tab)) setTab("overview");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [guest.realtor, tab]);
  // ═══ "ON THIS PAGE" SECTION INDEX (Standard-mode sidebar table of contents) ═══
  // Mirrors the section ORDER + visibility conditions in OverviewTab.jsx. Each
  // `id` matches a <CollapsibleSection id="..."> rendered there, so a click can
@@ -10473,7 +10509,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   ...((showRentVsBuy && !isRefi && calc.qualMethod !== "flip") ? [{ id: "overview-rentvbuy", label: "Rent vs Buy" }] : []),
   ...(showInvestor ? [{ id: "overview-investor", label: "Investor" }] : []),
   ...((showProp19 && propertyState === "California" && !isRefi) ? [{ id: "overview-prop19", label: "Prop 19" }] : []),
- ];
+ ].filter((x) => !(guest.realtor && realtorHidesSection(x.id)));
  const moreSheetTabs = TABS.filter(([k]) => !BAR_TAB_KEYS.includes(k) && k !== "workspace");
  // ═══ NEW on an add-on tab that just appeared (Chris 2026-12-04) ═══
  // Picking Fix & Flip adds Flip Deal, a refinance adds Refi Summary, and so
@@ -11898,6 +11934,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        while keeping the brand + scenario name + qualification chips visible. */}
   {appMode === "blueprint" && (
    <UnifiedHeader
+    hideQual={guest.realtor}
     salesPrice={salesPrice} calc={calc} creditScore={creditScore}
     downPct={downPct} loanType={loanType} isRefi={isRefi}
     hoa={hoa} includeEscrow={includeEscrow}
@@ -12527,10 +12564,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        note under the header, in the shared Note style. */}
    {scenarioReadOnly && !borrowerListEmpty && (
     <div style={{ padding: isDesktop ? "0 32px" : "0 20px", maxWidth: isDesktop ? "min(1600px, 92vw)" : "none", margin: isDesktop ? "0 auto 8px" : "0 0 8px" }}>
-     <Note label="Scenario · locked" strong style={{ marginTop: 8 }}>
+     <Note label={guest.realtor ? "Realtor view · read only" : guest.restricted ? "View only" : "Scenario · locked"} strong style={{ marginTop: 8 }}>
       <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
        <span style={{ display: "flex", flexShrink: 0, color: T.textSecondary }}><Icon name="lock" size={14} /></span>
-       <span>View only. Your loan officer has locked this scenario.</span>
+       <span>{guest.realtor
+        ? "You're seeing the home and the loan: price, down payment, payment, costs and cash to close. Income, assets, debts and credit aren't part of this view."
+        : guest.restricted
+         ? "You can see this Blueprint but not change it. New numbers show up here within about 20 seconds."
+         : "View only. Your loan officer has locked this scenario."}</span>
       </span>
      </Note>
     </div>
@@ -12874,7 +12915,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        <button onClick={handleSaveScenarioPdf} style={pill(false)}><Icon name="download" size={14} />Download PDF</button>
       </div>
      </Card>
-     {isBorrower && borrowerMode?.shareToken && <ShareAccessCard T={T} Card={Card} isBorrower borrowerId={borrowerMode?.borrower?.id} shareToken={borrowerMode.shareToken} />}
+     {isBorrower && !guest.restricted && borrowerMode?.shareToken && <ShareAccessCard T={T} Card={Card} isBorrower borrowerId={borrowerMode?.borrower?.id} shareToken={borrowerMode.shareToken} />}
     </div>
    </div>
    {loanOfficer && (
@@ -13038,6 +13079,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {tab === "overview" && (
  <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: T.textTertiary }}>Loading Overview...</div>}>
   <OverviewTab {...{
+   /* Sections a realtor's page leaves out (lib/guestLevels.js) */
+   hideSection: guest.realtor ? realtorHidesSection : null,
    /* Core */
    T, isDesktop, darkMode, calc, fmt, fmt2, pct, paySegs, changedFields, loanNumber,
    onOpenApp: openApp, ppSeen,
