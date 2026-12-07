@@ -106,6 +106,7 @@ export default function OverviewTab(props) {
     ownsProperties, setOwnsProperties,
     showProp19, prop19,
     showRateLadder, vaResidualOn, vaEligOn,
+    downOptOn, renderDownOptSection,
     salesPrice, creditScore, refiCurrentBalance, isTabFieldsComplete,
     blueprintLoaded, activeScenarioId, shareLabel,
   } = props;
@@ -653,6 +654,18 @@ export default function OverviewTab(props) {
         <AmortContent {...props} />
       </CollapsibleSection>
       </>}
+
+      {/* Down Payment Optimizer (Chris 2026-12-06): put it down, or keep it
+          invested. Purchases; turned on from Add to this Blueprint or the
+          link under the price card. */}
+      {downOptOn && !isRefi && !flipLoan && renderDownOptSection && (
+        <>
+          <SectionDivider T={T} />
+          <CollapsibleSection compact={!isDesktop} title="Down Payment Optimizer" T={T} id="overview-downopt" heroStyle={true} subtitle="Put it down, or keep it invested">
+            {renderDownOptSection()}
+          </CollapsibleSection>
+        </>
+      )}
 
       {/* ═══════════════════════════════════════
           SECTION 11: RENT VS BUY (conditional)

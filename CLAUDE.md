@@ -1195,6 +1195,16 @@
   (a card drawn only once there is income) must use `useShown`: it holds the
   element in state. `useSeen` in `lib/useTween.js` only looks once, at mount.
 
+## Down Payment Optimizer (Chris 2026-12-06)
+- "How much should I put down, against keeping the money working in the market?" An Overview section after Equity (`overview-downopt`, purchases on Conventional or Jumbo with one loan), picked from two rounds of mockups (`.claude/mockups/down-payment-optimizer-combined.html`: Chris wanted all three layouts open at once, not one of them). Turned on from Add to this Blueprint, or the quiet link under the price card ("Is 20% the right amount to put down?").
+- **One engine, `src/lib/downPayment.js`** (pinned in `downPayment.test.js`); `components/DownPaymentOptimizer.jsx` only draws what `downOptView` returns. Two down payments on the same home: both paths start with the same cash (the larger down payment) and spend the same each month (the dearer payment), so the lower payment invests the difference. Never drop that rule: without it the comparison is rigged toward less down. The score is home equity plus investments after tax.
+- **The headline is the break-even market return**, which needs no forecast. The dollar figures (who is ahead, the chart, the ladder's bars) wait until someone picks a market return: it has no default. With no PMI and no tax the break-even is the loan's own rate, which is the test that pins the math.
+- **Views, not copies:** each down payment gets this Blueprint's own PMI (chart overrides, then the rate card; the Blueprint's own row keeps the rate its payment shows), the Tax Savings engine year by year (`calc.taxSavingsFor`: SALT cap, standard deduction, the $750,000 interest limit), long-term gains tax on the investments at the end (`calc.gainTaxFor`), DTI and the county loan limits for the row tags. Appreciation is the scenario's own `appreciationRate`, the one Equity uses. No income on file: taxes are left out and a note says so.
+- **Appreciation only moves the answer through PMI:** the home gains the same on both paths. PMI comes off at 78% of the price, or on a new value at 75% after two years and 80% after five (the rules in `miRemoval.js`).
+- Stored on the scenario as `downOpt` (`normalizeDownOpt`): on, market return, timeframe, the down payment compared, and a rate typed for a row (that row only; the Blueprint's own row always uses the scenario's rate). A follower sees what the presenter set. Apply sets the down payment (and a typed rate) and lets go of a held loan amount.
+- Tapping a ladder row changes what the whole section compares with the Blueprint's own down payment. The assumptions note and "An illustration, not investment advice" stay on the page: Chris is a loan officer, not an investment adviser.
+- Not built: FHA / VA against conventional, a reserves check per row, using the cash to pay off other debts, a refinance or recast later, bad years in the market.
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;

@@ -1054,6 +1054,21 @@ export default function SetupContent(props) {
      />
     </div>
     )}
+    {/* Down Payment Optimizer: purchases (2026-12-06) */}
+    {!isRefi && props.setDownOptOn && (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", borderTop: `1px solid ${T.separator}`, transition: "background 0.2s" }}>
+     <div>
+      <div style={{ fontSize: 12, fontWeight: 600, color: T.text }}>Down payment, or keep it invested?</div>
+      <div style={{ fontSize: 10, color: T.textTertiary, marginTop: 1 }}>Adds the Down Payment Optimizer</div>
+     </div>
+     <YesNoSeg
+      T={T}
+      value={!!props.downOptOn}
+      onYes={() => { props.setDownOptOn(true); }}
+      onNo={() => { props.setDownOptOn(false); }}
+     />
+    </div>
+    )}
     {/* Rate & Points Breakeven — any loan, purchase or refi (2026-09-11) */}
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", borderTop: `1px solid ${T.separator}`, transition: "background 0.2s" }}>
      <div>
