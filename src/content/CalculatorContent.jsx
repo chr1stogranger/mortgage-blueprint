@@ -1313,14 +1313,6 @@ export default function CalculatorContent(props) {
        <PricePointPriceCheck T={T} zip={propertyZip} city={city} price={salesPrice} audience={props.priceCheckOk} style={{ marginTop: 8 }}
         onPlay={(preset) => props.onOpenApp("pricepoint", "free", preset)} />
       )}
-      {/* The way into the Down Payment Optimizer (Chris 2026-12-06): a quiet
-          line under the price card. The shell decides when it applies. */}
-      {props.onDownOpt && !props.loanStructureOnly && salesPrice > 0 && (
-       <button type="button" onClick={props.onDownOpt} data-field="calc-downopt-link"
-        style={{ display: "block", marginTop: 8, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left", fontSize: 12.5, fontWeight: 600, lineHeight: 1.4, fontFamily: FONT, color: T.blue }}>
-        Is {parseFloat(Number(downPct).toFixed(2))}% the right amount to put down?
-       </button>
-      )}
       </>)}
      </Card>
     </div>
