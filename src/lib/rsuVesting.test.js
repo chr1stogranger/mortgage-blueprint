@@ -21,8 +21,19 @@ describe("RSU vesting questions", () => {
   it("performance-based talks history, not continuance", () => {
     expect(rsuCheck({ rsuVest: "performance", rsuYearsLeft: 1 }).text).toMatch(/2 years of history/);
   });
+  it("a recurring time-based grant needs no future vesting shown", () => {
+    const c = rsuCheck({ rsuVest: "time", rsuGrant: "recurring", rsuYearsLeft: 1 });
+    expect(c.tone).toBe("ok");
+    expect(c.label).toBe("RSU · recurring");
+  });
+  it("a one-time grant under 3 years warns without the recurring aside", () => {
+    const c = rsuCheck({ rsuVest: "time", rsuGrant: "one-time", rsuYearsLeft: 2 });
+    expect(c.tone).toBe("warn");
+    expect(c.text).not.toMatch(/renews every year/);
+  });
   it("tags the employer row", () => {
     expect(rsuTag({ rsuVest: "time", rsuYearsLeft: 4 })).toBe("time-based · 4+ yrs left");
+    expect(rsuTag({ rsuVest: "time", rsuGrant: "one-time", rsuYearsLeft: 3 })).toBe("time-based · one-time · 3 yrs left");
     expect(rsuTag({})).toBe("");
     expect(rsuYearsLabel(1)).toBe("1 yr");
   });

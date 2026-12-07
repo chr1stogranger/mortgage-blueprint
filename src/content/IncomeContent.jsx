@@ -15,7 +15,7 @@ import {
   incomeMethodOf, ytdMonthsOf, incomeRowDecline, incomeRowMethods, incomeRowMonthly,
   rawIncomeMethods, ytdAverageMonths, incomeRowYearsUsed, lumpSumPaid,
 } from "../lib/finance.js";
-import { RSU_VEST_OPTIONS, RSU_YEARS_LEFT, rsuYearsLabel, rsuTag, rsuCheck } from "../lib/rsuVesting.js";
+import { RSU_VEST_OPTIONS, RSU_GRANT_OPTIONS, RSU_YEARS_LEFT, rsuYearsLabel, rsuTag, rsuCheck } from "../lib/rsuVesting.js";
 
 
 const FREQ_OPTIONS = [
@@ -486,6 +486,11 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
                 <span style={{ ...lbl, marginRight: 4, flexBasis: isDesktop ? "auto" : "100%" }}>How it vests</span>
                 {RSU_VEST_OPTIONS.map(o => pill(inc.rsuVest === o.value,
                   () => updateIncome(inc.id, "rsuVest", inc.rsuVest === o.value ? "" : o.value), o.label, `Vests: ${o.label}`))}
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                <span style={{ ...lbl, marginRight: 4, flexBasis: isDesktop ? "auto" : "100%" }}>Grant</span>
+                {RSU_GRANT_OPTIONS.map(o => pill(inc.rsuGrant === o.value,
+                  () => updateIncome(inc.id, "rsuGrant", inc.rsuGrant === o.value ? "" : o.value), o.label, `Grant: ${o.label}`))}
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
                 <span style={{ ...lbl, marginRight: 4, flexBasis: isDesktop ? "auto" : "100%" }}>Vesting left</span>
