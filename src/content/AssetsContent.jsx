@@ -5,16 +5,18 @@ import { devCheckProps } from "../lib/devPropCheck.js";
 import AddLinkRow from "../components/AddLinkRow.jsx";
 import SummaryCard from "../components/SummaryCard.jsx";
 import { loanPeople, ownerOptions, assetFlags } from "../lib/assetOwners.js";
+import { reservesLabel, RESERVE_SOURCES } from "../lib/reserves.js";
 
 export default function AssetsContent(props) {
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
-  if (import.meta.env.DEV) devCheckProps("AssetsContent", props, ["T", "isDesktop", "calc", "fmt", "assets", "addAsset", "updateAsset", "removeAsset", "Hero", "Card", "Progress", "Sec", "TextInp", "Inp", "Sel", "Note", "RESERVE_FACTORS", "ASSET_TYPES", "getReserveFactor", "loanType", "guideField", "isPulse", "markTouched", "GuidedNextButton", "ClusterContinue", "openMismoImport", "borrowerNames", "numBorrowers", "assetClientName", "teamCoBorrower", "setAllAssetsClosing"]);
+  if (import.meta.env.DEV) devCheckProps("AssetsContent", props, ["T", "isDesktop", "calc", "fmt", "assets", "addAsset", "updateAsset", "removeAsset", "Hero", "Card", "Progress", "Sec", "TextInp", "Inp", "Sel", "Note", "RESERVE_FACTORS", "ASSET_TYPES", "getReserveFactor", "loanType", "guideField", "isPulse", "markTouched", "GuidedNextButton", "ClusterContinue", "openMismoImport", "borrowerNames", "numBorrowers", "assetClientName", "teamCoBorrower", "setAllAssetsClosing", "reserveReq", "setReserveReq", "reserveLo"]);
   const {
   T, isDesktop, calc, fmt, assets, addAsset, updateAsset, removeAsset,
   Hero, Card, Progress, Sec, TextInp, Inp, Sel, Note,
   RESERVE_FACTORS, ASSET_TYPES, getReserveFactor, loanType,
   guideField, isPulse, markTouched, GuidedNextButton, ClusterContinue,
   openMismoImport, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, setAllAssetsClosing,
+  reserveReq, setReserveReq, reserveLo,
 } = props;
 
   // The Owner menu names the people on the loan (Chris 2026-12-03).
@@ -84,6 +86,68 @@ export default function AssetsContent(props) {
     const remaining = Math.max(0, (a.value || 0) - (a.forClosing || 0));
     return s + remaining * rf(a.type);
   }, 0);
+
+  // Reserves required: the loan officer sets it from the AUS (Chris
+  // 2026-12-06). DU / LP give a dollar figure; some Jumbo programs want more
+  // months for each other financed home. lib/reserves.js does the math.
+  const rb = calc.reservesEditable ? calc.reserveBasis : null;
+  const canSetReserves = !!(setReserveReq && rb);
+  const [reservesOpen, setReservesOpen] = React.useState(false);
+  const rr = reserveReq || { mode: "default" };
+  const pill = (on) => ({ padding: "6px 12px", borderRadius: 9999, border: `1px solid ${on ? T.blue : T.inputBorder}`, background: on ? T.blue : T.card, color: on ? "#fff" : T.textSecondary, fontSize: 12.5, fontWeight: 600, fontFamily: FONT, cursor: "pointer", whiteSpace: "nowrap" });
+  const reservesEditor = canSetReserves && (() => {
+    const mode = rr.mode === "default" ? "months" : rr.mode;
+    const homes = rb.homes || [];
+    const months = rr.mode === "months" && rr.months != null ? rr.months : rb.defaultMonths;
+    const perHome = rr.mode === "months" && rr.perHome != null ? rr.perHome : 0;
+    const small = { fontSize: 12, color: T.textTertiary, fontFamily: FONT, lineHeight: 1.45 };
+    return (
+      <TabCard T={T} title="Reserves required" figure={fmt(calc.reservesReq)} style={{ marginTop: 14, border: `1px solid ${T.cardBorder}`, borderRadius: 14, background: T.card }}>
+        <div style={{ padding: "14px 16px", display: "grid", gap: 14 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+            <span style={{ fontSize: 12.5, color: T.textSecondary, fontFamily: FONT, marginRight: 4 }}>What the AUS asks for</span>
+            <button type="button" style={pill(mode === "months")} onClick={() => setReserveReq({ mode: "months", months, perHome: rr.perHome })}>Months of payment</button>
+            <button type="button" style={pill(mode === "aus")} onClick={() => setReserveReq({ mode: "aus" })}>A dollar amount</button>
+          </div>
+          {mode === "months" ? (
+            <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "1fr 1fr" : "1fr", gap: 12 }}>
+              <div>
+                <Inp label="Months of this payment" prefix="" suffix="mo" value={months} step={1} max={60} sm
+                  onChange={(v) => setReserveReq({ mode: "months", months: v === "" ? null : Number(v) })} />
+                <div style={{ ...small, marginTop: 4 }}>{fmt(calc.housingPayment || 0)}/mo each</div>
+              </div>
+              <div>
+                <Inp label="Plus, for each other financed home" prefix="" suffix="mo" value={perHome} step={1} max={60} sm
+                  onChange={(v) => setReserveReq({ mode: "months", months, perHome: v === "" ? null : Number(v) })} />
+                <div style={{ ...small, marginTop: 4 }}>
+                  {homes.length === 0
+                    ? "No other financed homes on the REO tab."
+                    : `${homes.length} other financed ${homes.length === 1 ? "home" : "homes"} on the REO tab, ${fmt(rb.homesPayment)}/mo together. Some Jumbo programs ask 6 months for each.`}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: "grid", gridTemplateColumns: isDesktop ? "1fr 1fr" : "1fr", gap: 12, alignItems: "end" }}>
+              <Inp label="Reserves required, from the findings" value={rr.amount ?? ""} step={100} max={1e8} sm placeholder="Type the figure"
+                onChange={(v) => setReserveReq({ mode: "aus", amount: v === "" ? null : Number(v) })} />
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", paddingBottom: 6 }}>
+                {RESERVE_SOURCES.map((src) => (
+                  <button key={src} type="button" style={pill(rr.source === src)} onClick={() => setReserveReq({ mode: "aus", source: rr.source === src ? "" : src })}>{src}</button>
+                ))}
+              </div>
+              {rr.amount == null && <div style={{ ...small, gridColumn: "1 / -1" }}>Until a figure is typed, the {rb.defaultMonths}-month default stands.</div>}
+            </div>
+          )}
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+            <span style={small}>{loanType} default: {rb.defaultMonths} {rb.defaultMonths === 1 ? "month" : "months"} of the payment, {fmt(rb.defaultReq)}. The client sees the figure, not this panel.</span>
+            {rr.mode !== "default" && (
+              <button type="button" onClick={() => setReserveReq(null)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: T.blue, fontSize: 12.5, fontWeight: 600, fontFamily: FONT }}>Back to the default</button>
+            )}
+          </div>
+        </div>
+      </TabCard>
+    );
+  })();
 
   const closingDiff = totalForClosing - calc.cashToClose;
   const reservesDiff = totalReserves - calc.reservesReq;
@@ -330,11 +394,19 @@ export default function AssetsContent(props) {
               bar: { value: totalForClosing, max: calc.cashToClose, tone: totalForClosing >= calc.cashToClose ? "good" : "warn" },
               foot: { tone: closingDiff >= 0 ? "good" : "warn", text: closingDiff >= 0 ? `✓ Funded: ${fmt(closingDiff)} surplus` : `Need ${fmt(Math.abs(closingDiff))} more` } },
             { label: "Reserves",
-              rows: [["Total Eligible", fmt(totalReserves)], [`Reserves Required (${calc.reserveMonths} mo)`, fmt(calc.reservesReq)]],
+              action: canSetReserves ? { text: reservesOpen ? "Done" : "Edit", open: reservesOpen, onClick: () => setReservesOpen(o => !o), title: "Set the reserves the AUS asks for" } : null,
+              rows: [["Total Eligible", fmt(totalReserves)], [rb ? reservesLabel(rb) : `Reserves Required (${calc.reserveMonths} mo)`, fmt(calc.reservesReq)]],
               total: { key: "Difference", value: reservesDiff >= 0 ? fmt(reservesDiff) : `−${fmt(Math.abs(reservesDiff))}`, tone: reservesDiff >= 0 ? "good" : "bad" },
               bar: { value: totalReserves, max: calc.reservesReq, tone: totalReserves >= calc.reservesReq ? "good" : "warn" },
               foot: { tone: reservesDiff >= 0 ? "good" : "warn", text: reservesDiff >= 0 ? `✓ Funded: ${fmt(reservesDiff)} surplus` : `Need ${fmt(Math.abs(reservesDiff))} more` } },
           ]} />
+
+        {canSetReserves && reservesOpen && reservesEditor}
+        {!canSetReserves && rb && rb.mode !== "default" && (
+          <div style={{ fontSize: 11.5, color: T.textTertiary, fontFamily: FONT, margin: "8px 4px 0" }}>
+            Reserves required set by {reserveLo || "your loan officer"}{rb.mode === "aus" && rb.source ? ` from ${rb.source === "Lender" ? "the lender" : rb.source}` : ""}.
+          </div>
+        )}
 
         {flags.length > 0 && (
           <Note label="Assets · documents" color={T.orange}>

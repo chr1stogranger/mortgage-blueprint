@@ -1316,3 +1316,25 @@ Work that no user would notice (refactors, fixes that restore the described beha
   (the sheet's convention: the tax before any home write-offs).
 - Not done: a refinance (still compares against renting) and Purchase 2nd
   Home / Investment.
+
+## Reserves required: the loan officer sets it from the AUS (Chris 2026-12-06)
+- "It's going to depend on what DU says, or LP." The Reserves panel of the
+  Assets summary has an **Edit** link for signed-in loan officers only
+  (`setReserveReq` is null for borrowers, flyers and read-only). It opens a
+  "Reserves required" card under the summary: **Months of payment** (months of
+  this loan's payment, plus months for **each other financed home**, of that
+  home's own payment: some Jumbo programs ask 6 each) or **A dollar amount**
+  (the figure from the findings, tagged DU / LP / Lender). "Back to the
+  default" returns to the program's months (Jumbo 12, DSCR 6, purchase 3,
+  refinance 0).
+- Stored on the scenario as `reserveReq` (`normalizeReserveReq`); one engine,
+  `src/lib/reserves.js` (`otherFinancedHomes`, `reservesRequired`), pinned in
+  `reserves.test.js`. The live engine returns `calc.reserveBasis`; the label
+  comes from `reservesLabel`. Fix & Flip and Asset Qualifier keep their own
+  reserve tests and get no Edit link (`calc.reservesEditable`).
+- **Months are of the housing payment (PITIA), never the DTI total.** Before
+  this the default multiplied the months by every monthly debt (car, cards).
+- Other financed homes are the REO rows still carrying a lien after closing:
+  a lien paid at escrow, a free-and-clear home and a home sold before closing
+  do not count.
+- The client sees the figure and "set by <LO> from DU", never the editor.

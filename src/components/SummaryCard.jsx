@@ -9,8 +9,9 @@ import { useWidth } from "../lib/useWidth.js";
  * three cards (a total, then two detail cards under it).
  *
  * hero:   { label, value, unit, sub, good }
- * panels: [{ label, rows: [[key, value]], total: { key, value, tone },
+ * panels: [{ label, action, rows: [[key, value]], total: { key, value, tone },
  *            bar: { value, max, tone }, foot: { text, tone }, empty }]
+ * action: { text, onClick, title }: a quiet link beside the panel's label
  * tone:   "good" | "bad" | "warn" | "info" | undefined (plain)
  *
  * Layout goes by the card's measured width, not the window: three across from
@@ -57,7 +58,15 @@ export default function SummaryCard({ T, Card, isDesktop, hero, panels = [] }) {
             const divide = wide ? left : mid && i > 0 ? { ...top, ...left } : top;
             return (
               <div key={p.label} style={{ minWidth: 0, ...divide }}>
-                <div style={{ ...labelStyle, color: c.lab, marginBottom: 6 }}>{p.label}</div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, marginBottom: 6 }}>
+                  <div style={{ ...labelStyle, color: c.lab }}>{p.label}</div>
+                  {p.action && (
+                    <button type="button" onClick={p.action.onClick} title={p.action.title} aria-expanded={p.action.open}
+                      style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: on ? T.sumNum : T.blue, fontSize: 12, fontWeight: 600, fontFamily: FONT, textDecoration: on ? "underline" : "none" }}>
+                      {p.action.text}
+                    </button>
+                  )}
+                </div>
                 {p.empty ? (
                   <div style={{ fontSize: 12, color: c.key, lineHeight: 1.5 }}>{p.empty}</div>
                 ) : (<>

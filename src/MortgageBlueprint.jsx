@@ -69,6 +69,7 @@ import TaxSitePanel, { TAX_PANEL_MIN_W, TAX_PANEL_MAX_W, canFrameTaxSite, openTa
 import { SIDE_PANEL_MIN_W, SIDE_PANEL_MAX_W, SIDE_PANEL_W_KEY } from "./lib/sideNotes.js";
 import { isAio, normalizeAio, aioRate, aioCompare, aioMaxLtv, AIO_RULES } from "./lib/aio.js";
 import { normalizeSaleAfter, afterSale, oldHomePayment, saleAfterApplies } from "./lib/afterSale.js";
+import { normalizeReserveReq, otherFinancedHomes, reservesRequired } from "./lib/reserves.js";
 import { FLIP, isFlip, FLIP_MIN_FICO, normalizeFlip, flipSizing, flipInterest, flipCash, flipExit } from "./lib/flip.js";
 import { nextNewKeys, seenKey, NEW_SETTLE_MS } from "./lib/newTabs.js";
 import { useHomeInsurance } from "./lib/useHomeInsurance.js";
@@ -2166,6 +2167,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // old Workspace tab's Buy → Sell → Refi, saved with the scenario.
  const [saleAfter, setSaleAfterRaw] = useState(() => normalizeSaleAfter(null));
  const setSaleAfter = (patch) => setSaleAfterRaw(prev => normalizeSaleAfter({ ...prev, ...patch }));
+ // Reserves required as the loan officer sets it from the AUS (lib/reserves.js):
+ // the program default until then. Saved with the scenario.
+ const [reserveReq, setReserveReqRaw] = useState(() => normalizeReserveReq(null));
+ const setReserveReq = (patch) => setReserveReqRaw(prev => normalizeReserveReq(patch === null ? null : { ...prev, ...patch }));
  // All In One inputs (lib/aio.js): the household's deposits and spending, the
  // line's margin and index, the traditional loan beside it. Saved with the scenario.
  const [aio, setAioRaw] = useState(() => normalizeAio(null));
@@ -2977,7 +2982,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   salesPrice, downPct, loanLock, rate, rateCustom, rateAdjs, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, annualInsAuto, includeEscrow, escrowInsWaived, subjectRentalIncome,
   propTaxMode, taxBaseRateOverride, fixedAssessments, fixedAssessmentsAuto, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
-  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip, aio, saleAfter,
+  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip, aio, saleAfter, reserveReq,
   prepaidDays, coeDays, closingMonth, closingDay, closingYear, propertyTaxesInstallment, sellersProratedTaxCredit, debts, married, taxState, appreciationRate, taxIncomeOverride,
   sellPrice, sellMortgagePayoff, sellCommission, sellTransferTaxCity,
   sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct, sellProration,
@@ -3149,6 +3154,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   else if (s.flip !== undefined) setFlipRaw(normalizeFlip(s.flip));
   if (!("saleAfter" in s)) setSaleAfterRaw(normalizeSaleAfter(null));
   else if (s.saleAfter !== undefined) setSaleAfterRaw(normalizeSaleAfter(s.saleAfter));
+  if (!("reserveReq" in s)) setReserveReqRaw(normalizeReserveReq(null));
+  else if (s.reserveReq !== undefined) setReserveReqRaw(normalizeReserveReq(s.reserveReq));
   if (!("aio" in s)) setAioRaw(normalizeAio(null));
   else if (s.aio !== undefined) setAioRaw(normalizeAio(s.aio));
   if (s.prepaidDays !== undefined) setPrepaidDays(s.prepaidDays);
@@ -4385,7 +4392,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  }, [salesPrice, downPct, loanLock, rate, rateCustom, rateAdjs, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, includeEscrow, escrowInsWaived, subjectRentalIncome, rentMode, unitRents, occupiedUnits,
   propTaxMode, taxBaseRateOverride, fixedAssessments, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
-  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip, aio, saleAfter,
+  ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip, aio, saleAfter, reserveReq,
   prepaidDays, coeDays, debts, married, taxState, appreciationRate, taxIncomeOverride, sellPrice, sellMortgagePayoff,
   sellCommission, sellTransferTaxCity, sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct,
   sellProration, sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned,
@@ -8567,10 +8574,19 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const dtiCheck = qualifyingIncome > 0 && yourDTI !== null ? (yourDTI <= maxDTI ? "Good!" : "Too High") : "—";
   const cashCheck = totalForClosing > 0 ? (totalForClosing >= cashToClose ? "Good!" : "Short") : "—";
   // Asset Qualifier reserves are built into each program's own test.
-  const reserveMonths = flipOn ? normalizeFlip(flip).reserveMonths : loanType === "Jumbo" ? 12 : loanType === "DSCR" ? DSCR_RULES.reserveMonths : loanType === "Asset Qualifier" ? 0 : (isRefi ? 0 : 3);
+  const defaultReserveMonths = flipOn ? normalizeFlip(flip).reserveMonths : loanType === "Jumbo" ? 12 : loanType === "DSCR" ? DSCR_RULES.reserveMonths : loanType === "Asset Qualifier" ? 0 : (isRefi ? 0 : 3);
   // Fix & Flip: months of interest plus the rehab contingency (lib/flip.js).
   const flipCashNeed = flipSize ? flipCash({ sizing: flipSize, flip, monthlyInterest: pi, cashToClose }) : null;
-  const reservesReq = flipOn ? (flipCashNeed ? flipCashNeed.reserve + flipCashNeed.contingency : 0) : totalPayment * reserveMonths;
+  // The loan officer sets reserves from what DU / LP say (Chris 2026-12-06),
+  // including Jumbo's months per other financed home. Fix & Flip and Asset
+  // Qualifier keep their own tests. A home sold before closing is gone by then.
+  // Months are of the housing payment (PITIA), not every monthly debt: the
+  // default used the DTI total, which counted car and card payments too.
+  const reservesEditable = !flipOn && loanType !== "Asset Qualifier";
+  const reserveHomes = otherFinancedHomes(reos, debts, hasSellProperty && sellLinkedReoId && saleAfter.when !== "after" ? sellLinkedReoId : null);
+  const reserveBasis = reservesRequired({ setting: reservesEditable ? reserveReq : null, defaultMonths: defaultReserveMonths, payment: housingPayment, homes: reserveHomes });
+  const reserveMonths = flipOn ? defaultReserveMonths : reserveBasis.months;
+  const reservesReq = flipOn ? (flipCashNeed ? flipCashNeed.reserve + flipCashNeed.contingency : 0) : reserveBasis.req;
   const resCheck = totalReserves > 0 ? (totalReserves >= reservesReq ? "Good!" : "Short") : "—";
   // Tax base: qualifying income WITHOUT the subject property's 75% rent. That
   // 75% is a DTI convention; the rental's real tax effect comes in once, at
@@ -8932,7 +8948,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    govCharges, sectionH, buyerCommAmt, hoaTransferActual, totalClosingCosts, dailyInt, prepaidInt, prepaidIns, insRenewalAtClose, insRenewalDays, insRenewalMonth, insDocCondition,
    refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiNewEscrowPortion, sellerProration, autoPrepaidDays,
    totalPrepaids, initialEscrow, escrowTaxMonths, escrowInsMonths, closeMonth, totalPrepaidExp, totalCredits, cashToClose, emdAmt, emdCredit,
-   reserveMonths, reservesReq, ficoMin, ficoCheck, dtiCheck: finalDtiCheck, cashCheck: cashCheckAll, resCheck, minDPpct, recDPpct, dpWarning, threePctPath, threePctEligible, homeReadyLimit, homeReadyIncomeOk, amiAnnual, amiSplit: countyAmi.split, amiHighCost, fthbAmiPct, fthbAmiLimit, qualifyingAnnual, homeReadyRelevant: threePctEligible && !firstTimeBuyer && loanType === "Conventional" && homeReadyLimit > 0,
+   reserveMonths, reservesReq, reserveBasis, reservesEditable, ficoMin, ficoCheck, dtiCheck: finalDtiCheck, cashCheck: cashCheckAll, resCheck, minDPpct, recDPpct, dpWarning, threePctPath, threePctEligible, homeReadyLimit, homeReadyIncomeOk, amiAnnual, amiSplit: countyAmi.split, amiHighCost, fthbAmiPct, fthbAmiLimit, qualifyingAnnual, homeReadyRelevant: threePctEligible && !firstTimeBuyer && loanType === "Conventional" && homeReadyLimit > 0,
    yearlyInc, qualYearlyInc, taxIncomeOverridden, fedStdDeduction, stStdDeduction, fedPropTax, saltCap, mortIntDeductLimit, totalMortInt, deductibleLoanPct, fedMortInt, fedItemized,
    stateMortInt, stateItemized, schedATax, schedAMortInt, fedTaxBefore, fedTaxAfter, fedSavings,
    stateTaxBefore, stateTaxAfter, stateSavings, totalTaxSavings, monthlyTaxSavings,
@@ -8997,7 +9013,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   sellerTaxBasis, prepaidDays, coeDays, closingMonth, closingDay, closingYear, debts, married, taxState, appreciationRate, taxIncomeOverride,
   sellPrice, sellMortgagePayoff, sellCommission, sellTransferTaxCity,
   sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct, sellProration,
-  sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned, saleAfter, liveRates, sellLinkedReoId, hasSellProperty,
+  sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned, saleAfter, reserveReq, liveRates, sellLinkedReoId, hasSellProperty,
   incomes, otherIncome, otherIncome2, assets, payExtra, extraPayment, creditScore, pmiRateLocked, pmiRateOverride, pmiChartOverrides, pmiSource, numBorrowers, maxDtiOverrides, vaFundingFeeLocked, vaFundingFeeOverride,
   isRefi, reos, refiCurrentRate, refiCurrentBalance, refiCurrentPayment, refiRemainingMonths, refiCashOut,
   refiCurrentEscrow, refiCurrentMI, refiCurrentLoanType, refiHomeValue, refiOriginalAmount, refiOriginalTerm, refiPurpose,
@@ -12430,7 +12446,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ INCOME ═══ */}
 {tab === "income" && <LockedSection locked={!!borrowerLocks.incomes} T={T} label="Income"><IncomeContent {...{T, isDesktop, calc, fmt, incomes, addIncome, updateIncome, removeIncome, removeBorrower, otherIncome, setOtherIncome, otherIncome2, setOtherIncome2, numBorrowers, setNumBorrowers, borrowerNames, setBorrowerNames, otherIncomeByBorrower, setOtherIncomeByBorrower, otherIncomeItems, setOtherIncomeItems, Hero, Card, Sec, TextInp, Inp, Sel, Note, Progress, VARIABLE_PAY_TYPES, PAY_TYPES, loanType, isPulse, GuidedNextButton, ClusterContinue, isBorrower, assets, term, nonQm, isRefi}} /></LockedSection>}
 {/* ═══ ASSETS ═══ */}
-{tab === "assets" && <LockedSection locked={!!borrowerLocks.assets} T={T} label="Assets"><AssetsContent {...{T, isDesktop, calc, fmt, assets, addAsset, updateAsset, removeAsset, openMismoImport, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, setAllAssetsClosing, Hero, Card, Progress, Sec, TextInp, Inp, Sel, Note, RESERVE_FACTORS, ASSET_TYPES, getReserveFactor, loanType, guideField, isPulse, GuidedNextButton, ClusterContinue}} /></LockedSection>}
+{tab === "assets" && <LockedSection locked={!!borrowerLocks.assets} T={T} label="Assets"><AssetsContent {...{T, isDesktop, calc, fmt, assets, addAsset, updateAsset, removeAsset, openMismoImport, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, setAllAssetsClosing, reserveReq, setReserveReq: isCloud && !isBorrower && !showListingBanner && !scenarioReadOnly ? setReserveReq : null, reserveLo: loanOfficer, Hero, Card, Progress, Sec, TextInp, Inp, Sel, Note, RESERVE_FACTORS, ASSET_TYPES, getReserveFactor, loanType, guideField, isPulse, GuidedNextButton, ClusterContinue}} /></LockedSection>}
 {/* ═══ DEBTS ═══ */}
 {tab === "debts" && <LockedSection locked={!!borrowerLocks.debts} T={T} label="Credit & Debts"><DebtsContent {...{T, isDesktop, calc, fmt, creditReport, setCreditReport, creditScoreFrom, canEditCredit: !isBorrower, creditScore, setCreditScore: setCreditScoreUi, loanType, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, debts, debtFree, setDebtFree, openMismoImport, ownsProperties, setOwnsProperties, reos, setReos, syncDebtBalance, syncDebtPayment, guideTouched, markTouched, isPulse, Hero, Card, Sec, TextInp, Inp, Sel, Note, Progress, DEBT_TYPES, PAYOFF_OPTIONS, GuidedNextButton, ClusterContinue}} /></LockedSection>}
 {/* ═══ REO (Real Estate Owned) ═══ */}
@@ -12991,6 +13007,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    subjectRentalIncome, setSubjectRentalIncome,
    /* Assets */
    assets, addAsset, updateAsset, removeAsset, assetClientName, teamCoBorrower, setAllAssetsClosing,
+   reserveReq, setReserveReq: isCloud && !isBorrower && !showListingBanner && !scenarioReadOnly ? setReserveReq : null, reserveLo: loanOfficer,
    ASSET_TYPES, RESERVE_FACTORS, getReserveFactor,
    /* Amortization */
    payExtra, setPayExtra, extraPayment, setExtraPayment: setExtraPaymentByUser,
