@@ -198,6 +198,14 @@ export default function CalculatorContent(props) {
    const t = setTimeout(() => setRatePick(null), ratePick.wait ? 2700 : 2100);
    return () => clearTimeout(t);
   }, [ratePick]);
+  // The source under the tiles is a link to where the rates are published
+  // (Chris 2026-12-07). Only Mortgage News Daily: the fallback feed has no
+  // one page that shows these same figures.
+  const rateSource = () => {
+   const src = liveRates && liveRates.source;
+   if (!src || !/Mortgage News Daily/i.test(src)) return src || "";
+   return <a href="https://www.mortgagenewsdaily.com/mortgage-rates" target="_blank" rel="noopener noreferrer" title="Opens Mortgage News Daily's rate page in a new tab" style={{ color: T.blue, fontWeight: 600, textDecoration: "none" }}>{src}</a>;
+  };
   const sweepOf = (label) => (ratePick && ratePick.label === label ? " bp-rate-sweep" : "");
   const rateRollText = (v) => {
    const dec = (x) => Math.min(3, Math.max(2, (String(Number(x) || 0).split(".")[1] || "").length));
@@ -813,7 +821,7 @@ export default function CalculatorContent(props) {
        );
       })}
      </div>
-     {liveRates.source && <div style={{ fontSize: 10, color: T.textTertiary, textAlign: "center", marginTop: 4 }}>Source: {liveRates.source} · national averages{(liveRates.estimated || []).length ? " · est. = spread off the 30yr, not published" : ""}</div>}
+     {liveRates.source && <div style={{ fontSize: 10, color: T.textTertiary, textAlign: "center", marginTop: 4 }}>Source: {rateSource()} · national averages{(liveRates.estimated || []).length ? " · est. = spread off the 30yr, not published" : ""}</div>}
   </>);
 
   // Desktop: today's rates sit inline in the Rate card (Christo 2026-10-12),
@@ -1044,7 +1052,7 @@ export default function CalculatorContent(props) {
         </div>
         </div>
        ))}
-       {liveRates?.source && <div style={{ fontSize: 10.5, color: T.textTertiary, marginTop: 8, fontFamily: FONT }}>Source: {liveRates.source} · national averages, not priced to your credit or down payment</div>}
+       {liveRates?.source && <div style={{ fontSize: 10.5, color: T.textTertiary, marginTop: 8, fontFamily: FONT }}>Source: {rateSource()} · national averages, not priced to your credit or down payment</div>}
       </div>
      </div>
      {adjPanel() && <div style={{ marginTop: 10 }}>{adjPanel()}</div>}
@@ -1073,7 +1081,7 @@ export default function CalculatorContent(props) {
      </div>
     ))}
     {/* Visible, not a hover title (QA 2026-10-27: "whose rate is this?"). */}
-    {liveRates?.source && <div style={{ fontSize: 10.5, color: T.textTertiary, marginTop: 6, fontFamily: FONT }}>Source: {liveRates.source} · national averages, not priced to your credit or down payment</div>}
+    {liveRates?.source && <div style={{ fontSize: 10.5, color: T.textTertiary, marginTop: 6, fontFamily: FONT }}>Source: {rateSource()} · national averages, not priced to your credit or down payment</div>}
    </div>
   );
 
