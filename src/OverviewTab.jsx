@@ -629,13 +629,16 @@ export default function OverviewTab(props) {
       )}
 
       {/* ═══════════════════════════════════════
-          SECTION 9: TAX SAVINGS — purchase only. On a refi they already own
-          the home; the interest-deduction pitch isn't the story (Christo 7.24).
+          SECTION 9: TAX SAVINGS. On a purchase, owning against renting (or
+          against the home owned today). On a refinance of a primary home it
+          is "Tax Impact": the current loan's write-offs against the new
+          loan's (Chris 2026-12-06; it was purchase only from 7.24, when the
+          only story it could tell was the renter's).
           ═══════════════════════════════════════ */}
-      {!isRefi && !flipLoan && (
+      {(isRefi ? !!props.calc.refiTax : true) && !flipLoan && (
         <>
           <SectionDivider T={T} />
-          <CollapsibleSection compact={!isDesktop} title="Tax Savings" T={T} id="overview-tax" heroStyle={true}>
+          <CollapsibleSection compact={!isDesktop} title={isRefi ? "Tax Impact" : "Tax Savings"} T={T} id="overview-tax" heroStyle={true}>
             <TaxContent {...props} />
           </CollapsibleSection>
         </>

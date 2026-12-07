@@ -126,6 +126,7 @@ import ArmViewToggle from "./components/ArmViewToggle.jsx";
 import { syncSubjectLiens, isRefiSubjectLien, isSubjectReo } from "./lib/subjectLiens.js";
 import { reoDti, reoNetsRent } from "./lib/reoDti.js";
 import { currentHomeForTax } from "./lib/currentHome.js";
+import { refiTaxInputs } from "./lib/refiTax.js";
 import { reoIsSellersHome } from "./lib/sellFromReo.js";
 import { armWorstCase, DEFAULT_ARM_CAPS } from "./lib/armWorstCase.js";
 import { cleanHunterKey, refiPrefillFromHandoff, canMarkOfferSent, estimateCurrentMi } from "./lib/refiHandoff.js";
@@ -8606,7 +8607,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // The home they own and live in today (REO row marked Primary or Departing):
   // a move-up buyer already writes off its tax and interest, so the estimate
   // compares against that, not against renting. Primary purchases only.
-  const currentHome = loanPurpose === "Purchase Primary" ? currentHomeForTax(reos, debts) : null;
+  const currentHome = !isRefi && loanPurpose === "Purchase Primary" ? currentHomeForTax(reos, debts) : null;
   // Tax-savings engine extracted to lib/finance.js (audit M-1) — year-1 estimate.
   const {
    fedStdDeduction, stStdDeduction, fedPropTax, saltCap, mortIntDeductLimit,
@@ -8622,6 +8623,26 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    curFedMortInt, curFedItemized, curStateMortInt, curStateItemized, stateDeductionBefore,
   } = computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare: personalUseShare, yearOneInterest: firstYearInterest({ loan, mr, pi }), current: currentHome });
   const monthlyTaxSavings = totalTaxSavings / 12;
+  // ── Refinance: the current loan against the new one (Chris 2026-12-06) ──
+  // A second run of the same engine, for the refinance's Tax Savings section
+  // only (lib/refiTax.js has the rules). The figures above stay as they were,
+  // so nothing else on a refinance moves. Primary residences only.
+  const refiTax = (() => {
+   if (!isRefi || !isPrimary || !(refiNewLoanAmt > 0)) return null;
+   const inp = refiTaxInputs({
+    yearlyTax: ((!refiTaxAssessedMode && refiAnnualTax > 0) ? refiAnnualTax : yearlyTax) * personalUseShare,
+    first: { balance: refiEffBalance, rate: refiCurRateEff, pi: refiEffPI },
+    liens: [
+     { bal: refiSecondBal, rate: refiSecondRate || 0, kind: refiSecondKind, plan: refiSecondPlan },
+     { bal: refiThirdBal, rate: refiThirdRate || 0, kind: refiThirdKind, plan: refiThirdPlan },
+    ],
+    next: { loan: refiNewLoanAmt, rate, pi: aioOn ? 0 : calcPI(refiNewLoanAmt, rate, term), interestOnly: aioOn },
+    nonHome: refiPurpose === "Cash-Out" ? (refiCashOut || 0) + refiDebtPayoffTotal : 0,
+   });
+   const t = computeTaxSavings({ yearlyInc, married, taxState, yearlyTax: inp.yearlyTax, loan: inp.loan, rate, yearOneInterest: inp.yearOneInterest, current: inp.current });
+   // The names TaxContent reads off calc, so the section can lay this over it.
+   return { ...t, yearlyTax: inp.yearlyTax, loan: inp.loan, yearlyMortInt: t.totalMortInt, currentHome: inp.current, refiNonHome: inp.nonHome, isRentalPrimary: false, rentalSharePct: 0 };
+  })();
   // ── Net-payment ladder — SINGLE SOURCE OF TRUTH ──
   // Rendered by components/NetPaymentLadder.jsx in two places (the Advanced
   // disclosure under Payment Breakdown, and the bottom of Tax Savings). Never
@@ -8963,7 +8984,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    fedTaxableBeforeDelta, stTaxableBeforeDelta,
    stateIncomeTax, fedStateIncomeTax, saltUncapped, fedSalt, fedDeductionBefore, fedDeductionAfter,
    propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, stateTaxYear,
-   currentHome, hasCurrentHome, curYearlyTax, curMortInt, curSaltUncapped, curFedSalt, curFedPropTax,
+   refiTax, currentHome, hasCurrentHome, curYearlyTax, curMortInt, curSaltUncapped, curFedSalt, curFedPropTax,
    curFedMortInt, curFedItemized, curStateMortInt, curStateItemized, stateDeductionBefore,
    ladderRentCredit, netPayment, ladderTaxSavings, afterTaxPayment, monthlyPrinReduction, monthlyAppreciation, adjustedHousingExpense, netPostSaleExpense,
    schedEGrossIncome, schedEDepreciation, schedEMgmt, schedECashExpenses, schedETotalExpenses, schedENetIncome, schedECashFlow,
@@ -9024,7 +9045,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   incomes, otherIncome, otherIncome2, assets, payExtra, extraPayment, creditScore, pmiRateLocked, pmiRateOverride, pmiChartOverrides, pmiSource, numBorrowers, maxDtiOverrides, vaFundingFeeLocked, vaFundingFeeOverride,
   isRefi, reos, refiCurrentRate, refiCurrentBalance, refiCurrentPayment, refiRemainingMonths, refiCashOut,
   refiCurrentEscrow, refiCurrentMI, refiCurrentLoanType, refiHomeValue, refiOriginalAmount, refiOriginalTerm, refiPurpose,
-  refiClosedDate, refiExtraPaid, refiAnnualTax, refiAnnualIns, refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiEscrowBalance, refiSkipMonths, refiNewLoanAmtOverride, insEffectiveDate, refiCurrentRateType, refiArmStartRate, refiArmAdjustedDate, refiArmCaps, refiArmView, refiLastPaymentDate, refiClosingPmtOverride, refiPayoffFees, refiCurPrinOverride, refiCurIntOverride,
+  refiClosedDate, refiExtraPaid, refiAnnualTax, refiTaxAssessedMode, refiAnnualIns, refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiEscrowBalance, refiSkipMonths, refiNewLoanAmtOverride, insEffectiveDate, refiCurrentRateType, refiArmStartRate, refiArmAdjustedDate, refiArmCaps, refiArmView, refiLastPaymentDate, refiClosingPmtOverride, refiPayoffFees, refiCurPrinOverride, refiCurIntOverride,
   refiHasStatement, refiEscrowMode, refiEscrowCombined, refiEscrowCombinedPeriod,
   refiSecondLien, refiSecondKind, refiSecondBalance, refiSecondRate, refiSecondPlan, refiSecondPmtOverride,
   refiThirdLien, refiThirdKind, refiThirdBalance, refiThirdRate, refiThirdPlan, refiThirdPmtOverride,
@@ -10383,7 +10404,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   { id: "overview-dti",           label: calc.qualMethod === "flip" ? "Fix & Flip" : calc.qualMethod === "dscr" ? "DSCR" : calc.qualMethod === "assets" ? "Asset Qualifier" : "DTI" },
   // Fix & Flip: no income, max-price, tax-savings or 30-year equity story.
   ...(!isRefi && calc.qualMethod !== "flip" ? [{ id: "overview-afford", label: "What Can I Qualify For?" }] : []),
-  ...(!isRefi && calc.qualMethod !== "flip" ? [{ id: "overview-tax", label: "Tax Savings" }] : []),
+  ...((isRefi ? !!calc.refiTax : true) && calc.qualMethod !== "flip" ? [{ id: "overview-tax", label: isRefi ? "Tax Impact" : "Tax Savings" }] : []),
   ...(calc.qualMethod !== "flip" ? [{ id: "overview-equity", label: "Equity" }] : []),
   ...((showRentVsBuy && !isRefi && calc.qualMethod !== "flip") ? [{ id: "overview-rentvbuy", label: "Rent vs Buy" }] : []),
   ...(showInvestor ? [{ id: "overview-investor", label: "Investor" }] : []),

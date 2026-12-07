@@ -280,10 +280,11 @@ export function ReturnCard({
           </div>
           {!none && (
             <div style={{ textAlign: "right", flexShrink: 0 }}>
-              <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: "-0.035em", lineHeight: 1, color: savings > 0 ? T.green : T.textTertiary }}>
-                <CountUp value={savings} format={(v) => fmt(Math.round(v))} run={seen} />
+              <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: "-0.035em", lineHeight: 1, color: savings > 0 ? T.green : savings < -0.5 ? T.orange : T.textTertiary }}>
+                <CountUp value={Math.abs(savings)} format={(v) => fmt(Math.round(v))} run={seen} />
               </div>
-              <div style={{ fontSize: 11.5, color: T.textSecondary, marginTop: 4 }}>saved a year · {fmt(savings / 12)}/mo</div>
+              {/* Against a home or loan they already have, the tax can go up. */}
+              <div style={{ fontSize: 11.5, color: T.textSecondary, marginTop: 4 }}>{savings < -0.5 ? "more tax a year" : "saved a year"} · {fmt(Math.abs(savings) / 12)}/mo</div>
             </div>
           )}
         </div>

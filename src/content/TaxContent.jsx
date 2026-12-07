@@ -13,7 +13,7 @@ export default function TaxContent(props) {
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
   if (import.meta.env.DEV) devCheckProps("TaxContent", props, ["T", "isDesktop", "calc", "fmt", "taxIncomeOverride", "setTaxIncomeOverride", "loanPurpose", "subjectRentalIncome", "appreciationRate", "setAppreciationRate", "assessedLand", "setAssessedLand", "assessedImprovements", "setAssessedImprovements", "rentalSharePctOverride", "setRentalSharePctOverride", "schedEVacancyPct", "setSchedEVacancyPct", "schedEMgmtPct", "setSchedEMgmtPct", "occupiedUnits", "setOccupiedUnits", "propType", "married", "setMarried", "FILING_STATUSES", "taxState", "setTaxState", "STATE_NAMES", "STATE_TAX", "FED_BRACKETS", "FED_STD_DEDUCTION", "showFedBrackets", "setShowFedBrackets", "showStateBrackets", "setShowStateBrackets", "isPulse", "markTouched", "setTab", "Hero", "Card", "Sec", "Inp", "Sel", "Note", "MRow", "InfoTip", "GuidedNextButton"]);
   const {
-  T, isDesktop, calc, fmt,
+  T, isDesktop, calc: calcIn, fmt,
   taxIncomeOverride = null, setTaxIncomeOverride = null,
   loanPurpose, subjectRentalIncome, appreciationRate, setAppreciationRate,
   assessedLand, setAssessedLand, assessedImprovements, setAssessedImprovements,
@@ -29,6 +29,11 @@ export default function TaxContent(props) {
   Hero, Card, Sec, Inp, Sel, Note, MRow, InfoTip,
   GuidedNextButton,
 } = props;
+  // A refinance lays its own run of the tax engine over calc: the current loan
+  // against the new one (calc.refiTax, lib/refiTax.js). Everything below reads
+  // the same names either way.
+  const calc = calcIn.refiTax ? { ...calcIn, ...calcIn.refiTax } : calcIn;
+  const refi = !!calcIn.refiTax;
   // Columns go by the section's own width, not the window: a docked panel
   // (Side Notes, the live PDF) can leave a desktop a phone's worth of room.
   const [rootRef, rootW] = useWidth();
@@ -230,11 +235,14 @@ export default function TaxContent(props) {
  // "Current" column and the before side (Chris 2026-12-06). A purchase of a
  // primary home compares against today: renting (every home line $0), or the
  // home they own now (REO row marked Primary or Departing, lib/currentHome.js).
- const showCurrent = loanPurpose === "Purchase Primary";
+ const showCurrent = refi || loanPurpose === "Purchase Primary";
  const cur = calc.currentHome || null;
  const owns = showCurrent && !!cur;
- const SIDES = owns ? ["Current", "New home"] : ["Renting", "Owning"];
- const curMissing = owns ? [!cur.taxKnown && "its property tax (REO, property details)", !cur.rateKnown && "the rate on its mortgage (Debts)"].filter(Boolean) : [];
+ const SIDES = refi ? ["Current", "New loan"] : owns ? ["Current", "New home"] : ["Renting", "Owning"];
+ const curMissing = !owns ? [] : refi
+  ? [!cur.taxKnown && "the home's property tax", !cur.rateKnown && "the current loan's balance and rate, and the rate on any second (Current Loan)"].filter(Boolean)
+  : [!cur.taxKnown && "its property tax (REO, property details)", !cur.rateKnown && "the rate on its mortgage (Debts)"].filter(Boolean);
+ const ownedLabel = refi ? "itemized (the current loan)" : "itemized (the home you own now)";
  const curTotal = (hasStateIncomeTax ? (calc.curSaltUncapped ?? calc.stateIncomeTax ?? 0) : (calc.curYearlyTax || 0)) + (calc.curMortInt || 0);
  const newTotal = (hasStateIncomeTax ? (calc.saltUncapped || 0) : calc.yearlyTax) + (calc.yearlyMortInt || 0);
  const COLS = showCurrent ? (wide ? "2fr 1fr 1fr 1fr 1fr" : "1.25fr 1fr 1fr 1fr 1fr") : "2fr 1fr 1fr 1fr";
@@ -298,14 +306,14 @@ export default function TaxContent(props) {
   <Note label="Assumptions">Assumes W2-type income, no AMT, and no California mental health tax on taxable income over $1M. Federal figures are 2026 (IRS Rev. Proc. 2025-32){calc.stateTaxYear ? `; ${taxState} figures are ${calc.stateTaxYear}, the latest published` : ""}.</Note>
 
   {/* 2. Educational example: how write-offs work (hardcoded teaching numbers) */}
-  <Rise><Sec title="Example: How Tax Write-offs Work">
+  {!refi && <Rise><Sec title="Example: How Tax Write-offs Work">
    <Card>
     <WriteOffExample T={T} wide={wide} />
    </Card>
-  </Sec></Rise>
+  </Sec></Rise>}
 
   {/* 3. Write-Offs Due to Home Ownership */}
-  <Rise><Sec title="Write-Offs Due to Home Ownership">
+  <Rise><Sec title={refi ? "Write-Offs: Current Loan vs New Loan" : "Write-Offs Due to Home Ownership"}>
    <Card>
     <div style={{ display: "grid", gridTemplateColumns: COLS, columnGap: tight ? 6 : 8, fontSize: tight ? 9 : 10, color: T.textTertiary, fontWeight: 700, paddingBottom: 4, fontFamily: FONT, letterSpacing: tight ? 0.4 : 1, textTransform: "uppercase" }}>
      <span></span>
@@ -319,8 +327,8 @@ export default function TaxContent(props) {
      <span>Item</span>
      {/* What they write off today, before this purchase: all $0 on the home
          lines for a renter, the current home's figures for an owner. */}
-     {showCurrent && <span style={{ textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>Current<span style={{ display: "block", fontWeight: 600, letterSpacing: 0, textTransform: "none", fontSize: tight ? 8.5 : 10 }}>{owns ? (tight ? "owned" : "home you own") : "renting"}</span></span>}
-     <span style={{ textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>{showCurrent ? "New home" : "Amount"}</span>
+     {showCurrent && <span style={{ textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>Current<span style={{ display: "block", fontWeight: 600, letterSpacing: 0, textTransform: "none", fontSize: tight ? 8.5 : 10 }}>{refi ? (tight ? "loan" : "loan today") : owns ? (tight ? "owned" : "home you own") : "renting"}</span></span>}
+     <span style={{ textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>{refi ? "New loan" : showCurrent ? "New home" : "Amount"}</span>
      <span style={{ textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>Federal</span>
      <span style={{ textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>{tight ? "State" : taxState}</span>
     </div>
@@ -351,10 +359,11 @@ export default function TaxContent(props) {
     {/* What the move does to the write-offs, in one line under the table. */}
     {showCurrent && newTotal !== curTotal && (
      <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.6, padding: "6px 0 2px" }}>
-      {owns ? "Against the home you own now" : "Against renting"}, your write-offs go {newTotal > curTotal ? "up" : "down"} by <strong style={{ color: newTotal > curTotal ? T.green : T.orange }}>{fmt(Math.abs(newTotal - curTotal))}</strong> a year, before the federal caps.{owns && cur.rate != null && calc.yearlyMortInt > 0 ? ` The current mortgage is at ${+cur.rate.toFixed(3)}%.` : ""}
+      {refi ? "Against the loan you have now" : owns ? "Against the home you own now" : "Against renting"}, your write-offs go {newTotal > curTotal ? "up" : "down"} by <strong style={{ color: newTotal > curTotal ? T.green : T.orange }}>{fmt(Math.abs(newTotal - curTotal))}</strong> a year, before the federal caps.{owns && cur.rate != null && calc.yearlyMortInt > 0 ? ` ${refi ? "The debt on the home today averages" : "The current mortgage is at"} ${+cur.rate.toFixed(3)}%.` : ""}
      </div>
     )}
-    {owns && curMissing.length > 0 && <Note label="Current home · needs figures" color={T.orange}>To count what you already write off on the home you own, add {curMissing.join(" and ")}. Until then that line is left out, so the savings read higher than they are.</Note>}
+    {owns && curMissing.length > 0 && <Note label={refi ? "Current loan · needs figures" : "Current home · needs figures"} color={T.orange}>To count what you already write off {refi ? "on the loan you have" : "on the home you own"}, add {curMissing.join(" and ")}. Until then that line is left out, so the {refi ? "comparison is off" : "savings read higher than they are"}.</Note>}
+    {refi && calc.refiNonHome > 0 && <Note label="Cash out · not counted" color={T.orange}>Interest on the {fmt(calc.refiNonHome)} of cash out and debts paid off is deductible only when that money goes into buying, building or improving the home. None of it is counted here, so the new loan's interest is shown on {fmt(calc.loan)}.</Note>}
     {calc.deductibleLoanPct < 1 && <Note label="Mortgage interest · capped" color={T.orange}>Federal mortgage interest limited to first {married === "MFS" ? "$375K" : "$750K"} of loan balance. Your loan ({fmt(calc.loan)}) exceeds this: only {(calc.deductibleLoanPct * 100).toFixed(1)}% of interest is federally deductible.</Note>}
     {saltIsCapped && <Note label="SALT · capped" color={T.orange}>Your SALT bucket ({fmt(calc.saltUncapped)}) exceeds the federal cap. Only {fmt(calc.fedSalt)} counts federally{calc.fedPropTax <= 0 ? ", and state income tax alone fills it, so your property tax adds no federal deduction" : ""}. {taxState} still allows the full property tax.</Note>}
     {/* The two federal caps as meters: how much of each is used, and what
@@ -433,18 +442,18 @@ export default function TaxContent(props) {
       share a grid row, so both stretch to one height and their Total rows
       line up at the foot (Christo 2026-09-24). */}
   {calc.yearlyInc > 0 ? (
-   <Rise><Sec title="Tax Savings: Before vs After">
+   <Rise><Sec title={refi ? "Income Tax: Current Loan vs New Loan" : "Tax Savings: Before vs After"}>
     <div style={wide ? { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 12 } : { display: "flex", flexDirection: "column", gap: 12, marginBottom: 12 }}>
      <ReturnCard T={T} fmt={fmt} Card={Card} InfoTip={InfoTip} wide={wide} names={SIDES}
       title="Federal · 2026" incomeLabel={incomeLabel()} income={calc.yearlyInc}
-      before={{ taxable: fedTaxableBefore, deduction: fedDeductionBefore, label: fedRenterItemizes ? (owns ? "itemized (the home you own now)" : `itemized (${taxState} income tax)`) : "standard deduction", tip: owns ? undefined : TIPS.bestDeduction }}
+      before={{ taxable: fedTaxableBefore, deduction: fedDeductionBefore, label: fedRenterItemizes ? (owns ? ownedLabel : `itemized (${taxState} income tax)`) : "standard deduction", tip: owns ? undefined : TIPS.bestDeduction }}
       after={{ taxable: fedTaxableAfter, deduction: fedDeductionAfter, label: calc.fedItemizes ? "itemized deduction" : "standard deduction" }}
       rows={fedBefore.rows.map((r, k) => ({ from: r.from, to: r.to, rate: r.rate, before: r.tax, after: (fedAfter.rows[k] || r).tax }))}
       total={{ before: fedBefore.total, after: fedAfter.total }} savings={fedSav} rateDigits={0} openEnded="–∞" />
      <ReturnCard T={T} fmt={fmt} Card={Card} InfoTip={InfoTip} wide={wide} names={SIDES}
       title={`${taxState}${calc.stateTaxYear ? ` · ${calc.stateTaxYear}` : ""}`} incomeLabel={incomeLabel()} income={calc.yearlyInc}
       none={stateInfo.type === "none" ? `${taxState} has no state income tax` : null}
-      before={{ taxable: stateTaxableBefore, deduction: stateDeductionBefore, label: stateDeductionBefore > calc.stStdDeduction ? "itemized (the home you own now)" : "standard deduction" }}
+      before={{ taxable: stateTaxableBefore, deduction: stateDeductionBefore, label: stateDeductionBefore > calc.stStdDeduction ? ownedLabel : "standard deduction" }}
       after={{ taxable: stateTaxableAfter, deduction: stateDeductionAfter, label: calc.stateItemizes ? "itemized deduction" : "standard deduction" }}
       rows={stateBefore.rows.map((r, k) => ({ from: r.from, to: r.to, rate: r.rate, before: r.tax, after: (stateAfter.rows[k] || r).tax }))}
       total={{ before: stateBefore.total, after: stateAfter.total }} savings={stateSav} rateDigits={2} openEnded="+" />
@@ -474,7 +483,9 @@ export default function TaxContent(props) {
 
   {/* 7. Adjusted Housing Expense walkdown — same component, same numbers as
       the Advanced disclosure under Payment Breakdown at the top of the app. */}
-  <Rise><Sec title="Adjusted Housing Expense">
+  {/* Purchase only: its payment, principal and appreciation are the
+      purchase's figures, which a refinance does not fill. */}
+  {!refi && <Rise><Sec title="Adjusted Housing Expense">
    <Card>
     <NetPaymentLadder
      T={T}
@@ -486,14 +497,14 @@ export default function TaxContent(props) {
      variant="full"
     />
    </Card>
-  </Sec></Rise>
+  </Sec></Rise>}
 
   {/* 7b. Schedule E — owner-occupied rental (ADU or 2–4 unit primary).
       The borrower lives in part of the building and rents the rest, so the
       property straddles both schedules: the occupied share is itemized on
       Schedule A above, the rented share runs through Schedule E here. Nothing
       is deducted twice — one apportionment drives both (Christo 2026-07-21). */}
-  {calc.rentalSharePct > 0 && subjectRentalIncome > 0 && (
+  {!refi && calc.rentalSharePct > 0 && subjectRentalIncome > 0 && (
    <Sec title="Schedule E: Rented Portion">
     <Card>
      <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.7, marginBottom: 6 }}>

@@ -1378,8 +1378,30 @@ Work that no user would notice (refactors, fixes that restore the described beha
   reads as added tax. Against renting they still are.
 - The state income tax in the SALT bucket is the same figure on both sides
   (the sheet's convention: the tax before any home write-offs).
-- Not done: a refinance (still compares against renting) and Purchase 2nd
-  Home / Investment.
+- Purchase 2nd Home / Investment are not done. A refinance has its own
+  version, below.
+
+## Tax Impact on a refinance: current loan vs new loan (Chris 2026-12-06)
+- A refinance of a primary home has the Tax Savings section too, titled
+  **Tax Impact**, in the Qualify step after DTI. It was purchase only from
+  2026-07-24, when all it could do was compare owning against renting.
+- It is a second run of `computeTaxSavings` (`calc.refiTax`, inputs from
+  `src/lib/refiTax.js`), laid over `calc` inside `TaxContent` only. Nothing
+  else on a refinance reads it, and the purchase-shaped tax figures in `calc`
+  are untouched: never point other refinance surfaces at them.
+- Current = the loan being paid off plus any second / third, at their rates,
+  next 12 months of interest. New = the new loan. The property tax is the same
+  on both sides (the annual bill when typed). A lien that stays is on both
+  sides; a deferred lien has no interest.
+- **Cash out and consumer debts paid off are not home debt**: none of that
+  interest is counted, and an orange note says so with the amount. The app
+  does not ask whether the cash goes into the home.
+- A lower rate usually reads as **Year-1 Added Tax** (less interest to write
+  off). That is the honest answer; the return cards say "more tax a year".
+- No balance or rate on the current loan shows "--" and a note, never a guess.
+- Left off a refinance on purpose: the write-off example, Adjusted Housing
+  Expense (its payment, principal and appreciation are purchase figures) and
+  the Schedule E card. The guided walk has no tax step on a refinance.
 
 ## Reserves required: the loan officer sets it from the AUS (Chris 2026-12-06)
 - "It's going to depend on what DU says, or LP." The Reserves panel of the
