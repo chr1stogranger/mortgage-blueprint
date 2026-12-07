@@ -1293,3 +1293,26 @@ Work that no user would notice (refactors, fixes that restore the described beha
   at 10% down, where the fee is 1.25%. Stored values stay `First Use` /
   `Subsequent` / `Disabled`. On a phone the pills are three across, name over
   percent.
+
+## Tax Savings: the Current column, and a home owned today (Chris 2026-12-06)
+- On a primary-home purchase the Write-Offs table reads Item · **Current** ·
+  New home · Federal · State. Current is what they write off today: a renter
+  has $0 property tax and $0 interest, so SALT is the state income tax alone.
+  A line under the table says how far the write-offs move.
+- **A home owned today is the before side.** The REO row marked Departing (or
+  Primary, never "(Subj)") is the current home (`src/lib/currentHome.js`):
+  property tax is the row's monthly Tax × 12, interest is each linked Mortgage
+  / HELOC's balance × its rate from Debts. `computeTaxSavings` takes it as
+  `current`, so the hero, the before / after cards, effective rates and the
+  Adjusted Housing Expense all compare the home they have against the new one
+  ("Current" / "New home" in place of "Renting" / "Owning"). Someone giving up
+  a 3% loan sees the savings net of what they already write off.
+- **Never a guess.** No tax typed on the row, or a lien with no rate, shows
+  "--", counts as $0, and an orange note says what to add and that the savings
+  read high until then.
+- Against a current home the savings are not floored at $0: a smaller home
+  reads as added tax. Against renting they still are.
+- The state income tax in the SALT bucket is the same figure on both sides
+  (the sheet's convention: the tax before any home write-offs).
+- Not done: a refinance (still compares against renting) and Purchase 2nd
+  Home / Investment.

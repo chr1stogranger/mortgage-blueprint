@@ -826,7 +826,15 @@ export function gainNIIT(gain, income, married) {
  *   1 = fully personal (a plain primary residence). 0 = pure investment.
  * @returns {object} every intermediate + totalTaxSavings (≥ 0)
  */
-export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare = 1, yearOneInterest }) {
+export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare = 1, yearOneInterest, current = null }) {
+  // The home owned today (lib/currentHome.js), when there is one: its property
+  // tax and mortgage interest are already being written off, so the "before"
+  // side is that return, not a renter's. null = renting, the figures below are
+  // then exactly what they were before this input existed (Chris 2026-12-06).
+  const hasCurrentHome = !!current;
+  const curYearlyTax = hasCurrentHome ? Math.max(0, Number(current.yearlyTax) || 0) : 0;
+  const curMortInt = hasCurrentHome ? Math.max(0, Number(current.mortInt) || 0) : 0;
+  const curLoan = hasCurrentHome ? Math.max(0, Number(current.loan) || 0) : 0;
   // Number(x) never yields null/undefined, so `?? 1` was a no-op; NaN must be
   // caught explicitly or it poisons every downstream figure.
   const shareNum = Number(schedAShare);
@@ -864,23 +872,36 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
   const stateDeductibleLoanPct = loan > 0 ? Math.min(1, stMortIntLimit / loan) : 1;
   const stateMortInt = schedAMortInt * stateDeductibleLoanPct;
   const stateItemized = schedATax + stateMortInt;
+  const curStateMortInt = curMortInt * (curLoan > 0 ? Math.min(1, stMortIntLimit / curLoan) : 1);
+  const curStateItemized = curYearlyTax + curStateMortInt;
+  const stateDeductionBefore = Math.max(stStdDeduction, curStateItemized);
   // ── State tax first: the renting-side state income tax feeds the federal SALT bucket ──
-  let stateTaxBefore = 0, stateTaxAfter = 0;
+  // stateTaxRenting is the state income tax with no home at all: it is the
+  // figure in the federal SALT bucket on both sides (sheet convention).
+  // stateTaxBefore is today's return, which differs only with a home owned now.
+  let stateTaxBefore = 0, stateTaxAfter = 0, stateTaxRenting = 0;
   if (stInfo.type === "flat") {
    const surtax = stInfo.surtax || null;
-   stateTaxBefore = yearlyInc * stFlatRate + (surtax && yearlyInc > surtax.threshold ? (yearlyInc - surtax.threshold) * surtax.rate : 0);
+   stateTaxRenting = yearlyInc * stFlatRate + (surtax && yearlyInc > surtax.threshold ? (yearlyInc - surtax.threshold) * surtax.rate : 0);
+   // A flat-rate state's renting side has never taken a deduction here; keep
+   // that, and take the current home's write-offs off only when there are any.
+   const stTaxableBefore = yearlyInc - (curStateItemized > stStdDeduction ? curStateItemized : 0);
+   stateTaxBefore = hasCurrentHome && curStateItemized > stStdDeduction
+    ? Math.max(0, stTaxableBefore) * stFlatRate + (surtax && stTaxableBefore > surtax.threshold ? (stTaxableBefore - surtax.threshold) * surtax.rate : 0)
+    : stateTaxRenting;
    const stTaxableAfter = yearlyInc - Math.max(stStdDeduction, stateItemized);
    stateTaxAfter = Math.max(0, stTaxableAfter) * stFlatRate + (surtax && stTaxableAfter > surtax.threshold ? (stTaxableAfter - surtax.threshold) * surtax.rate : 0);
   } else if (stInfo.type === "progressive") {
    const stTaxableIncome = yearlyInc - Math.max(stStdDeduction, stateItemized);
-   stateTaxBefore = progressiveTax(yearlyInc - stStdDeduction, stBrackets);
+   stateTaxRenting = progressiveTax(yearlyInc - stStdDeduction, stBrackets);
+   stateTaxBefore = hasCurrentHome ? progressiveTax(yearlyInc - stateDeductionBefore, stBrackets) : stateTaxRenting;
    stateTaxAfter = progressiveTax(stTaxableIncome, stBrackets);
   }
   const stateSavings = stateTaxBefore - stateTaxAfter;
   // ── Federal SALT bucket: property tax + state income tax, capped as one ──
   // DO NOT REMOVE THE MIN. At moderate incomes the cap doesn't bind so it looks
   // redundant; at $550K single it snaps a $60K+ bucket down to $26,900.
-  const stateIncomeTax = Math.max(0, stateTaxBefore);
+  const stateIncomeTax = Math.max(0, stateTaxRenting);
   const saltUncapped = schedATax + stateIncomeTax;
   const fedSalt = Math.min(saltUncapped, saltCap);
   // State income tax fills the bucket first; property tax gets whatever room is
@@ -890,7 +911,14 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
   const fedItemized = fedSalt + fedMortInt;
   // "Best Deduction (Renting)": a renter with big state income tax may already
   // itemize, so the before-owning side is not automatically the standard deduction.
-  const fedDeductionBefore = Math.max(fedStdDeduction, fedStateIncomeTax);
+  // With a home owned today, its property tax shares the same capped bucket
+  // and its interest is prorated to the federal debt limit on its own balance.
+  const curSaltUncapped = curYearlyTax + stateIncomeTax;
+  const curFedSalt = Math.min(curSaltUncapped, saltCap);
+  const curFedPropTax = Math.max(0, curFedSalt - fedStateIncomeTax);
+  const curFedMortInt = curMortInt * (curLoan > 0 ? Math.min(1, mortIntDeductLimit / curLoan) : 1);
+  const curFedItemized = curFedSalt + curFedMortInt;
+  const fedDeductionBefore = Math.max(fedStdDeduction, curFedItemized);
   const fedDeductionAfter = Math.max(fedStdDeduction, fedItemized);
   const fedTaxableIncome = yearlyInc - fedDeductionAfter;
   const fedTaxBefore = progressiveTax(yearlyInc - fedDeductionBefore, fedBrackets);
@@ -902,11 +930,14 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
   const fedTaxNoPropTax = progressiveTax(yearlyInc - Math.max(fedStdDeduction, fedStateIncomeTax + fedMortInt), fedBrackets);
   const propTaxFedValue = Math.max(0, fedTaxNoPropTax - fedTaxAfter);
   const propTaxFedValueMonthly = propTaxFedValue / 12;
-  const totalTaxSavings = Math.max(0, fedSavings) + Math.max(0, stateSavings);
+  // Against renting, owning can only add write-offs, so each side is floored at
+  // $0. Against a home owned today the change is real either way: a smaller
+  // loan or tax bill means more tax, and the figure goes negative.
+  const totalTaxSavings = hasCurrentHome ? fedSavings + stateSavings : Math.max(0, fedSavings) + Math.max(0, stateSavings);
   // ── Delta Analysis (Chris's CPA explanation) ──
   const fedDelta = Math.max(0, fedItemized - fedDeductionBefore);
   const fedItemizes = fedItemized > fedStdDeduction;
-  const stateDelta = Math.max(0, stateItemized - stStdDeduction);
+  const stateDelta = Math.max(0, stateItemized - stateDeductionBefore);
   const stateItemizes = stateItemized > stStdDeduction;
   // Bracket waterfall — show which brackets the delta comes off of, top-down
   const bracketWaterfall = (income, delta, brackets) => {
@@ -929,7 +960,7 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
   };
   const fedTaxableBeforeDelta = Math.max(0, yearlyInc - fedDeductionBefore);
   const fedWaterfall = bracketWaterfall(fedTaxableBeforeDelta, fedDelta, fedBrackets);
-  const stTaxableBeforeDelta = Math.max(0, yearlyInc - stStdDeduction);
+  const stTaxableBeforeDelta = Math.max(0, yearlyInc - stateDeductionBefore);
   const stWaterfall = stInfo.type === "progressive" ? bracketWaterfall(stTaxableBeforeDelta, stateDelta, stBrackets) : [];
   // Top marginal rate (for the plain-English explanation)
   const fedTopRate = fedWaterfall.length > 0 ? fedWaterfall[0].rate : 0;
@@ -943,6 +974,9 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
    stateIncomeTax, fedStateIncomeTax, saltUncapped, fedSalt, fedDeductionBefore, fedDeductionAfter,
    propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct,
    stateTaxYear: stInfo.year || null,
+   // The home owned today (zeros when renting)
+   hasCurrentHome, curYearlyTax, curMortInt, curLoan, curSaltUncapped, curFedSalt, curFedPropTax,
+   curFedMortInt, curFedItemized, curStateMortInt, curStateItemized, stateDeductionBefore,
    fedTaxBefore, fedTaxAfter, fedSavings, stateTaxBefore, stateTaxAfter, stateSavings,
    totalTaxSavings, fedDelta, fedItemizes, stateDelta, stateItemizes,
    fedWaterfall, stWaterfall, fedTopRate, stTopRate, combinedTopRate,

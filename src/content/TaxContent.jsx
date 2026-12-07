@@ -171,7 +171,10 @@ export default function TaxContent(props) {
  // State Before/After
  const stateInfo = STATE_TAX[taxState] || { type: "none" };
  const stateDeductionAfter = Math.max(calc.stateItemized, calc.stStdDeduction);
- const stateTaxableBefore = Math.max(0, calc.yearlyInc - calc.stStdDeduction);
+ // Today's state return: the standard deduction for a renter, the current
+ // home's write-offs when one is owned and they are larger.
+ const stateDeductionBefore = calc.stateDeductionBefore ?? calc.stStdDeduction;
+ const stateTaxableBefore = Math.max(0, calc.yearlyInc - stateDeductionBefore);
  const stateTaxableAfter = Math.max(0, calc.yearlyInc - stateDeductionAfter);
  let stateBefore = { rows: [], total: 0 };
  let stateAfter = { rows: [], total: 0 };
@@ -224,6 +227,19 @@ export default function TaxContent(props) {
   </div>
  );
  const hasStateIncomeTax = stateInfo.type !== "none";
+ // "Current" column and the before side (Chris 2026-12-06). A purchase of a
+ // primary home compares against today: renting (every home line $0), or the
+ // home they own now (REO row marked Primary or Departing, lib/currentHome.js).
+ const showCurrent = loanPurpose === "Purchase Primary";
+ const cur = calc.currentHome || null;
+ const owns = showCurrent && !!cur;
+ const SIDES = owns ? ["Current", "New home"] : ["Renting", "Owning"];
+ const curMissing = owns ? [!cur.taxKnown && "its property tax (REO, property details)", !cur.rateKnown && "the rate on its mortgage (Debts)"].filter(Boolean) : [];
+ const curTotal = (hasStateIncomeTax ? (calc.curSaltUncapped ?? calc.stateIncomeTax ?? 0) : (calc.curYearlyTax || 0)) + (calc.curMortInt || 0);
+ const newTotal = (hasStateIncomeTax ? (calc.saltUncapped || 0) : calc.yearlyTax) + (calc.yearlyMortInt || 0);
+ const COLS = showCurrent ? (wide ? "2fr 1fr 1fr 1fr 1fr" : "1.25fr 1fr 1fr 1fr 1fr") : "2fr 1fr 1fr 1fr";
+ const tight = showCurrent && !wide;
+ const unknown = <span style={{ color: T.textTertiary }}>--</span>;
  const saltIsCapped = (calc.saltUncapped || 0) > (calc.saltCap || 0);
  const saltPhasing = calc.yearlyInc > (married === "MFS" ? 252500 : 505000);
  const fmtCap = (n) => n >= 1000000 ? `$${(n / 1000000).toFixed(n % 1000000 ? 2 : 0)}M` : `$${Math.round(n / 1000)}K`;
@@ -255,7 +271,8 @@ export default function TaxContent(props) {
    const yr = rental ? (calc.ladderTaxSavings || 0) * 12 : (calc.totalTaxSavings || 0);
    // Whole dollars, so Renting less the savings is exactly the Owning figure.
    const bill = calc.yearlyInc > 0 ? Math.round((calc.fedTaxBefore || 0) + (calc.stateTaxBefore || 0)) : 0;
-   return <TaxHero T={T} fmt={fmt} wide={wide} good={yr >= 0}
+   const part = (v) => (calc.hasCurrentHome ? (v || 0) : Math.max(0, v || 0));
+   return <TaxHero T={T} fmt={fmt} wide={wide} good={yr >= 0} names={SIDES}
     label={yr >= 0 ? "Year-1 Tax Savings" : "Year-1 Added Tax"}
     amount={Math.abs(yr)} monthly={Math.abs(yr) / 12}
     before={bill} after={bill > 0 ? Math.max(0, bill - Math.round(yr)) : 0}
@@ -263,8 +280,8 @@ export default function TaxContent(props) {
      { label: "Schedule A", value: calc.totalTaxSavings || 0 },
      { label: "Schedule E", value: calc.rentalTaxEffect || 0 },
     ] : calc.yearlyInc > 0 ? [
-     { label: "Federal", value: Math.max(0, calc.fedSavings || 0) },
-     hasStateIncomeTax && { label: taxState, value: Math.max(0, calc.stateSavings || 0) },
+     { label: "Federal", value: part(calc.fedSavings) },
+     hasStateIncomeTax && { label: taxState, value: part(calc.stateSavings) },
     ] : []).filter(Boolean)} />;
   })()}
   <Note label="Estimates · assumptions">Estimates only, for planning. Assumes W2-type income, no AMT, and no California mental health tax on taxable income over $1M. Federal figures are 2026 (IRS Rev. Proc. 2025-32){calc.stateTaxYear ? `; ${taxState} figures are ${calc.stateTaxYear}, the latest published` : ""}. Confirm with your CPA.</Note>
@@ -279,41 +296,54 @@ export default function TaxContent(props) {
   {/* 3. Write-Offs Due to Home Ownership */}
   <Rise><Sec title="Write-Offs Due to Home Ownership">
    <Card>
-    <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr", columnGap: 8, fontSize: 10, color: T.textTertiary, fontWeight: 700, paddingBottom: 4, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase" }}>
+    <div style={{ display: "grid", gridTemplateColumns: COLS, columnGap: tight ? 6 : 8, fontSize: tight ? 9 : 10, color: T.textTertiary, fontWeight: 700, paddingBottom: 4, fontFamily: FONT, letterSpacing: tight ? 0.4 : 1, textTransform: "uppercase" }}>
      <span></span>
+     {showCurrent && <span></span>}
      <span style={{ textAlign: "right" }}></span>
-     <span style={{ gridColumn: "3 / 5", textAlign: "center", fontStyle: "italic", color: T.blue }}>SALT / Interest Caps applied →</span>
+     <span style={{ gridColumn: showCurrent ? "4 / 6" : "3 / 5", textAlign: "center", fontStyle: "italic", color: T.blue }}>SALT / Interest Caps applied →</span>
     </div>
-    <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr", columnGap: 8, fontSize: isDesktop ? 11 : 9.5, color: T.textTertiary, fontWeight: 700, paddingBottom: 8, borderBottom: `1px solid ${T.separator}`, fontFamily: FONT, letterSpacing: isDesktop ? 1 : 0.5, textTransform: "uppercase", alignItems: "end" }}>
+    <div style={{ display: "grid", gridTemplateColumns: COLS, columnGap: tight ? 6 : 8, fontSize: tight ? 8.5 : isDesktop ? 11 : 9.5, color: T.textTertiary, fontWeight: 700, paddingBottom: 8, borderBottom: `1px solid ${T.separator}`, fontFamily: FONT, letterSpacing: tight ? 0.3 : isDesktop ? 1 : 0.5, textTransform: "uppercase", alignItems: "end" }}>
      {/* Narrow screens: smaller tracking plus column gap so AMOUNT / FEDERAL /
          CALIFORNIA stop running together; long state names may wrap. */}
      <span>Item</span>
-     <span style={{ textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>Amount</span>
+     {/* What they write off today, before this purchase: all $0 on the home
+         lines for a renter, the current home's figures for an owner. */}
+     {showCurrent && <span style={{ textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>Current<span style={{ display: "block", fontWeight: 600, letterSpacing: 0, textTransform: "none", fontSize: tight ? 8.5 : 10 }}>{owns ? (tight ? "owned" : "home you own") : "renting"}</span></span>}
+     <span style={{ textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>{showCurrent ? "New home" : "Amount"}</span>
      <span style={{ textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>Federal</span>
-     <span style={{ textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>{taxState}</span>
+     <span style={{ textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>{tight ? "State" : taxState}</span>
     </div>
     {/* SALT breakout (sheet parity, 2026-08-13): property tax and state income
         tax are separate lines, then ONE capped SALT subtotal. The state column
         never deducts the state's own income tax, hence "n/a". */}
     {[
-     { label: "Property Taxes Paid (1 year)", amount: calc.yearlyTax, fed: calc.fedPropTax, state: calc.schedATax ?? calc.yearlyTax, indent: hasStateIncomeTax },
-     hasStateIncomeTax && { label: `${taxState} Income Tax (renting)`, amount: calc.stateIncomeTax || 0, fed: calc.fedStateIncomeTax || 0, state: "n/a", indent: true },
-     hasStateIncomeTax && { label: "Total State & Local Tax (SALT)", tip: TIPS.saltBucket, amount: calc.saltUncapped || 0, fed: calc.fedSalt ?? calc.fedPropTax, fedCapped: saltIsCapped, state: calc.schedATax ?? calc.yearlyTax, subtotal: true },
-     { label: "Mortgage Interest Paid (1 year)", tip: TIPS.mortInt, amount: calc.yearlyMortInt || 0, fed: calc.fedMortInt, state: calc.stateMortInt },
+     { label: "Property Taxes Paid (1 year)", cur: owns && !cur.taxKnown ? null : (calc.curYearlyTax || 0), amount: calc.yearlyTax, fed: calc.fedPropTax, state: calc.schedATax ?? calc.yearlyTax, indent: hasStateIncomeTax },
+     hasStateIncomeTax && { label: `${taxState} Income Tax${owns ? "" : " (renting)"}`, cur: calc.stateIncomeTax || 0, amount: calc.stateIncomeTax || 0, fed: calc.fedStateIncomeTax || 0, state: "n/a", indent: true },
+     hasStateIncomeTax && { label: "Total State & Local Tax (SALT)", tip: TIPS.saltBucket, cur: calc.curSaltUncapped ?? calc.stateIncomeTax ?? 0, amount: calc.saltUncapped || 0, fed: calc.fedSalt ?? calc.fedPropTax, fedCapped: saltIsCapped, state: calc.schedATax ?? calc.yearlyTax, subtotal: true },
+     { label: "Mortgage Interest Paid (1 year)", tip: TIPS.mortInt, cur: owns && !cur.rateKnown ? null : (calc.curMortInt || 0), amount: calc.yearlyMortInt || 0, fed: calc.fedMortInt, state: calc.stateMortInt },
     ].filter(Boolean).map((row, i) => (
-     <div key={i} style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr", columnGap: 8, padding: row.indent ? "7px 0" : "10px 0", borderBottom: `1px solid ${T.separator}`, fontSize: row.indent ? 12 : 13, background: row.subtotal ? `${T.blue}08` : "transparent" }}>
-      <span style={{ color: row.subtotal ? T.text : T.textSecondary, fontWeight: row.subtotal ? 600 : 400, paddingLeft: row.indent ? 12 : 0, display: "flex", alignItems: "center", minWidth: 0 }}>{row.label}{row.tip && InfoTip && <InfoTip text={row.tip} />}</span>
+     <div key={i} style={{ display: "grid", gridTemplateColumns: COLS, columnGap: tight ? 6 : 8, alignItems: "center", padding: row.indent ? "7px 0" : "10px 0", borderBottom: `1px solid ${T.separator}`, fontSize: tight ? 11 : row.indent ? 12 : 13, background: row.subtotal ? `${T.blue}08` : "transparent" }}>
+      <span style={{ color: row.subtotal ? T.text : T.textSecondary, fontWeight: row.subtotal ? 600 : 400, paddingLeft: row.indent ? (tight ? 6 : 12) : 0, display: "flex", alignItems: "center", minWidth: 0 }}>{row.label}{row.tip && InfoTip && <InfoTip text={row.tip} />}</span>
+      {showCurrent && <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600, color: T.textSecondary }}>{row.cur == null ? unknown : fmt(row.cur)}</span>}
       <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600 }}>{fmt(row.amount)}</span>
       <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600, color: row.fedCapped ? T.orange : "inherit" }}>{fmt(row.fed)}{row.fedCapped ? " ↓" : ""}</span>
       <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600, color: row.state === "n/a" ? T.textTertiary : "inherit" }}>{row.state === "n/a" ? "n/a" : fmt(row.state)}</span>
      </div>
     ))}
-    <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr", columnGap: 8, padding: "12px 0 4px", fontSize: 14 }}>
+    <div style={{ display: "grid", gridTemplateColumns: COLS, columnGap: tight ? 6 : 8, padding: "12px 0 4px", fontSize: tight ? 12 : 14 }}>
      <span style={{ color: T.text, fontWeight: 700 }}>Total</span>
-     <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700 }}>{fmt((hasStateIncomeTax ? (calc.saltUncapped || 0) : calc.yearlyTax) + (calc.yearlyMortInt || 0))}</span>
+     {showCurrent && <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700, color: T.textSecondary }}>{fmt(curTotal)}</span>}
+     <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700 }}>{fmt(newTotal)}</span>
      <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700, color: T.green }}>{fmt(calc.fedItemized)}</span>
      <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700, color: T.green }}>{fmt(calc.stateItemized)}</span>
     </div>
+    {/* What the move does to the write-offs, in one line under the table. */}
+    {showCurrent && newTotal !== curTotal && (
+     <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.6, padding: "6px 0 2px" }}>
+      {owns ? "Against the home you own now" : "Against renting"}, your write-offs go {newTotal > curTotal ? "up" : "down"} by <strong style={{ color: newTotal > curTotal ? T.green : T.orange }}>{fmt(Math.abs(newTotal - curTotal))}</strong> a year, before the federal caps.{owns && cur.rate != null && calc.yearlyMortInt > 0 ? ` The current mortgage is at ${+cur.rate.toFixed(3)}%.` : ""}
+     </div>
+    )}
+    {owns && curMissing.length > 0 && <Note label="Current home · needs figures" color={T.orange}>To count what you already write off on the home you own, add {curMissing.join(" and ")}. Until then that line is left out, so the savings read higher than they are.</Note>}
     {calc.deductibleLoanPct < 1 && <Note label="Mortgage interest · capped" color={T.orange}>Federal mortgage interest limited to first {married === "MFS" ? "$375K" : "$750K"} of loan balance. Your loan ({fmt(calc.loan)}) exceeds this: only {(calc.deductibleLoanPct * 100).toFixed(1)}% of interest is federally deductible.</Note>}
     {saltIsCapped && <Note label="SALT · capped" color={T.orange}>Your SALT bucket ({fmt(calc.saltUncapped)}) exceeds the federal cap. Only {fmt(calc.fedSalt)} counts federally{calc.fedPropTax <= 0 ? ", and state income tax alone fills it, so your property tax adds no federal deduction" : ""}. {taxState} still allows the full property tax.</Note>}
     {/* The two federal caps as meters: how much of each is used, and what
@@ -388,22 +418,22 @@ export default function TaxContent(props) {
    </Card>
   </Sec></Rise>
 
-  {/* 5. Tax Savings: renting vs owning, one card per tax return. The cards
+  {/* 5. Tax Savings: renting (or the home owned today) vs the new home, one card per tax return. The cards
       share a grid row, so both stretch to one height and their Total rows
       line up at the foot (Christo 2026-09-24). */}
   {calc.yearlyInc > 0 ? (
    <Rise><Sec title="Tax Savings: Before vs After">
     <div style={wide ? { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 12 } : { display: "flex", flexDirection: "column", gap: 12, marginBottom: 12 }}>
-     <ReturnCard T={T} fmt={fmt} Card={Card} InfoTip={InfoTip} wide={wide}
+     <ReturnCard T={T} fmt={fmt} Card={Card} InfoTip={InfoTip} wide={wide} names={SIDES}
       title="Federal · 2026" incomeLabel={incomeLabel()} income={calc.yearlyInc}
-      before={{ taxable: fedTaxableBefore, deduction: fedDeductionBefore, label: fedRenterItemizes ? `itemized (${taxState} income tax)` : "standard deduction", tip: TIPS.bestDeduction }}
+      before={{ taxable: fedTaxableBefore, deduction: fedDeductionBefore, label: fedRenterItemizes ? (owns ? "itemized (the home you own now)" : `itemized (${taxState} income tax)`) : "standard deduction", tip: owns ? undefined : TIPS.bestDeduction }}
       after={{ taxable: fedTaxableAfter, deduction: fedDeductionAfter, label: calc.fedItemizes ? "itemized deduction" : "standard deduction" }}
       rows={fedBefore.rows.map((r, k) => ({ from: r.from, to: r.to, rate: r.rate, before: r.tax, after: (fedAfter.rows[k] || r).tax }))}
       total={{ before: fedBefore.total, after: fedAfter.total }} savings={fedSav} rateDigits={0} openEnded="–∞" />
-     <ReturnCard T={T} fmt={fmt} Card={Card} InfoTip={InfoTip} wide={wide}
+     <ReturnCard T={T} fmt={fmt} Card={Card} InfoTip={InfoTip} wide={wide} names={SIDES}
       title={`${taxState}${calc.stateTaxYear ? ` · ${calc.stateTaxYear}` : ""}`} incomeLabel={incomeLabel()} income={calc.yearlyInc}
       none={stateInfo.type === "none" ? `${taxState} has no state income tax` : null}
-      before={{ taxable: stateTaxableBefore, deduction: calc.stStdDeduction, label: "standard deduction" }}
+      before={{ taxable: stateTaxableBefore, deduction: stateDeductionBefore, label: stateDeductionBefore > calc.stStdDeduction ? "itemized (the home you own now)" : "standard deduction" }}
       after={{ taxable: stateTaxableAfter, deduction: stateDeductionAfter, label: calc.stateItemizes ? "itemized deduction" : "standard deduction" }}
       rows={stateBefore.rows.map((r, k) => ({ from: r.from, to: r.to, rate: r.rate, before: r.tax, after: (stateAfter.rows[k] || r).tax }))}
       total={{ before: stateBefore.total, after: stateAfter.total }} savings={stateSav} rateDigits={2} openEnded="+" />
@@ -419,7 +449,7 @@ export default function TaxContent(props) {
   {calc.yearlyInc > 0 && (
    <Rise><Sec title="Effective Tax Rates">
     <Card>
-     <RateTiles T={T} wide={wide} items={[
+     <RateTiles T={T} wide={wide} names={SIDES} items={[
       { label: "Federal", before: fedEffBefore, after: fedEffAfter, digits: 1 },
       hasStateIncomeTax && { label: taxState, before: stEffBefore, after: stEffAfter, digits: 2 },
       hasStateIncomeTax && { label: "Combined", before: combBefore, after: combAfter, digits: 1, strong: true },

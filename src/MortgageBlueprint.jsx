@@ -123,6 +123,7 @@ import StatementIntake from "./components/StatementIntake.jsx";
 import ArmViewToggle from "./components/ArmViewToggle.jsx";
 import { syncSubjectLiens, isRefiSubjectLien, isSubjectReo } from "./lib/subjectLiens.js";
 import { reoDti, reoNetsRent } from "./lib/reoDti.js";
+import { currentHomeForTax } from "./lib/currentHome.js";
 import { reoIsSellersHome } from "./lib/sellFromReo.js";
 import { armWorstCase, DEFAULT_ARM_CAPS } from "./lib/armWorstCase.js";
 import { cleanHunterKey, refiPrefillFromHandoff, canMarkOfferSent, estimateCurrentMi } from "./lib/refiHandoff.js";
@@ -8579,6 +8580,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // only (Tax tab, Filing Status). DTI keeps qualifying income.
   const taxIncomeOverridden = Number(taxIncomeOverride) > 0;
   const yearlyInc = taxIncomeOverridden ? Number(taxIncomeOverride) : qualYearlyInc;
+  // The home they own and live in today (REO row marked Primary or Departing):
+  // a move-up buyer already writes off its tax and interest, so the estimate
+  // compares against that, not against renting. Primary purchases only.
+  const currentHome = loanPurpose === "Purchase Primary" ? currentHomeForTax(reos, debts) : null;
   // Tax-savings engine extracted to lib/finance.js (audit M-1) — year-1 estimate.
   const {
    fedStdDeduction, stStdDeduction, fedPropTax, saltCap, mortIntDeductLimit,
@@ -8590,7 +8595,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    fedTaxableBeforeDelta, stTaxableBeforeDelta,
    stateIncomeTax, fedStateIncomeTax, saltUncapped, fedSalt, fedDeductionBefore, fedDeductionAfter,
    propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, stateTaxYear,
-  } = computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare: personalUseShare, yearOneInterest: firstYearInterest({ loan, mr, pi }) });
+   hasCurrentHome, curYearlyTax, curMortInt, curSaltUncapped, curFedSalt, curFedPropTax,
+   curFedMortInt, curFedItemized, curStateMortInt, curStateItemized, stateDeductionBefore,
+  } = computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare: personalUseShare, yearOneInterest: firstYearInterest({ loan, mr, pi }), current: currentHome });
   const monthlyTaxSavings = totalTaxSavings / 12;
   // ── Net-payment ladder — SINGLE SOURCE OF TRUTH ──
   // Rendered by components/NetPaymentLadder.jsx in two places (the Advanced
@@ -8933,6 +8940,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    fedTaxableBeforeDelta, stTaxableBeforeDelta,
    stateIncomeTax, fedStateIncomeTax, saltUncapped, fedSalt, fedDeductionBefore, fedDeductionAfter,
    propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, stateTaxYear,
+   currentHome, hasCurrentHome, curYearlyTax, curMortInt, curSaltUncapped, curFedSalt, curFedPropTax,
+   curFedMortInt, curFedItemized, curStateMortInt, curStateItemized, stateDeductionBefore,
    ladderRentCredit, netPayment, ladderTaxSavings, afterTaxPayment, monthlyPrinReduction, monthlyAppreciation, adjustedHousingExpense, netPostSaleExpense,
    schedEGrossIncome, schedEDepreciation, schedEMgmt, schedECashExpenses, schedETotalExpenses, schedENetIncome, schedECashFlow,
    schedEGrossRent, schedEVacancy, schedETax, schedEIns, schedEHoa, schedEMI, schedEInterest,

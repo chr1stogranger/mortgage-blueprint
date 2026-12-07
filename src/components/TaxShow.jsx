@@ -21,6 +21,10 @@ const noMotion = () =>
   typeof window === "undefined" ||
   !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
+// The two sides of every comparison: a renter against owning, or, when a home
+// is owned today, that home against the new one (TaxContent passes the names).
+const SIDES = ["Renting", "Owning"];
+
 /** True once the element has been on screen. Stays true. */
 export function useInView(threshold = 0.2) {
   const ref = useRef(null);
@@ -95,14 +99,14 @@ function Grow({ on, pct, delay = 0, style, className = "", children }) {
 /* ── Headline band ──────────────────────────────────────────────
    The year's savings, counted up, beside the year's income tax bill
    renting vs owning. The gap between the two bars IS the savings. */
-export function TaxHero({ T, fmt, wide, label, amount, monthly, good = true, before = 0, after = 0, chips = [] }) {
+export function TaxHero({ T, fmt, wide, label, amount, monthly, good = true, before = 0, after = 0, chips = [], names = SIDES }) {
   const [ref, seen] = useInView(0.3);
   const showBill = before > 0;
   const max = Math.max(before, after, 1);
   const saved = before - after;
   const lo = Math.min(before, after);
   const accent = good ? MINT : "#FFD9A8";
-  const row = { display: "grid", gridTemplateColumns: "62px minmax(0, 1fr) auto", alignItems: "center", gap: 12 };
+  const row = { display: "grid", gridTemplateColumns: "66px minmax(0, 1fr) auto", alignItems: "center", gap: 12 };
   const track = { height: 14, borderRadius: 99, background: "rgba(255,255,255,0.16)", overflow: "hidden", display: "flex" };
   const figure = { fontFamily: FONT, fontWeight: 700, fontSize: 15, minWidth: 84, textAlign: "right" };
   return (
@@ -137,14 +141,14 @@ export function TaxHero({ T, fmt, wide, label, amount, monthly, good = true, bef
           <div style={{ minWidth: 0 }}>
             <div style={{ ...overline("rgba(255,255,255,0.82)"), marginBottom: 14 }}>Income tax for the year</div>
             <div style={{ ...row, marginBottom: 12 }}>
-              <span style={{ fontSize: 13, color: "rgba(255,255,255,0.82)" }}>Renting</span>
+              <span style={{ fontSize: 13, color: "rgba(255,255,255,0.82)" }}>{names[0]}</span>
               <div style={track}>
                 <Grow on={seen} pct={(before / max) * 100} delay={250} style={{ background: "rgba(255,255,255,0.5)", borderRadius: 99 }} />
               </div>
               <span style={{ ...figure, color: "rgba(255,255,255,0.86)" }}>{fmt(before)}</span>
             </div>
             <div style={row}>
-              <span style={{ fontSize: 13, color: "#fff", fontWeight: 600 }}>Owning</span>
+              <span style={{ fontSize: 13, color: "#fff", fontWeight: 600 }}>{names[1]}</span>
               <div style={track}>
                 <Grow on={seen} pct={(lo / max) * 100} delay={450} style={{ background: "#fff", borderRadius: saved !== 0 ? "99px 0 0 99px" : 99 }} />
                 {saved !== 0 && (
@@ -255,13 +259,13 @@ export function CapMeter({ T, label, tip, InfoTip, value, cap, valueText, capTex
    the income gets taxed, then the tax bracket by bracket. */
 export function ReturnCard({
   T, fmt, Card: CardBox, InfoTip, wide, title, incomeLabel, income,
-  before, after, rows = [], total, savings, rateDigits = 0, openEnded = "+", none,
+  before, after, rows = [], total, savings, rateDigits = 0, openEnded = "+", none, names = SIDES,
 }) {
   const [ref, seen] = useInView(0.15);
   const cols = "1.4fr 0.6fr 1fr 1fr 0.9fr";
   const cut = before.taxable - after.taxable;
   const scale = Math.max(income, 1);
-  const line = { display: "grid", gridTemplateColumns: "62px minmax(0, 1fr) auto", alignItems: "center", gap: 10 };
+  const line = { display: "grid", gridTemplateColumns: "66px minmax(0, 1fr) auto", alignItems: "center", gap: 10 };
   const track = { height: 12, borderRadius: 99, background: T.ringTrack || T.separator, overflow: "hidden", display: "flex" };
   return (
     <CardBox style={{ marginBottom: 0, height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
@@ -294,22 +298,22 @@ export function ReturnCard({
           <div style={{ margin: "16px 0 14px", padding: "14px 0", borderTop: `1px solid ${T.separator}`, borderBottom: `1px solid ${T.separator}` }}>
             <div style={{ ...overline(T.textTertiary), marginBottom: 10 }}>Income that gets taxed</div>
             <div style={line}>
-              <span style={{ fontSize: 12.5, color: T.textSecondary }}>Renting</span>
+              <span style={{ fontSize: 12.5, color: T.textSecondary }}>{names[0]}</span>
               <div style={track}><Grow on={seen} pct={(before.taxable / scale) * 100} delay={150} style={{ background: T.textTertiary, borderRadius: 99 }} /></div>
               <span style={{ fontSize: 13.5, fontWeight: 700, color: T.text, minWidth: 78, textAlign: "right" }}>{fmt(before.taxable)}</span>
             </div>
-            <div style={{ fontSize: 11, color: T.textTertiary, margin: "3px 0 10px 72px", display: "flex", alignItems: "center", flexWrap: "wrap" }}>
+            <div style={{ fontSize: 11, color: T.textTertiary, margin: "3px 0 10px 76px", display: "flex", alignItems: "center", flexWrap: "wrap" }}>
               less {fmt(before.deduction)} · {before.label}{before.tip && InfoTip && <InfoTip text={before.tip} />}
             </div>
             <div style={line}>
-              <span style={{ fontSize: 12.5, color: T.text, fontWeight: 600 }}>Owning</span>
+              <span style={{ fontSize: 12.5, color: T.text, fontWeight: 600 }}>{names[1]}</span>
               <div style={track}>
                 <Grow on={seen} pct={(after.taxable / scale) * 100} delay={350} style={{ background: T.blue, borderRadius: cut > 0 ? "99px 0 0 99px" : 99 }} />
                 {cut > 0 && <Grow on={seen} pct={(cut / scale) * 100} delay={1050} style={{ background: `repeating-linear-gradient(135deg, ${T.green} 0 5px, ${T.green}77 5px 10px)`, borderRadius: "0 99px 99px 0" }} />}
               </div>
               <span style={{ fontSize: 13.5, fontWeight: 700, color: T.text, minWidth: 78, textAlign: "right" }}>{fmt(after.taxable)}</span>
             </div>
-            <div style={{ fontSize: 11, color: T.textTertiary, margin: "3px 0 0 72px", display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+            <div style={{ fontSize: 11, color: T.textTertiary, margin: "3px 0 0 76px", display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
               <span>less {fmt(after.deduction)} · {after.label}</span>
               {cut > 0 && <span style={{ color: T.green, fontWeight: 700 }}>{fmt(cut)} less income taxed</span>}
             </div>
@@ -319,8 +323,8 @@ export function ReturnCard({
             <div style={{ display: "grid", gridTemplateColumns: cols, columnGap: 6, fontSize: 10, color: T.textTertiary, fontWeight: 700, paddingBottom: 6, borderBottom: `1px solid ${T.separator}`, letterSpacing: 0.5, textTransform: "uppercase" }}>
               <span>Bracket</span>
               <span style={{ textAlign: "right" }}>Rate</span>
-              <span style={{ textAlign: "right" }}>Renting</span>
-              <span style={{ textAlign: "right" }}>Owning</span>
+              <span style={{ textAlign: "right" }}>{names[0]}</span>
+              <span style={{ textAlign: "right" }}>{names[1]}</span>
               <span style={{ textAlign: "right" }}>Savings</span>
             </div>
             {rows.map((r, i) => {
@@ -353,7 +357,7 @@ export function ReturnCard({
 /* ── Effective rates ────────────────────────────────────────────
    Federal, state and combined: the rate renting, the rate owning,
    and how many points came off. */
-export function RateTiles({ T, wide, items }) {
+export function RateTiles({ T, wide, items, names = SIDES }) {
   const [ref, seen] = useInView(0.3);
   const max = Math.max(...items.map((it) => it.before), 0.0001) * 1.04;
   return (
@@ -377,10 +381,10 @@ export function RateTiles({ T, wide, items }) {
             </div>
             <div style={{ marginTop: 12, display: "grid", gap: 5 }}>
               {[
-                { name: "Renting", v: it.before, color: T.textTertiary, delay: 150 },
-                { name: "Owning", v: it.after, color: T.green, delay: 450 },
+                { name: names[0], v: it.before, color: T.textTertiary, delay: 150 },
+                { name: names[1], v: it.after, color: T.green, delay: 450 },
               ].map((b) => (
-                <div key={b.name} style={{ display: "grid", gridTemplateColumns: "54px minmax(0, 1fr)", alignItems: "center", gap: 8 }}>
+                <div key={b.name} style={{ display: "grid", gridTemplateColumns: "60px minmax(0, 1fr)", alignItems: "center", gap: 8 }}>
                   <span style={{ fontSize: 11, color: T.textTertiary }}>{b.name}</span>
                   <div style={{ height: 7, borderRadius: 99, background: T.ringTrack || T.separator, overflow: "hidden" }}>
                     <Grow on={seen} pct={(b.v / max) * 100} delay={b.delay} style={{ height: "100%", background: b.color, borderRadius: 99 }} />

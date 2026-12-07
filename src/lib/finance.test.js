@@ -761,3 +761,38 @@ describe("stateGainTax", () => {
     expect(stateGainTax(0, 300000, "California", "Single")).toBe(0);
   });
 });
+
+describe("computeTaxSavings: a home owned today (Chris 2026-12-06)", () => {
+  const base = { yearlyInc: 400000, married: "MFJ", taxState: "California", yearlyTax: 15695, loan: 960000, rate: 7.375 };
+  it("no current home changes nothing", () => {
+    const a = computeTaxSavings(base), b = computeTaxSavings({ ...base, current: null });
+    expect(b.totalTaxSavings).toBe(a.totalTaxSavings);
+    expect(b.hasCurrentHome).toBe(false);
+    expect(b.curMortInt).toBe(0);
+    expect(b.curSaltUncapped).toBe(a.stateIncomeTax);
+    expect(b.stateDeductionBefore).toBe(a.stStdDeduction);
+  });
+  it("a current home's write-offs come off the before side, so savings shrink", () => {
+    const rent = computeTaxSavings(base);
+    const own = computeTaxSavings({ ...base, current: { yearlyTax: 9000, mortInt: 15000, loan: 500000 } });
+    expect(own.stateIncomeTax).toBe(rent.stateIncomeTax); // SALT bucket figure is the same on both sides
+    expect(own.fedTaxAfter).toBe(rent.fedTaxAfter);
+    expect(own.stateTaxAfter).toBe(rent.stateTaxAfter);
+    expect(own.fedTaxBefore).toBeLessThan(rent.fedTaxBefore);
+    expect(own.stateTaxBefore).toBeLessThan(rent.stateTaxBefore);
+    expect(own.totalTaxSavings).toBeLessThan(rent.totalTaxSavings);
+    expect(own.totalTaxSavings).toBeCloseTo(own.fedSavings + own.stateSavings, 6);
+    expect(own.curFedSalt).toBe(Math.min(9000 + own.stateIncomeTax, own.saltCap));
+    expect(own.curFedItemized).toBeCloseTo(own.curFedSalt + 15000, 6);
+    expect(own.curStateItemized).toBeCloseTo(24000, 6);
+  });
+  it("a current loan over the federal limit is prorated on its own balance", () => {
+    const t = computeTaxSavings({ ...base, current: { yearlyTax: 0, mortInt: 30000, loan: 1000000 } });
+    expect(t.curFedMortInt).toBeCloseTo(22500, 6);
+    expect(t.curStateMortInt).toBeCloseTo(30000, 6);
+  });
+  it("moving to a smaller home reads as added tax, not zero", () => {
+    const t = computeTaxSavings({ ...base, yearlyTax: 4000, loan: 200000, rate: 6, current: { yearlyTax: 15000, mortInt: 50000, loan: 700000 } });
+    expect(t.totalTaxSavings).toBeLessThan(0);
+  });
+});
