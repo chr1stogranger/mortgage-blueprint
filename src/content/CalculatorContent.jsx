@@ -1976,7 +1976,7 @@ export default function CalculatorContent(props) {
          {row.annual && !insAnnualOpen && !isRefi && !helocAlone && props.insArea?.verdict && props.insArea.verdict.level !== "easy" && (
           <span role="button" tabIndex={0} onClick={() => setInsAnnualOpen(true)} style={{ cursor: "pointer" }}
            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setInsAnnualOpen(true); } }}>
-           <InsChip color={verdictColor(T, props.insArea.verdict.level)} title="What homes in this ZIP pay, and why">{props.insArea.verdict.label}</InsChip>
+           <InsChip compact={!isDesktop} color={verdictColor(T, props.insArea.verdict.level)} title={`${props.insArea.verdict.label}: what homes in this ZIP pay, and why`}>{!isDesktop && props.insArea.verdict.level === "hard" ? "Hard" : props.insArea.verdict.label}</InsChip>
           </span>
          )}
          {row.annual && insAnnualOpen && (
