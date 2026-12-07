@@ -62,16 +62,19 @@ function CollapsibleSection({ title, T, defaultOpen = true, children, id, subtit
           <h2 className="bp-sec-title">{title}</h2>
           {open && <span className="bp-sec-fill">{inlineText}</span>}
           {open && headerRight && <span className="bp-sec-cell" onClick={e => e.stopPropagation()}>{headerRight}</span>}
-          {open && <span className="bp-sec-cell">{chev}</span>}
+          {/* Closed, the cap is the same navy bar (Chris 2026-12-07: a white
+              tile read as a subsection); the figure, action and summary sit
+              on its right. */}
+          {!open && (
+            <div className="bp-sec-right">
+              <i aria-hidden="true" />
+              {figure && <span className="bp-sec-fig">{figure.v}{figure.u ? <small>{figure.u}</small> : null}</span>}
+              {headerRight && <span className="bp-sec-side" onClick={e => e.stopPropagation()}>{headerRight}</span>}
+              {inlineText && <span className="bp-sec-sub">{inlineText}</span>}
+            </div>
+          )}
+          <span className="bp-sec-cell">{chev}</span>
         </div>
-        {!open && (
-          <div className="bp-sec-right">
-            {chev}
-            {figure && <span className="bp-sec-fig">{figure.v}{figure.u ? <small>{figure.u}</small> : null}</span>}
-            {headerRight && <span className="bp-sec-side" onClick={e => e.stopPropagation()}>{headerRight}</span>}
-            {inlineText && <span className="bp-sec-sub">{inlineText}</span>}
-          </div>
-        )}
       </div>
       {open && <div className={bodyClass}>{children}</div>}
       {!open && collapsedBelow}
