@@ -9,7 +9,7 @@ import Icon from "./Icon";
 import { useShown } from "./components/Motion.jsx";
 import LockedSection from "./components/LockedSection";
 import FlipWorkup from "./components/FlipWorkup.jsx";
-import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, AmortContent, SellContent, RentVsBuyContent, InvestContent, CostsContent, CalculatorContent, QualifyContent, TaxContent, Prop19Content, RateLadderContent, VaResidualContent } from "./content/index.js";
+import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, AmortContent, SellContent, RentVsBuyContent, InvestContent, CostsContent, CalculatorContent, QualifyContent, TaxContent, Prop19Content, RateLadderContent, VaResidualContent, VaEligibilityContent } from "./content/index.js";
 
 
 /* ─── Collapsible section wrapper ─── */
@@ -105,7 +105,7 @@ export default function OverviewTab(props) {
     hasSellProperty, setHasSellProperty,
     ownsProperties, setOwnsProperties,
     showProp19, prop19,
-    showRateLadder, vaResidualOn,
+    showRateLadder, vaResidualOn, vaEligOn,
     salesPrice, creditScore, refiCurrentBalance, isTabFieldsComplete,
     blueprintLoaded, activeScenarioId, shareLabel,
   } = props;
@@ -242,7 +242,23 @@ export default function OverviewTab(props) {
     debts: c.totalMonthlyDebts > 0 ? { v: money(c.totalMonthlyDebts), u: "/mo" } : null,
     income: c.qualifyingIncome > 0 ? { v: money(c.qualifyingIncome), u: "/mo" } : null,
     dti: qualTitle.startsWith("Debt") && c.qualifyingIncome > 0 ? { v: ((c.yourDTI || 0) * 100).toFixed(1) + "%", u: "DTI" } : null,
+    vaelig: !c.vaEnt ? null : c.vaEnt.full ? { v: "Full", u: "no limit" } : c.vaEnt.zeroDownMax != null ? { v: "$0 down to " + money(c.vaEnt.zeroDownMax) } : null,
+    // Nothing until there is income; no verdict word without a verdict.
+    varesidual: !c.vaRes || !(c.qualifyingIncome > 0) || c.vaRes.verdict.key === "none" ? null
+      : { v: money(c.vaRes.residual) + " left", u: { pass: "passes", caution: "check", fail: "short", incomplete: "needs sq ft" }[c.vaRes.verdict.key] || "" },
   };
+  // VA Eligibility: a purchase shows it after Add to this Blueprint (it sets
+  // the down payment Costs and Assets then read); a cash-out refinance after
+  // Pre-Qualified?. Folded to start while the entitlement is full.
+  const vaEligSection = vaEligOn && props.calc?.vaEnt ? (
+    <>
+      <SectionDivider T={T} />
+      <CollapsibleSection compact={!isDesktop} title="VA Eligibility" T={T} id="overview-vaelig" heroStyle={true} figure={secFig.vaelig}
+        defaultOpen={!props.calc.vaEnt.full} subtitle={isDesktop ? "Entitlement, what it covers with $0 down, and the service check" : null}>
+        <VaEligibilityContent {...props} />
+      </CollapsibleSection>
+    </>
+  ) : null;
 
   // Pre-Qualified?: the five pillars and the house they build, nothing else.
   // A purchase shows it right under Monthly Payment (Chris 2026-12-02, LLM
@@ -408,6 +424,7 @@ export default function OverviewTab(props) {
           </CollapsibleSection>
         </>
       )}
+      {!isRefi && vaEligSection}
 
       {/* ═══════════════════════════════════════
           SECTION 2b (REFI): REFI SUMMARY + 3-POINT TEST
@@ -484,6 +501,7 @@ export default function OverviewTab(props) {
       {isRefi && <>
         {!stepMode && <SectionDivider T={T} />}
         {preQualSection}
+        {vaEligSection}
       </>}
 
       {/* ═══════════════════════════════════════
@@ -550,7 +568,7 @@ export default function OverviewTab(props) {
       {vaResidualOn && (
         <>
           <SectionDivider T={T} />
-          <CollapsibleSection compact={!isDesktop} title="VA Residual Income" T={T} id="overview-varesidual" heroStyle={true} subtitle="Balance available for family support, against the VA table">
+          <CollapsibleSection compact={!isDesktop} title="VA Residual Income" T={T} id="overview-varesidual" heroStyle={true} figure={secFig.varesidual} subtitle={isDesktop ? "What is left each month for the family, against the VA table" : null}>
             <VaResidualContent {...props} />
           </CollapsibleSection>
         </>

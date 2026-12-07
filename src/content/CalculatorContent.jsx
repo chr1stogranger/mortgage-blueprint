@@ -1,4 +1,6 @@
 import { FONT, MONO } from "../lib/fonts.js";
+import { pickVaStatus } from "../lib/vaEntitlement.js";
+import { showSection } from "../lib/showSection.js";
 import { useWidth } from "../lib/useWidth.js";
 import { liveRateFor, isEstimatedRate } from "../lib/liveRates.js";
 import { withAdj, fmtAdj, fmtRate, clampAdj, RATE_ADJ_PICKS, reasonsFor, RATE_ADJ_STEP, RATE_ADJ_MAX } from "../lib/rateAdj.js";
@@ -281,7 +283,7 @@ export default function CalculatorContent(props) {
   fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, rateCustom, applyMarketRate,
   rateAdj = 0, rateAdjReason = "", rateAdjSetAt = "", rateAdjs = null, setRateAdjustment, canAdjustRate = false, rateAdjLo = null,
   userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch,
-  LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE,
+  LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, vaElig, setVaElig,
   nonQm = null, setNonQm = null, setTab = null, flip = null, setFlip = null, aio = null, setAio = null, aioView = null,
   getHighBalLimit, UNIT_COUNT,
   propType, setPropType, PROP_TYPES,
@@ -1461,6 +1463,39 @@ export default function CalculatorContent(props) {
       </div>
      );
     })()}
+    {/* VA entitlement (Chris 2026-12-06): Full | Part in use, under the fee
+        row. The answer sits on the row; "Work it out" opens the VA
+        Eligibility section. Math: calc.vaEnt (lib/vaEntitlement.js). */}
+    {loanType === "VA" && calc.vaEnt && setVaElig && (() => {
+     const e = calc.vaEnt;
+     const part = !e.full;
+     const usd0 = (v) => "$" + Math.round(v).toLocaleString("en-US");
+     const answer = !part ? <><b style={{ fontWeight: 600, color: T.text }}>No VA loan limit</b> · $0 down at any price the lender approves</>
+      : e.needsCounty ? "Set the county to work out the $0-down max"
+      : e.needsCharged ? "Type the entitlement in use from the COE"
+      : e.smallLoan ? "A loan of $144,000 or less: check the COE"
+      : <><b style={{ fontWeight: 600, color: T.text }}>$0 down to {usd0(e.zeroDownMax)}</b>{!isRefi && salesPrice > 0 && e.downNeeded != null ? (e.downNeeded > 0
+        ? <> · this price needs <b style={{ fontWeight: 600, color: T.orange }}>{usd0(e.downNeeded)} down</b> ({(Math.round(e.downNeededPct * 10) / 10).toFixed(1)}%)</>
+        : " · this price is covered") : null}</>;
+     return (
+      <div data-field="calc-va-ent" style={{ gridColumn: "1 / -1", borderTop: `1px solid ${T.separator}`, marginTop: isDesktop ? 2 : 0, paddingTop: 12, paddingBottom: isDesktop ? 0 : 8, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px 16px", minWidth: 0 }}>
+       <span style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary, whiteSpace: "nowrap" }}>VA entitlement</span>
+       <div role="radiogroup" aria-label="VA entitlement" style={{ ...(isDesktop ? { display: "inline-flex", borderRadius: 9999 } : { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", width: "100%", borderRadius: 16 }), gap: 4, padding: 3, background: T.pillBg, border: `1px solid ${T.inputBorder}` }}>
+        {[["full", "Full"], ["partial", "Part in use"]].map(([k, l]) => {
+         const on = (vaElig?.status || "full") === k;
+         return (
+          <button key={k} type="button" role="radio" aria-checked={on} onClick={() => pickVaStatus(k, { vaElig, setVaElig, vaUsage, setVaUsage })}
+           style={{ border: "none", borderRadius: isDesktop ? 9999 : 13, padding: isDesktop ? "6px 13px" : "8px 4px", cursor: "pointer", fontFamily: FONT, fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", background: on ? T.blue : "transparent", color: on ? "#fff" : T.textSecondary }}>{l}</button>
+         );
+        })}
+       </div>
+       <div style={{ marginLeft: isDesktop ? "auto" : 0, textAlign: isDesktop ? "right" : "left", minWidth: 0, fontFamily: FONT, fontSize: 12.5, color: T.textSecondary, lineHeight: 1.45 }}>
+        {answer}
+        {part && <> <button type="button" onClick={() => showSection("overview-vaelig")} style={{ border: "none", background: "none", padding: "0 0 0 6px", color: T.blue, fontWeight: 650, fontSize: 12.5, cursor: "pointer", fontFamily: FONT, whiteSpace: "nowrap" }}>Work it out</button></>}
+       </div>
+      </div>
+     );
+    })()}
    </div>
   </>);
 
@@ -1469,7 +1504,7 @@ export default function CalculatorContent(props) {
   // own swipeable card. A swiped card comes back once its condition clears
   // and returns (escrow on → off, down payment fixed then short again…).
   const shortUsd = (v) => v >= 1e6 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`;
-  const minDownSuffix = loanType === "Conventional" && calc.threePctPath === "fthb" ? " (FTHB)" : loanType === "Conventional" && calc.threePctPath === "homeready" ? " (HomeReady)" : "";
+  const minDownSuffix = loanType === "Conventional" && calc.threePctPath === "fthb" ? " (FTHB)" : loanType === "Conventional" && calc.threePctPath === "homeready" ? " (HomeReady)" : loanType === "VA" && calc.vaEnt && !calc.vaEnt.full ? " with part of the entitlement in use" : "";
   // An alert's button: the primary pill (the ink pill under Plaid).
   const alertBtn = { flexShrink: 0, background: T.cta || T.blue, border: "none", borderRadius: 9999, padding: "7px 13px", color: "#fff", fontSize: 12, fontWeight: 650, cursor: "pointer", fontFamily: FONT, whiteSpace: "nowrap" };
   const alerts = [

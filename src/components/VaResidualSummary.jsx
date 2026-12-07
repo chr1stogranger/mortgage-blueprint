@@ -8,7 +8,7 @@ import { buildVaResidualView, fmtMoney, fmtPct1 } from "../lib/vaResidual.js";
    Overview section, no editing.
    ═══════════════════════════════════════════════════════════════ */
 
-const VERDICT_COLOR = (T, key) => ({ pass: T.green, caution: T.orange, fail: T.red, none: T.textTertiary }[key] || T.textTertiary);
+const VERDICT_COLOR = (T, key) => ({ pass: T.green, caution: T.orange, fail: T.red, incomplete: T.orange, none: T.textTertiary }[key] || T.textTertiary);
 
 function PlainCard({ T, children }) {
   return <div style={{ background: T.card, borderRadius: 16, padding: 18, boxShadow: T.cardShadow, marginBottom: 12 }}>{children}</div>;
@@ -47,7 +47,7 @@ export default function VaResidualSummary({ T, calc, isRefi, propertyState, marr
       {line("Debts & obligations", `−${fmtMoney(r.totalObligations)}`)}
       {line("Residual income", fmtMoney(r.residual), { total: true, color: r.surplus < 0 ? T.red : T.text })}
       <div style={{ fontSize: 11, color: T.textTertiary, lineHeight: 1.5, marginTop: 8, fontFamily: FONT }}>
-        {r.surplus >= 0 ? `${fmtMoney(r.surplus)} above` : `${fmtMoney(-r.surplus)} below`} the VA table{r.guide.reduction > 0 ? " (5% commissary reduction applied)" : ""}. Shelter includes maintenance & utilities at {fmtMoney(r.shelter.maintUtil)}/mo; the ratio excludes them per VA Form 26-6393. Taxes {view.taxes.mode === "manual" ? "from paystubs" : "estimated from 2026 tables"}.
+        {r.verdict.key === "incomplete" ? "No verdict until the living area is in: upkeep and utilities are not counted yet" : r.surplus >= 0 ? `${fmtMoney(r.surplus)} above` : `${fmtMoney(-r.surplus)} below`}{r.verdict.key === "incomplete" ? "" : " the VA table"}{r.guide.reduction > 0 ? " (5% commissary reduction applied)" : ""}. Shelter includes maintenance & utilities at {fmtMoney(r.shelter.maintUtil)}/mo; the ratio excludes them per VA Form 26-6393. Taxes {view.taxes.mode === "manual" ? "from paystubs" : "estimated from 2026 tables"}.
       </div>
     </Wrap>
   );

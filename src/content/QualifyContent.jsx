@@ -1,6 +1,7 @@
 import { FONT, MONO } from "../lib/fonts.js";
 import { blueFill } from "../lib/onColor.js";
 import React from "react";
+import { showSection } from "../lib/showSection.js";
 import TabCard, { TabBand } from "../components/TabCard.jsx";
 import Icon from "../Icon";
 import { devCheckProps } from "../lib/devPropCheck.js";
@@ -436,6 +437,16 @@ function DebtToIncomeSummary({
       <DtiGauge T={T} value={personalDTI} max={maxDTI} maxLabel={dialMax} shown={gaugeShown} size={size} label={`Debt-to-income ${(personalDTI * 100).toFixed(1)} percent, against a ${dialMax} percent max`} />
       <div style={{ fontSize: 34, fontWeight: 800, fontFamily: FONT, letterSpacing: "-0.03em", lineHeight: 1, marginTop: 2, color: dialOver ? T.red : T.green }}>{dtiCount.toFixed(1)}%</div>
       <div style={{ fontSize: 13, color: T.textSecondary, marginTop: 4 }}>DTI, against a {dialMax}% max</div>
+      {/* VA loans: residual income is the second test (Chris 2026-12-06). */}
+      {calc.vaRes && calc.vaRes.verdict.key !== "none" && (
+        <button type="button" onClick={() => showSection("overview-varesidual")}
+          style={{ display: "inline-block", marginTop: 8, border: "none", background: "none", padding: 0, cursor: "pointer", fontFamily: FONT, fontSize: 13, color: T.textSecondary }}>
+          {calc.vaRes.verdict.key === "incomplete"
+            ? <>Residual income <b style={{ color: T.orange }}>needs square feet</b></>
+            : <>Residual income <b style={{ color: calc.vaRes.verdict.key === "fail" ? T.red : calc.vaRes.verdict.key === "caution" ? T.orange : T.text }}>{fmt(calc.vaRes.residual)}</b> · VA needs {fmt(calc.vaRes.required)}</>}
+          <span style={{ color: T.blue, fontWeight: 650, marginLeft: 6 }}>See it</span>
+        </button>
+      )}
     </div>
   );
   // Phones: one card, the ratios as its footer; the AMI card under it.
@@ -538,8 +549,12 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
    const ccNonDown = (calc.cashToClose || 0) - (calc.dp || 0) - ccFixed;
    const closingCostPct = salesPrice > 0 && calc.cashToClose > 0 ? Math.max(0, ccNonDown) / salesPrice : 0.03;
    // The scenario's own minimum down (3% first-time buyer Conventional, etc.).
-   const minDownPct = ["Conventional", "FHA", "VA", "Jumbo"].includes(affordLoanType) && affordLoanType === loanType && calc.minDPpct != null ? calc.minDPpct : null;
-   const affordInputs = { monthlyIncome: affordIncome, monthlyDebts: affordDebts, cashAvailable: affordDown, rate: affordRate, termYears: affordTerm, loanType: affordLoanType, confLimit, effTaxRate, insMonthly: insMo, hoaMonthly: hoaMo, maxDtiPct: maxDtiOverrideFor(maxDtiOverrides, affordLoanType), closingCostPct, closingCostFixed: ccFixed, minDownPct };
+   // A VA loan with part of the entitlement in use: the solver works the down
+   // payment out at each price from the entitlement left (lib/vaEntitlement.js
+   // rule), so the scenario's percent at this one price is not passed.
+   const vaEntLeft = affordLoanType === "VA" && loanType === "VA" && calc.vaEnt && !calc.vaEnt.full && calc.vaEnt.left != null && !calc.vaEnt.smallLoan ? calc.vaEnt.left : null;
+   const minDownPct = vaEntLeft != null ? null : ["Conventional", "FHA", "VA", "Jumbo"].includes(affordLoanType) && affordLoanType === loanType && calc.minDPpct != null ? calc.minDPpct : null;
+   const affordInputs = { monthlyIncome: affordIncome, monthlyDebts: affordDebts, cashAvailable: affordDown, rate: affordRate, termYears: affordTerm, loanType: affordLoanType, confLimit, effTaxRate, insMonthly: insMo, hoaMonthly: hoaMo, maxDtiPct: maxDtiOverrideFor(maxDtiOverrides, affordLoanType), closingCostPct, closingCostFixed: ccFixed, minDownPct, vaEntLeft };
    const solved = solveMaxPrice(affordInputs);
    // No income entered: point to the Income tab (same card style as the
    // "Add income to see DTI" prompt) instead of the debts-exceed warning.
@@ -577,7 +592,7 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
       sub: hitsJumbo ? `${fmt(loanAmt)} loan is Jumbo (over the ${affordLoanType} limit)` : jumboDownShort ? `${fmt(loanAmt)} loan · above this is Jumbo, 20% down` : `${fmt(loanAmt)} loan · above this is Jumbo`,
       binds: limitedBy === "jumbo" || !!jumboDownShort,
       used: confLimit > 0 ? loanAmt / confLimit : 0 },
-    { key: "down", label: "Minimum down", value: `${finalProg.minDPpct}%`,
+    { key: "down", label: "Minimum down", value: `${+finalProg.minDPpct.toFixed(2)}%`,
       sub: `${fmt(minDownAmt)} at this price${finalProg.type !== affordLoanType ? ` (${finalProg.type})` : ""}`, binds: limitedBy === "cash" && !jumboDownShort,
       used: actualDP > 0 ? minDownAmt / actualDP : 0 },
    ];
@@ -624,7 +639,7 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
        <div style={{ fontSize: 13.5, color: "rgba(255,255,255,0.92)", lineHeight: 1.5, maxWidth: 580, margin: wide ? 0 : "0 auto" }}>
         {limitedBy === "jumbo" ? <>Capped by the <b>{fmt(confLimit)}</b> high-balance loan limit, not DTI. A bigger loan is Jumbo: 20% down and a 43% max DTI, which this income doesn't clear.</>
          : jumboDownShort ? <>Capped at the <b>{fmt(confLimit)}</b> loan limit. A bigger loan is Jumbo, and its 20% down plus closing costs needs more than the {fmt(affordDown)} available.</>
-         : limitedBy === "cash" ? <>Capped by cash to close: a higher price needs more than {fmt(affordDown)} for the {finalProg.minDPpct}% minimum down plus closing costs.</>
+         : limitedBy === "cash" ? <>Capped by cash to close: a higher price needs more than {fmt(affordDown)} for the {+finalProg.minDPpct.toFixed(2)}% minimum down plus closing costs{vaEntLeft != null ? " (above the $0-down max, most lenders want 25% of the difference)" : ""}.</>
          : <>Capped by the {shownMaxDti}% max DTI for {finalProg.type}.</>}
        </div>
        {hitsJumbo && (

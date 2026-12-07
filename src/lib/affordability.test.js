@@ -157,3 +157,20 @@ describe("solveMaxPrice — cash to close, min down (Christo 2026-11-29)", () =>
     expect(r.dp).toBeLessThanOrEqual(50000);
   });
 });
+
+describe("VA with part of the entitlement in use (2026-12-06)", () => {
+  const base = { monthlyIncome: 40000, monthlyDebts: 0, rate: 6, termYears: 30, loanType: "VA", confLimit: 5000000, effTaxRate: 0.0125, insMonthly: 150, hoaMonthly: 0, maxDtiPct: null, closingCostPct: 0 };
+  it("caps the price at 4 × entitlement left plus what the cash covers at 25% of the rest", () => {
+    // left $192,281.25 → $0 down to $769,125; $45,219 cash covers 25% of $180,875 more = $950,000
+    const r = solveMaxPrice({ ...base, cashAvailable: 45219, vaEntLeft: 192281.25 });
+    expect(r.ok).toBe(true);
+    expect(r.limitedBy).toBe("cash");
+    expect(r.maxPrice).toBeGreaterThanOrEqual(949000);
+    expect(r.maxPrice).toBeLessThanOrEqual(950000);
+  });
+  it("full entitlement (no vaEntLeft) keeps zero down", () => {
+    const r = solveMaxPrice({ ...base, cashAvailable: 0 });
+    expect(r.ok).toBe(true);
+    expect(r.maxPrice).toBeGreaterThan(950000);
+  });
+});
