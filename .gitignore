@@ -40,3 +40,5 @@ dist-*
 
 # Agent scratch worktrees — never commit
 .claude/worktrees/
+.vercel
+.env*
