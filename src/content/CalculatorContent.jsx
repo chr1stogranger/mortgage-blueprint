@@ -1976,7 +1976,10 @@ export default function CalculatorContent(props) {
          {row.annual && !insAnnualOpen && !isRefi && !helocAlone && props.insArea?.verdict && props.insArea.verdict.level !== "easy" && (
           <span role="button" tabIndex={0} onClick={() => setInsAnnualOpen(true)} style={{ cursor: "pointer" }}
            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setInsAnnualOpen(true); } }}>
-           <InsChip compact={!isDesktop} color={verdictColor(T, props.insArea.verdict.level)} title={`${props.insArea.verdict.label}: what homes in this ZIP pay, and why`}>{!isDesktop && props.insArea.verdict.level === "hard" ? "Hard" : props.insArea.verdict.label}</InsChip>
+           <InsChip compact={!isDesktop} color={verdictColor(T, props.insArea.verdict.level)} title={`${props.insArea.verdict.label}: what homes in this ZIP pay, and why`}>{/* A narrow phone's row has about 45px for it: one word there, and the
+                full verdict is a tap away. A wide phone fits "Shop early" small. */}
+            {!isDesktop && (props.insArea.verdict.level === "hard" || (typeof window !== "undefined" && window.innerWidth < 420))
+              ? (props.insArea.verdict.level === "hard" ? "Hard" : "Shop") : props.insArea.verdict.label}</InsChip>
           </span>
          )}
          {row.annual && insAnnualOpen && (
