@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   PIPELINE_SORT_KEY, readPipelineSort, writePipelineSort, splitByRecent,
-  flyerKind, filterFlyers, flyerLeadsLabel,
+  flyerKind, filterFlyers, flyerLeadsLabel, matchClients,
 } from './pipelineView.js';
 
 const store = (init = {}) => {
@@ -79,5 +79,25 @@ describe('flyers on My Pipeline', () => {
     expect(flyerLeadsLabel(1250)).toBe('1,250 leads');
     expect(flyerLeadsLabel(0)).toBe('');
     expect(flyerLeadsLabel(undefined)).toBe('');
+  });
+});
+
+describe("matchClients", () => {
+  const clients = [
+    { id: 1, name: "Chris Danger", email: "danger@test.example" },
+    { id: 2, name: "Jane Lee", email: "jane@x.example" },
+    { id: 3, name: "Dan Gerber", email: "dg@x.example" },
+  ];
+  it("finds Blueprint clients by name or email", () => {
+    expect(matchClients(clients, "danger").map((c) => c.id)).toEqual([1]);
+    expect(matchClients(clients, "X.EXAMPLE").map((c) => c.id)).toEqual([2, 3]);
+  });
+  it("leaves out clients already on a pipeline row", () => {
+    expect(matchClients(clients, "dan", [1, null]).map((c) => c.id)).toEqual([3]);
+  });
+  it("returns nothing with no search, or when off", () => {
+    expect(matchClients(clients, "  ")).toEqual([]);
+    expect(matchClients(clients, "dan", [], true)).toEqual([]);
+    expect(matchClients(null, "dan")).toEqual([]);
   });
 });
