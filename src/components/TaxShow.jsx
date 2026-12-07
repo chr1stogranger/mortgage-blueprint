@@ -1,3 +1,4 @@
+import TabCard from "./TabCard.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 
@@ -258,7 +259,7 @@ export function CapMeter({ T, label, tip, InfoTip, value, cap, valueText, capTex
    Renting vs owning for the federal or the state return: how much of
    the income gets taxed, then the tax bracket by bracket. */
 export function ReturnCard({
-  T, fmt, Card: CardBox, InfoTip, wide, title, incomeLabel, income,
+  T, fmt, InfoTip, wide, title, incomeLabel, income,
   before, after, rows = [], total, savings, rateDigits = 0, openEnded = "+", none, names = SIDES,
 }) {
   const [ref, seen] = useInView(0.15);
@@ -268,11 +269,11 @@ export function ReturnCard({
   const line = { display: "grid", gridTemplateColumns: "66px minmax(0, 1fr) auto", alignItems: "center", gap: 10 };
   const track = { height: 12, borderRadius: 99, background: T.ringTrack || T.separator, overflow: "hidden", display: "flex" };
   return (
-    <CardBox style={{ marginBottom: 0, height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
+    <TabCard T={T} title={title} style={{ background: T.card, borderRadius: 16, boxShadow: T.cardShadow, padding: 18, marginBottom: 0, flexGrow: 1, display: "flex", flexDirection: "column" }}>
       <div ref={ref} className={seen ? "bp-tax-in" : ""} style={{ display: "flex", flexDirection: "column", flex: 1, fontFamily: FONT }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
           <div style={{ minWidth: 0 }}>
-            <div style={overline(T.textTertiary)}>{title}</div>
+            <div style={overline(T.textTertiary)}>{names[0]} vs {names[1].toLowerCase()}</div>
             {!none && <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
               {incomeLabel}
               <span style={{ fontSize: 13, fontWeight: 700, color: T.text }}>{fmt(income)}</span>
@@ -351,7 +352,7 @@ export function ReturnCard({
           </div>
         </>)}
       </div>
-    </CardBox>
+    </TabCard>
   );
 }
 

@@ -2,6 +2,7 @@ import { FONT } from "../lib/fonts.js";
 import { washOn } from "../lib/onColor.js";
 import React, { useState, useContext, createContext, useMemo } from "react";
 import TabCard from "../components/TabCard.jsx";
+import FirstPayment from "../components/FirstPayment.jsx";
 import { useSharedOpen } from "../lib/sharedOpen.js";
 import Icon from "../Icon";
 import CashToCloseSummary from "../components/CashToCloseSummary";
@@ -1695,33 +1696,8 @@ export default function CostsContent(props) {
       </div>{/* end right column */}
       </div>{/* end two-column grid */}
 
-      {/* First-payment explainer */}
-      {(() => {
-        const cm = closingMonth - 1;
-        const shortMos = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-        const skipMo = monthNames[(cm + 1) % 12];
-        const firstPmtMo = monthNames[(cm + 2) % 12];
-        // calc.autoPrepaidDays = closing day through month end, inclusive
-        // (daysInMonth - closingDay + 1). Same number the Prepaid Interest
-        // row multiplies by the per-diem.
-        return (
-          /* Amber "heads-up" note (Christo 2026-09-23: yellow reads as "hey,
-             read this"). Solid card with the amber carried by the title and
-             left edge, like the shared Note (Christo 2026-10-12: alerts get a
-             white background, no tint). */
-          <Card style={{ background: T.card, borderLeft: `3px solid ${T.orange}`, marginTop: 12 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: T.orange, marginBottom: 8 }}>When Is My First Payment?</div>
-            <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.6 }}>
-              <div style={{ marginBottom: 6 }}>You close on <strong>{shortMos[cm]} {closingDay}</strong>. Per-diem interest is collected from closing day through the end of {monthNames[cm]}: <strong>{calc.autoPrepaidDays} days</strong> of prepaid interest.</div>
-              <div style={{ marginBottom: 6 }}>You have <strong>no mortgage payment in {skipMo}</strong>: your first full month of ownership.</div>
-              <div style={{ marginBottom: 6 }}>Your first payment is due <strong>{firstPmtMo} 1st</strong>, and isn't considered late until after <strong>{firstPmtMo} 15th</strong>.</div>
-              <div style={{ background: `${T.green}12`, borderRadius: 8, padding: "8px 10px", marginTop: 8 }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: T.green }}>That's ~{closingDay <= 15 ? "1.5 to 2" : "1 to 1.5"} months with no mortgage payment after closing!</span>
-              </div>
-            </div>
-          </Card>
-        );
-      })()}
+      {/* First payment: a line from closing day to the first due date. */}
+      <FirstPayment T={T} closingMonth={closingMonth} closingDay={closingDay} days={calc.autoPrepaidDays} style={{ marginTop: 22 }} />
 
       {typeof ClusterContinue === "function" && <ClusterContinue stepId="credits" />}
       <GuidedNextButton />

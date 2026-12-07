@@ -384,7 +384,7 @@ export default function AssetsContent(props) {
         <SummaryCard T={T} Card={Card} isDesktop={isDesktop}
           hero={{
             label: "Total Assets",
-            value: fmt(calc.totalAssetValue),
+            value: fmt(calc.totalAssetValue), num: calc.totalAssetValue, fmt,
             sub: `${assets.length} ${assets.length === 1 ? "account" : "accounts"} verified`,
           }}
           panels={[
@@ -392,13 +392,13 @@ export default function AssetsContent(props) {
               rows: [["Total Allocated", fmt(totalForClosing)], ["Funds Need for Transaction", fmt(calc.cashToClose)]],
               total: { key: "Difference", value: closingDiff >= 0 ? fmt(closingDiff) : `−${fmt(Math.abs(closingDiff))}`, tone: closingDiff >= 0 ? "good" : "bad" },
               bar: { value: totalForClosing, max: calc.cashToClose, tone: totalForClosing >= calc.cashToClose ? "good" : "warn" },
-              foot: { tone: closingDiff >= 0 ? "good" : "warn", text: closingDiff >= 0 ? `✓ Funded: ${fmt(closingDiff)} surplus` : `Need ${fmt(Math.abs(closingDiff))} more` } },
+              foot: { tone: closingDiff >= 0 ? "good" : "warn", text: closingDiff >= 0 ? `Funded · ${fmt(closingDiff)} surplus` : `Need ${fmt(Math.abs(closingDiff))} more` } },
             { label: "Reserves",
               action: canSetReserves ? { text: reservesOpen ? "Done" : "Edit", open: reservesOpen, onClick: () => setReservesOpen(o => !o), title: "Set the reserves the AUS asks for" } : null,
               rows: [["Total Eligible", fmt(totalReserves)], [rb ? reservesLabel(rb) : `Reserves Required (${calc.reserveMonths} mo)`, fmt(calc.reservesReq)]],
               total: { key: "Difference", value: reservesDiff >= 0 ? fmt(reservesDiff) : `−${fmt(Math.abs(reservesDiff))}`, tone: reservesDiff >= 0 ? "good" : "bad" },
               bar: { value: totalReserves, max: calc.reservesReq, tone: totalReserves >= calc.reservesReq ? "good" : "warn" },
-              foot: { tone: reservesDiff >= 0 ? "good" : "warn", text: reservesDiff >= 0 ? `✓ Funded: ${fmt(reservesDiff)} surplus` : `Need ${fmt(Math.abs(reservesDiff))} more` } },
+              foot: { tone: reservesDiff >= 0 ? "good" : "warn", text: reservesDiff >= 0 ? `Funded · ${fmt(reservesDiff)} surplus` : `Need ${fmt(Math.abs(reservesDiff))} more` } },
           ]} />
 
         {canSetReserves && reservesOpen && reservesEditor}

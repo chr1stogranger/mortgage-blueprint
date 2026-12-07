@@ -7,6 +7,7 @@ import SchedEInputs from "../components/SchedEInputs";
 import PassiveLossNote from "../components/PassiveLossNote";
 import { TaxHero, WriteOffExample, CapMeter, ReturnCard, RateTiles, Rise } from "../components/TaxShow";
 import { useWidth } from "../lib/useWidth.js";
+import TabCard from "../components/TabCard.jsx";
 
 
 export default function TaxContent(props) {
@@ -26,7 +27,7 @@ export default function TaxContent(props) {
   showFedBrackets, setShowFedBrackets,
   showStateBrackets, setShowStateBrackets,
   isPulse, markTouched, setTab,
-  Hero, Card, Sec, Inp, Sel, Note, MRow, InfoTip,
+  Hero, Card, Inp, Sel, Note, MRow, InfoTip,
   GuidedNextButton,
 } = props;
   // A refinance lays its own run of the tax engine over calc: the current loan
@@ -38,6 +39,8 @@ export default function TaxContent(props) {
   // (Side Notes, the live PDF) can leave a desktop a phone's worth of room.
   const [rootRef, rootW] = useWidth();
   const wide = rootW ? rootW >= 760 : !!isDesktop;
+  // Every subsection is a glass-tab card (TabCard), like the rest of the app.
+  const tabStyle = { background: T.card, borderRadius: 16, boxShadow: T.cardShadow, padding: 18, marginTop: 22, marginBottom: 12 };
 
   return (<>
 
@@ -87,8 +90,7 @@ export default function TaxContent(props) {
    </Card>
   </div>
   <div style={isDesktop ? { flex: "1 1 0", minWidth: 0 } : {}}>
-   <Sec title="Schedule E Pro Forma">
-    <Card>
+   <TabCard T={T} title="Schedule E Pro Forma" style={tabStyle}>
      <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.7, marginBottom: 14 }}>
       Investment property income and expenses reported on IRS Schedule E. This projects your annual rental income against deductible expenses.
      </div>
@@ -122,10 +124,8 @@ export default function TaxContent(props) {
       )}
       <PassiveLossNote T={T} fmt={fmt} calc={calc} />
      </div>
-    </Card>
-   </Sec>
-   <Sec title="Cash Flow vs Tax Loss">
-    <Card>
+   </TabCard>
+   <TabCard T={T} title="Cash Flow vs Tax Loss" style={tabStyle}>
      <MRow label="Effective Gross Income" value={fmt(calc.schedEGrossIncome)} />
      <MRow label="Operating Expenses (excl. depreciation)" value={`-${fmt(calc.schedECashExpenses)}`} color={T.red} />
      <MRow label="Debt Service (P&I)" value={`-${fmt(calc.pi * 12 * (calc.rentalShare ?? 1))}`} color={T.red} />
@@ -135,8 +135,7 @@ export default function TaxContent(props) {
      <div style={{ marginTop: 12, fontSize: 11, color: T.textTertiary, lineHeight: 1.6 }}>
       Cash flow is what you actually receive. Schedule E net income includes non-cash deductions (depreciation) that create a "paper loss" for tax purposes, so you can have positive cash flow and a tax loss simultaneously.
      </div>
-    </Card>
-   </Sec>
+   </TabCard>
    <div style={{ marginTop: 12, padding: "10px 14px", background: washOn(T, `${T.orange}08`), borderRadius: 10, border: `1px solid ${T.orange}18` }}>
     <div style={{ fontSize: 11, color: T.orange, fontWeight: 600, lineHeight: 1.6 }}>This is an estimate for illustration purposes only, not tax advice. Depreciation recapture, passive activity limits, and other rules apply. Please confirm with your CPA.</div>
    </div>
@@ -306,15 +305,12 @@ export default function TaxContent(props) {
   <Note label="Assumptions">Assumes W2-type income, no AMT, and no California mental health tax on taxable income over $1M. Federal figures are 2026 (IRS Rev. Proc. 2025-32){calc.stateTaxYear ? `; ${taxState} figures are ${calc.stateTaxYear}, the latest published` : ""}.</Note>
 
   {/* 2. Educational example: how write-offs work (hardcoded teaching numbers) */}
-  {!refi && <Rise><Sec title="Example: How Tax Write-offs Work">
-   <Card>
+  {!refi && <Rise><TabCard T={T} title="Example: How Tax Write-offs Work" style={tabStyle}>
     <WriteOffExample T={T} wide={wide} />
-   </Card>
-  </Sec></Rise>}
+  </TabCard></Rise>}
 
   {/* 3. Write-Offs Due to Home Ownership */}
-  <Rise><Sec title={refi ? "Write-Offs: Current Loan vs New Loan" : "Write-Offs Due to Home Ownership"}>
-   <Card>
+  <Rise><TabCard T={T} title={refi ? "Write-Offs: Current Loan vs New Loan" : "Write-Offs Due to Home Ownership"} style={tabStyle}>
     <div style={{ display: "grid", gridTemplateColumns: COLS, columnGap: tight ? 6 : 8, fontSize: tight ? 9 : 10, color: T.textTertiary, fontWeight: 700, paddingBottom: 4, fontFamily: FONT, letterSpacing: tight ? 0.4 : 1, textTransform: "uppercase" }}>
      <span></span>
      {showCurrent && <span></span>}
@@ -390,12 +386,10 @@ export default function TaxContent(props) {
       </div>
      </div>
     )}
-   </Card>
-  </Sec></Rise>
+  </TabCard></Rise>
 
   {/* 4. Filing Status pill */}
-  <Rise><Sec title="Filing Status">
-   <Card>
+  <Rise><TabCard T={T} title="Filing Status" style={tabStyle}>
     <div data-field="tax-filing" className={isPulse("tax-filing")} onClick={() => markTouched("tax-filing")} style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
      {["Single", "MFJ", "MFS", "HOH"].map(opt => (
       <button key={opt} onClick={() => setMarried(opt)}
@@ -435,30 +429,29 @@ export default function TaxContent(props) {
       </div>
      </div>
     )}
-   </Card>
-  </Sec></Rise>
+  </TabCard></Rise>
 
   {/* 5. Tax Savings: renting (or the home owned today) vs the new home, one card per tax return. The cards
       share a grid row, so both stretch to one height and their Total rows
       line up at the foot (Christo 2026-09-24). */}
   {calc.yearlyInc > 0 ? (
-   <Rise><Sec title={refi ? "Income Tax: Current Loan vs New Loan" : "Tax Savings: Before vs After"}>
-    <div style={wide ? { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 12 } : { display: "flex", flexDirection: "column", gap: 12, marginBottom: 12 }}>
-     <ReturnCard T={T} fmt={fmt} Card={Card} InfoTip={InfoTip} wide={wide} names={SIDES}
-      title="Federal · 2026" incomeLabel={incomeLabel()} income={calc.yearlyInc}
+   <Rise>
+    <div style={wide ? { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 22, marginBottom: 12 } : { display: "flex", flexDirection: "column", gap: 18, marginTop: 22, marginBottom: 12 }}>
+     <ReturnCard T={T} fmt={fmt} InfoTip={InfoTip} wide={wide} names={SIDES}
+      title="Federal taxes · 2026" incomeLabel={incomeLabel()} income={calc.yearlyInc}
       before={{ taxable: fedTaxableBefore, deduction: fedDeductionBefore, label: fedRenterItemizes ? (owns ? ownedLabel : `itemized (${taxState} income tax)`) : "standard deduction", tip: owns ? undefined : TIPS.bestDeduction }}
       after={{ taxable: fedTaxableAfter, deduction: fedDeductionAfter, label: calc.fedItemizes ? "itemized deduction" : "standard deduction" }}
       rows={fedBefore.rows.map((r, k) => ({ from: r.from, to: r.to, rate: r.rate, before: r.tax, after: (fedAfter.rows[k] || r).tax }))}
       total={{ before: fedBefore.total, after: fedAfter.total }} savings={fedSav} rateDigits={0} openEnded="–∞" />
-     <ReturnCard T={T} fmt={fmt} Card={Card} InfoTip={InfoTip} wide={wide} names={SIDES}
-      title={`${taxState}${calc.stateTaxYear ? ` · ${calc.stateTaxYear}` : ""}`} incomeLabel={incomeLabel()} income={calc.yearlyInc}
+     <ReturnCard T={T} fmt={fmt} InfoTip={InfoTip} wide={wide} names={SIDES}
+      title={`${taxState} taxes${calc.stateTaxYear ? ` · ${calc.stateTaxYear}` : ""}`} incomeLabel={incomeLabel()} income={calc.yearlyInc}
       none={stateInfo.type === "none" ? `${taxState} has no state income tax` : null}
       before={{ taxable: stateTaxableBefore, deduction: stateDeductionBefore, label: stateDeductionBefore > calc.stStdDeduction ? ownedLabel : "standard deduction" }}
       after={{ taxable: stateTaxableAfter, deduction: stateDeductionAfter, label: calc.stateItemizes ? "itemized deduction" : "standard deduction" }}
       rows={stateBefore.rows.map((r, k) => ({ from: r.from, to: r.to, rate: r.rate, before: r.tax, after: (stateAfter.rows[k] || r).tax }))}
       total={{ before: stateBefore.total, after: stateAfter.total }} savings={stateSav} rateDigits={2} openEnded="+" />
     </div>
-   </Sec></Rise>
+   </Rise>
   ) : (
    <div data-field="tax-needs-income" className={isPulse("tax-needs-income")} onClick={() => setTab("income")} style={{ borderRadius: 14, transition: "all 0.3s", cursor: "pointer", marginTop: 16 }}>
     <Note label="Tax savings · needs income" color={T.orange} title="Add income to see tax savings" style={{ marginTop: 0 }}>{isDesktop ? "Click" : "Tap"} to go to the Income tab</Note>
@@ -467,8 +460,7 @@ export default function TaxContent(props) {
 
   {/* 6. Effective Tax Rates */}
   {calc.yearlyInc > 0 && (
-   <Rise><Sec title="Effective Tax Rates">
-    <Card>
+   <Rise><TabCard T={T} title="Effective Tax Rates" style={tabStyle}>
      <RateTiles T={T} wide={wide} names={SIDES} items={[
       { label: "Federal", before: fedEffBefore, after: fedEffAfter, digits: 1 },
       hasStateIncomeTax && { label: taxState, before: stEffBefore, after: stEffAfter, digits: 2 },
@@ -477,16 +469,14 @@ export default function TaxContent(props) {
      <div style={{ fontSize: 11.5, color: T.textTertiary, lineHeight: 1.6, marginTop: 14, paddingTop: 12, borderTop: `1px solid ${T.separator}`, display: "flex", alignItems: "center", flexWrap: "wrap" }}>
       Total tax divided by total income: the average across every bracket, not your top one.{InfoTip && <InfoTip text={TIPS.effective} />}
      </div>
-    </Card>
-   </Sec></Rise>
+   </TabCard></Rise>
   )}
 
   {/* 7. Adjusted Housing Expense walkdown — same component, same numbers as
       the Advanced disclosure under Payment Breakdown at the top of the app. */}
   {/* Purchase only: its payment, principal and appreciation are the
       purchase's figures, which a refinance does not fill. */}
-  {!refi && <Rise><Sec title="Adjusted Housing Expense">
-   <Card>
+  {!refi && <Rise><TabCard T={T} title="Adjusted Housing Expense" style={tabStyle}>
     <NetPaymentLadder
      T={T}
      fmt={fmt}
@@ -496,8 +486,7 @@ export default function TaxContent(props) {
      subjectRentalIncome={subjectRentalIncome}
      variant="full"
     />
-   </Card>
-  </Sec></Rise>}
+  </TabCard></Rise>}
 
   {/* 7b. Schedule E — owner-occupied rental (ADU or 2–4 unit primary).
       The borrower lives in part of the building and rents the rest, so the
@@ -505,8 +494,7 @@ export default function TaxContent(props) {
       Schedule A above, the rented share runs through Schedule E here. Nothing
       is deducted twice — one apportionment drives both (Christo 2026-07-21). */}
   {!refi && calc.rentalSharePct > 0 && subjectRentalIncome > 0 && (
-   <Sec title="Schedule E: Rented Portion">
-    <Card>
+   <TabCard T={T} title="Schedule E: Rented Portion" style={tabStyle}>
      <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.7, marginBottom: 6 }}>
       You occupy part of this {propType === "Single Family with ADU" ? "property" : propType.toLowerCase()} and rent the rest, so it files on both schedules.
       <strong style={{ color: T.text }}> {calc.rentalSharePct}%</strong> of the property tax, insurance and mortgage interest is a rental expense below;
@@ -571,8 +559,7 @@ export default function TaxContent(props) {
      <Note label="Units · confirm with your CPA" color={T.orange}>
       Each unit is normally its own dwelling unit, so occupying one doesn&rsquo;t trigger the §280A vacation-home limits, but that turns on the units being genuinely separate, and depreciation is recaptured on sale. Have your CPA confirm the allocation method and the unit treatment before filing.
      </Note>
-    </Card>
-   </Sec>
+   </TabCard>
   )}
 
   {/* 8. Disclaimer */}

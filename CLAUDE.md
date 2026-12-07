@@ -50,7 +50,7 @@
   `prefers-reduced-motion`.
 - Pill buttons (`border-radius: 9999px`); no emojis in UI (shared `Icon`).
 - **Overview section headers are a title block (Chris 2026-12-06; closed look changed 2026-12-07)**, picked over three rounds of mockups (`.claude/mockups/section-header-round3.html`, option J). One component, `CollapsibleSection` in `OverviewTab.jsx`; CSS under "Section headers" in `index.css`. Open or closed it is the same bar: a navy cap with a faint drawing grid, ruled into cells (SHEET number, title, the action, the chevron). **Closed is the same navy bar, never a white tile** (Chris 2026-12-07: the white tile with a navy corner tab looked like a subsection once those got their glass tabs): the section's `figure` (payment, cash to close, debts, income, DTI: figures the top bar already reads, nothing until there is one), its action and its one-line summary sit on the right of the bar, and the chevron points right. Navy in both brands in light mode and on colored backgrounds; a lighter blueprint blue in dark mode, where navy would vanish. The sheet number is a CSS counter on `.bp-sec-root`, so it follows the sections on the page: never hard-code one. An action in the cap (Share, Edit) is `.bp-sec-act`, plain white type; hidden on a phone's closed bar when a figure is there. The old blue bar and the faint rule between sections are gone: don't bring them back. On a bar too narrow for both (a phone), the figure or the action steps aside whole, before the title loses a letter; nothing is ever shown half cut (`.bp-sec-right` wraps what doesn't fit onto a hidden line; its empty first `<i>` is what lets a lone figure wrap away). The space between sections is the header's own margin, so closed bars sit evenly (`SectionDivider` draws nothing). `T.banner` still colors the other banners (`Hero`, the Quick Start Guided chip).
-- **Subsection headers are a glass tab (Chris 2026-12-06)**, picked over two rounds of mockups (`.claude/mockups/subsection-header-round2.html`, option C). The old tinted header row inside a card (`T.subHead*`) blended into the page. One component, `src/components/TabCard.jsx`; CSS under "Subsection headers: the glass tab" in `index.css`. The card's title is a glossy navy → blue → aqua tab standing on top of the card (mint dot, one sheen the first time it is on screen), a 2px blue → aqua edge runs along the card's top, and there is no header row inside the card. `<TabCard T title figure sub chip right open onToggle tone>` wraps the card: `style` is the card's own (margins, flex and grid keys go to the wrapper). `figure` is the card's headline number in a pill beside the tab: leave it off when the card already ends on a total band (Payment Breakdown, Cash To Close Summary), so no figure shows twice. `chip` is a control (Debts' Debt-free switch); on a phone a chip wins over the figure and the title is never cut short. `onToggle` makes the tab the fold button (Costs boxes). `TabBand` (same file) is the same tab as a heading part-way down a card (refinance setup, Settings groups). One level down (Costs A / B / C) is `.bp-ls-h`: a glass disc with the letter, a blue → aqua hairline, the subtotal in a tinted pill. Anything beside the tab sits on the page background, so it has its own fill. Used on every subsection card: Overview, Costs, Qualifying, refinance setup, Settings, Flip Deal, All In One. A new card uses TabCard; never draw a `T.subHead` header row again. Not tabs on purpose: the send composers' title rows, Side Notes cards, Compare's table headings.
+- **Subsection headers are a glass tab (Chris 2026-12-06)**, picked over two rounds of mockups (`.claude/mockups/subsection-header-round2.html`, option C). The old tinted header row inside a card (`T.subHead*`) blended into the page. One component, `src/components/TabCard.jsx`; CSS under "Subsection headers: the glass tab" in `index.css`. The card's title is a glossy navy → blue → aqua tab standing on top of the card (mint dot, one sheen the first time it is on screen), a 2px blue → aqua edge runs along the card's top, and there is no header row inside the card. `<TabCard T title figure sub chip right open onToggle tone>` wraps the card: `style` is the card's own (margins, flex and grid keys go to the wrapper). `figure` is the card's headline number in a pill beside the tab: leave it off when the card already ends on a total band (Payment Breakdown, Cash To Close Summary), so no figure shows twice. `chip` is a control (Debts' Debt-free switch); on a phone a chip wins over the figure and the title is never cut short. `onToggle` makes the tab the fold button (Costs boxes). `TabBand` (same file) is the same tab as a heading part-way down a card (refinance setup, Settings groups). One level down (Costs A / B / C) is `.bp-ls-h`: a glass disc with the letter, a blue → aqua hairline, the subtotal in a tinted pill. Anything beside the tab sits on the page background, so it has its own fill. Used on every subsection card: Overview, Costs, Qualifying, Tax Savings, refinance setup, Settings, Flip Deal, All In One. A new card uses TabCard; never draw a `T.subHead` header row again. Not tabs on purpose: the send composers' title rows, Side Notes cards, Compare's table headings.
 - **Section banners use `T.banner` (2026-11-18), never `T.blue`:** Plaid navy `#0B2545` in light mode and on colored backgrounds, Grange blue on the dark navy canvas, where navy would vanish. Blue banners disappeared on blue backgrounds. The banner's Share / Send to pill is `.bp-rainbow-pill` (`src/index.css`), the same ink pill with a rainbow edge as Ops' Plaid theme.
 - **Anything painted straight on a colored background (Plaid etc., `T.onColor`) goes through `src/lib/onColor.js` (2026-11-18):** `canvasCta` (primary button → rainbow ink pill), `canvasGhost` (secondary → white/navy), `washOn` (tinted wash → solid card under it), `blueFill` (big blue fill → navy). `Hero` banners take `T.banner` when blue. Inside white cards, Grange blue stays.
 - **Notes and alerts are the "Ledger line" (Chris 2026-12-06, picked from `.claude/mockups/alert-options.html`):** the shared `Note` (MortgageBlueprint.jsx) is a solid `T.card` with a hairline in the note's color drawn across the top (`.bp-note` in `index.css`), no colored left edge and no grip. `label` is a small uppercase MONO overline in the note's color, and the title is then ink; without a label the title keeps the color. `fact` pulls the figure or state out on the right (`{ value, unit, label }`, or `{ icon, value, label }` for a state such as "Locked on"), so the title drops the number. Under 440px of its own width the fact / button go under the words. It rises in once on arrival and honors reduced motion. An alert's button is the primary pill (`alertBtn` in `CalculatorContent.jsx`). Every note carries a label ("Topic · state", e.g. `SALT · capped`, `DTI · needs income`); a new note gets one too. Only the auto-Jumbo note stays one line with no label. Never hand-build a tinted note.
@@ -309,8 +309,8 @@
   and Freddie's waiver of upfront pricing fees (FHFA, October 2022), not a 3%
   down rule: a first-time buyer has no income limit for 3% down. The app shows
   the line; it does not price the waiver.
-- The Debts section's Household Interest Rate card folds down to the rate and
-  its one line (`bp_household_rate_open`, the person's own, kept on the device).
+- The Debts section's Household Interest Rate card folds down to its tab with
+  the rate beside it (`bp_household_rate_open`, the person's own, kept on the device).
 - **What Can I Qualify For? is rows, not two uneven columns (Chris
   2026-12-02)**, `QualifyFor` in `QualifyContent.jsx`: the headline band (max
   price, why it stops there, down / loan / payment / DTI, Apply to Calculator),
@@ -744,6 +744,39 @@
   detail cards under it. Layout goes by the card's measured width: three
   across from 860px, the total over two panels from 520px, stacked under that.
   On the Plaid band every figure is a step of white (`T.sum*`).
+
+## Section-ending cards: the glass plate (Chris 2026-12-06)
+- "Give these bottom sections the pizzaz": the cards Assets, Debts, REO and
+  Income end on, plus Household Interest Rate and When Is My First Payment?.
+- **The summary card** (`SummaryCard.jsx`; CSS "Section summary" in
+  `index.css`): the headline total stands on a glass plate on the left (the
+  subsection tab's glass with the drawing grid over it, a mint dot, white
+  42px figure, one sheen), the two breakdowns on the white card beside it.
+  It has **no tab**: it is the section's closing line, not a subsection.
+  Under Plaid the whole card is still the Plaid band and the plate is clear.
+  The amber total is gone from these cards. A panel's meter carries a mark
+  where the requirement falls: solid up to it, hatched past it (the surplus,
+  or a ratio over its max). The status under it is a pill with a drawn check,
+  never a typed one. The figure counts up and the meters fill once
+  (`useShown`); pass `num` + `fmt` on the hero for the count.
+- **Total Monthly Income** is the same frame (`SumFrame` + `SumHero`) with
+  "Where it comes from" beside the plate: the mix bar, then each piece as a
+  label over its amount and share.
+- **Household Interest Rate** is a `TabCard`. Its tab is the fold: closed, the
+  tab stands alone with the rate in the pill beside it (orange, "1 with no
+  rate", when a debt is missing one). Open: the rate at 46px, one bar of the
+  balances behind the blend (a debt with no rate is hatched orange), the
+  table, and a shared `Note` for a missing rate.
+- **When Is My First Payment?** is `src/components/FirstPayment.jsx`, a
+  `TabCard` with the due date in its pill: one line from closing day (days of
+  interest paid at closing) through the month with no payment to the first
+  due date and the 15th. Stacked under 640px. It replaced an orange-edged
+  card of four sentences; `days` is `calc.autoPrepaidDays`, nothing is worked
+  out in the component.
+- **Tax Savings subsections wear the glass tab** like every other section
+  (the plain 22px `Sec` headings are gone there). The two return cards are
+  tabs of their own ("Federal taxes · 2026", "<State> taxes · <year>") in
+  place of the "Before vs After" heading.
 
 ## Departing home on the REO tab (2026-12-02)
 - **Rented, it nets rent like an investment property.** A Departing row with

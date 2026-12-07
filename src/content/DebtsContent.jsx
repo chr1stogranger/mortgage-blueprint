@@ -1,4 +1,4 @@
-import { FONT } from "../lib/fonts.js";
+import { FONT, MONO } from "../lib/fonts.js";
 import React, { useState } from "react";
 import TabCard from "../components/TabCard.jsx";
 import CreditReportCard from "../components/CreditReportCard.jsx";
@@ -37,7 +37,7 @@ const fmtRate = (r) => `${Number((r || 0).toFixed(3))}%`;
 // The card folds down to the rate and its one line (Chris 2026-12-02); the
 // choice is the person's own, kept on the device, never in the scenario.
 const HOUSEHOLD_RATE_OPEN_KEY = "bp_household_rate_open";
-function HouseholdRateCard({ T, isDesktop, fmt, info, Card }) {
+function HouseholdRateCard({ T, isDesktop, fmt, info, Note }) {
   const [open, setOpen] = useState(() => {
     try { return localStorage.getItem(HOUSEHOLD_RATE_OPEN_KEY) !== "0"; } catch { return true; }
   });
@@ -48,7 +48,6 @@ function HouseholdRateCard({ T, isDesktop, fmt, info, Card }) {
   if (!info || !info.today || info.today.items.length === 0) return null;
   const { mode, today, after, rows } = info;
   const isRefi = mode === "refi" && after;
-  const labelStyle = { fontSize: 11, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", color: T.textTertiary, fontWeight: 700 };
   const big = { fontSize: 28, fontWeight: 800, fontFamily: FONT, letterSpacing: "-0.03em", lineHeight: 1.1 };
   const delta = isRefi && today.rate != null && after.rate != null ? after.rate - today.rate : null;
   const up = delta != null && delta > 0.005;
@@ -62,8 +61,8 @@ function HouseholdRateCard({ T, isDesktop, fmt, info, Card }) {
   const fateLabel = { replaced: "Replaced", consolidated: "Paid by refi", paid: "Paid off" };
   // Desktop: Debt | Rate | two money columns. Phones fold the rate under the name.
   const cols = isDesktop ? "minmax(0,1.6fr) minmax(0,0.7fr) minmax(0,0.9fr) minmax(0,0.9fr)" : "minmax(0,1.4fr) minmax(0,0.9fr) minmax(0,0.9fr)";
-  const head = { display: "grid", gridTemplateColumns: cols, gap: 8, padding: "0 0 6px", borderBottom: `1px solid ${T.separator}`, fontSize: 10, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", color: T.textTertiary, fontWeight: 700 };
-  const row = { display: "grid", gridTemplateColumns: cols, gap: 8, padding: "8px 0", borderBottom: `1px solid ${T.separator}`, fontSize: 13, alignItems: "baseline" };
+  const head = { display: "grid", gridTemplateColumns: cols, gap: 8, padding: "0 8px 7px", borderBottom: `1px solid ${T.separator}`, fontSize: 10, fontFamily: MONO, letterSpacing: "0.14em", textTransform: "uppercase", color: T.textTertiary, fontWeight: 700 };
+  const row = { display: "grid", gridTemplateColumns: cols, gap: 8, padding: "10px 8px", borderBottom: `1px solid ${T.separator}`, fontSize: 13.5, alignItems: "baseline" };
   const num = { textAlign: "right", fontFamily: FONT, fontWeight: 600 };
   const rateCell = (r) => r.rateMissing
     ? <span style={{ color: T.orange, fontWeight: 600 }}>No rate</span>
@@ -76,27 +75,26 @@ function HouseholdRateCard({ T, isDesktop, fmt, info, Card }) {
     </div>
   );
 
+  // The balances behind the blend, as one bar: a step of blue per debt, a
+  // debt with no rate hatched in orange (it is left out of the blend).
+  const mixRows = rows.filter(r => (isRefi ? r.fate !== "new" : true) && r.today > 0);
+  const mixTotal = mixRows.reduce((t, r) => t + r.today, 0);
+  const steps = [1, 0.62, 0.4, 0.26, 0.16];
+  const hasRate = today.rate != null;
+  const closedSub = missing.length > 0 ? `${missing.length} with no rate` : `${rows.length} ${rows.length === 1 ? "debt" : "debts"}`;
+
   return (
-    <Card pad={16}>
+    <TabCard T={T} title="Household Interest Rate" open={!hasRate || open} onToggle={hasRate ? toggle : undefined}
+      figure={hasRate && !open ? (isRefi && after.rate != null ? `${fmtRate(today.rate)} → ${fmtRate(after.rate)}` : fmtRate(today.rate)) : null}
+      sub={hasRate && !open ? closedSub : null}
+      figColor={hasRate && !open && missing.length > 0 ? T.orange : undefined}
+      style={{ background: T.card, borderRadius: 16, boxShadow: T.cardShadow, padding: isDesktop ? "20px 24px 18px" : 16, marginBottom: 12 }}>
       {today.rate == null ? (
-        <div style={labelStyle}>Household Interest Rate</div>
-      ) : (
-        <button type="button" onClick={toggle} aria-expanded={open}
-          title={open ? "Show just the household rate" : "Show every debt behind the rate"}
-          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, width: "100%", padding: 0, margin: 0, background: "transparent", border: "none", cursor: "pointer", textAlign: "left" }}>
-          <span style={labelStyle}>Household Interest Rate</span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 600, color: T.textTertiary, fontFamily: FONT }}>
-            {open ? "Hide the breakdown" : `${rows.length} ${rows.length === 1 ? "debt" : "debts"}`}
-            <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1, color: T.textSecondary, transform: `rotate(${open ? 0 : -90}deg)`, transition: "transform 0.2s" }}>▾</span>
-          </span>
-        </button>
-      )}
-      {today.rate == null ? (
-        <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.5, marginTop: 6 }}>
+        <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.5 }}>
           Add each debt's interest rate above to see the household rate: one blended rate across the mortgage, car, cards and everything else.
         </div>
       ) : isRefi ? (<>
-        <div style={{ display: "flex", alignItems: "flex-end", gap: isDesktop ? 28 : 16, flexWrap: "wrap", marginTop: 8 }}>
+        <div style={{ display: "flex", alignItems: "flex-end", gap: isDesktop ? 28 : 16, flexWrap: "wrap" }}>
           {stat("Today", fmtRate(today.rate), T.text)}
           <div aria-hidden="true" style={{ fontSize: 20, color: T.textTertiary, paddingBottom: 4 }}>→</div>
           {stat("After the refi", after.rate != null ? fmtRate(after.rate) : "—", up ? T.red : down ? T.green : T.blue)}
@@ -115,14 +113,27 @@ function HouseholdRateCard({ T, isDesktop, fmt, info, Card }) {
           {Math.abs(intDelta) >= 1 ? <> ({intDelta > 0 ? "+" : "−"}{fmt(Math.abs(intDelta))}/mo)</> : null}.
         </div>
       </>) : (<>
-        <div style={{ ...big, color: T.blue, marginTop: 4 }}>{fmtRate(today.rate)}</div>
-        <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5, marginTop: 4 }}>
-          Blended across {fmt(today.balance)} owed. About <b style={{ color: T.text }}>{fmt(today.monthlyInterest)}/mo</b> of the payments goes to interest.
+        <div style={{ display: "flex", alignItems: "center", gap: isDesktop ? 28 : 16, flexWrap: "wrap" }}>
+          <div className="bp-hr-rate" style={{ ...big, fontSize: isDesktop ? 46 : 38 }}>{fmtRate(today.rate)}</div>
+          <div style={{ flex: "1 1 240px", minWidth: 0, fontSize: 13.5, color: T.textSecondary, lineHeight: 1.55 }}>
+            One blended rate across <b style={{ color: T.text }}>{fmt(today.balance)}</b> owed.<br />
+            About <b style={{ color: T.text }}>{fmt(today.monthlyInterest)}/mo</b> of the payments goes to interest.
+          </div>
         </div>
       </>)}
 
+      {hasRate && mixRows.length > 1 && mixTotal > 0 && (
+        <div className="bp-hr-mix" role="img" aria-label={`Balances: ${mixRows.map(r => `${r.label} ${Math.round((r.today / mixTotal) * 100)}%`).join(", ")}`} style={{ marginTop: 16 }}>
+          {mixRows.map((r, i) => (
+            <span key={r.key} title={`${r.label}: ${fmt(r.today)}`} style={{ flex: `${r.today} 1 0`, background: r.rateMissing
+              ? `repeating-linear-gradient(135deg, ${T.orange} 0 3px, ${T.orange}55 3px 6px)`
+              : `color-mix(in srgb, ${T.blue} ${Math.round(steps[Math.min(i, steps.length - 1)] * 100)}%, ${T.card})` }} />
+          ))}
+        </div>
+      )}
+
       {open && today.rate != null && (
-        <div style={{ marginTop: 14 }}>
+        <div style={{ marginTop: 18, marginLeft: -8, marginRight: -8 }}>
           <div style={head}>
             <span>Debt</span>
             {isDesktop && <span style={{ textAlign: "right" }}>Rate</span>}
@@ -130,7 +141,7 @@ function HouseholdRateCard({ T, isDesktop, fmt, info, Card }) {
             <span style={{ textAlign: "right" }}>{isRefi ? "After refi" : "Interest/mo"}</span>
           </div>
           {rows.map(r => (
-            <div key={r.key} style={row}>
+            <div key={r.key} className="bp-hr-row" style={row}>
               <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
                 <span style={{ color: T.text, fontWeight: r.fate === "new" ? 700 : 500 }}>{r.label}</span>
                 {!isDesktop && <span style={{ display: "block", fontSize: 11, color: T.textTertiary }}>{rateCell(r)}</span>}
@@ -156,22 +167,19 @@ function HouseholdRateCard({ T, isDesktop, fmt, info, Card }) {
         </div>
       )}
 
-      {missing.length > 0 && today.rate != null && !open && (
-        <div style={{ fontSize: 11.5, color: T.orange, lineHeight: 1.5, marginTop: 4 }}>
-          {missing.length} {missing.length === 1 ? "debt has" : "debts have"} no rate entered, so {missing.length === 1 ? "it's" : "they're"} left out of the blend.
-        </div>
-      )}
       {open && missing.length > 0 && today.rate != null && (
-        <div style={{ fontSize: 11.5, color: T.orange, lineHeight: 1.5, marginTop: 4 }}>
-          No rate entered for {missing.map(m => m.label).join(", ")}, so {missing.length === 1 ? "it's" : "they're"} left out of the blend. Add {missing.length === 1 ? "its rate" : "the rates"} above to count {missing.length === 1 ? "it" : "them"}.
-        </div>
+        <Note label="Household rate · missing a rate" color={T.orange}
+          title={`No rate entered for ${missing.map(m => m.label).join(", ")}`}
+          fact={{ value: String(missing.length), label: missing.length === 1 ? "debt left out" : "debts left out" }}>
+          {missing.length === 1 ? "It is" : "They are"} left out of the blend. Add {missing.length === 1 ? "its rate" : "the rates"} above to count {missing.length === 1 ? "it" : "them"}.
+        </Note>
       )}
       {open && consolidatedAny && (
         <div style={{ fontSize: 11, color: T.textTertiary, lineHeight: 1.5, marginTop: 6 }}>
           Rates are weighted by balance. Debt moved onto a mortgage costs less interest each month but is paid off over more years.
         </div>
       )}
-    </Card>
+    </TabCard>
   );
 }
 
@@ -529,7 +537,7 @@ export default function DebtsContent(props) {
       )}
     </TabCard>
 
-    <HouseholdRateCard T={T} isDesktop={isDesktop} fmt={fmt} info={calc.householdRate} Card={Card} />
+    <HouseholdRateCard T={T} isDesktop={isDesktop} fmt={fmt} info={calc.householdRate} Note={Note} />
 
     {/* ─── BOTTOM SUMMARY — mirrors Assets: amber total, then two cards ─── */}
     {(() => {
@@ -557,7 +565,7 @@ export default function DebtsContent(props) {
             rows: [["Housing + debts", `${fmt(totalPayment)}/mo`], [`Max at ${pct(maxDti)} of ${fmt(income)} income`, `${fmt(income * maxDti)}/mo`]],
             total: { key: "Headroom", value: headroom >= 0 ? fmt(headroom) : `−${fmt(Math.abs(headroom))}`, tone: headroom >= 0 ? "good" : "bad" },
             bar: { value: dti, max: maxDti, tone: dtiOk ? "good" : "bad" },
-            foot: { tone: dtiOk ? "good" : "bad", text: dtiOk ? `✓ ${(dti * 100).toFixed(1)}% of ${pct(maxDti)} max` : `${(dti * 100).toFixed(1)}%: above the ${pct(maxDti)} max. Reduce debts or add income` },
+            foot: { tone: dtiOk ? "good" : "bad", text: dtiOk ? `${(dti * 100).toFixed(1)}% of the ${pct(maxDti)} max` : `${(dti * 100).toFixed(1)}%: above the ${pct(maxDti)} max. Reduce debts or add income` },
           }
           : { empty: "Add income on the Income tab to see your back-end DTI." };
       const payoffPanel = paidCount > 0 && !debtFree
@@ -572,7 +580,7 @@ export default function DebtsContent(props) {
           <SummaryCard T={T} Card={Card} isDesktop={isDesktop}
             hero={{
               label: "Total Monthly Debts",
-              value: fmt(countedInDti),
+              value: fmt(countedInDti), num: countedInDti, fmt,
               unit: "/mo counted in DTI",
               sub: debtFree ? "Debt-free" : parts.length ? parts.join(" · ") : "No debts entered yet",
               good: debtFree,

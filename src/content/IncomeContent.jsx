@@ -8,6 +8,7 @@ import { ASSET_INCOME_PRESETS, computeAssetIncome, assetIncomePct, programDiviso
 import { devCheckProps } from "../lib/devPropCheck.js";
 import Icon from "../Icon";
 import { useShown, CountUp } from "../components/Motion.jsx";
+import { SumFrame, SumHero } from "../components/SummaryCard.jsx";
 // The shared income-row engine: what a row counts for is decided there, once,
 // for this tab, the DTI total, Compare and the saved summary.
 import {
@@ -1677,7 +1678,7 @@ export default function IncomeContent(props) {
   const [sectionRef, sectionW] = useWidth();
   // The total card (Chris 2026-12-05): each kind of pay joins the mix bar in
   // turn the first time the card is on screen, and the total counts up.
-  const [mixRef, mixShown] = useShown("income-total", 0.4);
+  const [mixRef, mixShown, mixFresh] = useShown("income-total", 0.4);
 
   // Total qualifying $/mo across all groups. Mirrors the parent calc layer
   // (MortgageBlueprint.jsx → totalIncomeFromEntries) which excludes every
@@ -1978,8 +1979,6 @@ export default function IncomeContent(props) {
       const previousEmployers = employerGroups.length - currentEmployers;
       if (previousEmployers > 0) parts.push(`${previousEmployers} previous ${previousEmployers === 1 ? "employer" : "employers"}, history only`);
       if (renderedBorrowerCount > 1) parts.push(`${renderedBorrowerCount} borrowers`);
-      const labelStyle = { fontSize: 11, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", color: T.textTertiary, fontWeight: 700 };
-
       // Where the total comes from, as one bar: each kind of pay at the
       // current employers (the engine's own row figures), other income, and
       // whatever rental income the engine adds on top. Drawn only when there
@@ -2014,47 +2013,33 @@ export default function IncomeContent(props) {
       const wideTotal = sectionW > 0 ? sectionW >= 720 : isDesktop;
 
       return (
-        <div ref={mixRef}>
-          <Card plaid pad={wideTotal ? 20 : 16}>
-            <div style={{
-              display: "grid", alignItems: "center",
-              gridTemplateColumns: wideTotal && showMix ? "auto minmax(0, 1fr)" : "minmax(0, 1fr)",
-              gap: wideTotal ? 40 : 14,
-            }}>
-              <div>
-                <div style={{ ...labelStyle, color: T.sumLab }}>Total Monthly Income</div>
-                {/* Amber total — uniform across Income / Assets / Debts / REO summary heroes. */}
-                <div style={{ fontSize: wideTotal ? 36 : 30, fontWeight: 800, fontFamily: FONT, color: T.sumNum, letterSpacing: "-0.03em", lineHeight: 1.05, marginTop: 2, whiteSpace: "nowrap" }}>
-                  <CountUp value={qualifyingIncome} shown={mixShown} ms={1100} format={fmt} /><span style={{ fontSize: 14, color: T.sumLab, fontWeight: 600, letterSpacing: 0 }}>/mo qualifying</span>
-                </div>
-                <div style={{ fontSize: 12, color: T.sumLab, marginTop: 4 }}>{parts.join(" · ")}</div>
-                {isFHA && (
-                  <div style={{ display: "inline-block", marginTop: 8, background: T.plaid ? "rgba(255,255,255,0.16)" : `${T.orange}10`, border: `1px solid ${T.plaid ? "rgba(255,255,255,0.4)" : T.orange + "33"}`, borderRadius: 9999, padding: "4px 10px", fontSize: 10, fontWeight: 700, color: T.sumNum, fontFamily: FONT, letterSpacing: 0.5, textTransform: "uppercase" }}>
-                    FHA caps: front 47% / back 56.99%
-                  </div>
-                )}
+        <SumFrame T={T} size={wideTotal && showMix ? "wide" : "narrow"} innerRef={mixRef}>
+          <SumHero label="Total Monthly Income" num={qualifyingIncome} fmt={fmt} unit="/mo qualifying" sub={parts.join(" · ")} shown={mixShown} fresh={mixFresh}>
+            {isFHA && (
+              <div style={{ position: "relative", alignSelf: "flex-start", marginTop: 10, background: "rgba(255,255,255,0.16)", border: "1px solid rgba(255,255,255,0.4)", borderRadius: 9999, padding: "4px 10px", fontSize: 10, fontWeight: 700, color: "#fff", fontFamily: MONO, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+                FHA caps: front 47% / back 56.99%
               </div>
-              {showMix && (
-                <div style={{ minWidth: 0 }}>
-                  <div role="img" aria-label={`Income mix: ${mix.map(m => `${m.label} ${Math.round((m.amount / mixTotal) * 100)}%`).join(", ")}`}
-                    style={{ display: "flex", gap: 2, height: 12, borderRadius: 9999, overflow: "hidden", background: T.plaid ? "rgba(255,255,255,0.14)" : T.ringTrack }}>
-                    {mix.map((m, i) => (
-                      <span key={m.label} style={{ display: "block", height: "100%", width: mixShown ? `${(m.amount / mixTotal) * 100}%` : 0, background: mixColors[i % mixColors.length], transition: "width 0.6s cubic-bezier(0.3, 1, 0.3, 1)", transitionDelay: `${i * 280}ms` }} />
-                    ))}
+            )}
+          </SumHero>
+          {showMix && (
+            <div className="bp-sum-body">
+              <div className="bp-sum-pl" style={{ marginBottom: 10 }}>Where it comes from</div>
+              <div className="bp-sum-mix" role="img" aria-label={`Income mix: ${mix.map(m => `${m.label} ${Math.round((m.amount / mixTotal) * 100)}%`).join(", ")}`}>
+                {mix.map((m, i) => (
+                  <span key={m.label} style={{ width: mixShown ? `${(m.amount / mixTotal) * 100}%` : 0, minWidth: mixShown ? 6 : 0, background: mixColors[i % mixColors.length], transitionDelay: `${i * 280}ms` }} />
+                ))}
+              </div>
+              <div className="bp-sum-legend">
+                {mix.map((m, i) => (
+                  <div key={m.label} className="bp-sum-leg" style={{ "--c": mixColors[i % mixColors.length] }}>
+                    <small>{m.label}</small>
+                    <b>{fmt(m.amount)}<i>{Math.round((m.amount / mixTotal) * 100)}%</i></b>
                   </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", columnGap: 22, rowGap: 4, marginTop: 8, fontSize: 12, fontFamily: FONT, color: T.plaid ? T.sumLab : T.textSecondary }}>
-                    {mix.map((m, i) => (
-                      <span key={m.label} style={{ whiteSpace: "nowrap" }}>
-                        <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, marginRight: 6, background: mixColors[i % mixColors.length] }} />
-                        {m.label} <strong style={{ fontWeight: 600, color: T.plaid ? T.sumNum : T.text }}>{fmt(m.amount)}</strong> · {Math.round((m.amount / mixTotal) * 100)}%
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
+                ))}
+              </div>
             </div>
-          </Card>
-        </div>
+          )}
+        </SumFrame>
       );
     })()}
 
