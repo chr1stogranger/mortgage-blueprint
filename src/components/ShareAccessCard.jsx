@@ -3,15 +3,21 @@ import React, { useState, useEffect, useCallback } from "react";
 import Icon from "../Icon";
 import { WEB_ORIGIN } from "../apiBase";
 import {
-  fetchShareAccessAsLo, addShareAccessAsLo, removeShareAccessAsLo,
-  fetchShareAccessAsBorrower, addShareAccessAsBorrower, removeShareAccessAsBorrower,
+  fetchShareAccessAsLo, addShareAccessAsLo, removeShareAccessAsLo, setShareAccessLevelAsLo,
+  fetchShareAccessAsBorrower, addShareAccessAsBorrower, removeShareAccessAsBorrower, setShareAccessLevelAsBorrower,
 } from "../api";
+import { GUEST_LEVELS, LEVEL_LABEL, LEVEL_SAYS, normLevel } from "../lib/guestLevels.js";
 
 /**
  * "People with access" — the share link's guest list (migration 021).
  * The link only opens for these emails (plus the loan team). The LO manages
  * the whole list; a borrower can add people (a parent, a second email) and
  * remove the ones borrowers added.
+ *
+ * Each added person has a level (Chris 2026-12-07, lib/guestLevels.js): Full
+ * access, View only, or Realtor (the home and the loan, never income, assets,
+ * debts or credit). It is picked when they are added and can be changed on
+ * their row. Ops applies it: the page only chooses.
  */
 const KIND_LABEL = { borrower: "Borrower", coborrower: "Co-Borrower" };
 
@@ -23,10 +29,11 @@ export default function ShareAccessCard({ T, Card, isBorrower, borrowerId, share
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState("");
+  const [level, setLevel] = useState("full");   // the level for the next person added
 
   const api = isBorrower
-    ? { load: () => fetchShareAccessAsBorrower(shareToken), add: (e) => addShareAccessAsBorrower(shareToken, e), remove: (e) => removeShareAccessAsBorrower(shareToken, e) }
-    : { load: () => fetchShareAccessAsLo(borrowerId), add: (e) => addShareAccessAsLo(borrowerId, e), remove: (e) => removeShareAccessAsLo(borrowerId, e) };
+    ? { load: () => fetchShareAccessAsBorrower(shareToken), add: (e, l) => addShareAccessAsBorrower(shareToken, e, l), remove: (e) => removeShareAccessAsBorrower(shareToken, e), setLevel: (e, l) => setShareAccessLevelAsBorrower(shareToken, e, l) }
+    : { load: () => fetchShareAccessAsLo(borrowerId), add: (e, l) => addShareAccessAsLo(borrowerId, e, l), remove: (e) => removeShareAccessAsLo(borrowerId, e), setLevel: (e, l) => setShareAccessLevelAsLo(borrowerId, e, l) };
   const ready = isBorrower ? !!shareToken : !!borrowerId;
 
   const run = useCallback(async (fn) => {
@@ -47,12 +54,21 @@ export default function ShareAccessCard({ T, Card, isBorrower, borrowerId, share
     const email = draft.trim().toLowerCase();
     if (!email) return;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setError("Enter a valid email"); return; }
-    const r = await run(() => api.add(email));
+    const r = await run(() => api.add(email, level));
     if (!r) return;
     setDraft("");
+    // Say what they were really given: the list Ops answered with, not the pick.
+    const got = normLevel((r.emails || []).find(x => x.email === email)?.level);
+    const as = got === "full" ? "" : ` as ${LEVEL_LABEL[got].toLowerCase()}`;
     // Ops emails new guests the link; `invited` is false when they were
     // already on the list or the send didn't go out.
-    setNotice(r.invited ? `Emailed ${email}. They sign in and it opens.` : `${email} can open it now by signing in at blueprint.realstack.app.`);
+    setNotice(r.invited ? `Emailed ${email}${as}. They sign in and it opens.` : `${email} can open it now${as} by signing in at blueprint.realstack.app.`);
+    setLevel("full");
+  };
+
+  const changeLevel = async (email, next) => {
+    const r = await run(() => api.setLevel(email, next));
+    if (r) setNotice(`${email} is now ${LEVEL_LABEL[normLevel(next)].toLowerCase()}.`);
   };
 
   const copyLink = async () => {
@@ -81,8 +97,8 @@ export default function ShareAccessCard({ T, Card, isBorrower, borrowerId, share
       </div>
       <div style={{ fontSize: 12.5, color: T.textSecondary, fontFamily: FONT, lineHeight: 1.5, marginBottom: 12 }}>
         {isBorrower
-          ? "Only these emails can open your blueprint. Add a parent, a partner, or another email you use, and we'll email them. They sign in and it opens."
-          : "This Blueprint only opens for these emails (and your team), like a shared Google Sheet. Anyone you add gets an email, signs in, and it opens. Replies come to you."}
+          ? "Only these emails can open your blueprint. Add a partner, a parent or your agent, pick what they can see, and we'll email them. They sign in and it opens."
+          : "This Blueprint only opens for these emails (and your team), like a shared Google Sheet. Pick what each person can see. Anyone you add gets an email, signs in, and it opens. Replies come to you."}
       </div>
 
       {list === null ? (
@@ -110,6 +126,22 @@ export default function ShareAccessCard({ T, Card, isBorrower, borrowerId, share
                     : "Has opened this blueprint")}
                 </div>
               </div>
+              {/* The borrower and co-borrower are always full; so is your own row. */}
+              {item.kind === "added" && !item.self ? (
+                <select aria-label={`Access for ${item.email}`} value={normLevel(item.level)} disabled={busy}
+                  onChange={e => changeLevel(item.email, e.target.value)}
+                  style={{
+                    flexShrink: 0, appearance: "none", WebkitAppearance: "none", borderRadius: 9999, padding: "6px 12px",
+                    border: `1px solid ${normLevel(item.level) === "full" ? T.separator : T.blue + "55"}`,
+                    background: normLevel(item.level) === "full" ? "transparent" : `${T.blue}12`,
+                    color: normLevel(item.level) === "full" ? T.textSecondary : T.blue,
+                    fontSize: 12, fontWeight: 600, fontFamily: FONT, cursor: busy ? "wait" : "pointer", textAlign: "center",
+                  }}>
+                  {GUEST_LEVELS.map(l => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
+                </select>
+              ) : (
+                <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 600, color: T.textTertiary, fontFamily: FONT, padding: "0 4px" }}>{LEVEL_LABEL.full}</span>
+              )}
               {item.removable && (
                 <button aria-label={`Remove ${item.email}`} title="Remove access" disabled={busy}
                   onClick={() => run(() => api.remove(item.email))}
@@ -126,6 +158,21 @@ export default function ShareAccessCard({ T, Card, isBorrower, borrowerId, share
         </div>
       )}
 
+      {/* What the next person gets. One line under the picks says it plainly,
+          before anything is shared. */}
+      <div role="radiogroup" aria-label="Access for the person you add" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
+        {GUEST_LEVELS.map(l => {
+          const on = level === l;
+          return (
+            <button key={l} type="button" role="radio" aria-checked={on} onClick={() => setLevel(l)} style={{
+              padding: "7px 14px", borderRadius: 9999, cursor: "pointer", fontSize: 12.5, fontWeight: 600, fontFamily: FONT,
+              border: `1px solid ${on ? T.blue : (T.inputBorder || T.separator)}`,
+              background: on ? T.blue : "transparent", color: on ? "#fff" : T.textSecondary,
+            }}>{LEVEL_LABEL[l]}</button>
+          );
+        })}
+      </div>
+      <div style={{ fontSize: 12, color: T.textSecondary, fontFamily: FONT, lineHeight: 1.5, marginBottom: 10 }}>{LEVEL_SAYS[level]}</div>
       <form onSubmit={e => { e.preventDefault(); add(); }} style={{ display: "flex", gap: 8 }}>
         <input value={draft} onChange={e => { setDraft(e.target.value); setError(""); setNotice(""); }}
           placeholder="name@email.com" inputMode="email" autoComplete="off" aria-label="Email to give access"

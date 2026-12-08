@@ -32,10 +32,12 @@ export function verdictColor(T, level) {
   return level === "hard" ? T.red : level === "shop" ? T.orange : T.green;
 }
 
-export function Chip({ color, children, title }) {
+// compact: the small chip for a phone's Insurance row, where the full one ran
+// into the monthly box (Chris 2026-12-07).
+export function Chip({ color, children, title, compact }) {
   return (
-    <span title={title} style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 600, color, background: `${color}18`, border: `1px solid ${color}38`, borderRadius: 9999, padding: "2px 8px", whiteSpace: "nowrap", fontFamily: FONT }}>
-      <span style={{ width: 6, height: 6, borderRadius: 3, background: color }} />{children}
+    <span title={title} style={{ display: "inline-flex", alignItems: "center", gap: compact ? 3 : 5, fontSize: compact ? 9.5 : 11, fontWeight: 600, color, background: `${color}18`, border: `1px solid ${color}38`, borderRadius: 9999, padding: compact ? "1px 5px" : "2px 8px", whiteSpace: "nowrap", fontFamily: FONT }}>
+      <span style={{ width: compact ? 5 : 6, height: compact ? 5 : 6, borderRadius: 3, background: color, flex: "none" }} />{children}
     </span>
   );
 }

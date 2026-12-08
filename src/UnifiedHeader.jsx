@@ -53,6 +53,10 @@ export default function UnifiedHeader({
   onOpenApp = null, ppSeen = true,
   /* Financials */
   salesPrice, calc, creditScore, downPct, hoa, includeEscrow,
+  /* A realtor on the guest list: the page holds no income, assets, debts or
+     credit (Ops never sends them), so the pillars would all read "missing".
+     The badge and the pillar row are left off. */
+  hideQual = false,
   subjectRentalIncome, otherIncome, otherIncome2,
   loanType, isRefi, refiPurpose, firstTimeBuyer,
   /* Qualification */
@@ -879,7 +883,7 @@ export default function UnifiedHeader({
           borderTop: `1px solid ${T.separator}`,
         }}>
           {statRow}
-          {tight ? qualBadge : pillarStrip}
+          {hideQual ? null : tight ? qualBadge : pillarStrip}
         </div>
       ) : (
         <div style={{
@@ -891,7 +895,7 @@ export default function UnifiedHeader({
           columnGap: 10,
         }}>
           {statRow}
-          {qualBadge}
+          {hideQual ? null : qualBadge}
         </div>
       )}
 

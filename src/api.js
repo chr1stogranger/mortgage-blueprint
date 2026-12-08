@@ -172,27 +172,31 @@ export async function fetchLoPhoto(loEmail) {
 
 // ─── Share-link guest list ─────────────────────────────────────────────────
 // Borrower side (share token + their session); LO side (authFetch).
-async function shareAccessCall(method, shareToken, email) {
+async function shareAccessCall(method, shareToken, email, level) {
   const isGet = method === 'GET';
   const url = `${API_BASE}/api/collab?resource=share-access${isGet ? `&token=${shareToken}` : ''}`;
   const res = await fetch(url, {
     method,
     cache: 'no-store',
     headers: { 'Content-Type': 'application/json', ...(await shareAuthHeaders()) },
-    body: isGet ? undefined : JSON.stringify({ token: shareToken, email }),
+    body: isGet ? undefined : JSON.stringify({ token: shareToken, email, ...(level ? { level } : {}) }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
 }
 export const fetchShareAccessAsBorrower = (shareToken) => shareAccessCall('GET', shareToken);
-export const addShareAccessAsBorrower = (shareToken, email) => shareAccessCall('POST', shareToken, email);
+// level: 'full' | 'view' | 'realtor' (lib/guestLevels.js). Left out = full.
+export const addShareAccessAsBorrower = (shareToken, email, level) => shareAccessCall('POST', shareToken, email, level);
+export const setShareAccessLevelAsBorrower = (shareToken, email, level) => shareAccessCall('PATCH', shareToken, email, level);
 export const removeShareAccessAsBorrower = (shareToken, email) => shareAccessCall('DELETE', shareToken, email);
 
 export const fetchShareAccessAsLo = (borrowerId) =>
   authFetch(`/api/collab?resource=share-access-lo&borrower_id=${borrowerId}`);
-export const addShareAccessAsLo = (borrowerId, email) =>
-  authFetch('/api/collab?resource=share-access-lo', { method: 'POST', body: { borrower_id: borrowerId, email } });
+export const addShareAccessAsLo = (borrowerId, email, level) =>
+  authFetch('/api/collab?resource=share-access-lo', { method: 'POST', body: { borrower_id: borrowerId, email, ...(level ? { level } : {}) } });
+export const setShareAccessLevelAsLo = (borrowerId, email, level) =>
+  authFetch('/api/collab?resource=share-access-lo', { method: 'PATCH', body: { borrower_id: borrowerId, email, level } });
 export const removeShareAccessAsLo = (borrowerId, email) =>
   authFetch('/api/collab?resource=share-access-lo', { method: 'DELETE', body: { borrower_id: borrowerId, email } });
 

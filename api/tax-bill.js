@@ -265,7 +265,7 @@ export default async function handler(req, res) {
   const county = cleanCounty(clean(req.query.county, 60)) || (inCa && cityKey ? cleanCounty(CA_CITY_COUNTY[cityKey]) : "");
   // A parcel picked from a list: digits on the shared system, digits and
   // dashes on Alameda's and Contra Costa's own sites.
-  const asmt = /^\d[\d-]{2,19}$/.test(String(req.query.asmt || "")) ? String(req.query.asmt) : "";
+  const asmt = /^\d[\dA-Za-z-]{2,19}$/.test(String(req.query.asmt || "")) ? String(req.query.asmt) : "";
   if (!parseStreet(address)) return res.status(400).json({ ok: false, reason: "address" });
 
   const key = [address, city, county, state, asmt].join("|").toUpperCase();

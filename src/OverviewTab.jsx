@@ -22,6 +22,10 @@ import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, A
 // section's `figure` ({ v, u }) on the right. The sheet number is a CSS
 // counter (.bp-sec-root), so it follows whatever sections are on the page.
 // Styles are under "Section headers" in index.css.
+// Sections left off the page for this viewer, by id (a realtor on the guest
+// list: lib/guestLevels.js). A function (id) => boolean, or null.
+const HiddenSections = React.createContext(null);
+
 function CollapsibleSection({ title, T, defaultOpen = true, children, id, subtitle, collapsedSubtitle, collapsedBelow = null, open: openProp, onToggle, compact = false, headerRight = null, figure = null }) {
   // Folding a section follows the presenter (lib/sharedOpen.js).
   const [openState, setOpenState] = useSharedOpen(id ? `sec.${id}` : null, defaultOpen);
@@ -45,11 +49,13 @@ function CollapsibleSection({ title, T, defaultOpen = true, children, id, subtit
   // always there; a tall section counts as soon as any of it shows.
   const [riseRef, risen] = useShown(id ? `sec.${id}` : null, 0);
   const bodyClass = `bp-sec-body bp-rise${risen ? " in" : ""}`;
+  const hiddenFor = React.useContext(HiddenSections);
   const chev = (
     <svg className="bp-sec-chev" viewBox="0 0 14 14" aria-hidden="true">
       <path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
+  if (id && hiddenFor && hiddenFor(id)) return null;
   return (
     <div id={id} ref={riseRef}>
       <div role="button" tabIndex={0} aria-expanded={open}
@@ -94,6 +100,14 @@ function SectionDivider() {
    Each section renders the full content component from src/content/
    ═══════════════════════════════════════════════════════════════ */
 export default function OverviewTab(props) {
+  return (
+    <HiddenSections.Provider value={props.hideSection || null}>
+      <OverviewTabInner {...props} />
+    </HiddenSections.Provider>
+  );
+}
+
+function OverviewTabInner(props) {
   const {
     T, isDesktop, isRefi, setTab, skillLevel, onToggleSkillLevel,
     scenarioName, scenarioList, switchScenario, onCompare,

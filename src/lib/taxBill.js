@@ -158,7 +158,8 @@ export function matchAlameda(rows, street, city) {
   let out = [];
   for (const r of Array.isArray(rows) ? rows : []) {
     const apn = String(r?.apn || "").trim();
-    if (!/^\d[\d-]{2,18}$/.test(apn) || seen.has(apn)) continue;
+    // Alameda's map books carry a letter ("37A-3157-44", "48D-7282-5").
+    if (!/^\d[\dA-Z-]{2,18}$/i.test(apn) || seen.has(apn)) continue;
     const [line = "", cityPart = ""] = String(r?.address || "").toUpperCase().split(",").map((x) => x.replace(/\s+/g, " ").trim());
     const words = line.split(" ");
     if (words[0] !== p.number || !p.core.every((w) => words.includes(w))) continue;
@@ -189,7 +190,7 @@ export function parseAlamedaBill(html) {
   const year = /Tax Year:\s*(\d{4})\s*-/i.exec(t);
   const loc = /Location of Property:\s*(.*?)\s*Date of Assess/i.exec(t);
   const val = /TOTAL AD VALOREM TAX\s*\$\s*([\d,.]+)\s*[\d.]+\s*%/i.exec(t);
-  const apn = /Parcel Number:\s*([\d-]+)/i.exec(t);
+  const apn = /Parcel Number:\s*(\d[\dA-Z-]*)/i.exec(t);
   const [situs = "", cityLine = ""] = (loc ? loc[1] : "").split(",").map((x) => x.trim());
   const adValorem = money(av[2]);
   const fixed = fx ? money(fx[1]) : 0;

@@ -781,6 +781,24 @@
   tabs of their own ("Federal taxes · 2026", "<State> taxes · <year>") in
   place of the "Before vs After" heading.
 
+## REO property panel: Total PITIA and how it counts (Chris 2026-12-07)
+- An REO row opens onto two cards (`src/components/ReoProperty.jsx`, CSS
+  "REO property panel" in `index.css`). **Monthly payment**: the mortgage
+  payment, then Property tax and Insurance, each with its own switch (In
+  payment / Paid separately), HOA dues (never part of a mortgage payment, so
+  always added), one bar of the pieces and the **Total PITIA**. **How it
+  counts in DTI**: Gross rent, × 75% counted, − Total PITIA, ending on the
+  glass plate (Counts as debt / Adds to income).
+- Stored per row as `payIncludesTax` / `payIncludesIns`. An older row has
+  only `includesTI`, read as both (`reoPayIncludes`); never read `includesTI`
+  directly. What gets added on top of the payment is `reoExtra`, and every
+  figure of a row (PITIA, counted rent, DTI, cash flow, equity) is `reoRow`
+  in `src/lib/reoDti.js`: the row, the totals, reserves, the after-sale card
+  and the Compare estimate all read it. The rent factor is `RENT_FACTOR`.
+- The table's columns are Gross rent · Total PITIA · Counts in DTI. Rent is
+  always typed gross; the 75% is shown, never typed. A primary or second home
+  shows the full PITIA as debt and says rent is not counted.
+
 ## Departing home on the REO tab (2026-12-02)
 - **Rented, it nets rent like an investment property.** A Departing row with
   rent typed in counts 75% of the rent against its payment in DTI, and its
@@ -1277,6 +1295,40 @@
   Deal Team, Share, Settings — so the Ops side panel doesn't scroll a narrow
   640px strip. `T.pillBg` is near-solid on colored backgrounds
   (`*_ON_COLOR` in MortgageBlueprint.jsx) so toggles stay readable.
+
+## Access levels on People with access (Chris 2026-12-07)
+- Each person added to a Blueprint has a level, picked when they are added
+  and changed on their row (`ShareAccessCard.jsx`, words in
+  `src/lib/guestLevels.js`): **Full access** (sees and edits everything, what
+  every guest was before), **View only** (sees everything, changes nothing)
+  and **Realtor** (the home and the loan on purchases: price, down, rate,
+  payment, costs, cash to close, Seller Net, Equity, Compare; never income,
+  assets, debts, credit, other properties, notes or the qualifying sections;
+  changes nothing). The borrower, co-borrower and loan team are always full.
+  One line under the picker says what the person will see, before anything is
+  shared, and the invite email says it again.
+- **Ops applies it, the page only chooses.** Ops cuts a realtor's data down
+  before sending it (loan-pipeline `api/helpers/_guestView.js`) and refuses
+  every write from anyone below full; migration 032 takes them out of row
+  security, so they cannot read a scenario row with their own sign-in. Never
+  hide a section here and call it private: the figure must not leave Ops.
+- `borrowerMode.guestLevel` → `guest` in `MortgageBlueprint.jsx`
+  (`guestFlags`). `guest.restricted` (view, realtor): read-only, no live
+  row, so `refreshBorrowerScenarios` reloads the open scenario every 20
+  seconds when its row was saved, and a scenario switch reads Ops, never the
+  row. `guest.realtor`: the sections in `REALTOR_HIDDEN_SECTIONS` and tabs in
+  `REALTOR_HIDDEN_TABS` are left off (`hideSection` on `OverviewTab`), the
+  top bar has no pillars (`hideQual`), no Side Notes, no guest list. A new
+  section or tab built on income, assets, debts or credit goes in those sets.
+- A realtor's page holds the credit score only as its 20-point band and debts
+  paid at closing as one unnamed row: enough for the payment and cash to
+  close to match the borrower's, nothing more. Never show either on that page.
+- Not built: a realtor's own scenarios, a borrower approving a realtor the
+  loan officer added, per-client picks of what a realtor sees.
+- `/?guest=realtor` on the dev server previews the realtor's sections and
+  tabs without a share link. A real check needs a second sign-in.
+- Needs `migrations/032_share_access_levels.sql` run by hand. Until then a
+  View only or Realtor pick answers "not switched on yet".
 
 ## Gotchas
 - **Supabase presence is the slow lane (2026-12-01).** Supabase closes the

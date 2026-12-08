@@ -260,6 +260,7 @@ export default function BorrowerAuthGate({ shareToken: givenToken, resolveToken,
         userId: session.user?.id || '',
         borrower: shared.borrower,
         accessLevel: shared.accessLevel,
+        guestLevel: shared.guestLevel || 'full',
         scenarios: shared.scenarios,
       });
     } catch (e) {
