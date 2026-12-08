@@ -765,10 +765,12 @@ footer.site p { color: var(--text3); }
 .tt-map { margin: 16px 0 0; }
 .tt-frame { height: 460px; }
 .tt-frame .m-land path:hover { fill: var(--map-land); }
+/* The readout has the top right corner (top left would sit on Marin), so the zoom buttons take the bottom right. */
 .tt-tip { top: 10px; right: 10px; }
+.tt-frame .m-zoom { top: auto; bottom: 10px; }
 @media (max-width: 560px) {
   .tt-frame { height: 380px; }
-  /* The corner over the ocean, in both metro views: top right would sit on the East Bay. */
+  /* The corner over the ocean, in both metro views. */
   .tt-tip { top: auto; right: auto; bottom: 10px; left: 10px; max-width: 172px; padding: 6px 10px; }
 }
 .tt-table th, .tt-table td, .tt-table caption { white-space: normal; }

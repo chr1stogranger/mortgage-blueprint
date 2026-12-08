@@ -1104,8 +1104,14 @@
   `startMap` in `tt-calc.client.js` on the property tax map's classes
   (`.m-frame`, `.q0` to `.q4`); geometry is cut from `ca-map-geo.json`
   by `model.js` into `/seo/ca-transfer-tax-map.json`, so a new transfer tax
-  city must be on that map (the build throws). No pan or zoom: the chips are
-  the zoom.
+  city must be on that map (the build throws).
+- **The map pans and zooms like the property tax map (Chris 2026-12-07):**
+  drag, pinch, a wheel once the map has been clicked, and + / − buttons
+  (bottom right: the readout has the top right, and top left would sit on
+  Marin). A chip is a view to glide to; moving the map by hand lets go of the
+  chip. A city picked off screen glides to the tightest chip that shows it.
+  A city is its shape from 0.2px a map unit and a dot below (`DOTS_UNDER`).
+  One shape and one dot per city are made once: never rebuild them on a move.
 - **One table, `src/data/transferTax.js`.** The page reads
   `caTransferTaxMatrix()`, so a rate changed there changes the Costs tab and
   the page together; a test holds the page's math to `getTTForCity`. A new
