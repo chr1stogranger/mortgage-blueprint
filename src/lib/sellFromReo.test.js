@@ -43,3 +43,33 @@ describe("sellFillFromReo", () => {
     expect(sellFillFromReo({ ...reo, occupancy: "Invest.", propUse: "Investment" }, []).primaryRes).toBe(false);
   });
 });
+
+import { reoAddressLine, sellTTCityFromReo } from "./sellFromReo.js";
+import { TRANSFER_TAX_CITIES } from "../data/transferTax.js";
+
+describe("reoAddressLine", () => {
+  it("adds the city and state to the street", () => {
+    expect(reoAddressLine({ address: "188 West Saint James Street", city: "San Jose", state: "CA" })).toBe("188 West Saint James Street, San Jose, CA");
+  });
+  it("leaves a typed-out address and a row with no city alone", () => {
+    expect(reoAddressLine({ address: "188 W St James St, San Jose CA", city: "San Jose", state: "CA" })).toBe("188 W St James St, San Jose CA");
+    expect(reoAddressLine({ address: "12 Elm St" })).toBe("12 Elm St");
+    expect(reoAddressLine({ city: "San Jose" })).toBe("");
+  });
+});
+
+describe("sellTTCityFromReo", () => {
+  const names = { CA: "California", OR: "Oregon" };
+  it("is the property's own city when the table has it", () => {
+    expect(sellTTCityFromReo({ city: "San Jose", state: "CA" }, TRANSFER_TAX_CITIES, names)).toBe("San Jose");
+    expect(sellTTCityFromReo({ city: "oakland", state: "California" }, TRANSFER_TAX_CITIES, names)).toBe("Oakland");
+  });
+  it("is Not listed for a city with no transfer tax of its own, or the same name in another state", () => {
+    expect(sellTTCityFromReo({ city: "Campbell", state: "CA" }, TRANSFER_TAX_CITIES, names)).toBe("Not listed");
+    expect(sellTTCityFromReo({ city: "San Jose", state: "OR" }, TRANSFER_TAX_CITIES, names)).toBe("Not listed");
+  });
+  it("is null when the row has no city", () => {
+    expect(sellTTCityFromReo({ address: "12 Elm St" }, TRANSFER_TAX_CITIES, names)).toBe(null);
+    expect(sellTTCityFromReo(null, TRANSFER_TAX_CITIES, names)).toBe(null);
+  });
+});

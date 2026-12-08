@@ -7,7 +7,7 @@ import { devCheckProps } from "../lib/devPropCheck.js";
 import { reoRow } from "../lib/reoDti.js";
 import { ReoPayment, ReoCounts, ReoChips } from "../components/ReoProperty.jsx";
 import { useWidth } from "../lib/useWidth.js";
-import { sellFillFromReo } from "../lib/sellFromReo.js";
+import { sellFillFromReo, reoAddressLine } from "../lib/sellFromReo.js";
 import SummaryCard from "../components/SummaryCard.jsx";
 
 
@@ -97,7 +97,9 @@ export default function ReoContent(props) {
 
   // Desktop row — same grammar as Assets / Debts: key inputs on the row,
   // derived columns (Net, Counts in DTI) colored, details in the chevron.
-  const COLS = "minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,0.9fr) minmax(0,1fr) 28px";
+  // The address gets the room (street, city, state); the four boxes beside it
+  // are a little narrower to make it (Chris 2026-12-07).
+  const COLS = "minmax(0,2.5fr) minmax(0,0.85fr) minmax(0,0.85fr) minmax(0,0.85fr) minmax(0,0.8fr) minmax(0,0.9fr) minmax(0,0.95fr) 28px";
   const totalRent = totals.income;
 
   // Equal-height fields (same fix as Debts): Inp renders taller than Sel.
@@ -146,6 +148,7 @@ export default function ReoContent(props) {
     <PlacesAddressInput
       T={T}
       value={r.address || ""}
+      displayValue={reoAddressLine(r)}
       onChange={v => updateReo(r.id, "address", v)}
       onSelect={sel => {
         updateReo(r.id, "address", sel.address || "");
@@ -349,7 +352,7 @@ export default function ReoContent(props) {
           return (
             <div key={r.id} className="bp-eqf" style={{ border: `1px solid ${T.separator}`, borderRadius: 14, padding: 12, marginBottom: 10 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, gap: 8 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: T.textSecondary, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.address || `Property ${i + 1}`}</span>
+                <span style={{ fontSize: 13, fontWeight: 600, color: T.textSecondary, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{reoAddressLine(r) || `Property ${i + 1}`}</span>
                 <button onClick={() => removeReo(r.id)} style={{ background: "none", border: "none", color: T.red, fontSize: 13, cursor: "pointer", fontFamily: FONT, flexShrink: 0 }}>Remove</button>
               </div>
               {addressField(r, "Address")}
@@ -413,14 +416,14 @@ export default function ReoContent(props) {
           }
         }} options={[
           { value: "", label: "Not selling" },
-          ...reos.map((r, i) => ({ value: String(r.id), label: r.address || `Property ${i + 1} (${fmt(r.value)})` })),
+          ...reos.map((r, i) => ({ value: String(r.id), label: reoAddressLine(r) || `Property ${i + 1} (${fmt(r.value)})` })),
           { value: "__yes__", label: "Yes, I'll enter details manually" },
         ]} sm />
         {hasSellProperty && sellLinkedReoId && (() => {
           const reo = reos.find(r => String(r.id) === sellLinkedReoId);
           return reo ? (
             <div style={{ fontSize: 11, color: T.green, marginTop: 4, fontWeight: 500 }}>
-              ✓ Seller Net sheet added. Linked to {reo.address || "selected property"}
+              ✓ Seller Net sheet added. Linked to {reoAddressLine(reo) || "selected property"}
             </div>
           ) : null;
         })()}

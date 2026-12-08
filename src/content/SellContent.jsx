@@ -2,7 +2,7 @@ import { FONT, MONO } from "../lib/fonts.js";
 import React, { useState } from "react";
 import { useSharedOpen } from "../lib/sharedOpen.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
-import { sellFillFromReo } from "../lib/sellFromReo.js";
+import { sellFillFromReo, reoAddressLine } from "../lib/sellFromReo.js";
 import SaleAfterCard from "../components/SaleAfterCard.jsx";
 
 
@@ -17,7 +17,7 @@ export default function SellContent(props) {
   sellPrice, setSellPrice,
   sellMortgagePayoff, setSellMortgagePayoff,
   sellCommission, setSellCommission,
-  sellTransferTaxCity, setSellTransferTaxCity,
+  sellTransferTaxCity, setSellTransferTaxCity, sellTTCityFollows = false,
   sellEscrow, setSellEscrow,
   sellTitle, setSellTitle,
   sellOther, setSellOther,
@@ -37,6 +37,7 @@ export default function SellContent(props) {
   const [taxOpen, setTaxOpen] = useSharedOpen("sell.tax");
 
   const linkedReo = sellLinkedReoId ? reos.find(r => String(r.id) === sellLinkedReoId) : null;
+  const linkedLine = linkedReo ? reoAddressLine(linkedReo) : "";
   const net = calc.sellNetAfterTax;
   const tax = calc.sellTotalCapGainsTax;
   const ltcgPct = (calc.fedLTCGRate || 0) * 100;
@@ -48,7 +49,7 @@ export default function SellContent(props) {
    { label: "Mortgage Payoff", value: sellMortgagePayoff, color: T.textSecondary },
    { label: "Selling Costs", value: calc.sellTotalCosts, color: T.orange },
    { label: "Est. Capital Gains Tax", value: tax, color: T.red },
-   { label: net >= 0 ? "You Keep" : "Shortfall", value: net, color: netColor },
+   { label: net >= 0 ? "You Keep" : "You Bring to Closing", value: net, color: netColor },
   ];
 
   const ledgerRow = { display: "grid", gridTemplateColumns: "16px 1fr auto", gap: 8, alignItems: "center", minHeight: 48, borderBottom: `1px solid ${T.separator}`, fontSize: 15, fontFamily: FONT };
@@ -67,9 +68,11 @@ export default function SellContent(props) {
  <Card pad={isDesktop ? 28 : 18} style={{ marginTop: 20, marginBottom: 12 }}>
   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 16, marginBottom: 18 }}>
    <div style={{ minWidth: 0 }}>
-    <div style={{ ...overline, marginBottom: 6 }}>{net >= 0 ? "You walk away with" : "Short at closing"}</div>
+    <div style={{ ...overline, marginBottom: 6 }}>{net >= 0 ? "You walk away with" : "Due at closing"}</div>
     <div style={{ fontSize: isDesktop ? 64 : 48, lineHeight: 1.05, fontWeight: 800, fontFamily: FONT, letterSpacing: "-0.035em", color: netColor }}>{fmt(net)}</div>
-    <div style={{ fontSize: 14, lineHeight: 1.4, color: T.textSecondary, marginTop: 6 }}>{linkedReo?.address ? `${linkedReo.address} · ${taxLine}` : taxLine[0].toUpperCase() + taxLine.slice(1)}</div>
+    <div style={{ fontSize: 14, lineHeight: 1.4, color: T.textSecondary, marginTop: 6 }}>{linkedLine ? `${linkedLine} · ${taxLine}` : taxLine[0].toUpperCase() + taxLine.slice(1)}</div>
+    {/* A sale that does not cover the payoff and costs (Chris 2026-12-07). */}
+    {net < 0 && <div role="alert" style={{ fontSize: isDesktop ? 16 : 14, lineHeight: 1.4, fontWeight: 700, color: T.red, marginTop: 10 }}>You will have to bring {fmt(Math.abs(net))} to closing for this sale to close.</div>}
    </div>
    {isDesktop && net >= 0 && <div style={{ textAlign: "right", flexShrink: 0 }}>
     <div style={{ fontSize: 26, fontWeight: 700, fontFamily: FONT, letterSpacing: "-0.02em" }}>{pctOf(net)}%</div>
@@ -155,6 +158,7 @@ export default function SellContent(props) {
   <div style={{ ...ledgerRow, borderBottom: "none", minHeight: 0, padding: "16px 0 4px", alignItems: "baseline" }}>
    <span style={sign}>=</span><span style={{ fontSize: 16, fontWeight: 700 }}>Net After Tax</span><span style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.03em", color: netColor }}>{fmt(net)}</span>
   </div>
+  {net < 0 && <div style={{ fontSize: 13, fontWeight: 600, color: T.red, textAlign: "right", paddingBottom: 4 }}>Due from you at closing</div>}
   {calc.sellTaxableGain > 0 && <Note label="Estimate · not tax advice" color={T.orange}>This is an estimate only, not tax advice. Consult a CPA for your specific situation. Depreciation recapture, installment sales, 1031 exchanges, and AMT may apply.</Note>}
  </Card>
 
@@ -175,9 +179,9 @@ export default function SellContent(props) {
       if (fill.costBasis != null) setSellCostBasis(fill.costBasis);
      }
     }
-   }} options={[{value: "", label: "Manual entry"}, ...reos.map(r => ({value: String(r.id), label: r.address || `Property (${fmt(r.value)})`}))]} tip="Select an existing property to auto-fill sale price, mortgage payoff, original purchase price and residence status from your REO data. A departing home counts as your primary residence." />
+   }} options={[{value: "", label: "Manual entry"}, ...reos.map(r => ({value: String(r.id), label: reoAddressLine(r) || `Property (${fmt(r.value)})`}))]} tip="Select an existing property to auto-fill sale price, mortgage payoff, original purchase price and residence status from your REO data. A departing home counts as your primary residence." />
   )}
-  {linkedReo && <div style={{ fontSize: 11, color: T.green, marginBottom: 10 }}>✓ Linked to: {linkedReo.address || "REO property"} · {linkedReo.occupancy || linkedReo.propUse}</div>}
+  {linkedReo && <div style={{ fontSize: 11, color: T.green, marginBottom: 10 }}>✓ Linked to: {linkedLine || "REO property"} · {linkedReo.occupancy || linkedReo.propUse}</div>}
   <div style={twoUp}>
    <Inp sm label="Sale Price" value={sellPrice} onChange={setSellPrice} req tip="Expected selling price. If linked to an REO property, this auto-fills from the estimated value." />
    <Inp sm label="Mortgage Payoff" value={sellMortgagePayoff} onChange={setSellMortgagePayoff} tip="Remaining loan balance at time of sale. If linked to an REO, this pulls from the mortgage balance or linked debts." />
@@ -187,6 +191,9 @@ export default function SellContent(props) {
    <Inp sm label="Commission %" value={sellCommission} onChange={setSellCommission} prefix="" suffix="%" step={0.25} max={20} tip="Total real estate commission. Typically 4-6%, split between listing and buyer's agent." />
    <Sel sm label="City Transfer Tax" value={sellTransferTaxCity} onChange={setSellTransferTaxCity} options={TT_CITY_NAMES.map(c => ({ value: c, label: c === "Not listed" ? "Not listed" : `${c} ($${getTTForCity(c, sellPrice).rate}/$1K)` }))} />
   </div>
+  {sellTTCityFollows && linkedReo?.city && <div style={{ fontSize: 11, color: T.textTertiary, margin: "-4px 0 10px" }}>
+   {sellTransferTaxCity === "Not listed" ? `${linkedReo.city} has no city transfer tax in our table: county only.` : `${sellTransferTaxCity}'s transfer tax, from the property's address.`} Pick another city to change it.
+  </div>}
   <div style={twoUp}>
    <Inp sm label="Escrow" value={sellEscrow} onChange={setSellEscrow} />
    <Inp sm label="Title" value={sellTitle} onChange={setSellTitle} />

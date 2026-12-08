@@ -107,7 +107,10 @@ function matchLocal(items, query) {
 
 export const STATE_MAP = { "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia", "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois", "IN": "Indiana", "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi", "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada", "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York", "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma", "OR": "Oregon", "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota", "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia", "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming" };
 
-export default function AddressAutocomplete({ onSelect, onSubmit, value, onChange, placeholder, T, label = null, inputStyle = null, containerStyle = null, inputClassName = undefined, stateFormat = "full", localSuggestions = null, onSelectLocal = null, localBadge = null, localBadgeColor = null, proximity = null }) {
+export default function AddressAutocomplete({ onSelect, onSubmit, value, onChange, placeholder, T, label = null, inputStyle = null, containerStyle = null, inputClassName = undefined, stateFormat = "full", localSuggestions = null, onSelectLocal = null, localBadge = null, localBadgeColor = null, proximity = null, displayValue = null }) {
+  // `displayValue` is what the box reads while nobody is typing in it (the REO
+  // row shows street, city and state; the stored value stays the street).
+  const [focused, setFocused] = useState(false);
   const inputRef = useRef(null);
   const autocompleteRef = useRef(null);
   const [ready, setReady] = useState(false);
@@ -277,13 +280,14 @@ export default function AddressAutocomplete({ onSelect, onSubmit, value, onChang
           ref={inputRef}
           type="text"
           className={inputClassName}
-          value={text}
+          value={!focused && displayValue ? displayValue : text}
+          title={!focused && displayValue ? displayValue : undefined}
           onChange={e => { onChange(e.target.value); setOpen(true); }}
           onKeyDown={onKeyDown}
-          onFocus={() => setOpen(true)}
+          onFocus={() => { setFocused(true); setOpen(true); }}
           // Delay so a mousedown on a row still lands before the list unmounts
           // (touch devices fire blur first).
-          onBlur={() => setTimeout(closeList, 150)}
+          onBlur={() => { setFocused(false); setTimeout(closeList, 150); }}
           role="combobox"
           aria-expanded={open && rows.length > 0}
           aria-autocomplete="list"

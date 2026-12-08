@@ -131,7 +131,7 @@ import { syncSubjectLiens, isRefiSubjectLien, isSubjectReo } from "./lib/subject
 import { reoDti, reoNetsRent, reoExtra } from "./lib/reoDti.js";
 import { currentHomeForTax } from "./lib/currentHome.js";
 import { refiTaxInputs } from "./lib/refiTax.js";
-import { reoIsSellersHome } from "./lib/sellFromReo.js";
+import { reoIsSellersHome, sellTTCityFromReo } from "./lib/sellFromReo.js";
 import { armWorstCase, DEFAULT_ARM_CAPS } from "./lib/armWorstCase.js";
 import { cleanHunterKey, refiPrefillFromHandoff, canMarkOfferSent, estimateCurrentMi } from "./lib/refiHandoff.js";
 import { WorkspaceProvider, useWorkspace, WORKSPACE_MODES } from "./WorkspaceContext";
@@ -2242,6 +2242,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [sellPrimaryRes, setSellPrimaryRes] = useState(true);
  const [sellYearsOwned, setSellYearsOwned] = useState(5);
  const [sellLinkedReoId, setSellLinkedReoId] = useState("");
+ // True once someone picks the sale's transfer tax city by hand. Until then it
+ // follows the linked REO row's city (Chris 2026-12-07; lib/sellFromReo.js).
+ const [sellTTCityPicked, setSellTTCityPicked] = useState(false);
  const [incomes, setIncomes] = useState([]);
  const [otherIncome, setOtherIncome] = useState(0);
  const [otherIncome2, setOtherIncome2] = useState(0);
@@ -2617,6 +2620,15 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Signed-in LOs only — same audience as Import from Arive. Anonymous
  // visitors and borrowers on a share link never see the link.
  const openMismoImport = isCloud && !isBorrower ? () => { setMismoAfterArive(null); setMismoImportOpen(true); } : null;
+ // The city whose transfer tax the sale pays: the linked property's own city
+ // (a home in San Jose never pays Oakland's), unless one was picked by hand
+ // or the row has no city on it.
+ const sellTTCityFromRow = !sellTTCityPicked && sellLinkedReoId
+  ? sellTTCityFromReo(reos.find(r => String(r.id) === String(sellLinkedReoId)), TRANSFER_TAX_CITIES, STATE_MAP) : null;
+ const sellTTCity = sellTTCityFromRow || sellTransferTaxCity;
+ const pickSellTTCity = (v) => { setSellTransferTaxCity(v); setSellTTCityPicked(true); };
+ // Linking a property (or unlinking) hands the city back to the row.
+ const linkSellReo = (v) => { setSellLinkedReoId(v); setSellTTCityPicked(false); };
  const updateReo = (id, k, v) => {
   setReos(prev => prev.map(r => {
    if (r.id !== id) return r;
@@ -3022,7 +3034,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
   ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip, aio, saleAfter, downOpt, reserveReq,
   prepaidDays, coeDays, closingMonth, closingDay, closingYear, propertyTaxesInstallment, sellersProratedTaxCredit, debts, married, taxState, appreciationRate, taxIncomeOverride,
-  sellPrice, sellMortgagePayoff, sellCommission, sellTransferTaxCity,
+  sellPrice, sellMortgagePayoff, sellCommission, sellTransferTaxCity: sellTTCity, sellTTCityPicked,
   sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct, sellProration,
   sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned, sellLinkedReoId,
   incomes, otherIncome, otherIncome2, assets, creditScore, creditScoreFrom, creditReport, pmiRateLocked, pmiRateOverride, pmiChartOverrides, pmiSource, maxDtiOverrides, vaFundingFeeLocked, vaFundingFeeOverride, extraPayment, payExtra: extraPayment > 0, debtFree, autoJumboSwitch,
@@ -3217,6 +3229,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const match = TRANSFER_TAX_CITIES.find(t => t.label === s.sellTransferTaxCity);
    setSellTransferTaxCity(match ? match.city : (TT_CITY_NAMES.includes(s.sellTransferTaxCity) ? s.sellTransferTaxCity : "Not listed"));
   }
+  setSellTTCityPicked(!!s.sellTTCityPicked);
   if (s.sellEscrow !== undefined) setSellEscrow(s.sellEscrow);
   if (s.sellTitle !== undefined) setSellTitle(s.sellTitle);
   if (s.sellOther !== undefined) setSellOther(s.sellOther);
@@ -4453,7 +4466,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   transferTaxCity, discountPts, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
   ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip, aio, saleAfter, downOpt, reserveReq,
   prepaidDays, coeDays, debts, married, taxState, appreciationRate, taxIncomeOverride, sellPrice, sellMortgagePayoff,
-  sellCommission, sellTransferTaxCity, sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct,
+  sellCommission, sellTTCity, sellTTCityPicked, sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct,
   sellProration, sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned,
   incomes, otherIncome, otherIncome2, otherIncomeItems, assets, creditScore, creditScoreFrom, creditReport, extraPayment, payExtra, maxDtiOverrides,
   hasSellProperty, ownsProperties, isRefi, firstTimeBuyer, loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls, borrowerName, realtorName, reos,
@@ -8911,7 +8924,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const reoTotalPayments = reos.reduce((s, r) => s + (Number(r.payment) || 0), 0);
   const reoTotalIncome = reos.reduce((s, r) => s + (Number(r.rentalIncome) || 0), 0);
   const reoNetCashFlow = reoTotalIncome - reoTotalPayments;
-  const sellTTEntry = getTTForCity(sellTransferTaxCity, sellPrice);
+  const sellTTEntry = getTTForCity(sellTTCity, sellPrice);
   const sellIsSF = sellTTEntry.sfSeller === true;
   const sellCityTT = sellTTEntry.amount;
   const sellCountyTT = sellPrice / 1000 * (sellIsSF ? 0 : 1.1); // SF tiers already include the county piece
@@ -9098,7 +9111,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   transferTaxCity, transferTaxSplit, transferTaxCountySplit, discountPts, buydownType, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
   customFees, hiddenFees,
   sellerTaxBasis, prepaidDays, coeDays, closingMonth, closingDay, closingYear, debts, married, taxState, appreciationRate, taxIncomeOverride,
-  sellPrice, sellMortgagePayoff, sellCommission, sellTransferTaxCity,
+  sellPrice, sellMortgagePayoff, sellCommission, sellTTCity,
   sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct, sellProration,
   sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned, saleAfter, reserveReq, liveRates, sellLinkedReoId, hasSellProperty,
   incomes, otherIncome, otherIncome2, assets, payExtra, extraPayment, creditScore, pmiRateLocked, pmiRateOverride, pmiChartOverrides, pmiSource, numBorrowers, maxDtiOverrides, vaFundingFeeLocked, vaFundingFeeOverride,
@@ -12620,7 +12633,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ DEBTS ═══ */}
 {tab === "debts" && <LockedSection locked={!!borrowerLocks.debts} T={T} label="Credit & Debts"><DebtsContent {...{T, isDesktop, calc, fmt, creditReport, setCreditReport, creditScoreFrom, canEditCredit: !isBorrower, creditScore, setCreditScore: setCreditScoreUi, loanType, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, debts, debtFree, setDebtFree, openMismoImport, ownsProperties, setOwnsProperties: pickOwnsProperties, reos, setReos, syncDebtBalance, syncDebtPayment, guideTouched, markTouched, isPulse, Hero, Card, Sec, TextInp, Inp, Sel, Note, Progress, DEBT_TYPES, PAYOFF_OPTIONS, GuidedNextButton, ClusterContinue}} /></LockedSection>}
 {/* ═══ REO (Real Estate Owned) ═══ */}
-{tab === "reo" && <ReoContent {...{T, isDesktop, calc, fmt, reos, addReo, updateReo, removeReo, syncReoPayment, syncReoBalance, debts, setReos, debtFree, hasSellProperty, setHasSellProperty: pickSellProperty, sellLinkedReoId, setSellLinkedReoId, sellPrice, setSellPrice, sellMortgagePayoff, setSellMortgagePayoff, sellCommission, setSellCommission, sellTransferTaxCity, setSellTransferTaxCity, sellEscrow, setSellEscrow, sellTitle, setSellTitle, sellOther, setSellOther, sellSellerCredit, setSellSellerCredit, sellSellerCreditPct, setSellSellerCreditPct, sellCostBasis, setSellCostBasis, sellImprovements, setSellImprovements, sellYearsOwned, setSellYearsOwned, sellPrimaryRes, setSellPrimaryRes, married, taxState, TT_CITY_NAMES, getTTForCity, MRow, ownsProperties, setOwnsProperties: pickOwnsProperties, Hero, Card, Sec, Inp, Sel, TextInp, Note, Progress, REO_PROPERTY_TYPES, REO_OCCUPANCY_TYPES, isPulse, markTouched, GuidedNextButton}} />}
+{tab === "reo" && <ReoContent {...{T, isDesktop, calc, fmt, reos, addReo, updateReo, removeReo, syncReoPayment, syncReoBalance, debts, setReos, debtFree, hasSellProperty, setHasSellProperty: pickSellProperty, sellLinkedReoId, setSellLinkedReoId: linkSellReo, sellPrice, setSellPrice, sellMortgagePayoff, setSellMortgagePayoff, sellCommission, setSellCommission, sellTransferTaxCity: sellTTCity, setSellTransferTaxCity: pickSellTTCity, sellTTCityFollows: !!sellTTCityFromRow, sellEscrow, setSellEscrow, sellTitle, setSellTitle, sellOther, setSellOther, sellSellerCredit, setSellSellerCredit, sellSellerCreditPct, setSellSellerCreditPct, sellCostBasis, setSellCostBasis, sellImprovements, setSellImprovements, sellYearsOwned, setSellYearsOwned, sellPrimaryRes, setSellPrimaryRes, married, taxState, TT_CITY_NAMES, getTTForCity, MRow, ownsProperties, setOwnsProperties: pickOwnsProperties, Hero, Card, Sec, Inp, Sel, TextInp, Note, Progress, REO_PROPERTY_TYPES, REO_OCCUPANCY_TYPES, isPulse, markTouched, GuidedNextButton}} />}
 {/* ═══ QUALIFY ═══ */}
 {tab === "qualify" && <QualifyContent {...{T, isDesktop, calc, fmt, pct, setLoanLock, maxDtiOverrides, setMaxDtiOverrides, canEditMaxDti: isCloud && !isBorrower, isRefi, loanType, firstTimeBuyer, downPct, setDownPct, creditScore, setCreditScore: setCreditScoreUi, refiPurpose, refiLtvCheck, allGood, someGood, refiPillarCount, purchPillarCount, setTab, handlePillarClick, isPulse, isTabUnlocked, affordIncome, affordDebts, affordDown, affordTerm, affordRate, affordLoanType, affordTargetDTI, setAffordTargetDTI, debts, debtFree, salesPrice, setSalesPrice, rate, setRate, term, setTerm, setLoanType, userLoanTypeRef, setAutoJumboSwitch, confirmAffordApply, setConfirmAffordApply, getHighBalLimit: getCountyHighBal, propType, incomes, subjectRentalIncome, otherIncome, otherIncome2, reos, propertyCounty, propertyState, StopLight, Card, Sec, Inp, Note, Progress, Hero, MRow, GuidedNextButton}} />}
 {/* ═══ TAX SAVINGS / SCHEDULE E ═══ */}
@@ -12628,7 +12641,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ CALIFORNIA PROP 19 TRANSFER ═══ */}
 {tab === "prop19" && <Prop19Content {...{T, isDesktop, fmt, prop19, prop19Eligibility, setProp19Eligibility, prop19OldTaxableValue, setProp19OldTaxableValue, prop19OldSalePrice, setProp19OldSalePrice, prop19SaleDate, setProp19SaleDate, prop19PurchaseDate, setProp19PurchaseDate, prop19TransfersUsed, setProp19TransfersUsed, city, propertyCounty, prop19RateOverride, setProp19RateOverride, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, Hero, Card, Sec, Inp, Note, MRow}} />}
 {/* ═══ SELLER NET ═══ */}
-{tab === "sell" && <SellContent {...{T, isDesktop, calc, fmt, reos, debts, saleAfter, setSaleAfter, saleAfterLocked: roEnforced, openCompare: () => setTab("compare"), sellLinkedReoId, setSellLinkedReoId, sellPrice, setSellPrice, sellMortgagePayoff, setSellMortgagePayoff, sellCommission, setSellCommission, sellTransferTaxCity, setSellTransferTaxCity, sellEscrow, setSellEscrow, sellTitle, setSellTitle, sellOther, setSellOther, sellSellerCredit, setSellSellerCredit, sellSellerCreditPct, setSellSellerCreditPct, sellCostBasis, setSellCostBasis, sellImprovements, setSellImprovements, sellYearsOwned, setSellYearsOwned, sellPrimaryRes, setSellPrimaryRes, married, taxState, TT_CITY_NAMES, getTTForCity, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton}} />}
+{tab === "sell" && <SellContent {...{T, isDesktop, calc, fmt, reos, debts, saleAfter, setSaleAfter, saleAfterLocked: roEnforced, openCompare: () => setTab("compare"), sellLinkedReoId, setSellLinkedReoId: linkSellReo, sellPrice, setSellPrice, sellMortgagePayoff, setSellMortgagePayoff, sellCommission, setSellCommission, sellTransferTaxCity: sellTTCity, setSellTransferTaxCity: pickSellTTCity, sellTTCityFollows: !!sellTTCityFromRow, sellEscrow, setSellEscrow, sellTitle, setSellTitle, sellOther, setSellOther, sellSellerCredit, setSellSellerCredit, sellSellerCreditPct, setSellSellerCreditPct, sellCostBasis, setSellCostBasis, sellImprovements, setSellImprovements, sellYearsOwned, setSellYearsOwned, sellPrimaryRes, setSellPrimaryRes, married, taxState, TT_CITY_NAMES, getTTForCity, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton}} />}
 {/* ═══ DEAL TEAM ═══ */}
 {tab === "myhome" && homeReportLink && <MyHomeTab T={T} url={homeReportLink} />}
 {tab === "notes" && showNotesTab && <Suspense fallback={null}><NotesTab T={T} isDesktop={isDesktop} isBorrower={isBorrower} clientName={activeBorrower?.name || ""} scenarioId={activeScenarioId} notesApi={notesApi} vars={noteVars} /></Suspense>}
@@ -13198,10 +13211,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount,
    /* Sell */
    sellPrice, setSellPrice, sellMortgagePayoff, setSellMortgagePayoff,
-   sellLinkedReoId, setSellLinkedReoId,
+   sellLinkedReoId, setSellLinkedReoId: linkSellReo,
    saleAfter, setSaleAfter, saleAfterLocked: roEnforced, openCompare: () => setTab("compare"),
    sellCommission, setSellCommission,
-   sellTransferTaxCity, setSellTransferTaxCity,
+   sellTransferTaxCity: sellTTCity, setSellTransferTaxCity: pickSellTTCity, sellTTCityFollows: !!sellTTCityFromRow,
    sellEscrow, setSellEscrow, sellTitle, setSellTitle, sellOther, setSellOther,
    sellSellerCredit, setSellSellerCredit, sellSellerCreditPct, setSellSellerCreditPct,
    sellCostBasis, setSellCostBasis, sellImprovements, setSellImprovements,

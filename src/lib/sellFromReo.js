@@ -30,3 +30,39 @@ export function sellFillFromReo(reo, debts = []) {
   const paid = num(reo.purchasePrice);
   return { price: num(reo.value), payoff, primaryRes: reoIsSellersHome(reo), costBasis: paid > 0 ? paid : null };
 }
+
+const clean = (v) => String(v || "").trim();
+
+/**
+ * A property's address as one line: "188 West Saint James Street, San Jose, CA".
+ * City and state are added only when the row has them and the street does not
+ * already end with them (an address typed out in full).
+ */
+export function reoAddressLine(reo) {
+  const street = clean(reo?.address);
+  const city = clean(reo?.city);
+  const state = clean(reo?.state);
+  if (!street) return "";
+  if (!city || street.toLowerCase().includes(city.toLowerCase())) return street;
+  return [street, city, state].filter(Boolean).join(", ");
+}
+
+/**
+ * The transfer tax city for a sale of this property (Chris 2026-12-07: a home
+ * in San Jose pays San Jose's transfer tax, never the default city's).
+ *
+ * @param reo        the linked REO row (city / state come from the address pick)
+ * @param cities     TRANSFER_TAX_CITIES
+ * @param stateNames { CA: "California", ... } so a two-letter state matches the table
+ * @returns the table's city name, "Not listed" for a city with no tax of its
+ *   own, or null when the row has no city (nothing to go on: leave the pick alone).
+ */
+export function sellTTCityFromReo(reo, cities = [], stateNames = {}) {
+  const city = clean(reo?.city).toLowerCase();
+  if (!city) return null;
+  const st = clean(reo?.state);
+  const state = (stateNames[st.toUpperCase()] || st).toLowerCase();
+  const hit = cities.find((t) => t.state !== "*" && t.city.toLowerCase() === city
+    && (!state || String(t.state).toLowerCase() === state));
+  return hit ? hit.city : "Not listed";
+}

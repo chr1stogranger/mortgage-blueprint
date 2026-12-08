@@ -822,6 +822,21 @@
   sale price or not. The REO card only picks the home; it never draws the
   sheet itself (it once did, so the sheet showed twice).
 
+- **The sale's transfer tax city follows the linked property (Chris
+  2026-12-07).** A home in San Jose never pays Oakland's (the old default).
+  With a REO row linked, the city is the row's own (`sellTTCityFromReo` in
+  `src/lib/sellFromReo.js`; "Not listed", county only, when the table has
+  no such city) until someone picks one by hand (`sellTTCityPicked`, saved
+  on the scenario; linking a property again hands it back to the row). A row
+  with no city (an address typed without picking a suggestion) leaves the
+  pick alone. `sellTTCity` in `MortgageBlueprint.jsx` is the one to read.
+- **A sale that comes up short says so in red:** "Due at closing", the
+  figure, and "You will have to bring $X to closing for this sale to close."
+- **A REO row's address reads street, city, state** (`reoAddressLine`): in
+  the row's box while nobody is typing in it (`displayValue` on the address
+  input; the stored `address` stays the street), and wherever the property
+  is named in Seller Net. The four boxes beside it are narrower to make room.
+
 ## Buy, sell, then pay down (Chris 2026-12-04)
 - The old Workspace tab's Buy → Sell → Refi, on the real file (council:
   `council/council-report-2026-12-04-compare-workspace.html`; mockup, option B:
