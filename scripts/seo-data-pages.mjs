@@ -14,14 +14,14 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { buildSite, parseLimitSource } from "./seo-data/model.js";
-import { renderPage, renderCss, CSS_PATH, TAX_CALC_JS, TAX_DATA_JSON, TAX_MAP_JS, TAX_MAP_JSON, LL_CALC_JS, LL_DATA_JSON, LL_MAP_JS, LL_MAP_JSON, INS_MAP_JS, INS_DATA_JSON, INS_MAP_JSON, IN_PANEL_JS, IN_PANEL_SRC, TT_CALC_JS, TT_DATA_JSON } from "./seo-data/render.js";
+import { renderPage, renderCss, CSS_PATH, TAX_CALC_JS, TAX_DATA_JSON, TAX_MAP_JS, TAX_MAP_JSON, LL_CALC_JS, LL_DATA_JSON, LL_MAP_JS, LL_MAP_JSON, INS_MAP_JS, INS_DATA_JSON, INS_MAP_JSON, IN_PANEL_JS, IN_PANEL_SRC, TT_CALC_JS, TT_DATA_JSON, TT_MAP_JSON } from "./seo-data/render.js";
 
 const now = new Date().toISOString().slice(0, 10);
 const limitSource = parseLimitSource(readFileSync("src/data/loanLimits.js", "utf8"));
 const fontHref = readFileSync("index.html", "utf8").match(/href="(\/fonts\/[^"]+\.css)"/)?.[1];
 if (!fontHref) throw new Error("seo-data-pages: self-hosted font stylesheet (/fonts/*.css) not found in index.html");
 
-const { pages, sitemap, taxData, llData, insData, ttData } = buildSite({ now, limitSource });
+const { pages, sitemap, taxData, llData, insData, ttData, ttMap } = buildSite({ now, limitSource });
 
 const write = (file, body) => {
   mkdirSync(dirname(file), { recursive: true });
@@ -49,6 +49,7 @@ write(`dist${INS_MAP_JSON}`, readFileSync("scripts/seo-data/ins-map-geo.json", "
 // The transfer tax page: its calculator and the city bands it reads.
 write(`dist${TT_CALC_JS}`, readFileSync("scripts/seo-data/tt-calc.client.js", "utf8"));
 write(`dist${TT_DATA_JSON}`, JSON.stringify(ttData));
+write(`dist${TT_MAP_JSON}`, JSON.stringify(ttMap));
 for (const p of pages) write(`dist${p.path}index.html`, renderPage(p, { fontHref: fontHref.replace(/&amp;/g, "&") }));
 
 // ── sitemap ──

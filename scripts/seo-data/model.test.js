@@ -96,6 +96,8 @@ describe("California transfer tax page", () => {
       expect(r.cityTax, `${c.city} ${price}`).toBeCloseTo(app.amount, 6);
       expect(r.countyTax, `${c.city} ${price}`).toBeCloseTo((price / 1000) * countyTTRateFor("California", c.city), 6);
     }
+    expect(site.ttMap.cities.map((c) => c.city)).toEqual(site.ttData.cities.map((c) => c.city));
+    expect(site.ttMap.counties).toHaveLength(58);
     // No city: the county tax alone.
     expect(computeTT(null, 1000000, 1.1).total).toBeCloseTo(1100, 6);
   });

@@ -33,6 +33,7 @@ export const INS_DATA_JSON = "/seo/ca-home-insurance.json";
 export const INS_MAP_JSON = "/seo/ins-map-geo.json";
 export const TT_CALC_JS = "/seo/tt-calc.js";
 export const TT_DATA_JSON = "/seo/ca-transfer-tax.json";
+export const TT_MAP_JSON = "/seo/ca-transfer-tax-map.json";
 const OG_IMAGE = `${ORIGIN}/og-image.png?v=3`;
 // Plaid link-preview cards from scripts/og/build-seo-og.mjs (1200x630).
 const OG_TAX = `${ORIGIN}/og-ca-tax.png`;
@@ -266,6 +267,7 @@ function ttCalc(b) {
 </div>
 <p class="tt-note" data-ttnote${out.note ? "" : " hidden"}>${live("note")}</p>
 </form>
+<div class="taxmap tt-map" data-ttmap data-src="${TT_MAP_JSON}" hidden></div>
 <h2 id="cities">Every California city with its own transfer tax</h2>
 <p>Dollars per $1,000 of the sale price. A city that is not in this table charges nothing of its own: only the county's ${esc(`$${b.countyRate.toFixed(2)}`)} per $1,000.</p>
 <div class="table-wrap tt-table"><table>
@@ -760,6 +762,15 @@ footer.site p { color: var(--text3); }
 .tt-stat .s { display: block; font-size: 12.5px; line-height: 1.4; color: var(--text2); }
 .tt-note { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--sep); font-size: 13.5px; }
 .tt-note[hidden] { display: none; }
+.tt-map { margin: 16px 0 0; }
+.tt-frame { height: 460px; }
+.tt-frame .m-land path:hover { fill: var(--map-land); }
+.tt-tip { top: 10px; right: 10px; }
+@media (max-width: 560px) {
+  .tt-frame { height: 380px; }
+  /* The corner over the ocean, in both metro views: top right would sit on the East Bay. */
+  .tt-tip { top: auto; right: auto; bottom: 10px; left: 10px; max-width: 172px; padding: 6px 10px; }
+}
 .tt-table th, .tt-table td, .tt-table caption { white-space: normal; }
 .tt-table td.tt-rate, .tt-table td.tt-total, .tt-table thead th { white-space: nowrap; }
 .tt-table th small { display: block; font-size: 12px; font-weight: 500; color: var(--text3); }

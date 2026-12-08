@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // Page models for the static SEO / AI-search data pages (loan limits for the
 // licensed states + sourced California city property-tax rates).
 //
@@ -872,6 +873,18 @@ export function buildSite({ now, limitSource }) {
   const ttCities = caTransferTaxMatrix();
   for (const c of ttCities) if (!c.county) throw new Error(`seo-data: no county for transfer tax city ${c.city} (CA_TT_COUNTY)`);
   const ttData = { countyRate: CA_TT_COUNTY_RATE, cities: ttCities };
+  // The map: every county outline and these cities' shapes, from the property tax map's geometry.
+  const caGeo = JSON.parse(readFileSync(new URL("./ca-map-geo.json", import.meta.url), "utf8"));
+  const geoCity = new Map(caGeo.cities.map((g) => [g.city, g]));
+  const ttMap = {
+    width: caGeo.width, height: caGeo.height,
+    counties: caGeo.counties.map((c) => ({ county: c.county, d: c.d })),
+    cities: ttCities.map((c) => {
+      const g = geoCity.get(c.city) || geoCity.get(c.city.replace(/ City$/, ""));
+      if (!g) throw new Error(`seo-data: ${c.city} is not on the California map (ca-map-geo.json)`);
+      return { city: c.city, x: g.x, y: g.y, d: g.d };
+    }),
+  };
   const ttSource = `${CA_TT_SOURCE.name}, revised ${CA_TT_SOURCE.revised}`;
   const ttCounty = `$${CA_TT_COUNTY_RATE.toFixed(2)}`;
   const oakA = getTTForCity("Oakland", 2000000), oakB = getTTForCity("Oakland", 2000001);
@@ -908,5 +921,5 @@ export function buildSite({ now, limitSource }) {
       },
     ],
   }));
-  return { pages, sitemap: pages.map((pg) => ({ loc: pg.url, lastmod: now })), taxData, llData, insData, ttData };
+  return { pages, sitemap: pages.map((pg) => ({ loc: pg.url, lastmod: now })), taxData, llData, insData, ttData, ttMap };
 }

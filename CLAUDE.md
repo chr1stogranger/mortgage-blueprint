@@ -1070,6 +1070,18 @@
   live "City + county at <price>" column, the open city's rows tinted and the
   band the price lands in in bold. Built by `scripts/seo-data` (`ttcalc`
   block, `tt-calc.client.js`).
+- **The map (Chris 2026-12-07: "I also wanna see the map view")** sits
+  between the answer and the table: every county's outline, the 30 cities'
+  own shapes shaded by their rate at the price typed (five steps, the legend
+  under it), names where they fit, and a readout of the picked or hovered
+  city. A tap picks the city, the same as the City menu. Four views as chips:
+  Bay Area, Los Angeles area, Northern California, California (dots there);
+  picking a city opens the tightest view that shows it. Drawn by
+  `startMap` in `tt-calc.client.js` on the property tax map's classes
+  (`.m-frame`, `.q0` to `.q4`); geometry is cut from `ca-map-geo.json`
+  by `model.js` into `/seo/ca-transfer-tax-map.json`, so a new transfer tax
+  city must be on that map (the build throws). No pan or zoom: the chips are
+  the zoom.
 - **One table, `src/data/transferTax.js`.** The page reads
   `caTransferTaxMatrix()`, so a rate changed there changes the Costs tab and
   the page together; a test holds the page's math to `getTTForCity`. A new
