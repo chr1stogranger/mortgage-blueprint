@@ -1637,3 +1637,33 @@ Work that no user would notice (refactors, fixes that restore the described beha
   gets the pick handlers in place of the raw setters, so "Do you own any
   properties?" in Debts, the REO tab's sell picker and an import that brings
   in REO rows follow it too. Loading a saved scenario does not run the rule.
+
+## Download a Fannie Mae 3.4 file (Chris 2026-12-07)
+- "Download this as a 3.4 file to import it into Arive", after working a
+  client's numbers up in Blueprint first. Loan officers only
+  (`openMismoExport`: signed in, never a borrower, never a flyer Blueprint).
+  Two ways in: "Taking this file to Arive?" on the Share tab, and "Download a
+  3.4 file" beside the import link at the foot of the Assets and Debts tables
+  (`AddLinkRow` `onExport`). Both open `Mismo34ExportModal`, which lists what
+  is in the file and what is not before anything is saved.
+- **One builder, `src/lib/mismo34Export.js`** (pinned in
+  `mismo34Export.test.js`), the mirror of `mismo34Import.js`: a file written
+  here must read back through the importer as the same assets, debts and
+  properties. It adds borrowers, employers and income, the subject property
+  and the loan. A new field goes in both files.
+- **Views, not copies:** income is each row's `incomeRowMonthly`, REO figures
+  are `reoRow`'s, and the loan and payment figures are handed in from `calc`
+  (`buildMismoExport` in `MortgageBlueprint.jsx`). The builder works nothing
+  out. It reads `liveState()`, so the file is what is on screen.
+- **Never a made-up value:** a blank field is left out of the file, never
+  written as 0. The property's city only comes from a typed address (`city`
+  is the tax city and defaults to Alameda).
+- Blueprint holds no SSN, birth date, residence history, declarations or
+  demographic answers, so the file has none (`MISSING`); account last-4s and
+  credit scores are not written. The file is built in the browser and never
+  uploaded.
+- Jumbo goes over as Conventional; DSCR, Fix & Flip, Asset Qualifier, HELOC
+  and All In One as "Other" with a note to set the program in Arive.
+- **Not checked against a real Arive import yet.** Arive may refuse a file
+  with no SSN, or make a second loan for a client who already has one. Ask
+  Chris how the first real import went before building on it.

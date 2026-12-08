@@ -15,7 +15,7 @@ export default function AssetsContent(props) {
   Hero, Card, Progress, Sec, TextInp, Inp, Sel, Note,
   RESERVE_FACTORS, ASSET_TYPES, getReserveFactor, loanType,
   guideField, isPulse, markTouched, GuidedNextButton, ClusterContinue,
-  openMismoImport, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, setAllAssetsClosing,
+  openMismoImport, openMismoExport, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, setAllAssetsClosing,
   reserveReq, setReserveReq, reserveLo,
 } = props;
 
@@ -302,7 +302,7 @@ export default function AssetsContent(props) {
         {/* A quiet link row like Income's "+ Add employer" (Chris 2026-12-02):
             accounts get added now and then, so no full-width bar. */}
         {(assets.length > 0 || saleProceeds > 0) && (
-          <AddLinkRow T={T} onClick={onAdd} label="Add account" hint="checking, savings, retirement, a gift…" onImport={openMismoImport} />
+          <AddLinkRow T={T} onClick={onAdd} label="Add account" hint="checking, savings, retirement, a gift…" onImport={openMismoImport} onExport={openMismoExport} />
         )}
       </TabCard>
     ) : (

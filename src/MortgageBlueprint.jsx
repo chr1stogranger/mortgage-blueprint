@@ -163,6 +163,9 @@ import useVersionHistory from "./hooks/useVersionHistory";
 import BorrowerPicker from "./components/BorrowerPicker";
 import ImportAriveModal from "./components/ImportAriveModal";
 import Mismo34ImportModal from "./components/Mismo34ImportModal";
+import Mismo34ExportModal from "./components/Mismo34ExportModal";
+import { buildMismo34 } from "./lib/mismo34Export.js";
+import { loanPeople } from "./lib/assetOwners.js";
 import SidebarSwitcher from "./components/SidebarSwitcher";
 import useBlueprintShelf from "./hooks/useBlueprintShelf";
 import useAccount from "./hooks/useAccount";
@@ -6840,6 +6843,20 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (f || l) return [f, l].filter(Boolean).join(" ");
   return String(b?.name || borrowerName || "").trim();
  })();
+ // Download the open scenario as a Fannie Mae 3.4 file for Arive (Chris
+ // 2026-12-07). Signed-in loan officers only, never on a flyer Blueprint.
+ // The file is what is on screen: the loan and payment figures are the live
+ // engine's, handed to lib/mismo34Export.js, which works nothing out itself.
+ const [mismoExportOpen, setMismoExportOpen] = useState(false);
+ const openMismoExport = isCloud && !isBorrower && !showListingBanner ? () => setMismoExportOpen(true) : null;
+ const buildMismoExport = () => buildMismo34({
+  state: liveState(),
+  people: loanPeople({ borrowerNames, numBorrowers, clientName: assetClientName, coBorrowerName: teamCoBorrower }),
+  figures: isRefi
+   ? { baseLoan: calc.refiNewLoanAmt, noteAmount: calc.refiNewLoanAmt, pi: calc.refiNewPi, tax: calc.refiNewMonthlyTax, ins: calc.refiNewMonthlyIns, mi: calc.refiNewMI, hoa, value: refiHomeValue }
+   : { baseLoan: calc.baseLoan, noteAmount: calc.loan, pi: salesPrice > 0 ? calc.pi : 0, tax: salesPrice > 0 ? calc.monthlyTax : 0, ins: salesPrice > 0 ? calc.ins : 0, mi: calc.monthlyMI, hoa, value: salesPrice },
+  email: activeBorrower?.email || borrowerEmail || "",
+ });
  // ── Security: Privacy mode sync ──
  PRIVACY = privacyMode;
  // ── Security: Load consent + PIN from storage ──
@@ -12327,6 +12344,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    clientName={(() => { const n = String(activeBorrower?.name || "").trim(); return (n.includes(",") ? n.split(",")[1] : n).trim().split(/\s+/)[0] || ""; })()}
    T={T} fmt={fmt}
   />}
+  {mismoExportOpen && <Mismo34ExportModal
+   open={mismoExportOpen}
+   onClose={() => setMismoExportOpen(false)}
+   build={buildMismoExport}
+   scenarioName={scenarioName}
+   T={T} fmt={fmt}
+  />}
   {importAriveOpen && <ImportAriveModal
    open={importAriveOpen}
    onClose={() => setImportAriveOpen(false)}
@@ -12629,9 +12653,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ INCOME ═══ */}
 {tab === "income" && <LockedSection locked={!!borrowerLocks.incomes} T={T} label="Income"><IncomeContent {...{T, isDesktop, calc, fmt, incomes, addIncome, updateIncome, removeIncome, removeBorrower, otherIncome, setOtherIncome, otherIncome2, setOtherIncome2, numBorrowers, setNumBorrowers, borrowerNames, setBorrowerNames, otherIncomeByBorrower, setOtherIncomeByBorrower, otherIncomeItems, setOtherIncomeItems, Hero, Card, Sec, TextInp, Inp, Sel, Note, Progress, VARIABLE_PAY_TYPES, PAY_TYPES, loanType, isPulse, GuidedNextButton, ClusterContinue, isBorrower, assets, term, nonQm, isRefi}} /></LockedSection>}
 {/* ═══ ASSETS ═══ */}
-{tab === "assets" && <LockedSection locked={!!borrowerLocks.assets} T={T} label="Assets"><AssetsContent {...{T, isDesktop, calc, fmt, assets, addAsset, updateAsset, removeAsset, openMismoImport, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, setAllAssetsClosing, reserveReq, setReserveReq: isCloud && !isBorrower && !showListingBanner && !scenarioReadOnly ? setReserveReq : null, reserveLo: loanOfficer, Hero, Card, Progress, Sec, TextInp, Inp, Sel, Note, RESERVE_FACTORS, ASSET_TYPES, getReserveFactor, loanType, guideField, isPulse, GuidedNextButton, ClusterContinue}} /></LockedSection>}
+{tab === "assets" && <LockedSection locked={!!borrowerLocks.assets} T={T} label="Assets"><AssetsContent {...{T, isDesktop, calc, fmt, assets, addAsset, updateAsset, removeAsset, openMismoImport, openMismoExport, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, setAllAssetsClosing, reserveReq, setReserveReq: isCloud && !isBorrower && !showListingBanner && !scenarioReadOnly ? setReserveReq : null, reserveLo: loanOfficer, Hero, Card, Progress, Sec, TextInp, Inp, Sel, Note, RESERVE_FACTORS, ASSET_TYPES, getReserveFactor, loanType, guideField, isPulse, GuidedNextButton, ClusterContinue}} /></LockedSection>}
 {/* ═══ DEBTS ═══ */}
-{tab === "debts" && <LockedSection locked={!!borrowerLocks.debts} T={T} label="Credit & Debts"><DebtsContent {...{T, isDesktop, calc, fmt, creditReport, setCreditReport, creditScoreFrom, canEditCredit: !isBorrower, creditScore, setCreditScore: setCreditScoreUi, loanType, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, debts, debtFree, setDebtFree, openMismoImport, ownsProperties, setOwnsProperties: pickOwnsProperties, reos, setReos, syncDebtBalance, syncDebtPayment, guideTouched, markTouched, isPulse, Hero, Card, Sec, TextInp, Inp, Sel, Note, Progress, DEBT_TYPES, PAYOFF_OPTIONS, GuidedNextButton, ClusterContinue}} /></LockedSection>}
+{tab === "debts" && <LockedSection locked={!!borrowerLocks.debts} T={T} label="Credit & Debts"><DebtsContent {...{T, isDesktop, calc, fmt, creditReport, setCreditReport, creditScoreFrom, canEditCredit: !isBorrower, creditScore, setCreditScore: setCreditScoreUi, loanType, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, debts, debtFree, setDebtFree, openMismoImport, openMismoExport, ownsProperties, setOwnsProperties: pickOwnsProperties, reos, setReos, syncDebtBalance, syncDebtPayment, guideTouched, markTouched, isPulse, Hero, Card, Sec, TextInp, Inp, Sel, Note, Progress, DEBT_TYPES, PAYOFF_OPTIONS, GuidedNextButton, ClusterContinue}} /></LockedSection>}
 {/* ═══ REO (Real Estate Owned) ═══ */}
 {tab === "reo" && <ReoContent {...{T, isDesktop, calc, fmt, reos, addReo, updateReo, removeReo, syncReoPayment, syncReoBalance, debts, setReos, debtFree, hasSellProperty, setHasSellProperty: pickSellProperty, sellLinkedReoId, setSellLinkedReoId: linkSellReo, sellPrice, setSellPrice, sellMortgagePayoff, setSellMortgagePayoff, sellCommission, setSellCommission, sellTransferTaxCity: sellTTCity, setSellTransferTaxCity: pickSellTTCity, sellTTCityFollows: !!sellTTCityFromRow, sellEscrow, setSellEscrow, sellTitle, setSellTitle, sellOther, setSellOther, sellSellerCredit, setSellSellerCredit, sellSellerCreditPct, setSellSellerCreditPct, sellCostBasis, setSellCostBasis, sellImprovements, setSellImprovements, sellYearsOwned, setSellYearsOwned, sellPrimaryRes, setSellPrimaryRes, married, taxState, TT_CITY_NAMES, getTTForCity, MRow, ownsProperties, setOwnsProperties: pickOwnsProperties, Hero, Card, Sec, Inp, Sel, TextInp, Note, Progress, REO_PROPERTY_TYPES, REO_OCCUPANCY_TYPES, isPulse, markTouched, GuidedNextButton}} />}
 {/* ═══ QUALIFY ═══ */}
@@ -12858,6 +12882,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     </Card>
    )}
    {activeBorrower && shareUrl && <ShareAccessCard key={activeBorrower.id} T={T} Card={Card} isBorrower={false} borrowerId={activeBorrower.id} shareToken={activeBorrower.share_token} hideCopy />}
+   {/* ── Taking the file to the loan system: a 3.4 download ── */}
+   {openMismoExport && (
+    <div style={{ marginTop: 14, fontFamily: FONT, fontSize: 12.5, color: T.textTertiary, display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
+     <span>Taking this file to Arive?</span>
+     <button type="button" onClick={openMismoExport} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: FONT, fontSize: 12.5, fontWeight: 600, color: T.blue }}>Download a Fannie Mae 3.4 file</button>
+    </div>
+   )}
    {/* ── Folded: what the borrower can edit + version history ── */}
    {activeScenarioId && (
     <div style={{ marginTop: 16 }}>
@@ -13164,7 +13195,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ownsProperties, setOwnsProperties: pickOwnsProperties, reos, setReos,
    syncDebtBalance, syncDebtPayment,
    DEBT_TYPES, PAYOFF_OPTIONS,
-   openMismoImport,
+   openMismoImport, openMismoExport,
    /* REO — addReo/updateReo/removeReo so the embedded REO section in Overview can function.
       Sell-related props (sellLinkedReoId, setSellPrice, setSellMortgagePayoff,
       setSellPrimaryRes) used to be duplicated here; they're now only in the Sell block

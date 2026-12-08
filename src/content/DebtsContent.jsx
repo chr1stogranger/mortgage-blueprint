@@ -195,7 +195,7 @@ export default function DebtsContent(props) {
   guideTouched, markTouched, isPulse,
   Card, TextInp, Inp, Sel, Note, Progress,
   DEBT_TYPES, GuidedNextButton, ClusterContinue,
-  openMismoImport,
+  openMismoImport, openMismoExport,
   Sec, creditReport = null, setCreditReport, canEditCredit = false, creditScore, setCreditScore, creditScoreFrom = null, loanType, borrowerNames, numBorrowers, assetClientName, teamCoBorrower,
   // "credit" = only the Credit Report card, "debts" = everything after it
   // (Overview shows them as two sections); omitted = both (the Debts tab).
@@ -533,7 +533,7 @@ export default function DebtsContent(props) {
       {/* A quiet link row like Income's "+ Add employer" (Chris 2026-12-02):
           debts get added now and then, so no full-width bar. */}
       {!debtFree && debts.length > 0 && (
-        <AddLinkRow T={T} onClick={onAdd} label="Add debt" hint="a card, car, student loan or other monthly payment" wide={isDesktop} onImport={openMismoImport} />
+        <AddLinkRow T={T} onClick={onAdd} label="Add debt" hint="a card, car, student loan or other monthly payment" wide={isDesktop} onImport={openMismoImport} onExport={openMismoExport} />
       )}
     </TabCard>
 
