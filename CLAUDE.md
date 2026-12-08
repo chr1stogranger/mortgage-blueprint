@@ -104,6 +104,8 @@
    phantoms are a repeat offender here (black screen ≈ stale SW, never
    auth/API; a kill-switch SW pattern exists in ops for reference).
 2. Confirm the bundle hash changed; console clean; spot-check the change.
+   Then check it at phone width (mobile preset, ~375 x 812, reload) and
+   screenshot it before calling it done (Chris 2026-12-07).
 3. Fonts are self-hosted in `public/fonts/` (`fonts.css` + Inter/Geist Mono
    variable woff2) since 2026-10-28 — never load Google Fonts (visitor IPs
    would go to Google; CSP no longer allows it). The SW precaches them with
@@ -1429,7 +1431,7 @@ Blueprint, PricePoint and Markets are described feature by feature in two maps t
 When a change here adds, removes, renames or visibly changes a user-facing feature, do this as part of the same work:
 
 1. **Internal map** (in the `loan-pipeline` repo, whichever repo the feature was built in): add or update `feature-maps/<product>/<feature>.md` (one paragraph, then `Sub-features`, `How to get to it (user POV)`, `Driving it`, `Gotchas`), its line in that product's `README.md` index, and for a new feature its entry in a group in `feature-maps/map.meta.json`. Then run `node scripts/build-product-map.mjs` and commit `feature-maps/map.json` with it (a test fails when it is stale). Touch `PRODUCT-MAP.md` when a product, surface, integration or data flow changes. A removed feature gets its file and entries removed.
-2. **Public map** (`realstack-web/src/featureMap.js`, the "What's inside" section on realstack.app): add the feature only when it is live for every customer and worth telling a visitor. One short name and one plain sentence about what the person gets. Never internal names, admin-only or beta features, anything limited to one book, or how it works underneath. A push to `main` there goes live, so ask Chris before pushing it.
+2. **Public map** (`realstack-web/src/featureMap.js`): **not during a session** (Chris 2026-12-07). The end-of-day job adds the day's shipped, visitor-worthy features once a day; see the global `~/.claude/CLAUDE.md` for its rules.
 3. **Say so.** The final message names which maps were updated, or says why a map needed no change.
 
 Work that no user would notice (refactors, fixes that restore the described behavior, infra) needs no map change.
