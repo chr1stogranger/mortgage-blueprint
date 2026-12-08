@@ -4,7 +4,9 @@ import TabCard from "../components/TabCard.jsx";
 import { useSharedOpenMap } from "../lib/sharedOpen.js";
 import PlacesAddressInput from "../components/AddressAutocomplete.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
-import { reoNetsRent } from "../lib/reoDti.js";
+import { reoRow } from "../lib/reoDti.js";
+import { ReoPayment, ReoCounts, ReoChips } from "../components/ReoProperty.jsx";
+import { useWidth } from "../lib/useWidth.js";
 import { sellFillFromReo } from "../lib/sellFromReo.js";
 import SummaryCard from "../components/SummaryCard.jsx";
 
@@ -48,6 +50,8 @@ export default function ReoContent(props) {
 } = props;
 
   const ACCENT = T.blue;
+  // The section's own width decides one column or two (0 until measured).
+  const [secRef, secW] = useWidth();
   // Sub-section banners use a soft light-indigo gradient (matches the Payment
   // Breakdown header style) with INDIGO text. Reads as a child of the main
   // 'Real Estate Owned' bright-indigo banner above without competing.
@@ -59,38 +63,24 @@ export default function ReoContent(props) {
   const propTypeOpts = (REO_PROPERTY_TYPES || ["Single Family", "Duplex", "Triplex", "4-plex", "Condo", "Townhouse", "PUD", "Land", "Commercial"]).map(t => ({ value: t, label: t }));
   const occupOpts = (REO_OCCUPANCY_TYPES || ["Primary", "Primary (Subj)", "Departing", "Second", "Second (Subj)", "Invest.", "Invest. (Subj)"]).map(t => ({ value: t, label: t }));
 
-  // Per-row derived values
+  // Per-row figures: one engine, lib/reoDti.js reoRow (payment pieces, Total
+  // PITIA, rent counted at 75%, what the row adds to DTI).
   const computeRow = (r) => {
-    const linked = debts.filter(d => d.linkedReoId === String(r.id) && (d.type === "Mortgage" || d.type === "HELOC"));
-    const helocLinked = linked.filter(d => d.type === "HELOC");
-    const mortLinked = linked.filter(d => d.type === "Mortgage");
-    const linkedMortBal = mortLinked.reduce((s, d) => s + (Number(d.balance) || 0), 0);
-    const linkedMortPmt = mortLinked.reduce((s, d) => s + (Number(d.monthly) || 0), 0);
-    const helocPmt = helocLinked.reduce((s, d) => s + (Number(d.monthly) || 0), 0);
-    const helocBal = helocLinked.reduce((s, d) => s + (Number(d.balance) || 0), 0);
-    const hasLinked = mortLinked.length > 0;
-
-    const liens = (hasLinked ? linkedMortBal : (Number(r.mortgageBalance) || 0)) + helocBal;
-    const value = Number(r.value) || 0;
-    const ltv = value > 0 ? (liens / value) * 100 : 0;
-    const pi = hasLinked ? linkedMortPmt : (Number(r.payment) || 0);
-    const tax = Number(r.reoTax) || 0;
-    const ins = Number(r.reoIns) || 0;
-    const hoa = Number(r.reoHoa) || 0;
-    const expenses = pi + (r.includesTI ? 0 : (tax + ins + hoa)) + helocPmt;
-    const income = Number(r.rentalIncome) || 0;
-    const net = income - expenses;
-    // A rental nets 75% of rent against the payment: an investment property,
-    // or a departing home with rent typed in (lib/reoDti.js, same rule as the engine).
-    const isInvestment = (r.propUse || "Investment") === "Investment" || (r.occupancy || "").startsWith("Invest") || reoNetsRent(r);
-    // The subject row ("(Subj)") is the property being refinanced: its new
-    // payment is the housing payment, so the row adds nothing to DTI here.
-    const isSubject = /\(Subj\)\s*$/.test(r.occupancy || "");
-    const dtiImpact = isSubject ? 0 : isInvestment ? (income * 0.75) - expenses : -expenses;
-    const equity = value - liens;
-
-    return { linked, mortLinked, helocLinked, liens, ltv, pi, helocPmt, helocBal, expenses, income, net, equity, isInvestment, isSubject, dtiImpact, hasLinked, linkedMortBal, linkedMortPmt };
+    const c = reoRow(r, debts);
+    return { ...c, net: c.cashFlow, income: c.rent, isInvestment: c.netsRent, dtiImpact: c.dti };
   };
+  // Taxes and insurance each have their own switch. Both are written so a row
+  // saved with the old single flag keeps the other one where it was.
+  const setPays = (r, c) => (key, on) => {
+    const tax = key === "tax" ? on : c.taxIn, ins = key === "ins" ? on : c.insIn;
+    updateReo(r.id, "payIncludesTax", tax);
+    updateReo(r.id, "payIncludesIns", ins);
+    updateReo(r.id, "includesTI", tax && ins);
+  };
+  // The payment is typed on the row, or follows the one linked mortgage. With
+  // several linked liens it is their sum and is changed in Debts.
+  const paymentSetter = (r, c) => !c.hasLinked ? (v) => updateReo(r.id, "payment", v)
+    : (c.linked.length === 1 ? (v) => syncReoPayment(r.id, v) : null);
 
   // Aggregate totals across all REOs
   const totals = reos.reduce((acc, r) => {
@@ -99,10 +89,11 @@ export default function ReoContent(props) {
     acc.liens += c.liens;
     acc.expenses += c.expenses;
     acc.income += c.income;
+    acc.counted += c.isSubject ? 0 : c.rentCounted;
     acc.net += c.net;
     acc.dtiImpact += c.dtiImpact;
     return acc;
-  }, { value: 0, liens: 0, expenses: 0, income: 0, net: 0, dtiImpact: 0 });
+  }, { value: 0, liens: 0, expenses: 0, income: 0, counted: 0, net: 0, dtiImpact: 0 });
 
   // Desktop row — same grammar as Assets / Debts: key inputs on the row,
   // derived columns (Net, Counts in DTI) colored, details in the chevron.
@@ -175,6 +166,25 @@ export default function ReoContent(props) {
     ? <Inp label={label} value={c.liens} onChange={v => syncReoBalance(r.id, v)} sm />
     : <Inp label={label} value={r.mortgageBalance} onChange={v => updateReo(r.id, "mortgageBalance", v)} sm />;
 
+  // What the Total PITIA column is made of, in a few words.
+  const pitiaNote = (c) => {
+    const extra = [c.tax > 0 && "tax", c.ins > 0 && "ins", c.hoa > 0 && "HOA", c.helocPmt > 0 && "HELOC"].filter(Boolean);
+    return extra.length ? `payment + ${extra.join(", ")}` : (c.taxIn && c.insIn ? "tax and ins in payment" : "payment only");
+  };
+  // The two cards of a property: Monthly payment | How it counts in DTI. Side
+  // by side from 720px of section, stacked under that. Both bars are drawn on
+  // one scale (the larger of gross rent and Total PITIA).
+  const detailCards = (r, c, forceStack = false) => {
+    const two = !forceStack && (secW ? secW >= 720 : !!isDesktop);
+    const scale = Math.max(c.expenses, c.rent, 1);
+    return (
+      <div className={`bp-reo${two ? " two" : ""}`}>
+        <ReoPayment T={T} r={r} c={c} fmt={fmt} Inp={Inp} updateReo={updateReo} setPays={setPays(r, c)} setPayment={paymentSetter(r, c)} scale={scale} narrow={!two && (secW ? secW < 480 : !isDesktop)} />
+        <ReoCounts T={T} r={r} c={c} fmt={fmt} scale={scale} />
+      </div>
+    );
+  };
+
   // ─── Empty state — no REOs ───
   if (!reos || reos.length === 0) {
     return (<>
@@ -187,7 +197,7 @@ export default function ReoContent(props) {
               padding: "16px 24px", borderRadius: 12, fontFamily: FONT,
             }}>+ Add Property</button>
             <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 10, lineHeight: 1.5 }}>
-              Primary, second-home, or investment properties. Investment rentals get the 75% income offset in DTI.
+              Primary, second-home, departing or investment properties. A rental counts 75% of its gross rent against its payment in DTI.
             </div>
           </div>
         </TabCard>
@@ -196,7 +206,7 @@ export default function ReoContent(props) {
     </>);
   }
 
-  return (<div data-field="reo-section" className={isPulse && isPulse("reo-section")} onClick={() => markTouched && markTouched("reo-section")} style={{ borderRadius: 14, transition: "all 0.3s" }}>
+  return (<div ref={secRef} data-field="reo-section" className={isPulse && isPulse("reo-section")} onClick={() => markTouched && markTouched("reo-section")} style={{ borderRadius: 14, transition: "all 0.3s" }}>
     {eqfStyle}
     {/* overflow stays visible so the address suggestion list can drop past
         the card edge; the banner carries the top corner radius instead. */}
@@ -214,8 +224,8 @@ export default function ReoContent(props) {
           <span>Occupancy</span>
           <span>Value</span>
           <span>Liens</span>
-          <span>Rent</span>
-          <span>Net / mo</span>
+          <span>Gross rent</span>
+          <span>Total PITIA</span>
           <span>Counts in DTI</span>
           <span></span>
         </div>
@@ -243,8 +253,9 @@ export default function ReoContent(props) {
                 <div style={{ minWidth: 0 }}><Inp value={r.value} onChange={v => updateReo(r.id, "value", v)} sm /></div>
                 <div style={{ minWidth: 0 }}>{liensInput(r, c)}</div>
                 <div style={{ minWidth: 0 }}><Inp value={r.rentalIncome} onChange={v => updateReo(r.id, "rentalIncome", v)} sm /></div>
-                <div style={{ minHeight: 42, display: "flex", alignItems: "center", fontSize: 13, fontFamily: FONT, fontWeight: 600, color: c.net >= 0 ? T.green : T.red }}>
-                  {fmt(c.net)}
+                <div style={{ minHeight: 42, display: "flex", flexDirection: "column", justifyContent: "center", gap: 1 }}>
+                  <span style={{ fontSize: 13, fontFamily: FONT, fontWeight: 700, color: T.text }}>{fmt(c.expenses)}</span>
+                  <span style={{ fontSize: 10.5, color: T.textTertiary }}>{pitiaNote(c)}</span>
                 </div>
                 <div style={{ minHeight: 42, display: "flex", alignItems: "center" }}>{dtiText(c)}</div>
                 <button onClick={() => removeReo(r.id)} aria-label="Remove property" style={{
@@ -253,32 +264,24 @@ export default function ReoContent(props) {
                 }}>×</button>
               </div>
 
-              {/* Expand panel — property details + linked debts + equity detail */}
+              {/* Expand panel: the payment and how it counts (components/ReoProperty.jsx),
+                  then the property's own facts and its linked debts. */}
               {isExpanded && (
-                <div className="bp-eqf" style={{ padding: "14px 16px", margin: "0 0 10px", background: `${ACCENT}0a`, borderRadius: 10 }}>
-                  {/* Property Details — moved out of the collapsed row */}
-                  <div style={{ marginBottom: 16 }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: T.textTertiary, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", marginBottom: 8 }}>
-                      Property Details
-                    </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, alignItems: "end" }}>
-                      <Sel label="Type" value={r.propType || "Single Family"} onChange={v => updateReo(r.id, "propType", v)} options={propTypeOpts} sm />
-                      <Inp label="Purchase Price" value={r.purchasePrice || 0} onChange={v => updateReo(r.id, "purchasePrice", v)} sm />
-                      {c.hasLinked
-                        ? <Inp label="P&I (auto)" value={c.pi} onChange={() => {}} sm readOnly />
-                        : <Inp label={piMerged ? "Payment (PITIA)" : "P&I"} value={r.payment} onChange={v => updateReo(r.id, "payment", v)} sm />}
-                      {!piMerged && <Inp label="Tax" value={r.reoTax} onChange={v => updateReo(r.id, "reoTax", v)} sm />}
-                      {!piMerged && <Inp label="Insurance" value={r.reoIns} onChange={v => updateReo(r.id, "reoIns", v)} sm />}
-                      {!piMerged && <Inp label="HOA" value={r.reoHoa} onChange={v => updateReo(r.id, "reoHoa", v)} sm />}
-                    </div>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0 0", marginTop: 10, borderTop: `1px solid ${T.separator}` }}>
-                      <span style={{ fontSize: 12, color: T.textSecondary }}>Payment includes Tax, Ins &amp; HOA?</span>
-                      <div role="switch" tabIndex={0} aria-checked={!!r.includesTI} aria-label="Payment includes tax, insurance and HOA" onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); updateReo(r.id, "includesTI", !r.includesTI); } }} onClick={() => updateReo(r.id, "includesTI", !r.includesTI)} style={{ width: 44, height: 24, borderRadius: 99, background: r.includesTI ? T.green : T.inputBg, cursor: "pointer", padding: 2, transition: "all 0.3s", flexShrink: 0 }}>
-                        <div style={{ width: 20, height: 20, borderRadius: 99, background: "#fff", transform: r.includesTI ? "translateX(20px)" : "translateX(0)", transition: "transform 0.3s", boxShadow: "0 1px 3px rgba(0,0,0,0.3)" }} />
-                      </div>
-                    </div>
+                <div className="bp-eqf" style={{ padding: 14, margin: "0 0 12px", background: T.subFoot || `${ACCENT}0a`, borderRadius: 18, border: `1px solid ${T.separator}` }}>
+                  {detailCards(r, c)}
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", margin: "12px 2px 14px" }}>
+                    <ReoChips T={T} c={c} fmt={fmt} />
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                    <div>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: T.textTertiary, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", marginBottom: 8 }}>
+                        Property
+                      </div>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, alignItems: "end" }}>
+                        <Sel label="Type" value={r.propType || "Single Family"} onChange={v => updateReo(r.id, "propType", v)} options={propTypeOpts} sm />
+                        <Inp label="Purchase Price" value={r.purchasePrice || 0} onChange={v => updateReo(r.id, "purchasePrice", v)} sm />
+                      </div>
+                    </div>
                     <div>
                       <div style={{ fontSize: 11, fontWeight: 700, color: T.textTertiary, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", marginBottom: 8 }}>
                         Linked Debts ({c.linked.length})
@@ -317,32 +320,6 @@ export default function ReoContent(props) {
                         );
                       })()}
                     </div>
-                    <div>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: T.textTertiary, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", marginBottom: 8 }}>
-                        DTI &amp; Equity
-                      </div>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 12 }}>
-                        <div>
-                          <div style={{ color: T.textSecondary, fontSize: 11 }}>Equity</div>
-                          <div style={{ fontFamily: FONT, fontWeight: 700, color: c.equity >= 0 ? T.green : T.red, fontSize: 14 }}>{fmt(c.equity)}</div>
-                        </div>
-                        <div>
-                          <div style={{ color: T.textSecondary, fontSize: 11 }}>LTV</div>
-                          <div style={{ fontFamily: FONT, fontWeight: 700, color: T.text, fontSize: 14 }}>{Number(r.value) > 0 ? `${c.ltv.toFixed(1)}%` : "—"}</div>
-                        </div>
-                        <div>
-                          <div style={{ color: T.textSecondary, fontSize: 11 }}>Cash Flow</div>
-                          <div style={{ fontFamily: FONT, fontWeight: 700, color: c.net >= 0 ? T.green : T.red, fontSize: 14 }}>{fmt(c.net)}/mo</div>
-                        </div>
-                        <div>
-                          <div style={{ color: T.textSecondary, fontSize: 11 }}>DTI Impact</div>
-                          <div style={{ fontFamily: FONT, fontWeight: 700, color: c.dtiImpact >= 0 ? T.green : T.orange, fontSize: 14 }}>{c.dtiImpact >= 0 ? "+" : ""}{fmt(c.dtiImpact)}/mo</div>
-                          {c.isInvestment && c.income > 0 && (
-                            <div style={{ fontSize: 10, color: T.textTertiary, marginTop: 2 }}>75% of {fmt(c.income)} − expenses</div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
                   </div>
                 </div>
               )}
@@ -360,7 +337,7 @@ export default function ReoContent(props) {
           <span>{fmt(totals.value)}</span>
           <span>{fmt(totals.liens)}</span>
           <span>{fmt(totalRent)}</span>
-          <span style={{ color: totals.net >= 0 ? T.green : T.red }}>{fmt(totals.net)}</span>
+          <span>{fmt(totals.expenses)}</span>
           <span style={{ color: totals.dtiImpact >= 0 ? T.green : T.orange }}>{totals.dtiImpact >= 0 ? "+" : "−"}{fmt(Math.abs(totals.dtiImpact))}</span>
           <span></span>
         </div>
@@ -381,29 +358,13 @@ export default function ReoContent(props) {
                 <Sel label="Occupancy" value={r.occupancy || "Invest."} onChange={v => updateReo(r.id, "occupancy", v)} options={occupOpts} sm />
                 <Inp label="Value" value={r.value} onChange={v => updateReo(r.id, "value", v)} sm />
                 {liensInput(r, c, c.hasLinked ? "Liens (linked)" : "Liens")}
-                <Inp label={c.hasLinked ? "P&I (linked)" : (r.includesTI ? "Payment (PITIA)" : "P&I")} value={c.hasLinked ? c.pi : r.payment} onChange={v => c.hasLinked ? syncReoPayment(r.id, v) : updateReo(r.id, "payment", v)} sm />
-                <Inp label="Rent" value={r.rentalIncome} onChange={v => updateReo(r.id, "rentalIncome", v)} sm />
+                <Inp label="Purchase Price" value={r.purchasePrice || 0} onChange={v => updateReo(r.id, "purchasePrice", v)} sm />
+                <Inp label="Gross rent" value={r.rentalIncome} onChange={v => updateReo(r.id, "rentalIncome", v)} sm />
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0" }}>
-                <span style={{ fontSize: 12, color: T.textSecondary }}>Payment includes tax, ins &amp; HOA?</span>
-                <div role="switch" tabIndex={0} aria-checked={!!r.includesTI} aria-label="Payment includes tax, insurance and HOA" onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); updateReo(r.id, "includesTI", !r.includesTI); } }} onClick={() => updateReo(r.id, "includesTI", !r.includesTI)} style={{ width: 44, height: 24, borderRadius: 99, background: r.includesTI ? T.green : T.inputBg, cursor: "pointer", padding: 2, flexShrink: 0, boxSizing: "border-box" }}>
-                  <div style={{ width: 20, height: 20, borderRadius: 99, background: "#fff", transform: r.includesTI ? "translateX(20px)" : "translateX(0)", transition: "transform 0.3s", boxShadow: "0 1px 3px rgba(0,0,0,0.3)" }} />
-                </div>
-              </div>
-              {!r.includesTI && (
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
-                  <Inp label="Tax" value={r.reoTax} onChange={v => updateReo(r.id, "reoTax", v)} sm />
-                  <Inp label="Ins" value={r.reoIns} onChange={v => updateReo(r.id, "reoIns", v)} sm />
-                  <Inp label="HOA" value={r.reoHoa} onChange={v => updateReo(r.id, "reoHoa", v)} sm />
-                </div>
-              )}
+              <div style={{ margin: "10px 0 4px" }}>{detailCards(r, c, true)}</div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 8, marginTop: 4, borderTop: `1px solid ${T.separator}`, fontSize: 13 }}>
                 <span style={{ color: T.textSecondary }}>Net cash flow</span>
                 <span style={{ fontWeight: 600, fontFamily: FONT, color: c.net >= 0 ? T.green : T.red }}>{fmt(c.net)}/mo</span>
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 6, fontSize: 13 }}>
-                <span style={{ color: T.textSecondary }}>Counts in DTI</span>
-                {dtiText(c, true)}
               </div>
             </div>
           );
@@ -489,11 +450,11 @@ export default function ReoContent(props) {
               rows: [["Total value", fmt(totals.value)], ["Total liens", fmt(totals.liens)]],
               total: { key: "Total equity", value: fmt(equity), tone: equity >= 0 ? "good" : "bad" } },
             { label: "Cash Flow",
-              rows: [["Rental income", `${fmt(totalRent)}/mo`], ["Expenses (PITIA + HELOC)", `${fmt(totals.expenses)}/mo`]],
+              rows: [["Gross rent", `${fmt(totalRent)}/mo`], ["Total PITIA", `${fmt(totals.expenses)}/mo`]],
               total: { key: "Net cash flow", value: `${fmt(totals.net)}/mo`, tone: totals.net >= 0 ? "good" : "bad" } },
           ]} />
         <Note label="DTI · rental rule" color={T.blue}>
-          DTI rule: an investment property, or a departing home you are renting out, gets 75% of gross rent netted against PITIA. Primary &amp; second-home PITIA counts as full debt.
+          An investment property, or a departing home you are renting out, counts 75% of its gross rent against its total PITIA. A primary or second home counts its full PITIA as debt. HOA dues are always added on top of the mortgage payment.
         </Note>
       </>);
     })()}

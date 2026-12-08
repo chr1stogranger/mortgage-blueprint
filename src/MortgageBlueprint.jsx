@@ -128,7 +128,7 @@ import RefiPdfPagesPreview from "./components/RefiPdfPagesPreview";
 import StatementIntake from "./components/StatementIntake.jsx";
 import ArmViewToggle from "./components/ArmViewToggle.jsx";
 import { syncSubjectLiens, isRefiSubjectLien, isSubjectReo } from "./lib/subjectLiens.js";
-import { reoDti, reoNetsRent } from "./lib/reoDti.js";
+import { reoDti, reoNetsRent, reoExtra } from "./lib/reoDti.js";
 import { currentHomeForTax } from "./lib/currentHome.js";
 import { refiTaxInputs } from "./lib/refiTax.js";
 import { reoIsSellersHome } from "./lib/sellFromReo.js";
@@ -5898,14 +5898,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   reoArr.filter(reoNetsRent).forEach(r => {
    const linked = debtArr.filter(d => d.linkedReoId === String(r.id));
    const linkedPmt = linked.reduce((sum, d) => sum + (Number(d.monthly || d.payment) || 0), 0);
-   const pitia = linked.length > 0 ? linkedPmt + (r.includesTI ? 0 : ((Number(r.reoTax)||0)+(Number(r.reoIns)||0)+(Number(r.reoHoa)||0))) : (Number(r.payment) || 0) + (r.includesTI ? 0 : ((Number(r.reoTax)||0)+(Number(r.reoIns)||0)+(Number(r.reoHoa)||0)));
+   const pitia = linked.length > 0 ? linkedPmt + reoExtra(r) : (Number(r.payment) || 0) + reoExtra(r);
    reoInvNet += ((Number(r.rentalIncome) || 0) * 0.75) - pitia;
   });
   // Primary/Second Home: full PITIA as debt
   let reoPrimDebt = 0;
   reoArr.filter(r => !reoNetsRent(r)).forEach(r => {
    const linked = debtArr.filter(d => d.linkedReoId === String(r.id));
-   const extraTI = r.includesTI ? 0 : ((Number(r.reoTax)||0)+(Number(r.reoIns)||0)+(Number(r.reoHoa)||0));
+   const extraTI = reoExtra(r);
    if (linked.length > 0) { reoPrimDebt += extraTI; }
    else { reoPrimDebt += (Number(r.payment) || 0) + extraTI; }
   });

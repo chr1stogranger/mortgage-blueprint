@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { reoDti, reoNetsRent } from "./reoDti.js";
+import { reoDti, reoNetsRent, reoPayIncludes, reoExtra, reoRow } from "./reoDti.js";
 
 const mortgage = (over = {}) => ({ id: "m1", type: "Mortgage", monthly: 4501, linkedReoId: "1", ...over });
 const home = (over = {}) => ({
@@ -60,5 +60,60 @@ describe("reoDti", () => {
     expect(paid.reoInvestmentNet).toBeCloseTo(4500 * 0.75 - 4501, 6); // falls back to the row's payment
     const subject = reoDti([{ id: 2, occupancy: "Primary (Subj)", propUse: "Primary", payment: 5000 }], []);
     expect(subject).toMatchObject({ reoInvestmentNet: 0, reoPrimaryDebt: 0 });
+  });
+});
+
+describe("separate tax and insurance switches (reoPayIncludes / reoExtra / reoRow)", () => {
+  // 188 West Saint James St: $7,600 payment, $1,200 tax, $80 insurance, $700 HOA, $3,750 rent.
+  const sj = { id: 9, occupancy: "Invest.", propUse: "Investment", payment: 7600, reoTax: 1200, reoIns: 80, reoHoa: 700, rentalIncome: 3750, value: 1050000, mortgageBalance: 1034000 };
+
+  it("reads the old single flag as both, until a switch is set", () => {
+    expect(reoPayIncludes({ includesTI: true })).toEqual({ tax: true, ins: true });
+    expect(reoPayIncludes({ includesTI: false })).toEqual({ tax: false, ins: false });
+    expect(reoPayIncludes({ includesTI: true, payIncludesTax: true, payIncludesIns: false })).toEqual({ tax: true, ins: false });
+  });
+
+  it("adds only what the payment leaves out, and HOA always", () => {
+    expect(reoExtra({ ...sj, payIncludesTax: false, payIncludesIns: false })).toBe(1980);
+    expect(reoExtra({ ...sj, payIncludesTax: true, payIncludesIns: false })).toBe(780);
+    expect(reoExtra({ ...sj, payIncludesTax: false, payIncludesIns: true })).toBe(1900);
+    expect(reoExtra({ ...sj, payIncludesTax: true, payIncludesIns: true })).toBe(700);
+    expect(reoExtra({ ...sj, includesTI: true })).toBe(700); // HOA is never in the payment
+  });
+
+  it("works a rental out: Total PITIA, 75% of gross rent, the DTI figure", () => {
+    const c = reoRow({ ...sj, payIncludesTax: false, payIncludesIns: false }, []);
+    expect(c.pitia).toBe(9580);
+    expect(c.rentCounted).toBe(2812.5);
+    expect(c.dti).toBe(-6767.5);
+    expect(c.cashFlow).toBe(-5830);
+    expect(c.equity).toBe(16000);
+  });
+
+  it("agrees with the engine's total for the same rows", () => {
+    const rows = [
+      { ...sj, payIncludesTax: true, payIncludesIns: false },
+      { id: 10, occupancy: "Departing", propUse: "Primary", payment: 3000, reoTax: 500, reoIns: 100, reoHoa: 50, rentalIncome: 4000, payIncludesTax: false, payIncludesIns: true },
+      { id: 11, occupancy: "Second", propUse: "Second Home", payment: 2000, reoHoa: 300, includesTI: true },
+    ];
+    const eng = reoDti(rows, []);
+    const sum = rows.reduce((s, r) => s + reoRow(r, []).dti, 0);
+    expect(eng.reoInvestmentNet - eng.reoPrimaryDebt).toBeCloseTo(sum, 6);
+  });
+
+  it("gives a primary or second home no rent offset, and a subject row nothing", () => {
+    expect(reoRow({ id: 1, occupancy: "Second", propUse: "Second Home", payment: 2000, rentalIncome: 1500, includesTI: true }, []).dti).toBe(-2000);
+    expect(reoRow({ id: 2, occupancy: "Primary (Subj)", propUse: "Primary", payment: 5000 }, []).dti).toBe(0);
+  });
+
+  it("takes the payment and balance from linked liens", () => {
+    const debts = [
+      { id: "m", type: "Mortgage", monthly: 7600, balance: 1034000, linkedReoId: "9" },
+      { id: "h", type: "HELOC", monthly: 300, balance: 40000, linkedReoId: "9" },
+    ];
+    const c = reoRow({ ...sj, payment: 0, mortgageBalance: 0, payIncludesTax: true, payIncludesIns: true }, debts);
+    expect(c.pi).toBe(7600);
+    expect(c.expenses).toBe(7600 + 700 + 300);
+    expect(c.liens).toBe(1074000);
   });
 });

@@ -13,6 +13,7 @@
 //   source   "DU" | "LP" | "Lender" | "" (who said so; mode "aus")
 
 import { isSubjectReo } from "./subjectLiens.js";
+import { reoExtra } from "./reoDti.js";
 
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const optNum = (v, max) => {
@@ -57,7 +58,7 @@ export function otherFinancedHomes(reos = [], debts = [], skipId = null) {
     if (linked.length > 0 && liens.length === 0) return;
     const lienPmt = liens.length > 0 ? liens.reduce((s, d) => s + num(d.monthly), 0) : num(r.payment);
     if (liens.length === 0 && !(num(r.payment) > 0 || num(r.mortgageBalance) > 0)) return;
-    const extra = r.includesTI ? 0 : num(r.reoTax) + num(r.reoIns) + num(r.reoHoa);
+    const extra = reoExtra(r);
     out.push({ id: r.id, name: r.address || r.name || "Property", payment: lienPmt + extra });
   });
   return out;

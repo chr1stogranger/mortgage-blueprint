@@ -781,6 +781,24 @@
   tabs of their own ("Federal taxes · 2026", "<State> taxes · <year>") in
   place of the "Before vs After" heading.
 
+## REO property panel: Total PITIA and how it counts (Chris 2026-12-07)
+- An REO row opens onto two cards (`src/components/ReoProperty.jsx`, CSS
+  "REO property panel" in `index.css`). **Monthly payment**: the mortgage
+  payment, then Property tax and Insurance, each with its own switch (In
+  payment / Paid separately), HOA dues (never part of a mortgage payment, so
+  always added), one bar of the pieces and the **Total PITIA**. **How it
+  counts in DTI**: Gross rent, × 75% counted, − Total PITIA, ending on the
+  glass plate (Counts as debt / Adds to income).
+- Stored per row as `payIncludesTax` / `payIncludesIns`. An older row has
+  only `includesTI`, read as both (`reoPayIncludes`); never read `includesTI`
+  directly. What gets added on top of the payment is `reoExtra`, and every
+  figure of a row (PITIA, counted rent, DTI, cash flow, equity) is `reoRow`
+  in `src/lib/reoDti.js`: the row, the totals, reserves, the after-sale card
+  and the Compare estimate all read it. The rent factor is `RENT_FACTOR`.
+- The table's columns are Gross rent · Total PITIA · Counts in DTI. Rent is
+  always typed gross; the 75% is shown, never typed. A primary or second home
+  shows the full PITIA as debt and says rent is not counted.
+
 ## Departing home on the REO tab (2026-12-02)
 - **Rented, it nets rent like an investment property.** A Departing row with
   rent typed in counts 75% of the rent against its payment in DTI, and its
