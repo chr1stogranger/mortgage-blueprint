@@ -87,7 +87,7 @@ export default function Mismo34ExportModal({ open, onClose, build, T, fmt, scena
           )}
           <div style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, lineHeight: 1.5, marginBottom: 14 }}>
             <span style={{ fontWeight: 600, color: T.textSecondary }}>Not in the file, because the Blueprint does not hold them:</span>{" "}
-            {result.missing.join("; ").toLowerCase()}. Those are typed in Arive or come from the client's application.
+            {result.missing.join("; ")}. Those are typed in Arive or come from the client's application.
           </div>
           <button onClick={download} style={pillBtn(true)}>
             <Icon name="download" size={14} color="#fff" />{saved ? "Download again" : "Download the 3.4 file"}

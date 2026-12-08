@@ -138,10 +138,18 @@ describe("buildMismo34", () => {
     ]);
   });
 
+  it("takes the city from the property's ZIP when the address is the street alone", () => {
+    const street = { ...STATE, propertyAddress: "1375 27th Ave", propertyZip: "94122", city: "Alameda" };
+    const withZip = parseXml(build({ state: street, zipCity: "San Francisco" }).xml);
+    expect(text(find(withZip, "SUBJECT_PROPERTY")[0], "CityName")).toBe("San Francisco");
+    const without = parseXml(build({ state: street }).xml);
+    expect(find(find(without, "SUBJECT_PROPERTY")[0], "CityName")).toHaveLength(0);
+  });
+
   it("never writes a made-up value: blanks are left out", () => {
     const r = build({
       state: { ...STATE, propertyAddress: "", propertyTBD: true, salesPrice: 0, propertyZip: "", propertyCounty: "", incomes: [], otherIncome: 0, assets: [], debts: [], reos: [] },
-      figures: {}, email: "",
+      figures: {}, email: "", zipCity: "Oakland",
     });
     expect(r.ok).toBe(true);
     const tree = parseXml(r.xml);

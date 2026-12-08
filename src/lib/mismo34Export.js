@@ -193,10 +193,11 @@ function otherItems(stored, total) {
  * @param {object} p.figures  from the live engine, never worked out here:
  *                            { baseLoan, noteAmount, pi, tax, ins, mi, hoa, value }
  * @param {string} [p.email]  borrower 1's email
+ * @param {string} [p.zipCity] the property ZIP's own city, from the ZIP table
  * @param {Date}   [p.now]
  * @returns {{ ok, reason, xml, fileName, counts, summary, notes, missing }}
  */
-export function buildMismo34({ state = {}, people = [], figures = {}, email = "", now = new Date() } = {}) {
+export function buildMismo34({ state = {}, people = [], figures = {}, email = "", zipCity = "", now = new Date() } = {}) {
   const s = state;
   const notes = [];
   const named = people.filter((p) => p.named);
@@ -409,6 +410,9 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
   const subj = s.propertyTBD ? { line: "", unit: "", city: "", state: "", zip: "" } : splitAddress(s.propertyAddress);
   subj.state = subj.state || stateCode(s.propertyState);
   subj.zip = subj.zip || (/^\d{5}$/.test(String(s.propertyZip || "")) ? String(s.propertyZip) : "");
+  // The address search stores the street alone; the city is the ZIP's own.
+  // Never `s.city`: that is the tax city, Alameda on an untouched scenario.
+  if (subj.line && !subj.city) subj.city = String(zipCity || "").trim();
   if (!subj.line) notes.push(isRefi ? "No property address yet, so the file has none." : "No property address yet (still shopping), so the file has none.");
   const purpose = String(s.loanPurpose || "");
   const usage = !isRefi && /investment/i.test(purpose) ? "Investment" : !isRefi && /2nd|second/i.test(purpose) ? "SecondHome" : "PrimaryResidence";
@@ -503,8 +507,8 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
 /** What a 3.4 file can carry that Blueprint never holds. */
 export const MISSING = [
   "Social Security numbers and dates of birth",
-  "Current and past home addresses",
-  "Employer addresses, phone numbers and job titles",
-  "Declarations and the demographic questions",
-  "Account numbers and credit scores",
+  "current and past home addresses",
+  "employer addresses, phone numbers and job titles",
+  "declarations and the demographic questions",
+  "account numbers and credit scores",
 ];
