@@ -52,7 +52,26 @@ function Per({ T, per, onChange, what }) {
   );
 }
 
-const yearOf = (monthly) => { const v = (Number(monthly) || 0) * 12; return v ? Math.round(v * 100) / 100 : monthly; };
+// Dollars and cents: two decimals, and only when there are cents.
+const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const money = (v) => round2(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
+
+/** The yearly figure, typed beside the switch. It keeps what is typed while it has the cursor. */
+function YearBox({ T, value, onChange, what }) {
+  const [draft, setDraft] = useState(null);
+  const shown = draft != null ? draft : (value ? money(value) : "");
+  return (
+    <span className="bp-reo-yr" style={{ background: T.inputBg, borderColor: T.inputBorder || T.separator, color: T.textTertiary }}>
+      $
+      <input type="text" inputMode="decimal" aria-label={`${what} per year`} placeholder="0" value={shown}
+        style={{ color: T.text, fontFamily: FONT }}
+        onFocus={(e) => { setDraft(value ? String(round2(value)) : ""); const el = e.target; setTimeout(() => el.select(), 0); }}
+        onChange={(e) => { const t = e.target.value.replace(/[^0-9.]/g, ""); setDraft(t); onChange(parseFloat(t) || 0); }}
+        onBlur={() => setDraft(null)} />
+      /yr
+    </span>
+  );
+}
 
 /** One line of the payment: a dot, the name, an optional switch, the amount. */
 function Line({ T, color, name, hint, sw, children, narrow }) {
@@ -94,24 +113,28 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setPayment, 
     { v: c.hoa, color: HOA_COLOR },
   ].filter((s) => s.v > 0);
   // Tax and insurance are often known by the year (the tax bill, the policy).
-  // "Per year" takes that figure and stores a twelfth; the engine only ever
-  // reads the monthly amount.
-  const amount = (field, perKey, what) => {
+  // "Per year" opens a box for that figure beside the switch; the box on the
+  // right is always the month, to the cent. The yearly figure typed is kept
+  // (16,000 a year is 1,333.33 a month, and 1,333.33 × 12 is not 16,000);
+  // typing the month sets the year from it.
+  const amount = (field, perKey, yrKey, what) => {
     const yr = r[perKey] === "yr";
+    const monthly = round2(r[field]);
+    const yearly = r[yrKey] != null && r[yrKey] !== "" ? round2(r[yrKey]) : round2(monthly * 12);
     return {
       hint: (
         <span style={{ display: "inline-flex", alignItems: "center", gap: 7, flexWrap: "wrap", marginTop: 3 }}>
           <Per T={T} per={yr ? "yr" : "mo"} onChange={(k) => updateReo(r.id, perKey, k)} what={what} />
-          {yr && Number(r[field]) > 0 && <span style={{ fontSize: 11, color: T.textTertiary, whiteSpace: "nowrap" }}>= {fmt(Number(r[field]))} a month</span>}
+          {yr && <YearBox T={T} value={yearly} what={what}
+            onChange={(v) => { updateReo(r.id, yrKey, v); updateReo(r.id, field, round2(v / 12)); }} />}
         </span>
       ),
-      box: yr
-        ? <Inp value={yearOf(r[field])} onChange={(v) => updateReo(r.id, field, (Number(v) || 0) / 12)} sm />
-        : <Inp value={r[field]} onChange={(v) => updateReo(r.id, field, v)} sm />,
+      box: <Inp value={monthly} sm
+        onChange={(v) => { updateReo(r.id, field, v); updateReo(r.id, yrKey, round2((Number(v) || 0) * 12)); }} />,
     };
   };
-  const taxAmt = amount("reoTax", "reoTaxPer", "Property tax");
-  const insAmt = amount("reoIns", "reoInsPer", "Insurance");
+  const taxAmt = amount("reoTax", "reoTaxPer", "reoTaxYr", "Property tax");
+  const insAmt = amount("reoIns", "reoInsPer", "reoInsYr", "Insurance");
   const inPay = (
     <div className="bp-reo-in" style={{ color: T.green, borderColor: `${T.green}55`, background: `${T.green}0d` }}>In the payment</div>
   );
@@ -130,13 +153,13 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setPayment, 
           {narrow ? null : <span />}
           <div style={{ minWidth: 0 }}>
             {setPayment
-              ? <Inp value={c.hasLinked ? c.pi : r.payment} onChange={setPayment} sm />
-              : <Inp value={c.pi} onChange={() => {}} sm readOnly />}
+              ? <Inp value={round2(c.hasLinked ? c.pi : r.payment)} onChange={setPayment} sm />
+              : <Inp value={round2(c.pi)} onChange={() => {}} sm readOnly />}
           </div>
         </div>
         {c.helocPmt > 0 && (
           <Line T={T} color={`${T.blue}99`} name="HELOC payment" hint="From the linked HELOC" narrow={narrow}>
-            <Inp value={c.helocPmt} onChange={() => {}} sm readOnly />
+            <Inp value={round2(c.helocPmt)} onChange={() => {}} sm readOnly />
           </Line>
         )}
         <Line T={T} color={T.orange} name="Property tax" narrow={narrow} hint={c.taxIn ? null : taxAmt.hint}
@@ -148,7 +171,7 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setPayment, 
           {c.insIn ? inPay : insAmt.box}
         </Line>
         <Line T={T} color={HOA_COLOR} name="HOA dues" hint="Never part of a mortgage payment" narrow={narrow}>
-          <Inp value={r.reoHoa} onChange={(v) => updateReo(r.id, "reoHoa", v)} sm />
+          <Inp value={round2(r.reoHoa)} onChange={(v) => updateReo(r.id, "reoHoa", v)} sm />
         </Line>
       </div>
       <div style={{ padding: "0 18px 12px" }}>
