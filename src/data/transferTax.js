@@ -173,3 +173,54 @@ export const getTTForCity = (cityName, price) => {
 // tax, so no separate county $1.10 stacks on top.
 export const countyTTRateFor = (state, cityName) =>
  state === "California" && cityName !== "San Francisco" ? 1.10 : 0;
+
+// ── The California matrix (Chris 2026-12-07) ──
+// Everything the public page /transfer-tax/california/ (and the Transfer tax tab
+// of the docked site panel) shows comes from the tiers above, through
+// caTransferTaxMatrix(). A new California city needs its county here too: the
+// page build throws without one.
+export const CA_TT_COUNTY_RATE = 1.10;
+export const CA_TT_SOURCE = { name: "Fidelity National Title, \"California Customary Closing Costs and Transfer Tax\"", revised: "July 23, 2026" };
+export const CA_TT_COUNTY = {
+ Alameda: "Alameda", Albany: "Alameda", Berkeley: "Alameda", Emeryville: "Alameda", Hayward: "Alameda", Oakland: "Alameda", Piedmont: "Alameda", "San Leandro": "Alameda",
+ "El Cerrito": "Contra Costa", Richmond: "Contra Costa",
+ "Culver City": "Los Angeles", "Los Angeles": "Los Angeles", Pomona: "Los Angeles", "Redondo Beach": "Los Angeles", "Santa Monica": "Los Angeles", "Long Beach": "Los Angeles", Pasadena: "Los Angeles",
+ "San Rafael": "Marin", "Riverside City": "Riverside", Sacramento: "Sacramento", "San Francisco": "San Francisco",
+ "San Mateo": "San Mateo", Hillsborough: "San Mateo",
+ "Mountain View": "Santa Clara", "Palo Alto": "Santa Clara", "San Jose": "Santa Clara",
+ Vallejo: "Solano", Petaluma: "Sonoma", "Santa Rosa": "Sonoma", "Santa Cruz": "Santa Cruz",
+};
+// Not in the title guide: the rate the Blueprint uses until title confirms it.
+export const CA_TT_UNCONFIRMED = ["Long Beach", "Pasadena"];
+// One plain line per city that needs explaining.
+export const CA_TT_NOTES = {
+ Berkeley: "The higher rate above $1,700,000 took effect January 1, 2026.",
+ "Los Angeles": "Includes Measure ULA: 4% more above $5,400,000 and 5.5% more from $10,900,000.",
+ "San Jose": "Includes Measure E: 0.75% more from $2,300,000, 1% over $5,000,000, 1.5% over $10,000,000.",
+ "San Francisco": "City and county in one: these rates are the whole transfer tax, with no separate county tax. The seller customarily pays all of it.",
+ "Santa Cruz": "Measure C: taxed only on the part of the price in each band, and never more than $200,000.",
+ "Long Beach": "Not in the title company's guide. Confirm with your title officer.",
+ Pasadena: "Not in the title company's guide. Confirm with your title officer.",
+};
+
+/**
+ * One entry per California city with its own transfer tax, in name order:
+ * { city, county, tiers: [{ max (null = no top), rate }], marginal?, cap?, own, unconfirmed, note }.
+ * `own` = the tiers are the whole tax (San Francisco), so no county tax is added.
+ */
+export function caTransferTaxMatrix() {
+ const names = [...new Set(TRANSFER_TAX_CITIES.filter((t) => t.state === "California").map((t) => t.city))];
+ return names.sort((a, b) => a.localeCompare(b)).map((city) => {
+  const rows = TRANSFER_TAX_CITIES.filter((t) => t.city === city && t.state === "California").sort((a, b) => a.maxPrice - b.maxPrice);
+  const m = rows.find((t) => t.marginal);
+  return {
+   city,
+   county: CA_TT_COUNTY[city] || null,
+   tiers: rows.map((t) => ({ max: Number.isFinite(t.maxPrice) ? t.maxPrice : null, rate: t.rate })),
+   ...(m ? { marginal: m.marginal.map((b) => ({ upTo: Number.isFinite(b.upTo) ? b.upTo : null, pct: b.pct })), cap: m.cap ?? null } : {}),
+   own: countyTTRateFor("California", city) === 0,
+   unconfirmed: CA_TT_UNCONFIRMED.includes(city),
+   note: CA_TT_NOTES[city] || null,
+  };
+ });
+}

@@ -12,6 +12,7 @@ import { ORIGIN, FOOTER_TEXT } from "./model.js";
 import { computeTax, formatTax, fixedEstimate, EXEMPTION_NAMES, VET_INCOME_LIMIT } from "./tax-calc.client.js";
 import { computeLoan, formatLoan, unitLabel } from "./ll-calc.client.js";
 import { formatIns } from "./ins-map.client.js";
+import { computeTT, formatTT, bandsOf, money as ttMoney } from "./tt-calc.client.js";
 
 export const CSS_PATH = "/seo/seo.css";
 export const TAX_CALC_JS = "/seo/tax-calc.js";
@@ -30,6 +31,8 @@ export const IN_PANEL_SRC = 'if (self !== top) document.documentElement.classLis
 export const INS_MAP_JS = "/seo/ins-map.js";
 export const INS_DATA_JSON = "/seo/ca-home-insurance.json";
 export const INS_MAP_JSON = "/seo/ins-map-geo.json";
+export const TT_CALC_JS = "/seo/tt-calc.js";
+export const TT_DATA_JSON = "/seo/ca-transfer-tax.json";
 const OG_IMAGE = `${ORIGIN}/og-image.png?v=3`;
 // Plaid link-preview cards from scripts/og/build-seo-og.mjs (1200x630).
 const OG_TAX = `${ORIGIN}/og-ca-tax.png`;
@@ -230,6 +233,51 @@ ${page.breadcrumbs.length > 2 ? `<nav aria-label="Breadcrumb" class="crumbs"><ol
 </form>`;
 }
 
+// The transfer tax page: the answer for one price and city, then every city's
+// bands in one table with what each comes to at that price. tt-calc.client.js
+// makes the price and city live.
+function ttCalc(b) {
+  const pick = b.cities.find((c) => c.city === b.city) || null;
+  const out = formatTT(pick, computeTT(pick, b.price, b.countyRate), b.countyRate);
+  const live = (key, tag = "span") => `<${tag} data-out="${key}">${esc(out[key])}</${tag}>`;
+  const rows = b.cities.map((c) => {
+    const bands = bandsOf(c);
+    const r = computeTT(c, b.price, b.countyRate);
+    const n = bands.length;
+    return bands.map((x, i) => {
+      const cls = [c === pick ? "tt-on" : "", n > 1 && r.tier === i ? "tt-tier" : "", i === 0 ? "tt-first" : ""].filter(Boolean).join(" ");
+      const head = i === 0
+        ? `<th scope="rowgroup" rowspan="${n}">${esc(c.city)}${c.unconfirmed ? ' <span class="mark">Unconfirmed</span>' : ""}<small>${esc(c.own ? "City and county" : `${c.county} County`)}</small></th>`
+        : "";
+      const total = i === 0 ? `<td class="num tt-total" rowspan="${n}" data-total="${esc(c.city)}">${esc(ttMoney(r.total))}</td>` : "";
+      return `<tr data-city="${esc(c.city)}" data-tier="${i}"${cls ? ` class="${cls}"` : ""}>${head}<td class="tt-band">${esc(x.band)}</td><td class="num tt-rate">${esc(x.rate)}</td>${total}</tr>`;
+    }).join("\n");
+  }).join("\n");
+  const notes = b.cities.filter((c) => c.note).map((c) => `<li><b>${esc(c.city)}.</b> ${esc(c.note)}</li>`).join("");
+  return `<form class="tt-calc" data-ttcalc data-src="${TT_DATA_JSON}" action="#" aria-label="California transfer tax calculator">
+<div class="tt-fields">
+<label class="tt-fd"><span>Sale price</span><span class="tt-box"><i>$</i><input name="price" inputmode="numeric" autocomplete="off" value="${esc(b.price.toLocaleString("en-US"))}" /></span></label>
+<label class="tt-fd"><span>City</span><span class="tt-box"><select name="city"><option value="">Any other California city</option>${b.cities.map((c) => `<option${c === pick ? " selected" : ""}>${esc(c.city)}</option>`).join("")}</select></span></label>
+</div>
+<div class="tt-out">
+<div class="tt-stat"><span class="k">City transfer tax</span>${live("city", "strong")}<span class="s">${live("cityLine")}</span></div>
+<div class="tt-stat"><span class="k">County transfer tax</span>${live("county", "strong")}<span class="s">${live("countyLine")}</span></div>
+<div class="tt-stat tt-sum"><span class="k">Together</span>${live("total", "strong")}<span class="s">${live("totalLine")}</span></div>
+</div>
+<p class="tt-note" data-ttnote${out.note ? "" : " hidden"}>${live("note")}</p>
+</form>
+<h2 id="cities">Every California city with its own transfer tax</h2>
+<p>Dollars per $1,000 of the sale price. A city that is not in this table charges nothing of its own: only the county's ${esc(`$${b.countyRate.toFixed(2)}`)} per $1,000.</p>
+<div class="table-wrap tt-table"><table>
+<caption>City transfer tax rates in California, by sale price. Source: ${esc(b.source)}.</caption>
+<thead><tr><th scope="col">City</th><th scope="col">Sale price</th><th scope="col" class="num">Rate per $1,000</th><th scope="col" class="num">City + county<small data-out="at">${esc(out.at)}</small></th></tr></thead>
+<tbody>
+${rows}
+</tbody>
+</table></div>
+<ul class="tt-notes">${notes}</ul>`;
+}
+
 // Everything under that first screen, using the full page width.
 function hubMore(sections) {
   const out = [];
@@ -254,6 +302,7 @@ function block(b) {
     case "p": return `<p>${inline(b.content)}</p>`;
     case "table": return table(b);
     case "list": return `<ul>${b.items.map((it) => `<li>${inline(it)}</li>`).join("")}</ul>`;
+    case "ttcalc": return ttCalc(b);
     case "cta": return `<p class="cta"><a class="pill" href="${esc(b.href)}">${esc(b.text)}</a></p>`;
     default: throw new Error(`seo-data: unknown block type ${b.type}`);
   }
@@ -319,12 +368,12 @@ ${hub ? '<meta name="theme-color" content="#e8f2f9" />' : `<meta name="theme-col
 <link rel="stylesheet" href="${CSS_PATH}" />
 <script defer src="/va.js"></script>
 ${page.jsonLd.map((o) => `<script type="application/ld+json">${jsonLd(o)}</script>`).join("\n")}
-${page.sections.some((x) => x.blocks.some((b) => b.type === "taxcalc")) ? `<script type="module" src="${TAX_CALC_JS}"></script>\n` : ""}${page.sections.some((x) => x.blocks.some((b) => b.type === "llcalc")) ? `<script type="module" src="${LL_CALC_JS}"></script>\n` : ""}${page.sections.some((x) => x.blocks.some((b) => b.type === "inscalc")) ? `<script type="module" src="${INS_MAP_JS}"></script>\n` : ""}</head>
+${page.sections.some((x) => x.blocks.some((b) => b.type === "taxcalc")) ? `<script type="module" src="${TAX_CALC_JS}"></script>\n` : ""}${page.sections.some((x) => x.blocks.some((b) => b.type === "llcalc")) ? `<script type="module" src="${LL_CALC_JS}"></script>\n` : ""}${page.sections.some((x) => x.blocks.some((b) => b.type === "inscalc")) ? `<script type="module" src="${INS_MAP_JS}"></script>\n` : ""}${page.sections.some((x) => x.blocks.some((b) => b.type === "ttcalc")) ? `<script type="module" src="${TT_CALC_JS}"></script>\n` : ""}</head>
 <body${hub ? ` class="taxhub${page.layout === "llhub" ? " llhub" : page.layout === "inshub" ? " inshub" : ""}"` : ""}>
 <header class="site">
 <div class="wrap bar">
 ${hub ? '<a class="hub-brand" href="/"><span class="wordmark">Mortgage Blueprint</span><span class="badge">POWERED BY REALSTACK</span></a>' : '<a class="wordmark" href="/">Mortgage Blueprint</a>'}
-<nav aria-label="Site"><a href="/loan-limits/">Loan limits</a><a href="/property-tax/california/">CA property tax</a><a href="/home-insurance/california/">CA home insurance</a><a href="/">Open the app</a></nav>
+<nav aria-label="Site"><a href="/loan-limits/">Loan limits</a><a href="/property-tax/california/">CA property tax</a><a href="/home-insurance/california/">CA home insurance</a><a href="/transfer-tax/california/">CA transfer tax</a><a href="/">Open the app</a></nav>
 </div>
 </header>
 ${main}
@@ -695,9 +744,47 @@ footer.site p { color: var(--text3); }
   .hub-stat strong { font-size: 40px; }
   .hub-stat .s { font-size: 14px; }
 }
+/* Transfer tax page: the calculator card and the city table. */
+.tt-calc { margin: 18px 0 4px; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); }
+.tt-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.tt-fd > span:first-child { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--text3); }
+.tt-box { display: flex; align-items: center; height: 46px; padding: 0 12px; border: 1px solid var(--input-border); border-radius: 12px; background: var(--input-bg); }
+.tt-box:focus-within { border-color: var(--accent); }
+.tt-box i { font-style: normal; color: var(--text3); margin-right: 4px; }
+.tt-box input, .tt-box select { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tt-out { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 14px; margin-top: 16px; }
+.tt-stat + .tt-stat { padding-left: 14px; border-left: 1px solid var(--sep); }
+.tt-stat .k { display: block; font-size: 12px; font-weight: 600; color: var(--text3); }
+.tt-stat strong { display: block; font-size: 27px; line-height: 1.25; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--text); }
+.tt-sum strong { color: var(--link); }
+.tt-stat .s { display: block; font-size: 12.5px; line-height: 1.4; color: var(--text2); }
+.tt-note { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--sep); font-size: 13.5px; }
+.tt-note[hidden] { display: none; }
+.tt-table th, .tt-table td, .tt-table caption { white-space: normal; }
+.tt-table td.tt-rate, .tt-table td.tt-total, .tt-table thead th { white-space: nowrap; }
+.tt-table th small { display: block; font-size: 12px; font-weight: 500; color: var(--text3); }
+.tt-table tbody th { vertical-align: top; font-weight: 600; }
+.tt-table td { vertical-align: top; }
+.tt-table td.tt-total { font-weight: 600; }
+.tt-table tbody tr:not(.tt-first) td { border-top-color: transparent; padding-top: 2px; }
+.tt-table tbody tr:has(+ tr:not(.tt-first)) td.tt-band, .tt-table tbody tr:has(+ tr:not(.tt-first)) td.tt-rate { padding-bottom: 2px; }
+.tt-table td.tt-band, .tt-table td.tt-rate { color: var(--text2); }
+.tt-table tr.tt-tier td.tt-band, .tt-table tr.tt-tier td.tt-rate { color: var(--text); font-weight: 700; }
+.tt-table tr.tt-on > * { background: var(--hl); }
+.tt-table tr.tt-on.tt-first > th { box-shadow: inset 3px 0 0 var(--accent); }
+.tt-notes { font-size: 14px; }
+@media (max-width: 560px) {
+  .tt-fields { grid-template-columns: minmax(0, 1fr); }
+  .tt-out { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .tt-stat + .tt-stat { padding-left: 0; border-left: 0; padding-top: 10px; border-top: 1px solid var(--sep); }
+  .tt-table table { font-size: 13px; }
+  .tt-table th, .tt-table td { padding-left: 8px; padding-right: 8px; }
+  .tt-table th small { font-size: 11px; }
+  .tt-table thead th { white-space: normal; }
+}
 /* Framed in Blueprint's side panel: the panel has its own switch between the three sites, so the site header and the breadcrumbs go,
    and so do the buttons that open Blueprint (it is already open). The map sits beside the calculator once the panel is 700px wide. */
-.in-panel header.site, .in-panel .crumbs, .in-panel a.hub-bill[href^="/"], .in-panel a.hub-bill[href^="https://blueprint.realstack.app"] { display: none; }
+.in-panel header.site, .in-panel .crumbs, .in-panel .cta, .in-panel a.hub-bill[href^="/"], .in-panel a.hub-bill[href^="https://blueprint.realstack.app"] { display: none; }
 .in-panel .taxhub { --hub-head: 0px; --hub-gut: 16px; }
 @media (min-width: 700px) and (max-width: 1080px) {
   .in-panel .hub-stage { grid-template-columns: minmax(310px, 43%) minmax(0, 1fr); gap: 14px; }

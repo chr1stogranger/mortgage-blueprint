@@ -29,6 +29,7 @@ import { LICENSED_STATES_TEXT, isLicensedState } from "../../src/data/licensing.
 import { CA_FIXED_ASSESSMENT_DEFAULT, CA_FIXED_ASSESSMENT_CITIES } from "../../src/data/caFixedAssessments.js";
 import { allInsuranceZips, INS_SOURCE, INS_LAST_YEAR, INS_NR_YEAR, INS_STATE_AVG, INS_STATE_NR, INS_YEARS } from "../../src/data/caHomeInsurance.js";
 import { insuranceVerdict, highRiskPct } from "../../src/lib/homeInsurance.js";
+import { caTransferTaxMatrix, getTTForCity, CA_TT_COUNTY_RATE, CA_TT_SOURCE } from "../../src/data/transferTax.js";
 import { slugify, caCityTaxPath, caCountyTaxPath, CA_TAX_HUB_PATH } from "../../src/lib/seoPaths.js";
 
 export const ORIGIN = "https://blueprint.realstack.app";
@@ -172,6 +173,7 @@ const DUE_DATES = "California secured property tax is billed in two installments
 const LL_HUB = "/loan-limits/";
 const TAX_HUB = CA_TAX_HUB_PATH;
 export const INS_HUB = "/home-insurance/california/";
+export const TT_HUB = "/transfer-tax/california/";
 const INS_DEFAULT_ZIP = "94611"; // Oakland hills: the 1991 fire, a Very High zone next door
 
 // ── content blocks (render.js turns these into HTML) ──
@@ -866,5 +868,45 @@ export function buildSite({ now, limitSource }) {
       { heading: "Where these figures come from", blocks: [insSource, p("A quote for a particular home depends on its age, roof, construction, coverage, deductible and claims history. Use these figures to see what to expect and when to start shopping, not as a quote.")] },
     ],
   }));
-  return { pages, sitemap: pages.map((pg) => ({ loc: pg.url, lastmod: now })), taxData, llData, insData };
+  // ── California transfer tax: every city's bands on one page ──
+  const ttCities = caTransferTaxMatrix();
+  for (const c of ttCities) if (!c.county) throw new Error(`seo-data: no county for transfer tax city ${c.city} (CA_TT_COUNTY)`);
+  const ttData = { countyRate: CA_TT_COUNTY_RATE, cities: ttCities };
+  const ttSource = `${CA_TT_SOURCE.name}, revised ${CA_TT_SOURCE.revised}`;
+  const ttCounty = `$${CA_TT_COUNTY_RATE.toFixed(2)}`;
+  const oakA = getTTForCity("Oakland", 2000000), oakB = getTTForCity("Oakland", 2000001);
+  pages.push(page({
+    now,
+    path: TT_HUB,
+    titleCore: "California Transfer Tax by City: Rates and Calculator",
+    shareTitle: "California Transfer Tax by City",
+    description: `Transfer tax rates for the ${ttCities.length} California cities that charge their own, by sale price, plus the county tax. Enter a price, see the total.`,
+    h1: "California Transfer Tax by City",
+    lead: `Every California county charges ${ttCounty} per $1,000 of the sale price when a home changes hands. ${ttCities.length} cities add a tax of their own, and in some it climbs steeply with the price.`,
+    breadcrumbs: crumbs({ name: "California transfer tax", path: TT_HUB }),
+    sections: [
+      { heading: null, blocks: [{ type: "ttcalc", city: "Oakland", price: PRICE_EXAMPLE, countyRate: CA_TT_COUNTY_RATE, cities: ttCities, source: ttSource }] },
+      {
+        heading: "How transfer tax works",
+        blocks: [
+          { type: "list", items: [
+            `The county tax is the same everywhere: ${ttCounty} per $1,000 of the price, set by state law. On a $1,000,000 home that is ${money(1000 * CA_TT_COUNTY_RATE)}.`,
+            "A city tax is on top of the county tax. Most California cities have none.",
+            `In a city with price bands, the rate for the band applies to the whole price, not only the part above the line. In Oakland a $2,000,000 sale pays $${oakA.rate.toFixed(2)} per $1,000 (${money(oakA.amount)}); one dollar more pays $${oakB.rate.toFixed(2)} on all of it (${money(oakB.amount)}). Santa Cruz is the exception: it taxes only the part of the price in each band.`,
+            "San Francisco is a city and a county in one, so its rates are the whole transfer tax.",
+            "Who pays is set in the purchase contract and follows local custom: the seller, the buyer, or split between them. In San Francisco the seller customarily pays. Ask your agent or title officer what is customary where you are buying.",
+            "A refinance has no transfer tax: nothing is changing hands.",
+          ] },
+        ],
+      },
+      {
+        heading: "Where these rates come from",
+        blocks: [
+          p(`Source: ${ttSource}. City councils and voters change these rates, so confirm the figure with your title or escrow officer before relying on it. Rows marked Unconfirmed are not in that guide.`),
+          { type: "cta", href: "/", text: "See your full closing costs in Mortgage Blueprint" },
+        ],
+      },
+    ],
+  }));
+  return { pages, sitemap: pages.map((pg) => ({ loc: pg.url, lastmod: now })), taxData, llData, insData, ttData };
 }

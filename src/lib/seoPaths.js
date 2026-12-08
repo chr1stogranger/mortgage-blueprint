@@ -32,6 +32,16 @@ export const CA_INS_HUB_PATH = "/home-insurance/california/";
 /** The California home insurance map, opened on a ZIP when there is one. */
 export const caInsurancePath = (zip) => CA_INS_HUB_PATH + (/^\d{5}$/.test(String(zip || "")) ? `?zip=${zip}` : "");
 
+export const CA_TRANSFER_TAX_PATH = "/transfer-tax/california/";
+/** Every California city's transfer tax, opened on a city (as the Costs tab names it) and price. */
+export function caTransferTaxPath(city, price) {
+ const q = new URLSearchParams();
+ if (city && city !== "Not listed") q.set("city", city);
+ if (price > 0) q.set("price", String(Math.round(price)));
+ const str = q.toString();
+ return CA_TRANSFER_TAX_PATH + (str ? `?${str}` : "");
+}
+
 export const LOAN_LIMITS_PATH = "/loan-limits/";
 /**
  * The loan limit pages: the state's page opened on the county when both are

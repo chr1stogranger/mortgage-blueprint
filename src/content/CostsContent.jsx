@@ -8,6 +8,8 @@ import Icon from "../Icon";
 import CashToCloseSummary from "../components/CashToCloseSummary";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { escrowSchedule } from "../lib/sideNotes.js";
+import { openSite } from "../components/TaxSitePanel.jsx";
+import { caTransferTaxPath } from "../lib/seoPaths.js";
 import { TIERS as TITLE_ESCROW_TIERS, isRegionState, lookupTitleEscrow } from "../data/titleEscrowFees.js";
 
 // Collapsible "where these numbers come from" chart for the refi title/escrow
@@ -111,7 +113,9 @@ function AutoBadge() {
 // Calc strings are now rendered inline next to the fee label (see FeeRow), so this
 // bubble only carries the prose explainer. Mirrors the InfoTip pattern used elsewhere
 // (Setup, Calculator, etc.) so behavior stays consistent.
-function InfoTipBubble({ explainer }) {
+// `more` = { label, onClick }: a second button in the bubble that opens the
+// full reference (every city's transfer tax, in the right-hand panel).
+function InfoTipBubble({ explainer, more = null }) {
   const { T } = useContext(CostsCtx);
   const [open, setOpen] = useState(false);
   if (!explainer) return null;
@@ -135,7 +139,11 @@ function InfoTipBubble({ explainer }) {
             <div style={{ fontSize: 13, lineHeight: 1.6, color: T.textSecondary }}>
               {explainer}
             </div>
-            <button onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(false); }} style={{ marginTop: 12, width: "100%", padding: "10px 0", background: T.cta || T.blue, border: "none", borderRadius: 10, fontSize: 13, fontWeight: 600, color: "#fff", cursor: "pointer", fontFamily: FONT }}>Got it</button>
+            {more && (
+              <button type="button" onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(false); more.onClick(); }}
+                style={{ marginTop: 12, width: "100%", padding: "10px 0", background: "transparent", border: `1px solid ${T.blue}`, borderRadius: 10, fontSize: 13, fontWeight: 600, color: T.blue, cursor: "pointer", fontFamily: FONT }}>{more.label}</button>
+            )}
+            <button onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(false); }} style={{ marginTop: more ? 8 : 12, width: "100%", padding: "10px 0", background: T.cta || T.blue, border: "none", borderRadius: 10, fontSize: 13, fontWeight: 600, color: "#fff", cursor: "pointer", fontFamily: FONT }}>Got it</button>
           </div>
         </div>
       )}
@@ -555,6 +563,7 @@ function FeeRow({
   prefixEditor = null,           // NEW: always-visible editor rendered BEFORE the label
   hideWhenLockedAndZero = false, // NEW: row collapses entirely when section is locked AND value is 0
   calc, explainer,
+  explainerMore = null,          // { label, onClick }: a second button in the ⓘ bubble
   calcFirst = false,             // math + ⓘ ride line 1 next to the label; prefixEditor drops to line 2
 }) {
   const { T, fmt2, Inp } = useContext(CostsCtx);
@@ -600,7 +609,7 @@ function FeeRow({
             {calcFirst && calc && (
               <span style={{ color: T.textTertiary, fontSize: 11, marginLeft: 8, fontFamily: FONT, fontWeight: 500, minWidth: 0, overflowWrap: "anywhere" }}>· {calc}</span>
             )}
-            {calcFirst && <InfoTipBubble explainer={explainer} />}
+            {calcFirst && <InfoTipBubble explainer={explainer} more={explainerMore} />}
             {prefixEditor && (
               /* flexShrink 1 + wrap (was flexShrink 0): at narrow widths the
                  pill group wraps to its own line instead of colliding with
@@ -626,7 +635,7 @@ function FeeRow({
                 · {calc}
               </span>
             )}
-            {!calcFirst && <InfoTipBubble explainer={explainer} />}
+            {!calcFirst && <InfoTipBubble explainer={explainer} more={explainerMore} />}
           </div>
           {alwaysVisibleControl && (
             /* Full-width so split pills always drop to their own compact second line */
@@ -1271,6 +1280,12 @@ export default function CostsContent(props) {
               </div>
             ) : null;
 
+            // The ⓘ on both lines opens every California city's rates beside the
+            // Blueprint (Chris 2026-12-07), on this city and price.
+            const ttMore = propertyState === "California"
+              ? { label: "See every city's transfer tax", onClick: () => openSite("transfer", caTransferTaxPath(transferTaxCity, salesPrice)) }
+              : null;
+
             return (<>
               {/* City Transfer Tax — has city dropdown inline when section unlocked */}
               <FeeRow
@@ -1281,6 +1296,7 @@ export default function CostsContent(props) {
                 sub={cityRate > 0 ? `$${cityRate.toFixed(2)}/$1K` : null}
                 alwaysVisibleControl={renderToggle(transferTaxSplit, setTransferTaxSplit)}
                 inlineEditor={cityDropdown}
+                explainerMore={ttMore}
                 explainer={isRefi
                   ? "No transfer tax on refinances in California"
                   : `${transferTaxCity === "San Francisco" && transferTaxSplit !== "seller" ? "SF: Seller customarily pays 100%. Toggle Seller above. " : ""}$${cityRate.toFixed(2)}/$1K × ${fmt(salesPrice)} = ${fmt(cityFullTax)} → buyer ${citySharePct}% = ${fmt(calc.buyerCityTT)}`}
@@ -1294,6 +1310,7 @@ export default function CostsContent(props) {
                   autoBadge
                   sub={`$${countyRate.toFixed(2)}/$1K`}
                   alwaysVisibleControl={renderToggle(transferTaxCountySplit, setTransferTaxCountySplit)}
+                  explainerMore={ttMore}
                   explainer={isRefi
                     ? "No county transfer tax on refinances in California"
                     : `CA Documentary Transfer Tax ($1.10/$1K statewide): $${countyRate.toFixed(2)}/$1K × ${fmt(salesPrice)} = ${fmt(countyFullTax)} → buyer ${countySharePct}% = ${fmt(calc.buyerCountyTT)}`}

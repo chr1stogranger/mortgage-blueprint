@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon";
-import { CA_TAX_HUB_PATH, SEO_ORIGIN, caCityTaxUrl, caInsurancePath, loanLimitsPath } from "../lib/seoPaths.js";
+import { CA_TAX_HUB_PATH, SEO_ORIGIN, caCityTaxUrl, caInsurancePath, caTransferTaxPath, loanLimitsPath } from "../lib/seoPaths.js";
 import { DOCK_Z, dockHost } from "../lib/layers.js";
 import { controlFor, keyFor, findByKey, outlineBoxFor, initialsOf, presenceColor } from "../lib/fieldPresence";
 
@@ -24,17 +24,19 @@ import { controlFor, keyFor, findByKey, outlineBoxFor, initialsOf, presenceColor
 // header. Which one is showing is the panel's `view` ("hub" / "city" are the
 // tax pages, "ins", "limits"), so it follows a presenter like the tax tabs do.
 // Tax and insurance are California pages; loan limits are every state.
+// A fourth, Transfer tax (Chris 2026-12-07): every California city's rates by
+// price, opened from the "i" on the Costs tab's transfer tax lines ("transfer").
 
 export const canFrameTaxSite = () => {
  try { return window.location.origin === SEO_ORIGIN; } catch { return false; }
 };
 
-/** Ask the shell (MortgageBlueprint) to open the docked panel, on "tax", "ins" or "limits". */
+/** Ask the shell (MortgageBlueprint) to open the docked panel, on "tax", "ins", "limits" or "transfer". */
 export const openTaxSitePanel = (site = "tax") => {
  try { window.dispatchEvent(new CustomEvent("bp:open-tax-site", { detail: { site } })); } catch { /* ignore */ }
 };
 /**
- * Open one of the three sites: in the panel where the pages can be framed,
+ * Open one of the sites: in the panel where the pages can be framed,
  * else in a new tab (the phone app, localhost).
  */
 export const openSite = (site, path) => {
@@ -45,17 +47,19 @@ const SITES = [
  { id: "tax", label: "Property tax", title: "California property tax rates" },
  { id: "ins", label: "Insurance", title: "California home insurance map" },
  { id: "limits", label: "Loan limits", title: "Loan limits by county" },
+ { id: "transfer", label: "Transfer tax", title: "California transfer tax by city" },
 ];
-const siteOf = (view) => (view === "ins" || view === "limits" ? view : "tax");
+const OWN_VIEW = new Set(["ins", "limits", "transfer"]);
+const siteOf = (view) => (OWN_VIEW.has(view) ? view : "tax");
 
 export const TAX_PANEL_MIN_W = 380;
 export const TAX_PANEL_MAX_W = 1100;
 
-export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeowner, zip, state, county, downPct, california = true, want = null, docked, squeezes, width, setWidth, onLocal, follow, others = [], host }) {
+export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeowner, zip, state, county, downPct, transferCity, california = true, want = null, docked, squeezes, width, setWidth, onLocal, follow, others = [], host }) {
  const cityUrl = caCityTaxUrl(city);
  // want = { site, n }: the site a link asked for (n counts the asks, so asking
  // for the same one twice still switches back to it).
- const startView = (site) => (site === "ins" || site === "limits" ? site : "hub");
+ const startView = (site) => (OWN_VIEW.has(site) ? site : "hub");
  const [view, setView] = useState(() => startView(california ? want?.site : "limits"));
  useEffect(() => { if (want?.n) setView(startView(want.site)); }, [want?.n]); // eslint-disable-line react-hooks/exhaustive-deps
  // Outside California only the loan limit pages apply.
@@ -189,7 +193,15 @@ export default function TaxSitePanel({ T, darkMode, onClose, city, price, homeow
   const t = setTimeout(() => setLimitsSrc(wantLimits), 900);
   return () => clearTimeout(t);
  }, [wantLimits, limitsSrc]);
- const src = site === "ins" ? caInsurancePath(zip) : site === "limits" ? limitsSrc : base + query;
+ // The transfer tax page opens on the scenario's city and price the same way.
+ const wantTransfer = caTransferTaxPath(transferCity, price);
+ const [transferSrc, setTransferSrc] = useState(wantTransfer);
+ useEffect(() => {
+  if (wantTransfer === transferSrc) return;
+  const t = setTimeout(() => setTransferSrc(wantTransfer), 900);
+  return () => clearTimeout(t);
+ }, [wantTransfer, transferSrc]);
+ const src = site === "ins" ? caInsurancePath(zip) : site === "limits" ? limitsSrc : site === "transfer" ? transferSrc : base + query;
  const meta = SITES.find((x) => x.id === site);
 
  const startResize = (e) => {

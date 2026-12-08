@@ -6217,7 +6217,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   try { return Math.min(820, Math.max(TAX_PANEL_MIN_W, Math.round(window.innerWidth * 0.45))); } catch { return 760; }
  });
  useEffect(() => {
-  // detail.site: "tax", "ins" (the insurance map) or "limits" (loan limits).
+  // detail.site: "tax", "ins" (the insurance map), "limits" (loan limits) or "transfer" (transfer tax by city).
   const open = (e) => { setTaxPanelWant((w) => ({ site: e?.detail?.site || "tax", n: w.n + 1 })); setTaxPanelOpen(true); setRefiPreviewOpen(false); };
   window.addEventListener('bp:open-tax-site', open);
   return () => window.removeEventListener('bp:open-tax-site', open);
@@ -11150,7 +11150,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       to resize; the main container gets matching right padding. Desktop only. */}
   {taxPanelShown && (!isDesktop || dockEl) && (
    <TaxSitePanel host={dockEl} T={T} darkMode={darkMode} onClose={() => setTaxPanelOpen(false)} city={propertyState === "California" ? city : ""} price={salesPrice} homeowner={calc.exemption > 0}
-     zip={propertyZip} state={propertyState} county={propertyCounty} downPct={downPct} california={propertyState === "California"} want={taxPanelWant} docked={isDesktop} squeezes={taxDocked} width={taxDocked ? taxDockW : Math.min(taxPanelW, Math.round(taxWinW * 0.5))} setWidth={setTaxPanelW}
+     zip={propertyZip} state={propertyState} county={propertyCounty} downPct={downPct} transferCity={transferTaxCity} california={propertyState === "California"} want={taxPanelWant} docked={isDesktop} squeezes={taxDocked} width={taxDocked ? taxDockW : Math.min(taxPanelW, Math.round(taxWinW * 0.5))} setWidth={setTaxPanelW}
      onLocal={(p) => sync.setPresenceInfo({ ...(p.view ? { tax_view: p.view } : {}), ...(typeof p.scroll === "number" ? { tax_scroll: p.scroll } : {}), ...(p.field ? { tax_field: p.field, tax_field_active: !!p.field_active } : {}) })}
      follow={leader?.tax_panel ? { view: leader.tax_view, scroll: leader.tax_scroll } : null}
      others={shownUsers.filter(u => u.tax_panel && u.tax_field && u.scenario_id === activeScenarioId).map(u => ({ email: u.email, name: u.name, field: u.tax_field, active: u.tax_field_active, view: u.tax_view }))} />

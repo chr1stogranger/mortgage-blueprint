@@ -1013,7 +1013,7 @@
 
 ## Three sites in the right panel (Chris 2026-12-03)
 - The docked panel that shows the property tax site (`TaxSitePanel.jsx`) shows
-  three: **Property tax | Insurance | Loan limits**, a switch in its header.
+  three (four since 2026-12-07, see the transfer tax section below): **Property tax | Insurance | Loan limits | Transfer tax**, a switch in its header.
   Which one is showing is the panel's `view` (`hub` / `city` / `ins` /
   `limits`), so a follower's panel switches with the presenter's (`tax_view`).
   Outside California only Loan limits applies, and the switch gives way to a
@@ -1038,6 +1038,30 @@
 - Each page opens on the scenario (`src/lib/seoPaths.js`): tax `?city=&price=
   &ex=`, insurance `?zip=`, loan limits `/loan-limits/<state>/?county=&price=
   &down=`. Price changes reload it after the typing stops.
+
+## Transfer tax by city: a fourth site in the panel (Chris 2026-12-07)
+- The "i" on the Costs tab's Transfer Tax: City and County lines keeps its
+  math and gains a second button, "See every city's transfer tax"
+  (`explainerMore` on `FeeRow`). It opens the docked panel on a fourth site,
+  **Transfer tax** (`view` "transfer"), on the scenario's transfer tax city
+  and price (`caTransferTaxPath`). California only. Picked over a pop-up (30
+  cities with up to six price bands do not fit one) and over Side Notes (that
+  panel is the scenario's own figures, not a reference table).
+- The page is `/transfer-tax/california/`, public like the other three: the
+  answer for one price and city, then every city's bands in one table with a
+  live "City + county at <price>" column, the open city's rows tinted and the
+  band the price lands in in bold. Built by `scripts/seo-data` (`ttcalc`
+  block, `tt-calc.client.js`).
+- **One table, `src/data/transferTax.js`.** The page reads
+  `caTransferTaxMatrix()`, so a rate changed there changes the Costs tab and
+  the page together; a test holds the page's math to `getTTForCity`. A new
+  California city needs its county in `CA_TT_COUNTY` (the build throws
+  without it). Long Beach and Pasadena are not in the title company's guide
+  and show as Unconfirmed (`CA_TT_UNCONFIRMED`): never drop the mark until
+  title confirms the rate.
+- The page says who pays is set by the contract and local custom; it states a
+  custom only for San Francisco (seller). No sourced county-by-county custom
+  table exists in the repo: never write one from memory.
 
 ## Rent vs Buy charts (Chris 2026-12-03)
 - The same treatment as Equity, in `src/components/RentVsBuyCharts.jsx`, on

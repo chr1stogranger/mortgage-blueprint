@@ -9,6 +9,8 @@ import { CA_TAX_BILL_LOOKUP } from "../../src/data/caTaxBillLookup.js";
 import { caCountyTaxPath } from "../../src/lib/seoPaths.js";
 import { CA_TAX_COUNTIES, CA_TAX_CURRENT_FY, CA_TAX_STALE_COUNTIES, BAY_AREA_COUNTIES } from "../../src/data/caTaxRates.js";
 import { COUNTY_LIMITS, normalizeCounty, getCountyLimits } from "../../src/data/loanLimits.js";
+import { caTransferTaxMatrix, getTTForCity, countyTTRateFor } from "../../src/data/transferTax.js";
+import { computeTT } from "./tt-calc.client.js";
 
 const limitSource = parseLimitSource(readFileSync("src/data/loanLimits.js", "utf8"));
 const site = buildSite({ now: "2026-10-21", limitSource });
@@ -68,6 +70,34 @@ describe("computed rates", () => {
       expect(byPath.get(caCountyTaxPath(c.county))?.lead).toMatch(/added up from the district rates/);
     }
     expect(pageText(byPath.get("/property-tax/california/"))).toMatch(/Marin County and San Bernardino County haven't published/);
+  });
+});
+
+describe("California transfer tax page", () => {
+  const p = byPath.get("/transfer-tax/california/");
+  it("lists every California city with a tax of its own, pre-rendered for Oakland at $1,000,000", () => {
+    const cities = caTransferTaxMatrix();
+    expect(site.ttData.cities).toHaveLength(cities.length);
+    expect(cities.every((c) => c.county)).toBe(true);
+    const html = renderPage(p, { fontHref: "/fonts/fonts.css" });
+    for (const c of cities) expect(html, c.city).toContain(`data-total="${c.city}"`);
+    expect(html).toContain('<strong data-out="city">$15,000</strong>');
+    expect(html).toContain('<strong data-out="county">$1,100</strong>');
+    expect(html).toContain('<strong data-out="total">$16,100</strong>');
+    expect(html).toContain('src="/seo/tt-calc.js"');
+    expect(html).toContain("Unconfirmed");
+    expect(html).not.toMatch(/Focus Mortgage/);
+  });
+  it("the page's math is the Blueprint's, for every city and price band", () => {
+    const prices = [0, 250000, 300000, 1000000, 1700000, 1800001, 2299999, 2300000, 3000000, 5400000, 5400001, 10899999, 10900000, 12000000, 30000000];
+    for (const c of site.ttData.cities) for (const price of prices) {
+      const app = getTTForCity(c.city, price);
+      const r = computeTT(c, price, site.ttData.countyRate);
+      expect(r.cityTax, `${c.city} ${price}`).toBeCloseTo(app.amount, 6);
+      expect(r.countyTax, `${c.city} ${price}`).toBeCloseTo((price / 1000) * countyTTRateFor("California", c.city), 6);
+    }
+    // No city: the county tax alone.
+    expect(computeTT(null, 1000000, 1.1).total).toBeCloseTo(1100, 6);
   });
 });
 
