@@ -795,6 +795,11 @@
   figure of a row (PITIA, counted rent, DTI, cash flow, equity) is `reoRow`
   in `src/lib/reoDti.js`: the row, the totals, reserves, the after-sale card
   and the Compare estimate all read it. The rent factor is `RENT_FACTOR`.
+- **Tax and insurance take a yearly figure (Chris 2026-12-07).** Paid
+  separately, each has a Per month | Per year switch under its name
+  (`reoTaxPer` / `reoInsPer` on the row). Per year shows the box times 12
+  and stores a twelfth of what is typed, with "= $X a month" beside the
+  switch: `reoTax` / `reoIns` are always the monthly amount.
 - The table's columns are Gross rent · Total PITIA · Counts in DTI. Rent is
   always typed gross; the 75% is shown, never typed. A primary or second home
   shows the full PITIA as debt and says rent is not counted.
