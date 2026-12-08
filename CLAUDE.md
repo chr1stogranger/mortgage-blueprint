@@ -566,6 +566,21 @@
   (`CC_CITIES`) and refuses a burst of searches for a few minutes (403): one
   lookup per address is fine, never loop over it. A refusal falls to the
   listing record. A condo building with no unit typed lists units, no totals.
+- **The county is searched under every spelling of the address (Chris
+  2026-12-08).** An address picker writes "524 North L Street", the county
+  writes "524 N L ST", and Alameda's search matches from the start of its own
+  spelling: the spelled-out one found nothing and an estimate was filled in
+  as if it were the bill. Each lookup now tries the direction as typed,
+  abbreviated, spelled out and left off (`alamedaTerms`, `situsTerms`;
+  Contra Costa gets one second try). A street typed with no direction is read
+  under all four before anything is chosen, and a typed direction never
+  matches the opposite one. If the county still has nothing, it is asked once
+  more under the listing record's own spelling of the address.
+- **In a county whose bills can be read, a miss never fills an estimate.**
+  The listing record then fills the yearly total only (`countyMiss` on the
+  answer; `billToFields` leaves the rate and fixed assessments alone) and the
+  result line says in orange that the county has no bill under the address as
+  typed. Only a site that did not answer still falls to the estimate.
 - **Listing record second** (everywhere else, or no county match): tax paid and
   assessed value from Zillow's tax history. The total is real; the fixed
   assessments are the total less assessed value × the city rate, always shown

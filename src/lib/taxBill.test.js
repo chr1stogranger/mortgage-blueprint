@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { megabyteCounty, parseStreet, situsTerms, matchSitus, parseMegabyteBill, zillowTaxYear, taxYearLabel, billToFields, alamedaTerm, matchAlameda, parseAlamedaBill, contraCostaQuery, contraCostaApn, parseContraCostaBill, billFromReading, BILL_READING_SCHEMA, billNoteText, upsertBillNote, revertBillNote } from "./taxBill.js";
+import { megabyteCounty, parseStreet, situsTerms, matchSitus, parseMegabyteBill, zillowTaxYear, taxYearLabel, billToFields, alamedaTerm, alamedaTerms, matchAlameda, parseAlamedaBill, contraCostaQuery, contraCostaApn, parseContraCostaBill, billFromReading, BILL_READING_SCHEMA, billNoteText, upsertBillNote, revertBillNote } from "./taxBill.js";
 
 const line = (code, desc, rate, total) => `
   <dl class="dl-horizontal">
@@ -287,5 +287,47 @@ describe("the pull on the Notes page", () => {
     const edited = blocks.map((b) => ({ ...b, text: `${b.text}\nseller says the sewer line is paid off` }));
     expect(revertBillNote(edited, was, t1)).toBe(edited);
     expect(revertBillNote(blocks, null, t1)).toBe(blocks);
+  });
+});
+
+// Matt McCosland's file, 2026-12-08: the address picker wrote "524 North L
+// Street", the county writes "524 N L ST". The search found nothing and an
+// estimate off the listing record was filled in as if it were the bill.
+describe("a street spelled another way than the county writes it", () => {
+  const row = { address: "524 N L ST, LIVERMORE, CA 94551-2808", apn: "98-229-8-2" };
+  it("searches Alameda under each spelling of the direction", () => {
+    expect(alamedaTerms("524 North L Street").terms).toEqual(["524 NORTH L", "524 N L", "524 L"]);
+    expect(alamedaTerms("524 N L St").terms).toEqual(["524 N L", "524 NORTH L", "524 L"]);
+    expect(alamedaTerms("524 North L Street").guesses).toEqual([]);
+    expect(alamedaTerms("524 L St")).toEqual({ terms: ["524 L"], guesses: ["524 N L", "524 S L", "524 E L", "524 W L"] });
+    expect(alamedaTerms("2000 Shattuck Avenue").terms).toEqual(["2000 SHATTUCK"]);
+    expect(alamedaTerms("TBD")).toEqual({ terms: [], guesses: [] });
+  });
+  it("matches the county's row whichever way the direction was typed", () => {
+    for (const typed of ["524 North L Street", "524 N L St", "524 N. L St", "524 L St"]) {
+      expect(matchAlameda([row], typed, "Livermore").map((c) => c.asmt)).toEqual(["98-229-8-2"]);
+    }
+  });
+  it("never takes a home on the other side of the street name", () => {
+    expect(matchAlameda([row], "524 South L Street", "Livermore")).toEqual([]);
+    const both = [row, { address: "524 S L ST, LIVERMORE, CA 94550-1111", apn: "97-1-2" }];
+    expect(matchAlameda(both, "524 L St", "Livermore")).toHaveLength(2); // asked, not guessed
+    expect(matchAlameda(both, "524 S L St", "Livermore").map((c) => c.asmt)).toEqual(["97-1-2"]);
+    // "E ST" is a street named E, not a direction.
+    expect(matchAlameda([{ address: "10 E ST, HAYWARD, CA 94541", apn: "1-2-3" }], "10 E St", "Hayward")).toHaveLength(1);
+  });
+  it("searches the shared county system under the short spellings too", () => {
+    expect(situsTerms("524 North Main Street")).toEqual(["524 NORTH MAIN", "524 N MAIN", "524 MAIN", "MAIN STREET", "MAIN ST"]);
+    expect(situsTerms("1200 Jefferson Avenue")).toEqual(["1200 JEFFERSON", "JEFFERSON AVENUE", "JEFFERSON AVE", "JEFFERSON"]);
+  });
+  it("gives Contra Costa one second spelling, and only when there is one", () => {
+    expect(contraCostaQuery("100 North Main Street", "Walnut Creek", { respelled: true })).toEqual({ street: "100 N MAIN", suffix: "ST", city: "WALCR" });
+    expect(contraCostaQuery("100 N Main St", "Walnut Creek", { respelled: true })).toEqual({ street: "100 NORTH MAIN", suffix: "ST", city: "WALCR" });
+    expect(contraCostaQuery("100 Main St", "Walnut Creek", { respelled: true })).toBeNull();
+  });
+  it("fills no estimate when the county's own search had no bill", () => {
+    const record = { source: "zillow", year: 2025, total: 2447.54, assessed: 110987 };
+    expect(billToFields(record, { cityRatePct: 1.1384 }).fixed).toBe(1180);
+    expect(billToFields({ ...record, countyMiss: "Alameda" }, { cityRatePct: 1.1384 })).toEqual({ sellerTaxes: 2448, fixed: null, ratePct: null, estimate: true });
   });
 });

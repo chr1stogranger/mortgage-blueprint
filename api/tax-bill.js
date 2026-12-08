@@ -23,7 +23,7 @@ import { CA_CITY_COUNTY } from "../src/data/caCityCounty.js";
 import { CA_TAX_BILL_LOOKUP } from "../src/data/caTaxBillLookup.js";
 import {
   megabyteCounty, situsTerms, matchSitus, parseMegabyteBill, parseStreet, zillowTaxYear, cleanCounty,
-  alamedaTerm, matchAlameda, parseAlamedaBill, contraCostaQuery, contraCostaApn, parseContraCostaBill,
+  alamedaTerms, matchAlameda, parseAlamedaBill, contraCostaQuery, contraCostaApn, parseContraCostaBill,
 } from "../src/lib/taxBill.js";
 
 export const config = { maxDuration: 30 };
@@ -151,9 +151,32 @@ async function acPost(jar, path, { json, form, referer = "/search" }, dl) {
 async function alamedaLookup(address, city, asmt, dl) {
   try {
     const jar = cookieJar();
-    const raw = await acPost(jar, "/search", { json: { type: "address", query: alamedaTerm(address) } }, dl);
-    if (raw === null) return { error: "unreachable" };
-    let cands = matchAlameda(JSON.parse(raw)?.data, address, city);
+    // The search matches from the start of the address as the county writes
+    // it, so each spelling is tried in turn ("524 NORTH L" finds nothing,
+    // "524 N L" finds the home).
+    const search = async (query) => {
+      const raw = await acPost(jar, "/search", { json: { type: "address", query } }, dl);
+      if (raw === null) return null;
+      try { const d = JSON.parse(raw)?.data; return Array.isArray(d) ? d : []; } catch { return []; }
+    };
+    const { terms, guesses } = alamedaTerms(address);
+    let cands = [];
+    let reached = false;
+    for (const term of terms) {
+      const rows = await search(term);
+      if (rows === null) continue;
+      reached = true;
+      cands = matchAlameda(rows, address, city);
+      if (cands.length) break;
+    }
+    // No direction typed: read the street under every direction before
+    // choosing, so "524 L St" never lands on N L when there is an S L too.
+    if (reached && !cands.length && guesses.length) {
+      const all = [];
+      for (const term of guesses) { const rows = await search(term); if (rows) all.push(...rows); }
+      cands = matchAlameda(all, address, city);
+    }
+    if (!reached) return { error: "unreachable" };
     if (asmt) cands = cands.filter((c) => c.asmt === asmt);
     if (!cands.length) return { miss: true };
     if (cands.length > 1) return { pick: cands.slice(0, 6).map((c) => ({ asmt: c.asmt, situs: [c.situs, c.city].filter(Boolean).join(", "), total: null })) };
@@ -188,7 +211,15 @@ async function contraCostaLookup(address, city, asmt, dl) {
       if (!q) return { miss: true };
       const t = left(dl, 12000);
       if (t < 200) return { error: "unreachable" };
-      const r = await fetch(`${CC}/api/lookup/address?${new URLSearchParams(q)}`, { headers: { "User-Agent": UA, Accept: "application/json", Referer: `${CC}/lookup/` }, signal: AbortSignal.timeout(t) });
+      const ask = (query, ms) => fetch(`${CC}/api/lookup/address?${new URLSearchParams(query)}`, { headers: { "User-Agent": UA, Accept: "application/json", Referer: `${CC}/lookup/` }, signal: AbortSignal.timeout(ms) });
+      let r = await ask(q, t);
+      // Not found as typed: once more with the direction in its other
+      // spelling ("North" ⇄ "N"). Never more than these two searches.
+      if (r.status === 404) {
+        const q2 = contraCostaQuery(address, city, { respelled: true });
+        const t2 = left(dl, 12000);
+        if (q2 && t2 > 200) r = await ask(q2, t2);
+      }
       if (r.status === 404) return { miss: true };
       if (!r.ok) return { error: "unreachable" };
       const d = await r.json().catch(() => null);
@@ -219,7 +250,9 @@ async function contraCostaLookup(address, city, asmt, dl) {
 
 const OWN_SITE = { "Alameda": alamedaLookup, "Contra Costa": contraCostaLookup };
 
-async function zillowLookup(address, city, state, dl) {
+// The listing record's own spelling of the address ("524 N L St" for a typed
+// "524 North L Street"), and its id.
+async function zillowFind(address, city, state, dl) {
   const apiKey = process.env.RAPIDAPI_KEY;
   if (!apiKey) return null;
   const host = process.env.RAPIDAPI_HOST || "real-time-real-estate-data.p.rapidapi.com";
@@ -236,13 +269,26 @@ async function zillowLookup(address, city, state, dl) {
     if (!match?.zpid || !/^\d{1,12}$/.test(String(match.zpid))) return null;
     const got = String(match.streetAddress || match.address || "").trim().toUpperCase();
     if (num && got && !got.startsWith(`${num} `)) return null;
+    return { zpid: String(match.zpid), street: clean(match.streetAddress || match.address || address, 120) };
+  } catch (e) {
+    console.error("[tax-bill] zillow search failed:", e.message);
+    return null;
+  }
+}
+
+async function zillowDetails(found, dl) {
+  const apiKey = process.env.RAPIDAPI_KEY;
+  if (!apiKey || !found) return null;
+  const host = process.env.RAPIDAPI_HOST || "real-time-real-estate-data.p.rapidapi.com";
+  const headers = { "X-RapidAPI-Key": apiKey, "X-RapidAPI-Host": host };
+  try {
     if (left(dl, 12000) < 1500) return null;
-    const dResp = await rapidFetch(`https://${host}/property-details?zpid=${match.zpid}`, { headers }, { timeoutMs: left(dl, 12000) });
+    const dResp = await rapidFetch(`https://${host}/property-details?zpid=${found.zpid}`, { headers }, { timeoutMs: left(dl, 12000) });
     if (!dResp.ok) return null;
     const raw = await dResp.json().catch(() => null);
     const d = raw?.data || raw || {};
     const y = zillowTaxYear(d.taxHistory);
-    return y ? { ...y, situs: clean(match.streetAddress || match.address || address, 120) } : null;
+    return y ? { ...y, situs: found.street } : null;
   } catch (e) {
     console.error("[tax-bill] zillow lookup failed:", e.message);
     return null;
@@ -286,24 +332,41 @@ export default async function handler(req, res) {
   const dl = Date.now() + BUDGET_MS;
   const mb = inCa ? megabyteCounty(county) : null;
   const own = inCa && Object.prototype.hasOwnProperty.call(OWN_SITE, county) ? OWN_SITE[county] : null;
-  if (mb || own) {
-    const r = mb ? await countyLookup(mb, address, city, asmt, dl) : await own(address, city, asmt, dl);
-    const name = mb ? mb.county : county;
+  const name = mb ? mb.county : county;
+  const askCounty = (street) => (mb ? countyLookup(mb, street, city, asmt, dl) : own(street, city, asmt, dl));
+  const sendCounty = (r) => {
     if (r.pick) return send({ ok: false, reason: "pick", county: name, candidates: r.pick });
-    if (r.bill) {
-      const b = r.bill;
-      return send({
-        ok: true, source: "county", county: name, office: mb ? mb.office : CA_TAX_BILL_LOOKUP[county].office,
-        year: b.year, situs: [b.situs, b.cityLine].filter(Boolean).join(", "), apn: b.apn,
-        total: b.total, ratePct: b.ratePct, fixed: b.fixed, taxable: b.taxable,
-        lines: b.lines.map((l) => ({ desc: l.desc, rate: l.rate, total: l.total })),
-        billUrl: b.billUrl,
-      });
-    }
+    const b = r.bill;
+    return send({
+      ok: true, source: "county", county: name, office: mb ? mb.office : CA_TAX_BILL_LOOKUP[county].office,
+      year: b.year, situs: [b.situs, b.cityLine].filter(Boolean).join(", "), apn: b.apn,
+      total: b.total, ratePct: b.ratePct, fixed: b.fixed, taxable: b.taxable,
+      lines: b.lines.map((l) => ({ desc: l.desc, rate: l.rate, total: l.total })),
+      billUrl: b.billUrl,
+    });
+  };
+  // The county answered and had no bill under this address (not "the site
+  // was down"): whatever comes next is not the bill, and says so.
+  let countyMiss = false;
+  if (mb || own) {
+    const r = await askCounty(address);
+    if (r.pick || r.bill) return sendCounty(r);
+    countyMiss = !!r.miss;
   }
 
-  const z = await zillowLookup(address, city, state, dl);
-  if (z) return send({ ok: true, source: "zillow", year: z.year, situs: z.situs, total: z.total, assessed: z.assessed });
+  const found = await zillowFind(address, city, state, dl);
+  // The listing record spells the address its own way. When that differs from
+  // what was typed, the county gets one more search under that spelling
+  // before any estimate is offered.
+  if (found && countyMiss) {
+    const spell = (v) => { const p = parseStreet(v); return p ? `${p.number} ${p.words.join(" ")} ${p.suffix}` : ""; };
+    if (spell(found.street) && spell(found.street) !== spell(address)) {
+      const r2 = await askCounty(found.street);
+      if (r2.pick || r2.bill) return sendCounty(r2);
+    }
+  }
+  const z = await zillowDetails(found, dl);
+  if (z) return send({ ok: true, source: "zillow", year: z.year, situs: z.situs, total: z.total, assessed: z.assessed, ...(countyMiss ? { countyMiss: name } : {}) });
   // A provider hiccup should not be remembered as "no bill".
   return send({ ok: false, reason: "not_found", county: county || null }, false);
 }

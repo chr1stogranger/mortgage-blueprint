@@ -9,7 +9,9 @@ import { taxYearLabel } from "../lib/taxBill.js";
 // one line what it filled and where the figures came from, with Undo. The
 // state and the writing are lib/useTaxBill.js; this only draws it.
 //
-// A county bill is the bill. A listing record is an estimate and says so.
+// A county bill is the bill. A listing record is an estimate and says so. In a
+// county whose bills can be read, a listing record means the county had no
+// match (`bill.countyMiss`): it fills the yearly total only, and says why.
 // A bill in hand (PDF or photo) can be chosen or dropped on the block when the
 // reader is on (`taxBill.canRead`): the same figures, copied off the page.
 
@@ -100,7 +102,9 @@ export default function TaxBillPull({ T, taxBill, isRefi, compact = false }) {
           {`: ${parts}.`}
           {read2
             ? ` Filled in above${isRefi ? "" : ", and as the seller's taxes in Side Notes"}.${upload ? ` ${fields.fixed === null || !fields.ratePct ? "The rest did not add up on the page, so it was left alone. " : ""}Read by software: check it against the bill.` : ""}`
-            : ` ${fields.fixed !== null ? "The fixed assessments are worked out from the total, not read off a bill" : "This record does not show the fixed assessments"}: check them against ${whose} bill.`}
+            : bill.countyMiss
+              ? <span style={{ color: T.orange }}>{` ${bill.countyMiss} County has no bill under this address as it is typed, so this is the listing record, not the bill. The tax rate and fixed assessments were left alone. Check the address${canRead ? ", or add the bill" : ""}.`}</span>
+              : ` ${fields.fixed !== null ? "The fixed assessments are worked out from the total, not read off a bill" : "This record does not show the fixed assessments"}: check them against ${whose} bill.`}
           {noted ? " Kept on the Notes page." : ""}
         </div>
         <div style={{ display: "flex", gap: 12, marginTop: 4, flexWrap: "wrap" }}>

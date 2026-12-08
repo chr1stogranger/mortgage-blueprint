@@ -45,6 +45,17 @@ export function megabyteCounty(county) {
 const SUFFIXES = new Set(["ST", "STREET", "AVE", "AVENUE", "AV", "RD", "ROAD", "DR", "DRIVE", "LN", "LANE", "CT", "COURT", "PL", "PLACE", "BLVD", "BOULEVARD", "WAY", "WY", "CIR", "CIRCLE", "TER", "TERRACE", "PKWY", "PARKWAY", "HWY", "HIGHWAY", "TRL", "TRAIL", "LOOP", "SQ", "SQUARE", "ROW", "PATH", "RUN", "XING"]);
 const DIRECTIONS = new Set(["N", "S", "E", "W", "NE", "NW", "SE", "SW", "NORTH", "SOUTH", "EAST", "WEST"]);
 const UNIT_WORDS = new Set(["APT", "UNIT", "STE", "SUITE", "#", "NO"]);
+// A county writes "524 N L ST" where an address picker writes "524 North L
+// Street" (Chris 2026-12-08: the spelled-out one found no bill). Every search
+// tries both spellings.
+const DIR_SHORT = { NORTH: "N", SOUTH: "S", EAST: "E", WEST: "W", NORTHEAST: "NE", NORTHWEST: "NW", SOUTHEAST: "SE", SOUTHWEST: "SW" };
+const DIR_LONG = { N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST" };
+const SUFFIX_SHORT = { STREET: "ST", AVENUE: "AVE", AV: "AVE", ROAD: "RD", DRIVE: "DR", LANE: "LN", COURT: "CT", PLACE: "PL", BOULEVARD: "BLVD", WY: "WAY", CIRCLE: "CIR", TERRACE: "TER", PARKWAY: "PKWY", HIGHWAY: "HWY", TRAIL: "TRL", SQUARE: "SQ" };
+const isDirAt = (words, i) => DIRECTIONS.has(words[i]) && words.length > 1 && (i === 0 || i === words.length - 1);
+const respell = (words, map) => words.map((w, i) => (isDirAt(words, i) && map[w]) || w);
+const uniq = (list) => list.filter((t, i, a) => t && a.indexOf(t) === i);
+/** The direction a street carries ("N" for "North L St"), "" when none. */
+const dirOf = (words) => { const i = words.findIndex((_, k) => isDirAt(words, k)); return i < 0 ? "" : (DIR_SHORT[words[i]] || words[i]); };
 
 /** "123 N Main St Apt 4, Napa, CA" → { number: "123", words: ["N","MAIN"],
  *  core: ["MAIN"], suffix: "ST", unit: "4" }, or null with no house number. */
@@ -70,10 +81,16 @@ export function situsTerms(street) {
   const p = parseStreet(street);
   if (!p) return [];
   const fit = (s) => s.slice(0, 20).trim();
-  const terms = [fit(`${p.number} ${p.words.join(" ")}`), fit(`${p.number} ${p.core.join(" ")}`)];
-  const name = fit(`${p.core.join(" ")}${p.suffix ? ` ${p.suffix}` : ""}`);
-  terms.push(name);
-  return terms.filter((t, i, a) => t.length >= 6 && a.indexOf(t) === i);
+  const core = p.core.join(" ");
+  const terms = [
+    fit(`${p.number} ${p.words.join(" ")}`),
+    fit(`${p.number} ${respell(p.words, DIR_SHORT).join(" ")}`),
+    fit(`${p.number} ${core}`),
+    fit(`${core}${p.suffix ? ` ${p.suffix}` : ""}`),
+    fit(`${core}${p.suffix ? ` ${SUFFIX_SHORT[p.suffix] || p.suffix}` : ""}`),
+    fit(core),
+  ];
+  return uniq(terms).filter((t) => t.length >= 6);
 }
 
 /** Search rows → the current secured bills at this house number and street. */
@@ -149,6 +166,21 @@ export function alamedaTerm(street) {
   return p ? `${p.number} ${p.words.join(" ")}`.slice(0, 40) : "";
 }
 
+/** Every search to try, in order: as typed, the direction abbreviated
+ *  ("NORTH" → "N"), spelled out, and left off. The county's search matches
+ *  from the start of the address as the county writes it, so "524 NORTH L"
+ *  finds nothing where "524 N L" finds the home. `guesses` are for a street
+ *  typed with no direction at all ("524 L St"): the same street under each
+ *  one, all read before anything is chosen. */
+export function alamedaTerms(street) {
+  const p = parseStreet(street);
+  if (!p) return { terms: [], guesses: [] };
+  const mk = (words) => `${p.number} ${words.join(" ")}`.slice(0, 40);
+  const terms = uniq([mk(p.words), mk(respell(p.words, DIR_SHORT)), mk(respell(p.words, DIR_LONG)), mk(p.core)]);
+  const guesses = dirOf(p.words) ? [] : ["N", "S", "E", "W"].map((d) => mk([d, ...p.core]));
+  return { terms, guesses };
+}
+
 /** Suggestions → the parcels at this number and street (and city, and unit). */
 export function matchAlameda(rows, street, city) {
   const p = parseStreet(street);
@@ -163,6 +195,10 @@ export function matchAlameda(rows, street, city) {
     const [line = "", cityPart = ""] = String(r?.address || "").toUpperCase().split(",").map((x) => x.replace(/\s+/g, " ").trim());
     const words = line.split(" ");
     if (words[0] !== p.number || !p.core.every((w) => words.includes(w))) continue;
+    // "524 S L St" typed is never "524 N L ST": a direction on both must agree.
+    const typedDir = dirOf(p.words);
+    const rowDir = DIRECTIONS.has(words[1]) && (words.length > 3 || (words.length === 3 && !SUFFIXES.has(words[2]))) ? (DIR_SHORT[words[1]] || words[1]) : "";
+    if (typedDir && rowDir && typedDir !== rowDir) continue;
     seen.add(apn);
     out.push({ asmt: apn, situs: line, city: cityPart, address: String(r.address) });
   }
@@ -209,8 +245,16 @@ const CC_SUFFIX = { AVE: "AVE", AVENUE: "AVE", AV: "AVE", BLVD: "BLVD", BOULEVAR
 /** Street and city → the search's own fields, or null when the city is not
  *  on the county's list or the street has no number. The county writes
  *  "MT DIABLO", so "MOUNT" goes in as "MT". */
-export function contraCostaQuery(street, city) {
-  const p = parseStreet(street);
+export function contraCostaQuery(street, city, { respelled = false } = {}) {
+  let p = parseStreet(street);
+  // The second try: the direction in its other spelling ("North" ⇄ "N").
+  // Null when there is nothing to respell.
+  if (p && respelled) {
+    const short = respell(p.words, DIR_SHORT);
+    const other = short.join(" ") !== p.words.join(" ") ? short : respell(p.words, DIR_LONG);
+    if (other.join(" ") === p.words.join(" ")) return null;
+    p = { ...p, words: other };
+  }
   const code = CC_CITIES[String(city || "").trim().toUpperCase().replace(/\./g, "")];
   if (!p || !code) return null;
   const hasCode = Object.prototype.hasOwnProperty.call(CC_SUFFIX, p.suffix);
@@ -375,9 +419,12 @@ export function billToFields(bill, { cityRatePct } = {}) {
   }
   // Total less what the rate explains is what the fixed charges must be. Kept
   // only when it lands in a believable range; otherwise the total stands alone.
+  // In a county whose bills can be read, a listing record means the county's
+  // search had no bill under this address: no estimate is filled over that
+  // (Chris 2026-12-08: an estimate read as the bill, and was wrong).
   let fixed = null;
   const rate = Number(cityRatePct);
-  if (Number(bill.assessed) > 0 && rate >= 1 && rate < 3) {
+  if (!bill.countyMiss && Number(bill.assessed) > 0 && rate >= 1 && rate < 3) {
     const est = Number(bill.total) - Number(bill.assessed) * (rate / 100);
     if (est >= 0 && est <= Number(bill.total) * 0.5) fixed = Math.round(est / 10) * 10;
   }
