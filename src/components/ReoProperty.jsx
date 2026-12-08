@@ -37,6 +37,23 @@ function Switch({ T, on, onChange, label }) {
   );
 }
 
+/** Per month | Per year: which figure is being typed. The row always stores the month. */
+function Per({ T, per, onChange, what }) {
+  const opt = (k, label) => (
+    <button type="button" role="radio" aria-checked={per === k} onClick={() => onChange(k)}
+      style={per === k ? { background: T.card, color: T.text, boxShadow: "0 1px 2px rgba(11,37,69,0.18)" } : { color: T.textTertiary }}>
+      {label}
+    </button>
+  );
+  return (
+    <span className="bp-reo-per" role="radiogroup" aria-label={`${what} is typed per month or per year`} style={{ background: T.inputBg, borderColor: T.separator }}>
+      {opt("mo", "Per month")}{opt("yr", "Per year")}
+    </span>
+  );
+}
+
+const yearOf = (monthly) => { const v = (Number(monthly) || 0) * 12; return v ? Math.round(v * 100) / 100 : monthly; };
+
 /** One line of the payment: a dot, the name, an optional switch, the amount. */
 function Line({ T, color, name, hint, sw, children, narrow }) {
   return (
@@ -76,6 +93,25 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setPayment, 
     { v: c.ins, color: insColor },
     { v: c.hoa, color: HOA_COLOR },
   ].filter((s) => s.v > 0);
+  // Tax and insurance are often known by the year (the tax bill, the policy).
+  // "Per year" takes that figure and stores a twelfth; the engine only ever
+  // reads the monthly amount.
+  const amount = (field, perKey, what) => {
+    const yr = r[perKey] === "yr";
+    return {
+      hint: (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 7, flexWrap: "wrap", marginTop: 3 }}>
+          <Per T={T} per={yr ? "yr" : "mo"} onChange={(k) => updateReo(r.id, perKey, k)} what={what} />
+          {yr && Number(r[field]) > 0 && <span style={{ fontSize: 11, color: T.textTertiary, whiteSpace: "nowrap" }}>= {fmt(Number(r[field]))} a month</span>}
+        </span>
+      ),
+      box: yr
+        ? <Inp value={yearOf(r[field])} onChange={(v) => updateReo(r.id, field, (Number(v) || 0) / 12)} sm />
+        : <Inp value={r[field]} onChange={(v) => updateReo(r.id, field, v)} sm />,
+    };
+  };
+  const taxAmt = amount("reoTax", "reoTaxPer", "Property tax");
+  const insAmt = amount("reoIns", "reoInsPer", "Insurance");
   const inPay = (
     <div className="bp-reo-in" style={{ color: T.green, borderColor: `${T.green}55`, background: `${T.green}0d` }}>In the payment</div>
   );
@@ -103,13 +139,13 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setPayment, 
             <Inp value={c.helocPmt} onChange={() => {}} sm readOnly />
           </Line>
         )}
-        <Line T={T} color={T.orange} name="Property tax" narrow={narrow}
+        <Line T={T} color={T.orange} name="Property tax" narrow={narrow} hint={c.taxIn ? null : taxAmt.hint}
           sw={<Switch T={T} on={c.taxIn} onChange={(v) => setPays("tax", v)} label="Property tax is in the mortgage payment" />}>
-          {c.taxIn ? inPay : <Inp value={r.reoTax} onChange={(v) => updateReo(r.id, "reoTax", v)} sm />}
+          {c.taxIn ? inPay : taxAmt.box}
         </Line>
-        <Line T={T} color={insColor} name="Insurance" narrow={narrow}
+        <Line T={T} color={insColor} name="Insurance" narrow={narrow} hint={c.insIn ? null : insAmt.hint}
           sw={<Switch T={T} on={c.insIn} onChange={(v) => setPays("ins", v)} label="Insurance is in the mortgage payment" />}>
-          {c.insIn ? inPay : <Inp value={r.reoIns} onChange={(v) => updateReo(r.id, "reoIns", v)} sm />}
+          {c.insIn ? inPay : insAmt.box}
         </Line>
         <Line T={T} color={HOA_COLOR} name="HOA dues" hint="Never part of a mortgage payment" narrow={narrow}>
           <Inp value={r.reoHoa} onChange={(v) => updateReo(r.id, "reoHoa", v)} sm />
