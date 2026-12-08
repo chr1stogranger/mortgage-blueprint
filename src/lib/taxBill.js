@@ -368,7 +368,7 @@ export function billToFields(bill, { cityRatePct } = {}) {
     return {
       sellerTaxes,
       // A dropped bill whose split did not add up fills the total only.
-      fixed: bill.source === "upload" && bill.fixed == null ? null : Math.round(Number(bill.fixed) || 0),
+      fixed: bill.source === "upload" && bill.fixed == null ? null : round2(Number(bill.fixed) || 0), // to the cent, as the bill prints it
       ratePct: Number(bill.ratePct) >= 1 && Number(bill.ratePct) < 3 ? Math.round(Number(bill.ratePct) * 1e4) / 1e4 : null,
       estimate: false,
     };

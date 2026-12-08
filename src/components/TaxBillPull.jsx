@@ -86,7 +86,7 @@ export default function TaxBillPull({ T, taxBill, isRefi, compact = false }) {
     const parts = [
       `${usd(fields.sellerTaxes)} a year`,
       fields.ratePct ? `rate ${fields.ratePct.toFixed(4)}%` : null,
-      fields.fixed !== null ? `fixed assessments ${usd(fields.fixed)}${fields.estimate ? " (estimate)" : ""}` : null,
+      fields.fixed !== null ? `fixed assessments ${fields.estimate ? `${usd(fields.fixed)} (estimate)` : `$${Number(fields.fixed).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}` : null,
     ].filter(Boolean).join(", ");
     return (
       <div style={wrap}>

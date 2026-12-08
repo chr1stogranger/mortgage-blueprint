@@ -110,7 +110,7 @@ describe("zillowTaxYear", () => {
 
 describe("billToFields", () => {
   it("reads a county bill straight across", () => {
-    expect(billToFields({ source: "county", total: 10252.5, fixed: 1200.5, ratePct: 1.1315 })).toEqual({ sellerTaxes: 10253, fixed: 1201, ratePct: 1.1315, estimate: false });
+    expect(billToFields({ source: "county", total: 10252.5, fixed: 1200.5, ratePct: 1.1315 })).toEqual({ sellerTaxes: 10253, fixed: 1200.5, ratePct: 1.1315, estimate: false });
   });
   it("leaves the rate alone when the bill's rate is not a believable one", () => {
     expect(billToFields({ source: "county", total: 500, fixed: 500, ratePct: 0 }).ratePct).toBeNull();
@@ -207,7 +207,7 @@ describe("billFromReading (a dropped bill)", () => {
   it("keeps the figures when the bill adds up", () => {
     const { bill } = billFromReading(base, "12 Oak Street, Mill Valley, CA");
     expect(bill).toMatchObject({ total: 10252.5, ratePct: 1.1315, fixed: 1200.5, taxable: 800000, situs: "12 OAK ST", cityLine: "MILL VALLEY", year: 2026, county: "Marin", situsMatch: true });
-    expect(billToFields({ ...bill, source: "upload" })).toEqual({ sellerTaxes: 10253, fixed: 1201, ratePct: 1.1315, estimate: false });
+    expect(billToFields({ ...bill, source: "upload" })).toEqual({ sellerTaxes: 10253, fixed: 1200.5, ratePct: 1.1315, estimate: false });
   });
   it("falls back to the lines when the printed totals do not add up", () => {
     const { bill } = billFromReading({ ...base, ad_valorem_tax: 9999, fixed_charges: null }, "12 Oak St");
