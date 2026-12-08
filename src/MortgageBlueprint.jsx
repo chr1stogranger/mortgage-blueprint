@@ -6856,6 +6856,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ? { baseLoan: calc.refiNewLoanAmt, noteAmount: calc.refiNewLoanAmt, pi: calc.refiNewPi, tax: calc.refiNewMonthlyTax, ins: calc.refiNewMonthlyIns, mi: calc.refiNewMI, hoa, value: refiHomeValue }
    : { baseLoan: calc.baseLoan, noteAmount: calc.loan, pi: salesPrice > 0 ? calc.pi : 0, tax: salesPrice > 0 ? calc.monthlyTax : 0, ins: salesPrice > 0 ? calc.ins : 0, mi: calc.monthlyMI, hoa, value: salesPrice },
   email: activeBorrower?.email || borrowerEmail || "",
+  phone: activeBorrower?.phone || "",
   zipCity: lookupZip(propertyZip)?.city || "",
  });
  // ── Security: Privacy mode sync ──

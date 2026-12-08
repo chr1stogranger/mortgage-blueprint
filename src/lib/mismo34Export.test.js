@@ -35,7 +35,7 @@ const STATE = {
   ],
 };
 const FIGURES = { baseLoan: 720000, noteAmount: 720000, pi: 4610.24, tax: 937.5, ins: 150, mi: 0, hoa: 420, value: 900000 };
-const build = (over = {}) => buildMismo34({ state: STATE, people: PEOPLE, figures: FIGURES, email: "jon@example.com", now: NOW, ...over });
+const build = (over = {}) => buildMismo34({ state: STATE, people: PEOPLE, figures: FIGURES, email: "jon@example.com", phone: "(555) 010-2030", now: NOW, ...over });
 
 const find = (el, name, out = []) => { for (const c of el.children) { if (c.name === name) out.push(c); find(c, name, out); } return out; };
 const text = (el, name) => (find(el, name)[0]?.text || "").trim();
@@ -104,6 +104,11 @@ describe("buildMismo34", () => {
     expect(text(jon, "LastName")).toBe("Sample");
     expect(text(jon, "ContactPointEmailValue")).toBe("jon@example.com");
     expect(find(ana, "ContactPointEmailValue")).toHaveLength(0);
+    expect(text(jon, "FullName")).toBe("Jon Q Sample");
+    // The phone is a contact point of its own, ten digits, as Arive writes it.
+    expect(find(jon, "CONTACT_POINT").map((c) => c.children.map((k) => k.name).join("+"))).toEqual(["CONTACT_POINT_EMAIL", "CONTACT_POINT_TELEPHONE+CONTACT_POINT_DETAIL"]);
+    expect(text(jon, "ContactPointTelephoneValue")).toBe("5550102030");
+    expect(find(ana, "CONTACT_POINT")).toHaveLength(0);
     const jobs = find(jon, "EMPLOYER");
     expect(jobs.map((e) => [text(e, "FullName"), text(e, "EmploymentStatusType"), text(e, "EmploymentStartDate"), text(e, "EmploymentEndDate")])).toEqual([
       ["Acme & Sons", "Current", "2019-03-04", ""],
@@ -136,6 +141,20 @@ describe("buildMismo34", () => {
       ["HomeownersInsurance", "150.00"],
       ["RealEstateTax", "937.50"],
     ]);
+  });
+
+  it("says which lien each mortgage is, the way Arive's own files do", () => {
+    const heloc = { id: 26, name: "Credit Union", type: "HELOC", borrower: "Joint", balance: 40000, monthly: 250, payoff: "No", linkedReoId: "71" };
+    const tree = parseXml(build({ state: { ...STATE, debts: [...STATE.debts, heloc] } }).xml);
+    const liens = Object.fromEntries(find(tree, "LIABILITY").map((l) => [text(l, "FullName"), find(l, "LienPriorityType").map((x) => x.text.trim()).join()]));
+    expect(liens).toMatchObject({ "Wells Fargo": "FirstLien", "Credit Union": "SecondLien", Mortgage: "FirstLien", "Capital One": "", "Toyota Financial": "" });
+    // It sits where Arive puts it: LIABILITY_DETAIL > EXTENSION > MISMO > TERMS_OF_LOAN.
+    const wf = find(tree, "LIABILITY").find((l) => text(l, "FullName") === "Wells Fargo");
+    const detail = wf.children.find((c) => c.name === "LIABILITY_DETAIL");
+    const ext = detail.children[detail.children.length - 1];
+    expect([ext.name, ext.children[0].name, ext.children[0].children[0].name]).toEqual(["EXTENSION", "MISMO", "TERMS_OF_LOAN"]);
+    // Arive writes no ROLE → LOAN relationship.
+    expect(find(tree, "RELATIONSHIP").some((r) => /ROLE_IsAssociatedWith_LOAN$/.test(r.attrs.arcrole))).toBe(false);
   });
 
   it("takes the city from the property's ZIP when the address is the street alone", () => {

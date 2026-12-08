@@ -23,6 +23,15 @@
  *
  * Element order inside each container is alphabetical, as the MISMO schema
  * wants it.
+ *
+ * Checked against Arive (2026-12-07): a file from here was imported into a
+ * loan and Arive's own "Export MISMO 3.4" of that loan read back the same
+ * containers. Three things come from Arive's files, not the DU spec:
+ *  - a lien's position rides in LIABILITY_DETAIL/EXTENSION/MISMO/
+ *    TERMS_OF_LOAN/LienPriorityType. Without it Arive files every mortgage
+ *    payment on a property under "Subordinate Lien(s)";
+ *  - a phone is a second CONTACT_POINT (telephone, then its detail);
+ *  - Arive writes no ROLE → LOAN relationship, so neither does this.
  */
 import { incomeRowMonthly } from "./finance.js";
 import { reoRow, reoPayIncludes, reoExtra } from "./reoDti.js";
@@ -193,12 +202,15 @@ function otherItems(stored, total) {
  * @param {object} p.figures  from the live engine, never worked out here:
  *                            { baseLoan, noteAmount, pi, tax, ins, mi, hoa, value }
  * @param {string} [p.email]  borrower 1's email
+ * @param {string} [p.phone]  borrower 1's mobile number
  * @param {string} [p.zipCity] the property ZIP's own city, from the ZIP table
  * @param {Date}   [p.now]
  * @returns {{ ok, reason, xml, fileName, counts, summary, notes, missing }}
  */
-export function buildMismo34({ state = {}, people = [], figures = {}, email = "", zipCity = "", now = new Date() } = {}) {
+export function buildMismo34({ state = {}, people = [], figures = {}, email = "", phone = "", zipCity = "", now = new Date() } = {}) {
   const s = state;
+  // Ten digits, as Arive writes it; anything else is left out.
+  const phoneDigits = ((d) => (d.length === 11 && d[0] === "1" ? d.slice(1) : d.length === 10 ? d : ""))(String(phone || "").replace(/\D/g, ""));
   const notes = [];
   const named = people.filter((p) => p.named);
   if (!people[0]?.named) {
@@ -245,7 +257,7 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
   const liabLabelOfDebt = new Map();
   let debtMonthly = 0;
   const reoById = new Map(reos.map((r) => [String(r.id), r]));
-  const addLiability = ({ name, type, balance, monthly, months, payoff, owner, includesTI }) => {
+  const addLiability = ({ name, type, balance, monthly, months, payoff, owner, includesTI, lien = "" }) => {
     const lab = `LIABILITY_${++liabN}`;
     const mismo = LIABILITY_TYPE[type];
     if (payoff === "No" && Number(monthly) > 0) debtMonthly += Number(monthly);
@@ -260,6 +272,7 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
         dp("LiabilityType", mismo || "Other"),
         mismo ? "" : dp("LiabilityTypeOtherDescription", type || "Other"),
         dp("LiabilityUnpaidBalanceAmount", posMoney(balance)),
+        box("EXTENSION", box("MISMO", box("TERMS_OF_LOAN", dp("LienPriorityType", lien)))),
       ]),
       box("LIABILITY_HOLDER", box("NAME", dp("FullName", String(name || "").trim()))),
     ], `SequenceNumber="${liabN}" ${label(lab)}`));
@@ -268,6 +281,15 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
     for (const o of one ? [one] : allLabels) rel(lab, o, "LIABILITY_IsAssociatedWith_ROLE");
     return lab;
   };
+  // Which lien each mortgage is on its property: the first Mortgage row
+  // linked to a property is its first lien, anything else behind it is a
+  // second. A lien not linked to a property gets no position: never a guess.
+  const lienOf = new Map();
+  for (const r of reos) {
+    const linked = debts.filter((d) => String(d.linkedReoId || "") === String(r.id) && (d.type === "Mortgage" || d.type === "HELOC"));
+    const first = linked.find((d) => d.type === "Mortgage") || linked[0];
+    for (const d of linked) lienOf.set(d.id, d === first ? "FirstLien" : "SecondLien");
+  }
   let debtCount = 0;
   for (const d of debts) {
     if (!(Number(d.balance) > 0) && !(Number(d.monthly) > 0)) continue;
@@ -276,12 +298,13 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
     liabLabelOfDebt.set(d.id, addLiability({
       name: d.name, type: d.type, balance: d.balance, monthly: d.monthly, months: d.months, payoff: d.payoff, owner: d.borrower,
       includesTI: d.type === "Mortgage" && !!inc && inc.tax && inc.ins,
+      lien: lienOf.get(d.id) || "",
     }));
     debtCount += 1;
   }
   // A refinance's current loan lives in the refinance setup, not in Debts.
   if (isRefi && Number(s.refiCurrentBalance) > 0 && !debts.some((d) => isRefiSubjectLien(d, reos))) {
-    addLiability({ name: "Current mortgage", type: "Mortgage", balance: s.refiCurrentBalance, monthly: s.refiCurrentPayment, months: s.refiRemainingMonths, payoff: "Yes - at Escrow", owner: "Joint" });
+    addLiability({ name: "Current mortgage", type: "Mortgage", balance: s.refiCurrentBalance, monthly: s.refiCurrentPayment, months: s.refiRemainingMonths, payoff: "Yes - at Escrow", owner: "Joint", lien: "FirstLien" });
     debtCount += 1;
     notes.push("The loan being paid off comes from the refinance setup, as a mortgage paid at closing.");
   }
@@ -320,7 +343,7 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
     // A lien typed on the property itself, with no debt row behind it.
     if (!row.linked.length && (Number(r.mortgageBalance) > 0 || Number(r.payment) > 0)) {
       const inc = reoPayIncludes(r);
-      const l = addLiability({ name: "Mortgage", type: "Mortgage", balance: r.mortgageBalance, monthly: r.payment, payoff: "No", owner: "Joint", includesTI: inc.tax && inc.ins });
+      const l = addLiability({ name: "Mortgage", type: "Mortgage", balance: r.mortgageBalance, monthly: r.payment, payoff: "No", owner: "Joint", includesTI: inc.tax && inc.ins, lien: "FirstLien" });
       rel(lab, l, "ASSET_IsAssociatedWith_LIABILITY");
       debtCount += 1;
     }
@@ -390,10 +413,15 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
     }
     return box("PARTY", [
       box("INDIVIDUAL", [
-        idx === 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || "").trim())
-          ? box("CONTACT_POINTS", box("CONTACT_POINT", box("CONTACT_POINT_EMAIL", dp("ContactPointEmailValue", String(email).trim()))))
-          : "",
-        box("NAME", [dp("FirstName", p.first), dp("LastName", p.last)]),
+        idx === 0 ? box("CONTACT_POINTS", [
+          /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || "").trim())
+            ? box("CONTACT_POINT", box("CONTACT_POINT_EMAIL", dp("ContactPointEmailValue", String(email).trim()))) : "",
+          phoneDigits ? box("CONTACT_POINT", [
+            box("CONTACT_POINT_TELEPHONE", dp("ContactPointTelephoneValue", phoneDigits)),
+            box("CONTACT_POINT_DETAIL", dp("ContactPointRoleType", "Mobile")),
+          ]) : "",
+        ]) : "",
+        box("NAME", [dp("FirstName", p.first), dp("FullName", p.name), dp("LastName", p.last)]),
       ]),
       box("ROLES", box("ROLE", [
         box("BORROWER", [
@@ -465,7 +493,6 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
     ]),
   ], `LoanRoleType="SubjectLoan" ${label("LOAN_1")}`));
   if (!isRefi && !(price > 0)) notes.push("No purchase price yet, so the file has no price or loan amount.");
-  for (const l of allLabels) rel(l, "LOAN_1", "ROLE_IsAssociatedWith_LOAN");
 
   const created = now.toISOString().replace(/\.\d+Z$/, "Z");
   const body = box("MESSAGE", [

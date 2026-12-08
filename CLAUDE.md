@@ -1664,6 +1664,20 @@ Work that no user would notice (refactors, fixes that restore the described beha
   uploaded.
 - Jumbo goes over as Conventional; DSCR, Fix & Flip, Asset Qualifier, HELOC
   and All In One as "Other" with a note to set the program in Arive.
-- **Not checked against a real Arive import yet.** Arive may refuse a file
-  with no SSN, or make a second loan for a client who already has one. Ask
-  Chris how the first real import went before building on it.
+- **Checked against Arive on a real file (Jon Hooper, 2026-12-07).** Arive
+  took it with no SSN: loan, payment, income, employer, assets, debts and the
+  three owned homes all landed, and Arive's own "Export MISMO 3.4" of that
+  loan reads back the same containers. What Arive taught us, now in the
+  builder: a lien's position goes in `LIABILITY_DETAIL/EXTENSION/MISMO/
+  TERMS_OF_LOAN/LienPriorityType` (without it every mortgage payment on an
+  owned home lands under "Subordinate Lien(s)"); a phone is its own
+  CONTACT_POINT; no ROLE → LOAN relationship. Arive's real exports in
+  `~/Downloads` (`<Last>-<First>-<loan number>.xml`) are the reference for
+  the next field: read tag names, never print another client's values.
+- **In Arive it is ⋯ → Import MISMO 3.4 → Import Borrower | Update Loan.**
+  Import Borrower adds the file's people as new borrowers: on a loan that
+  already had the client it made a second one, with the financials on the
+  new copy (and no email, which Arive seems to keep to one borrower). Update
+  Loan has not been tried. Arive drops rent on a home marked Pending Sale,
+  and lumps an owned home's tax, insurance and HOA under "Other" (a 3.4 file
+  has one field for them).

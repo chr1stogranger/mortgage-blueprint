@@ -94,7 +94,7 @@ export default function Mismo34ExportModal({ open, onClose, build, T, fmt, scena
           </button>
           {saved && (
             <div role="status" style={{ fontSize: 12.5, color: T.textSecondary, fontFamily: FONT, textAlign: "center", marginTop: 10, lineHeight: 1.5 }}>
-              Saved as <span style={{ fontWeight: 600 }}>{result.fileName}</span>. In Arive, import it as a Fannie Mae 3.4 file.
+              Saved as <span style={{ fontWeight: 600 }}>{result.fileName}</span>. In Arive, open the loan's ⋯ menu and pick Import MISMO 3.4. "Import Borrower" adds the people in this file as new borrowers, so on a loan that already has your client it makes a second one.
             </div>
           )}
         </>)}
