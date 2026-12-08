@@ -179,10 +179,14 @@ export default function ReoContent(props) {
   // one scale (the larger of gross rent and Total PITIA).
   const detailCards = (r, c, forceStack = false) => {
     const two = !forceStack && (secW ? secW >= 720 : !!isDesktop);
+    // The payment card needs about 480px for name | switch | box on one line. Side by
+    // side it gets a little over half the section, so under 980px it takes the
+    // stacked row (switch, then per month | per year, under the name).
+    const payNarrow = secW ? secW < (two ? 980 : 520) : !isDesktop;
     const scale = Math.max(c.expenses, c.rent, 1);
     return (
       <div className={`bp-reo${two ? " two" : ""}`}>
-        <ReoPayment T={T} r={r} c={c} fmt={fmt} Inp={Inp} updateReo={updateReo} setPays={setPays(r, c)} setPayment={paymentSetter(r, c)} scale={scale} narrow={!two && (secW ? secW < 480 : !isDesktop)} />
+        <ReoPayment T={T} r={r} c={c} fmt={fmt} Inp={Inp} updateReo={updateReo} setPays={setPays(r, c)} setPayment={paymentSetter(r, c)} scale={scale} narrow={payNarrow} />
         <ReoCounts T={T} r={r} c={c} fmt={fmt} scale={scale} />
       </div>
     );

@@ -38,7 +38,7 @@ function Switch({ T, on, onChange, label }) {
 }
 
 /** Per month | Per year: which figure is being typed. The row always stores the month. */
-function Per({ T, per, onChange, what }) {
+function Per({ T, per, onChange, what, short }) {
   const opt = (k, label) => (
     <button type="button" role="radio" aria-checked={per === k} onClick={() => onChange(k)}
       style={per === k ? { background: T.card, color: T.text, boxShadow: "0 1px 2px rgba(11,37,69,0.18)" } : { color: T.textTertiary }}>
@@ -47,7 +47,7 @@ function Per({ T, per, onChange, what }) {
   );
   return (
     <span className="bp-reo-per" role="radiogroup" aria-label={`${what} is typed per month or per year`} style={{ background: T.inputBg, borderColor: T.separator }}>
-      {opt("mo", "Per month")}{opt("yr", "Per year")}
+      {opt("mo", short ? "Monthly" : "Per month")}{opt("yr", short ? "Yearly" : "Per year")}
     </span>
   );
 }
@@ -74,7 +74,7 @@ function YearBox({ T, value, onChange, what }) {
 }
 
 /** One line of the payment: a dot, the name, an optional switch, the amount. */
-function Line({ T, color, name, hint, sw, children, narrow }) {
+function Line({ T, color, name, hint, tools, sw, children, narrow }) {
   return (
     <div className={`bp-reo-line${narrow ? " narrow" : ""}`} style={{ borderTop: `1px solid ${T.separator}`, padding: "6px 0" }}>
       <div style={{ display: "flex", alignItems: "center", minWidth: 0 }}>
@@ -82,10 +82,13 @@ function Line({ T, color, name, hint, sw, children, narrow }) {
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text, fontFamily: FONT }}>{name}</div>
           {hint && <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 1 }}>{hint}</div>}
+          {tools && !narrow && <div style={{ marginTop: 1 }}>{tools}</div>}
         </div>
       </div>
       {sw || (narrow ? null : <span />)}
       <div style={{ minWidth: 0 }}>{children}</div>
+      {/* A phone has no room beside the name: the per month | per year pick and the yearly box get a line of their own. */}
+      {tools && narrow && <div className="bp-reo-tools">{tools}</div>}
     </div>
   );
 }
@@ -123,8 +126,8 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setPayment, 
     const yearly = r[yrKey] != null && r[yrKey] !== "" ? round2(r[yrKey]) : round2(monthly * 12);
     return {
       hint: (
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 7, flexWrap: "wrap", marginTop: 3 }}>
-          <Per T={T} per={yr ? "yr" : "mo"} onChange={(k) => updateReo(r.id, perKey, k)} what={what} />
+        <span style={{ display: narrow ? "flex" : "inline-flex", alignItems: "center", gap: 7, flexWrap: "wrap", marginTop: narrow ? 0 : 3 }}>
+          <Per T={T} per={yr ? "yr" : "mo"} onChange={(k) => updateReo(r.id, perKey, k)} what={what} short={narrow} />
           {yr && <YearBox T={T} value={yearly} what={what}
             onChange={(v) => { updateReo(r.id, yrKey, v); updateReo(r.id, field, round2(v / 12)); }} />}
         </span>
@@ -140,7 +143,7 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setPayment, 
   );
   return (
     <div className="bp-reo-card" style={cardStyle(T)}>
-      <div style={{ padding: "16px 18px 10px" }}>
+      <div style={{ padding: narrow ? "16px 14px 10px" : "16px 18px 10px" }}>
         <div className="bp-reo-h" style={{ ...head(T), marginBottom: 8 }}>Monthly payment</div>
         <div className={`bp-reo-line${narrow ? " narrow" : ""}`} style={{ padding: "4px 0 8px" }}>
           <div style={{ display: "flex", alignItems: "center", minWidth: 0 }}>
@@ -162,11 +165,11 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setPayment, 
             <Inp value={round2(c.helocPmt)} onChange={() => {}} sm readOnly />
           </Line>
         )}
-        <Line T={T} color={T.orange} name="Property tax" narrow={narrow} hint={c.taxIn ? null : taxAmt.hint}
+        <Line T={T} color={T.orange} name="Property tax" narrow={narrow} tools={c.taxIn ? null : taxAmt.hint}
           sw={<Switch T={T} on={c.taxIn} onChange={(v) => setPays("tax", v)} label="Property tax is in the mortgage payment" />}>
           {c.taxIn ? inPay : taxAmt.box}
         </Line>
-        <Line T={T} color={insColor} name="Insurance" narrow={narrow} hint={c.insIn ? null : insAmt.hint}
+        <Line T={T} color={insColor} name="Insurance" narrow={narrow} tools={c.insIn ? null : insAmt.hint}
           sw={<Switch T={T} on={c.insIn} onChange={(v) => setPays("ins", v)} label="Insurance is in the mortgage payment" />}>
           {c.insIn ? inPay : insAmt.box}
         </Line>

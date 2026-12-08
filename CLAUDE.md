@@ -804,6 +804,13 @@
   put the yearly figure in the right-hand box, and never show a raw
   1,333.3333. Typing the month sets the year from it. `reoTax` / `reoIns`
   are always the monthly amount.
+- **The payment card picks its row layout by its own width (Chris
+  2026-12-07).** It needs about 480px for name | switch | box on one line
+  (`payNarrow` in `ReoContent.jsx`: under 980px of section when the two cards
+  sit side by side, under 520px stacked). Narrower, and on a phone, a row is
+  the name and the monthly box, then the In payment switch, then Monthly |
+  Yearly with the yearly box on a line of their own. Never put the per month
+  pick under the name there: the switch or the box covers it.
 - The table's columns are Gross rent · Total PITIA · Counts in DTI. Rent is
   always typed gross; the 75% is shown, never typed. A primary or second home
   shows the full PITIA as debt and says rent is not counted.
