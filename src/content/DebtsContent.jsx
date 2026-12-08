@@ -417,7 +417,7 @@ export default function DebtsContent(props) {
     </div>
 
     {calc.reoNegativeDebt > 0 && (
-      <Note label="Real estate · in DTI" color={T.orange}>
+      <Note label="Real estate · in DTI" color={T.orange} style={{ marginBottom: 16 }}>
         {calc.reoPrimaryDebt > 0 && calc.reoInvestmentNet < 0
           ? `+${fmt(calc.reoPrimaryDebt)}/mo primary/2nd home PITIA + ${fmt(Math.abs(calc.reoInvestmentNet))}/mo rental property shortfall`
           : calc.reoPrimaryDebt > 0

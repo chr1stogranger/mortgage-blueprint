@@ -797,9 +797,13 @@
   and the Compare estimate all read it. The rent factor is `RENT_FACTOR`.
 - **Tax and insurance take a yearly figure (Chris 2026-12-07).** Paid
   separately, each has a Per month | Per year switch under its name
-  (`reoTaxPer` / `reoInsPer` on the row). Per year shows the box times 12
-  and stores a twelfth of what is typed, with "= $X a month" beside the
-  switch: `reoTax` / `reoIns` are always the monthly amount.
+  (`reoTaxPer` / `reoInsPer`). Per year opens a small yearly box beside
+  the switch (`reoTaxYr` / `reoInsYr`, kept as typed) and sets the month
+  to a twelfth, to the cent. **Every box on the right of the card is
+  monthly**, shown with cents only when there are cents (`round2`): never
+  put the yearly figure in the right-hand box, and never show a raw
+  1,333.3333. Typing the month sets the year from it. `reoTax` / `reoIns`
+  are always the monthly amount.
 - The table's columns are Gross rent · Total PITIA · Counts in DTI. Rent is
   always typed gross; the 75% is shown, never typed. A primary or second home
   shows the full PITIA as debt and says rent is not counted.
