@@ -51,7 +51,7 @@ export function normalizeSaleAfter(v) {
 export const recastAllowed = (loanType) => loanType === "Conventional" || loanType === "Jumbo";
 
 /** Loan types the after-sale view covers: an ordinary amortizing purchase loan. */
-export const saleAfterApplies = (loanType) => ["Conventional", "Jumbo", "FHA", "VA", "USDA"].includes(loanType);
+export const saleAfterApplies = (loanType) => ["Conventional", "Jumbo", "FHA", "VA", "USDA", "Non-QM"].includes(loanType);
 
 /**
  * What the old home costs each month until it sells: its liens (the linked

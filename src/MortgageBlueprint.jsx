@@ -260,11 +260,11 @@ function freshPlans(rawPlans, blank) {
 }
 // HUD 2024 Area Median Income by county/MSA for California DPA eligibility
 // Transfer-tax tiers + lookups live in data/transferTax.js.
-const MAX_DTI = { Conventional: 0.50, FHA: 0.57, Jumbo: 0.43, VA: 0.60, USDA: 0.50, HELOC: HELOC_RULES.maxDti };
+const MAX_DTI = { Conventional: 0.50, FHA: 0.57, Jumbo: 0.43, VA: 0.60, USDA: 0.50, "Non-QM": 0.50, HELOC: HELOC_RULES.maxDti };
 // DSCR / Asset Qualifier / HELOC added 2026-10-21 (lib/nonQm.js). DSCR and
 // Asset Qualifier don't qualify on DTI at all; HELOC means 1st + HELOC on a
 // purchase and a standalone HELOC behind the current first on a refi.
-const LOAN_TYPES = ["Conventional", "FHA", "VA", "Jumbo", "USDA", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC", "All In One"];
+const LOAN_TYPES = ["Conventional", "FHA", "VA", "Jumbo", "USDA", "Non-QM", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC", "All In One"];
 // Per-scenario inputs for those products, persisted as one `nonQm` object.
 //   borrowerAge / householdSize / dependents / otherFinancedHomes → Asset Qualifier tests
 //   helocFirstLtv → 1st + HELOC split (first lien %, capped at 80)
@@ -331,7 +331,7 @@ const occupancyToPropUse = (occ) => {
 const getReserveFactor = (accountType, loanType) => {
  if (accountType === "Gift" || accountType === "Gift of Equity") return 0;
  // Non-QM reserves take the same liquidity haircuts as Jumbo.
- if (loanType === "Jumbo" || loanType === "DSCR" || loanType === "Asset Qualifier" || loanType === "Fix & Flip") {
+ if (loanType === "Jumbo" || loanType === "Non-QM" || loanType === "DSCR" || loanType === "Asset Qualifier" || loanType === "Fix & Flip") {
   const f = RESERVE_FACTORS[accountType];
   return (f === null || f === undefined) ? 1 : f;
  }
@@ -5892,7 +5892,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const ins = (s.annualIns || 1500) / 12;
   let mi = 0;
   if (s.loanType === "FHA") mi = loan * 0.0055 / 12;
-  else if (!["VA", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC", "All In One"].includes(s.loanType) && ltv > 0.8) mi = loan * 0.005 / 12;
+  else if (!["VA", "Non-QM", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC", "All In One"].includes(s.loanType) && ltv > 0.8) mi = loan * 0.005 / 12;
   const hoaM = s.hoa || 0;
   const monthlyPayment = pi + monthlyTax + ins + mi + hoaM + helocPmt;
   const totalInt = pi * n - loan;
@@ -8661,7 +8661,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // Fix & Flip: the deal sets the down payment, so there is no minimum to miss.
   const minDPpct = flipOn ? 0 : aioOn ? 100 - aioMaxLtv(loanPurpose === "Purchase Investment", creditScore) : loanType === "VA" ? 0 : loanType === "FHA" ? 3.5 : loanType === "Jumbo" ? 20
    : loanType === "DSCR" ? Math.round((1 - DSCR_RULES.maxLtvPurchase) * 100)
-   : loanType === "Asset Qualifier" || loanType === "HELOC" ? 10
+   : loanType === "Asset Qualifier" || loanType === "HELOC" || loanType === "Non-QM" ? 10
    : threePctPath ? 3 : 5;
   const recDPpct = minDPpct;
   const dpWarning = downPct < minDPpct ? "fail" : null;

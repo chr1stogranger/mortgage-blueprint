@@ -478,6 +478,23 @@
   estimate, not a rate lock". Never hide an adjustment inside the rate.
   Only signed-in loan officers set it (`canAdjustRate`), never on a flyer.
 
+## Non-QM loan type: today's rate plus 0.75% (Chris 2026-12-09)
+- A loan type after USDA, for the non-QM loan that still qualifies on income
+  (bank statement and the like). DSCR and Asset Qualifier keep their own
+  types and still ask for the lender's quote.
+- **The rate follows today's published conventional rate for the term plus
+  0.75%** (`RATE_SPREAD` in `src/lib/liveRates.js`; `liveRateFor` returns the
+  rate with the spread in it, `publishedRateFor` the rate under it). A typed
+  rate still wins, and the loan officer's adjustment goes on top.
+- **Never hide the spread.** The Rate card status reads "Today's 7.35% +0.75%
+  Non-QM", the 30yr (or 15yr) tile is the lit one with "you: 8.10%", a
+  "Rate · Non-QM" note sits above the card, and a borrower's breakdown has
+  a "Non-QM pricing" row.
+- Qualifies on DTI (50%, the loan officer can change it), no monthly mortgage
+  insurance, reserves with the Jumbo haircuts, 10% minimum down like Asset
+  Qualifier. The down payment and DTI figures are placeholders Chris has not
+  confirmed: ask before treating them as a lender's rule.
+
 ## Rate card: two panels on a desktop purchase (Chris 2026-12-02)
 - **Superseded 2026-12-06 (Chris: "APR should be in line with your rate"):** the left panel is gone. `rateTwoPanel` is now one tinted row at every width: YOUR RATE and APR labels on one line, the 128px rate box with the APR figure level with it, the status / Adjust on the right (under them when the card is under 470px), then the tiles at their own height (no more `fill`: stretched tiles spilled out of the card on a wide screen). The notes below about the panel's contents still say what goes in the row.
 - Picked from side-by-side mockups (`.claude/mockups/rate-card-options.html`).

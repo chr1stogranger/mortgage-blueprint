@@ -39,7 +39,7 @@ export function autoScenarioName({ loanType, downPct, isRefi, ltvPct, address } 
 
 // Only real loan types count, so a typed "Option A - 5%" stays the person's.
 // "Conventional" stays on the list for names made before "Conv.".
-const TYPES = ["Conv.", "Conventional", "FHA", "VA", "Jumbo", "USDA", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC", "All In One"]
+const TYPES = ["Conv.", "Conventional", "FHA", "VA", "Jumbo", "USDA", "Non-QM", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC", "All In One"]
   .map((t) => t.replace(/[.&]/g, "\\$&")).join("|");
 const SUFFIX = String.raw`(?: Copy(?: \d+)?)*(?: \(\d+\))?`;
 const AUTO_RE = [

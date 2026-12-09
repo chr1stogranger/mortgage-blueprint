@@ -3,7 +3,7 @@ import { pickVaStatus } from "../lib/vaEntitlement.js";
 import { showSection } from "../lib/showSection.js";
 import { useWidth } from "../lib/useWidth.js";
 import { commaEdit, restoreCaret } from "../lib/liveComma.js";
-import { liveRateFor, isEstimatedRate } from "../lib/liveRates.js";
+import { liveRateFor, isEstimatedRate, rateSpreadFor, NON_QM } from "../lib/liveRates.js";
 import { withAdj, fmtAdj, fmtRate, clampAdj, RATE_ADJ_PICKS, reasonsFor, RATE_ADJ_STEP, RATE_ADJ_MAX } from "../lib/rateAdj.js";
 import React, { useState, useRef } from "react";
 import TabCard from "../components/TabCard.jsx";
@@ -754,8 +754,8 @@ export default function CalculatorContent(props) {
   // 15yr is a 30-year series. There's no new-loan ARM product, so 5/1 ARM only
   // sets the rate. Same loan-type bookkeeping as the Loan Type select.
   const TILE_PRODUCT = {
-   "30yr": { types: ["Conventional", "USDA"], term: 30 },
-   "15yr": { types: ["Conventional"], term: 15 },
+   "30yr": { types: ["Conventional", "USDA", NON_QM], term: 30 },
+   "15yr": { types: ["Conventional", NON_QM], term: 15 },
    FHA: { types: ["FHA"], term: 30 },
    VA: { types: ["VA"], term: 30 },
    Jumbo: { types: ["Jumbo"], term: 30 },
@@ -773,7 +773,8 @@ export default function CalculatorContent(props) {
    const flying = !!(e && e.currentTarget) && playRateFx(e.currentTarget, e.clientX, e.clientY);
    setRatePick({ label, from: rate, n: Date.now(), wait: flying ? RATE_FX_FLIGHT : 0, pick: true });
    React.startTransition(() => {
-    if (prod && applyMarketRate && !est) applyMarketRate(r); else setRate(r);
+    // A product priced off this tile (Non-QM) keeps its spread on top.
+    if (prod && applyMarketRate && !est) applyMarketRate(prod.types.includes(loanType) ? r + rateSpreadFor(loanType) : r); else setRate(r);
     if (prod) {
      if (!prod.types.includes(loanType)) { const t = prod.types[0]; setLoanType(t); userLoanTypeRef.current = t; setAutoJumboSwitch(false); }
      if (term !== prod.term) setTerm(prod.term);
@@ -785,8 +786,8 @@ export default function CalculatorContent(props) {
   const rateTileData = () => !liveRates ? [] : [["30yr", "30yr_fixed"], ["15yr", "15yr_fixed"], ["FHA", "30yr_fha"],
    ["VA", "30yr_va"], ["Jumbo", "30yr_jumbo"], ["5/1 ARM", "5yr_arm"]
   ].map(([label, key]) => ({ label, r: liveRates[key], est: isEstimatedRate(liveRates, key) })).filter(t => t.r).map(t => {
-   const matchesType = (t.label === "30yr" && (loanType === "Conventional" || loanType === "USDA") && term === 30) ||
-    (t.label === "15yr" && loanType === "Conventional" && term === 15) ||
+   const matchesType = (t.label === "30yr" && (loanType === "Conventional" || loanType === "USDA" || loanType === NON_QM) && term === 30) ||
+    (t.label === "15yr" && (loanType === "Conventional" || loanType === NON_QM) && term === 15) ||
     (t.label === "FHA" && loanType === "FHA") ||
     (t.label === "VA" && loanType === "VA") ||
     (t.label === "Jumbo" && loanType === "Jumbo");
@@ -796,7 +797,9 @@ export default function CalculatorContent(props) {
    // 2026-10-27: a cleared or hand-typed rate kept the chip lit).
    // With the loan officer's adjustment the tile is lit at market + adjustment.
    const near = (x) => Math.abs(Number(x) - Number(rate)) < 0.0005;
-   const active = matchesType && (near(t.r) || (!t.est && !rateCustom && rateAdj !== 0 && near(withAdj(t.r, rateAdj))));
+   // Non-QM is lit at the tile's rate plus its 0.75%.
+   const own = t.r + (matchesType ? rateSpreadFor(loanType) : 0);
+   const active = matchesType && (near(own) || (!t.est && !rateCustom && rateAdj !== 0 && near(withAdj(own, rateAdj))));
    // A tile just tapped is the lit one until the scenario catches up.
    return { ...t, matchesType, isActive: ratePick && ratePick.pick ? t.label === ratePick.label : active };
   });
@@ -823,7 +826,7 @@ export default function CalculatorContent(props) {
         <div key={i} role="button" tabIndex={0} aria-pressed={isActive} onClick={(e) => pickTile(label, r, onPick, est, e)} onKeyDown={onKeyActivate(() => pickTile(label, r, onPick, est))} className={sweepOf(label).trim() || undefined} style={{ background: isActive ? `${T.blue}20` : T.inputBg, border: isActive ? `1px solid ${T.blue}55` : `1px solid transparent`, borderRadius: 10, padding: isDesktop ? "8px 10px" : "4px 6px", cursor: "pointer", textAlign: "center", transition: "all 0.2s" }}>
          <div style={{ fontSize: 10, color: T.textTertiary, fontWeight: 600, marginBottom: 2 }}>{label}{est && <span title="Estimated off the 30yr — not a published rate" style={{ fontWeight: 500 }}> est.</span>}</div>
          <div style={{ fontSize: isDesktop ? 15 : 13, fontWeight: 700, color: isActive ? T.blue : T.text, fontFamily: FONT }}>{r}%</div>
-         {isActive && adjOn && <div style={{ fontSize: 10, fontWeight: 600, color: T.blue, fontFamily: FONT }}>you: {fmtRate(rate)}</div>}
+         {isActive && (adjOn || spreadOn) && <div style={{ fontSize: 10, fontWeight: 600, color: T.blue, fontFamily: FONT }}>you: {fmtRate(rate)}</div>}
         </div>
        );
       })}
@@ -845,7 +848,15 @@ export default function CalculatorContent(props) {
   // the loan officer, shown to the borrower in plain words.
   const liveNow = liveRates ? liveRateFor(liveRates, loanType, term) : null;
   const adjOn = !!rateAdj && !rateCustom && liveNow != null && Math.abs(withAdj(liveNow, rateAdj) - Number(rate)) < 0.0005;
-  const productName = ({ FHA: "FHA 30yr", VA: "VA 30yr", Jumbo: "Jumbo 30yr", USDA: "USDA 30yr" }[loanType]) || (term === 15 ? "15yr fixed" : "30yr fixed");
+  // Non-QM follows the published conventional rate plus 0.75% (Chris
+  // 2026-12-09, lib/liveRates.js). `liveNow` already has the spread in it;
+  // `liveBase` is the published rate under it. Never hide the spread: every
+  // status line says "today's X + 0.75% Non-QM".
+  const spread = rateSpreadFor(loanType);
+  const liveBase = liveNow != null ? Math.round((liveNow - spread) * 1000) / 1000 : null;
+  const spreadOn = spread > 0 && !rateCustom && liveNow != null && Math.abs(withAdj(liveNow, rateAdj) - Number(rate)) < 0.0005;
+  const spreadTxt = spread > 0 && liveBase != null ? `Today's ${fmtRate(liveBase)} ${fmtAdj(spread)} ${loanType}` : "";
+  const productName = ({ FHA: "FHA 30yr", VA: "VA 30yr", Jumbo: "Jumbo 30yr", USDA: "USDA 30yr", [NON_QM]: term === 15 ? "Non-QM 15yr" : "Non-QM 30yr" }[loanType]) || (term === 15 ? "15yr fixed" : "30yr fixed");
   // Adjustments are per product: tell the loan officer when this product has
   // none but another one on this Blueprint does. The borrower never sees this.
   const adjElsewhere = !rateAdj && rateAdjs && Object.keys(rateAdjs).length > 0;
@@ -869,8 +880,8 @@ export default function CalculatorContent(props) {
    const canAdj = canAdjustRate && setRateAdjustment && live != null && !isRefi;
    return applied && !rateCustom
     ? (rateAdj
-      ? <span><span style={{ fontWeight: 500, color: T.green }}>✓ Today's {fmtRate(live)} </span><span style={{ fontWeight: 600, color: rateAdj < 0 ? T.green : T.textSecondary }}>{fmtAdj(rateAdj)}</span>{rateAdjReason ? ` ${rateAdjReason.toLowerCase()}` : ""}{canAdj && <> · <button type="button" onClick={openAdj} style={linkBtn}>Edit</button></>}</span>
-      : <span><span style={{ fontWeight: 500, color: T.green }}>✓ Following today's rate</span>{canAdj && <>{adjElsewhere ? ` · no ${shortProduct} adjustment` : ""} · <button type="button" onClick={openAdj} style={linkBtn}>Adjust</button></>}</span>)
+      ? <span><span style={{ fontWeight: 500, color: T.green }}>✓ {spreadTxt || `Today's ${fmtRate(live)}`} </span><span style={{ fontWeight: 600, color: rateAdj < 0 ? T.green : T.textSecondary }}>{fmtAdj(rateAdj)}</span>{rateAdjReason ? ` ${rateAdjReason.toLowerCase()}` : ""}{canAdj && <> · <button type="button" onClick={openAdj} style={linkBtn}>Edit</button></>}</span>
+      : <span><span style={{ fontWeight: 500, color: T.green }}>✓ {spreadTxt || "Following today's rate"}</span>{canAdj && <>{adjElsewhere ? ` · no ${shortProduct} adjustment` : ""} · <button type="button" onClick={openAdj} style={linkBtn}>Adjust</button></>}</span>)
     : rateCustom && live != null && applyMarketRate
      ? <span>Custom rate · <button type="button" onClick={() => applyMarketRate(live)} style={linkBtn}>Use {rateAdj ? fmtRate(target) : `today's ${live}%`}</button>{rateAdj ? ` (today's ${fmtRate(live)} ${fmtAdj(rateAdj)})` : ""}</span>
      : <span>{isDesktop ? "Click" : "Tap"} a rate to apply</span>;
@@ -926,7 +937,8 @@ export default function CalculatorContent(props) {
    const row = { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, fontSize: 12.5, color: T.textSecondary, padding: "3px 0" };
    return (
     <div aria-label="How your rate is set" style={{ marginTop: isDesktop ? 12 : 2, marginBottom: isDesktop ? 0 : 8, padding: "10px 12px", borderRadius: 10, border: `1px solid ${T.inputBorder}`, background: T.inputBg, fontFamily: FONT }}>
-     <div style={row}><span>Today's average · {productName}</span><span>{fmtRate(liveNow)}</span></div>
+     <div style={row}><span>Today's average · {spread > 0 ? (term === 15 ? "15yr fixed" : "30yr fixed") : productName}</span><span>{fmtRate(spread > 0 ? liveBase : liveNow)}</span></div>
+     {spread > 0 && <div style={row}><span>{loanType} pricing</span><span style={{ fontWeight: 600, color: T.text }}>{fmtAdj(spread)}</span></div>}
      <div style={row}><span>{loFirst ? `${loFirst}'s adjustment` : "Loan officer's adjustment"}{rateAdjReason ? ` · ${rateAdjReason.toLowerCase()}` : ""}</span><span style={{ fontWeight: 600, color: rateAdj < 0 ? T.green : T.text }}>{fmtAdj(rateAdj)}</span></div>
      <div style={{ ...row, borderTop: `1px solid ${T.inputBorder}`, marginTop: 4, paddingTop: 7, color: T.text, fontWeight: 700, fontSize: 13.5 }}><span>Your estimated rate</span><span>{fmtRate(rate)}</span></div>
      <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 6, lineHeight: 1.4 }}>
@@ -995,7 +1007,7 @@ export default function CalculatorContent(props) {
     : borrowerAdj
      ? <span style={{ fontSize: 11, lineHeight: 1.4 }}>{[rateAdjLo && rateAdjLo.name, rateAdjLo && rateAdjLo.nmls ? `NMLS #${rateAdjLo.nmls}` : ""].filter(Boolean).join(" · ")}{rateAdjLo && rateAdjLo.name ? " · " : ""}An estimate, not a rate lock.{rateAdjSetAt ? ` Set ${new Date(rateAdjSetAt + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}.` : ""}</span>
      : applied && !rateCustom
-      ? <><span style={{ fontWeight: 500, color: T.green }}>✓ {rateAdj ? "Today's rate, adjusted" : "Following today's rate"}{canAdj && adjElsewhere && <span style={{ color: T.textTertiary, fontWeight: 400 }}> · no {shortProduct} adjustment</span>}</span>{canAdj && <button type="button" onClick={openAdj} style={link}>{rateAdj ? "Edit" : "Adjust"}</button>}</>
+      ? <><span style={{ fontWeight: 500, color: T.green }}>✓ {spreadTxt ? `${spreadTxt}${rateAdj ? `, ${fmtAdj(rateAdj)} adjusted` : ""}` : rateAdj ? "Today's rate, adjusted" : "Following today's rate"}{canAdj && adjElsewhere && <span style={{ color: T.textTertiary, fontWeight: 400 }}> · no {shortProduct} adjustment</span>}</span>{canAdj && <button type="button" onClick={openAdj} style={link}>{rateAdj ? "Edit" : "Adjust"}</button>}</>
       : rateCustom && live != null && applyMarketRate
        ? <><span>Custom rate</span><button type="button" onClick={() => applyMarketRate(live)} style={link}>Use {rateAdj ? fmtRate(target) : `today's ${fmtRate(live)}`}</button></>
        : <span>Click a rate to apply</span>;
@@ -1082,7 +1094,7 @@ export default function CalculatorContent(props) {
         style={{ minWidth: 0, background: isActive ? `${T.blue}14` : T.inputBg, border: `1px solid ${isActive ? `${T.blue}55` : T.inputBorder}`, borderRadius: 10, padding: "6px 2px 7px", cursor: "pointer", textAlign: "center", fontFamily: FONT }}>
         <div style={{ fontSize: 10.5, fontWeight: 600, color: T.textTertiary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}{est ? " est." : ""}</div>
         <div style={{ fontSize: 14, fontWeight: 700, color: isActive ? T.blue : T.text, marginTop: 1 }}>{r}%</div>
-        {isActive && adjOn && <div style={{ fontSize: 10, fontWeight: 600, color: T.blue, marginTop: 1, whiteSpace: "nowrap" }}>you: {fmtRate(rate)}</div>}
+        {isActive && (adjOn || spreadOn) && <div style={{ fontSize: 10, fontWeight: 600, color: T.blue, marginTop: 1, whiteSpace: "nowrap" }}>you: {fmtRate(rate)}</div>}
        </button>
       ))}
      </div>
@@ -1572,6 +1584,9 @@ export default function CalculatorContent(props) {
    { key: "aio-rate", label: "How it works", show: isAio(loanType), color: T.blue,
      title: "All In One: a 30-year line with checking built in",
      body: "Interest only, on each day's balance. The rate is the index plus the margin and changes monthly. The payoff comparison is on the All In One tab." },
+   { key: "nonqm-spread", label: "Rate · Non-QM", fact: { value: "+0.750", unit: "%", label: "Added to the rate" }, show: loanType === NON_QM, color: T.blue,
+     title: "Non-QM pricing",
+     body: `Today's ${term === 15 ? "15" : "30"}-year rate plus 0.75%, an estimate. Type the rate if your lender quotes differently.` },
    { key: "nonqm-rate", label: "Rate · your quote", show: loanType === "DSCR" || loanType === "Asset Qualifier", color: T.blue,
      title: `${loanType} rate: enter your lender's quote`,
      body: "Non-QM pricing isn't in the live rate feed. It usually runs 1.00–1.50% above conventional." },
@@ -2711,7 +2726,7 @@ export default function CalculatorContent(props) {
        directly below so changes flow naturally into the rate context. */}
    {isDesktop && priceCard}
    {isDesktop && renderAlerts(["down-min", "three-pct", "jumbo", "conv-over-limit", "escrow-off", "escrow-required"], { marginBottom: 12 })}
-   {renderAlerts(["dscr-occupancy", "dscr-refi", "investment", "aio-rate", "nonqm-rate", "heloc-rate"], { marginBottom: isDesktop ? 12 : 8 })}
+   {renderAlerts(["dscr-occupancy", "dscr-refi", "investment", "aio-rate", "nonqm-spread", "nonqm-rate", "heloc-rate"], { marginBottom: isDesktop ? 12 : 8 })}
    {/* With loan structure in Quick Start, Rate is the right column's last
        card, so it flexes to meet the payment card's bottom edge (Christo
        2026-10-12) and centers its row in the extra height. */}

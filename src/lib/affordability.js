@@ -60,7 +60,7 @@ export function programMaxDTI(loanType) {
 // as percents ({ Conventional: 45 }), so a 45 set on Conventional doesn't
 // follow the scenario to FHA. DSCR and Asset Qualifier don't qualify on DTI;
 // HELOC's cap is part of its program rules.
-export const MAX_DTI_EDITABLE_TYPES = ["Conventional", "FHA", "VA", "Jumbo", "USDA"];
+export const MAX_DTI_EDITABLE_TYPES = ["Conventional", "FHA", "VA", "Jumbo", "USDA", "Non-QM"];
 export const MAX_DTI_INPUT_RANGE = { min: 10, max: 70 };
 
 /** The LO's max DTI (percent) for this loan type, or null for the program default. */
