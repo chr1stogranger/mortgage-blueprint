@@ -101,3 +101,51 @@ describe("matchClients", () => {
     expect(matchClients(null, "dan")).toEqual([]);
   });
 });
+
+import { journeyStep, JOURNEY, daysUntil, runwayItems, runwayLanes } from './pipelineView.js';
+
+describe('journey bar', () => {
+  it('places Arive statuses on one scale', () => {
+    expect(JOURNEY).toHaveLength(10);
+    expect(journeyStep('APPLICATION_INTAKE')).toBe(0);
+    expect(journeyStep('PREAPPROVED')).toBe(2);
+    expect(journeyStep('clear_to_close')).toBe(7);
+    expect(journeyStep('COMMISSION_PAID')).toBe(9);
+  });
+  it('has no place for a status off the scale', () => {
+    expect(journeyStep('SUSPENDED')).toBeNull();
+    expect(journeyStep('')).toBeNull();
+  });
+});
+
+describe('closing runway', () => {
+  const now = new Date('2026-12-09T15:00:00').getTime();
+  it('counts calendar days', () => {
+    expect(daysUntil('2026-12-09', now)).toBe(0);
+    expect(daysUntil('2026-12-29', now)).toBe(20);
+    expect(daysUntil('2026-12-01', now)).toBe(-8);
+    expect(daysUntil('', now)).toBeNull();
+    expect(daysUntil('junk', now)).toBeNull();
+  });
+  it('keeps the next 60 days, soonest first', () => {
+    const rows = runwayItems([
+      { id: 'late', estClosing: '2027-03-30' },
+      { id: 'b', estClosing: '2027-01-08' },
+      { id: 'past', estClosing: '2026-12-01' },
+      { id: 'a', estClosing: '2026-12-29' },
+      { id: 'none' },
+    ], now);
+    expect(rows.map((r) => r.loan.id)).toEqual(['a', 'b']);
+    expect(rows[0].days).toBe(20);
+  });
+  it('gives overlapping labels their own row, then the dot alone', () => {
+    const items = [0, 1, 2, 3, 4].map((i) => ({ loan: { id: i }, days: 30 }));
+    const placed = runwayLanes(items, 800);
+    expect(placed.map((p) => p.lane)).toEqual([0, 1, 2, 3, -1]);
+    placed.forEach((p) => { expect(p.left).toBeGreaterThanOrEqual(0); expect(p.left + 176).toBeLessThanOrEqual(800); });
+  });
+  it('reuses a row once there is room', () => {
+    const placed = runwayLanes([{ days: 5 }, { days: 50 }], 800);
+    expect(placed.map((p) => p.lane)).toEqual([0, 0]);
+  });
+});

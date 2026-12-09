@@ -186,6 +186,32 @@
   2026-12-01: the rail is clients only). Scenarios are built in the flyer (Ops
   Marketing tab), never here.
 
+## My Pipeline: title block, closing runway, journey bars (Chris 2026-12-09)
+- Picked from `.claude/mockups/pipeline-reimagined.html`: option A with option
+  C's runway on top. One component, `LoPipelinePanel.jsx`; CSS under "My
+  Pipeline" in `index.css` (`.bp-pl`, colors passed in as `--pl-*`); the
+  pure pieces are in `src/lib/pipelineView.js` (`journeyStep`, `daysUntil`,
+  `runwayItems`, `runwayLanes`), pinned in its test.
+- **The four counts are one navy title block and they are the filter** (Live,
+  Pre-Approved, Leads, Funded YTD; a tap on the one that is on goes back to
+  everyone). The old white stat tiles and the row of pills repeating the same
+  counts are gone: don't bring them back. Only Everyone and Flyers stay as
+  pills. Funded YTD counts the year; its filter is the files funded recently,
+  so the cell says how many are in the list, and is not a button with none.
+- **Closing runway:** live loans with a closing date in the next 60 days on
+  one line, beside a glass plate (dollars in process, next to close). Over
+  the whole book or the Live filter only, never over a search, and not drawn
+  at all when nothing closes in the window. Labels take up to four rows (two
+  above the line, two below); a loan with no free row is its dot alone, with
+  the count in the card's corner. A label opens the Blueprint when the file
+  has one. Under 700px of panel (a phone, the Ops side panel) it is a list.
+- **Every row has a journey bar on one scale**, application to funded
+  (`JOURNEY`, ten steps from the Arive status). A status that is not on the
+  scale (suspended, withdrawn) shows its status pill and no bar: never guess
+  a step. A live loan's date says "in N days", orange inside three weeks.
+- Layout goes by the panel's measured width (`wide` / `mid` under 980 /
+  `narrow` under 700), never the window.
+
 ## My Pipeline sort, and the sidebar search bar (2026-12-01)
 - My Pipeline has a **Sort: Stage | Recent** switch beside the filter pills
   (the pick sticks, localStorage `bp_pipeline_sort`). Stage groups by

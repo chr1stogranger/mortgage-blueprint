@@ -35,7 +35,9 @@ import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
 import { fetchMyPipeline, fetchMyFlyers } from "../api.js";
 import { clientStage, STAGES } from "../lib/clientStage.js";
-import { readPipelineSort, writePipelineSort, splitByRecent, flyerKind, filterFlyers, flyerLeadsLabel, matchClients } from "../lib/pipelineView.js";
+import { readPipelineSort, writePipelineSort, splitByRecent, flyerKind, filterFlyers, flyerLeadsLabel, matchClients, JOURNEY, journeyStep, daysUntil, runwayItems, runwayLanes } from "../lib/pipelineView.js";
+import { useWidth } from "../lib/useWidth.js";
+import { CountUp, useShown } from "./Motion.jsx";
 import PipelineImportModal from "./PipelineImportModal.jsx";
 
 // Milestone group order — mirrors the server's MY_PIPELINE_MILESTONES labels.
@@ -112,6 +114,17 @@ function fmtDate(s) {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+// "today" / "in 1 day" / "in 20 days" for a closing date.
+function daysOut(d) {
+  return d <= 0 ? "today" : `in ${d} ${d === 1 ? "day" : "days"}`;
+}
+
+// The closing runway's geometry: how far it looks ahead, and its labels' size.
+const RUNWAY_DAYS = 60;
+const CHIP_W = 176;
+const CHIP_H = 44;
+const LANE_H = 56;
+
 function agoLabel(ts) {
   if (!ts) return "";
   const mins = Math.max(0, Math.round((Date.now() - ts) / 60000));
@@ -138,6 +151,8 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   const [importedIds, setImportedIds] = useState({});
   const [, setTick] = useState(0); // re-render so "updated Xm ago" stays honest
   const mounted = useRef(true);
+  const [rootRef, rootW] = useWidth();
+  const [setTbEl, tbShown, tbFresh] = useShown("pipeline-title-block");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -224,17 +239,51 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   // pipeline row are left out, so a name shows once.
   const clientHits = matchClients(clients, query, [...loans, ...leads].map((l) => l.bpClientId || importedIds[l.id]), onFlyers || !onOpenClient);
 
+  // The title block's four cells. Funded counts the year; its filter lists the
+  // files funded recently, so the cell says how many of those there are.
+  const hasLeads = !data || Array.isArray(data.leads);
+  const liveLoans = [...loans, ...leads].filter((l) => stageOf(l) === "live");
+  const liveVol = liveLoans.reduce((sum, l) => sum + (Number(l.loanAmount) || 0), 0);
+  const tbCells = [
+    { key: "live", label: "Live", n: liveCount, sub: liveVol > 0 ? `${fmtVolume(liveVol)} in process` : "in process", c: "#6B9BFF" },
+    { key: "pre", label: "Pre-Approved", n: hasLeads ? preCount : null, sub: "pre-approval issued", c: "#38D3E4" },
+    { key: "leads", label: "Leads", n: hasLeads ? leadCount : null, sub: "in application", c: "#A994FF" },
+    {
+      key: "funded", label: "Funded YTD", n: data?.closedYTD ?? null, c: "#5EEAD4", off: fundedCount === 0,
+      sub: [data?.fundedVolumeYTD ? `${fmtVolume(data.fundedVolumeYTD)} volume` : null, fundedCount > 0 ? `${fundedCount} in the list` : null].filter(Boolean).join(" · ") || "this year",
+    },
+  ];
+
+  // Layout goes by the panel's own width (the Ops side panel is narrow on a
+  // wide screen). 0 = not measured yet, drawn wide.
+  const layout = rootW && rootW < 700 ? "narrow" : rootW && rootW < 980 ? "mid" : "wide";
+
+  // The closing runway: live loans closing in the next 60 days. Shown over
+  // the whole book or the live filter, never over a search.
+  const runway = runwayItems(liveLoans, Date.now(), RUNWAY_DAYS);
+  const showRunway = Boolean(data) && !onFlyers && !q && (view === "all" || view === "live") && runway.length > 0;
+  const runW = layout === "narrow" ? 0 : Math.max(0, rootW - 300 - 52);
+  const runList = runW < 420;
+  const placed = runList ? [] : runwayLanes(runway, runW, CHIP_W, RUNWAY_DAYS);
+  const lanesUsed = new Set(placed.map((p) => p.lane));
+  const upLevels = lanesUsed.has(2) ? 2 : lanesUsed.has(0) ? 1 : 0;
+  const downLevels = lanesUsed.has(3) ? 2 : lanesUsed.has(1) ? 1 : 0;
+  const axisY = upLevels ? upLevels * LANE_H + 14 : 16;
+  const runH = axisY + 14 + downLevels * LANE_H + 26;
+  const runTicks = [];
+  if (!runList) {
+    for (let d = 1; d <= RUNWAY_DAYS; d++) {
+      const dt = new Date(Date.now() + d * 86400000);
+      const x = 6 + (d / RUNWAY_DAYS) * (runW - 12);
+      if ((dt.getDate() === 1 || dt.getDate() === 15) && x > 84 && x < runW - 24) {
+        runTicks.push({ x, label: dt.toLocaleDateString("en-US", { month: "short", day: "numeric" }) });
+      }
+    }
+  }
+
   const microLabel = {
     fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: 1.2,
     textTransform: "uppercase", color: T.textTertiary,
-  };
-
-  // Solid card surfaces (Christo 2026-09-24: the glass read as gray over the
-  // blueprint canvas). Stat tiles, filter pills and search all use T.card.
-  const glassTile = {
-    flex: 1, minWidth: 108, padding: "14px 16px", borderRadius: 16,
-    background: T.card, border: `1px solid ${T.cardBorder}`,
-    boxShadow: T.cardShadow,
   };
 
   const pillBtn = {
@@ -267,48 +316,54 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   );
 
   return (
-    <div style={{ marginTop: 8 }}>
+    <div
+      ref={rootRef}
+      className={`bp-pl ${layout}`}
+      style={{
+        marginTop: 8, fontFamily: font,
+        "--pl-card": T.card, "--pl-ink": T.text, "--pl-t2": T.textSecondary, "--pl-t3": T.textTertiary,
+        "--pl-sep": T.separator, "--pl-border": T.cardBorder, "--pl-acc": T.accent, "--pl-orange": T.orange,
+        "--pl-shadow": T.cardShadow || "none",
+      }}
+    >
       {/* Header: title + refresh pill + updated caption */}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-        <div style={{ flex: 1, minWidth: 160 }}>
-          <div style={{ fontFamily: font, fontSize: 18, fontWeight: 700, color: T.text }}>My Pipeline</div>
-          {data?.lo?.name ? (
-            <div style={{ marginTop: 1, fontFamily: font, fontSize: 12, color: T.textTertiary }}>{data.lo.name}</div>
-          ) : null}
+      <div className="bp-pl-hd">
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="bp-pl-title">My Pipeline</div>
+          {data?.lo?.name ? <div className="bp-pl-by">{data.lo.name}</div> : null}
         </div>
-        <span style={{ fontFamily: font, fontSize: 11, color: T.textTertiary }}>{agoLabel(fetchedAt)}</span>
+        <span className="bp-pl-upd">{agoLabel(fetchedAt)}</span>
         <button onClick={load} disabled={loading} style={{ ...pillBtn, opacity: loading ? 0.6 : 1 }}>
           <Icon name="refresh-cw" size={13} /> {loading ? "Refreshing…" : "Refresh"}
         </button>
       </div>
 
-      {/* Stat tiles — glass (chrome-level summary, not dense data) */}
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
-        {[
-          ["Live", loading && !data ? "…" : String(liveCount)],
-          ["Pre-Approved", loading && !data ? "…" : (data && !Array.isArray(data.leads) ? "—" : String(preCount))],
-          ["Leads", loading && !data ? "…" : (data && !Array.isArray(data.leads) ? "—" : String(leadCount))],
-          ["Funded YTD", loading && !data ? "…" : String(data?.closedYTD ?? "—"), data?.fundedVolumeYTD ? `${fmtVolume(data.fundedVolumeYTD)} volume` : ""],
-        ].map(([label, value, sub]) => (
-          <div key={label} style={glassTile}>
-            <div style={microLabel}>{label}</div>
-            <div style={{ marginTop: 6, display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-              <span style={{ fontFamily: font, fontSize: 24, fontWeight: 700, color: T.text }}>{value}</span>
-              {sub ? <span style={{ fontFamily: font, fontSize: 13, fontWeight: 600, color: T.textSecondary }}>{sub}</span> : null}
-            </div>
-          </div>
-        ))}
+      {/* The title block (Chris 2026-12-09): the four counts on one navy
+          drawing-grid bar, and they are the filter. A tap on the one that is
+          on goes back to everyone. */}
+      <div ref={setTbEl} className="bp-pl-tb" role="group" aria-label="Filter by stage">
+        {tbCells.map((c) => {
+          const active = view === c.key;
+          const Tag = c.off ? "div" : "button";
+          return (
+            <Tag
+              key={c.key}
+              className={`bp-pl-cell${active ? " on" : ""}`}
+              style={{ "--c": c.c }}
+              {...(c.off ? {} : { type: "button", "aria-pressed": active, onClick: () => setFilter(active ? "all" : c.key), title: active ? "Show everyone" : `Show ${c.label.toLowerCase()} only` })}
+            >
+              <i>{c.label}</i>
+              <b>{loading && !data ? "…" : c.n == null ? "—" : <CountUp value={c.n} shown={tbShown} ms={900} />}</b>
+              <s>{c.sub}</s>
+            </Tag>
+          );
+        })}
       </div>
 
-      {/* Filter pills (All | Live | Pre-Approved | Leads | Funded | Flyers) + search + sort */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
+      {/* Everyone | Flyers + search + sort */}
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "14px 0" }}>
         {[
-          ["all", "All", loans.length + leads.length],
-          ["live", "Live", liveCount],
-          ["pre", "Pre-Approved", preCount],
-          ["leads", "Leads", leadCount],
-          // Files funded recently are in the list too; their own pill once there are any.
-          ...(fundedCount > 0 ? [["funded", "Funded", fundedCount]] : []),
+          ["all", "Everyone", loans.length + leads.length],
           // Shown only when the book has a flyer with a property link.
           ...(flyers.length > 0 ? [["flyers", "Flyers", flyers.length]] : []),
         ].map(([key, label, count]) => {
@@ -319,13 +374,13 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
               onClick={() => setFilter(key)}
               style={{
                 ...pillBtn,
-                background: active ? T.accent : T.card,
-                border: active ? `1px solid ${T.accent}` : `1px solid ${T.cardBorder}`,
-                color: active ? "#fff" : T.text,
+                background: active ? T.text : T.card,
+                border: active ? `1px solid ${T.text}` : `1px solid ${T.cardBorder}`,
+                color: active ? T.card : T.text,
               }}
             >
               {label}
-              <span style={{ ...microLabel, fontSize: 9.5, color: active ? "rgba(255,255,255,0.75)" : T.textTertiary }}>
+              <span style={{ ...microLabel, fontSize: 9.5, color: "inherit", opacity: 0.65 }}>
                 {count}
               </span>
             </button>
@@ -496,70 +551,139 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
         </div>
       )}
 
-      {/* Milestone-grouped list — solid card (dense data stays solid) */}
+      {/* The closing runway (Chris 2026-12-09): every live loan closing in the
+          next 60 days on one line, beside the dollars in process. */}
+      {showRunway && (
+        <div className="bp-pl-hero">
+          <div className={`bp-pl-plate${tbFresh ? " fresh" : ""}`}>
+            <div className="bp-pl-over"><i />In process</div>
+            <div className="bp-pl-big">{fmtVolume(liveVol)}</div>
+            <div className="bp-pl-bigsub">{liveCount} live {liveCount === 1 ? "loan" : "loans"}</div>
+            <div className="bp-pl-next">
+              Next to close
+              <b>{runway[0].loan.borrower || "—"} · {fmtDate(runway[0].loan.estClosing)}</b>
+              {daysOut(runway[0].days)} · {shortStatus(runway[0].loan.status)}
+            </div>
+          </div>
+          <div className="bp-pl-run">
+            <div className="bp-pl-run-h"><b>Closing runway</b><span>{runway.length} closing · next {RUNWAY_DAYS} days</span></div>
+            {runList ? (
+              <div className="bp-pl-rl">
+                {runway.map(({ loan, days }) => {
+                  const sc = statusColor(loan.status, T);
+                  const bpId = loan.bpClientId || importedIds[loan.id] || null;
+                  const open = bpId && onOpenClient ? () => onOpenClient({ borrowerId: bpId, borrowerName: loan.borrower || "" }) : null;
+                  const Tag = open ? "button" : "div";
+                  return (
+                    <Tag key={loan.id} className="bp-pl-rli" style={{ "--c": sc }} {...(open ? { type: "button", onClick: open } : {})}>
+                      <span className="dot" />
+                      <span className="t"><b>{loan.borrower || "—"}</b><small>{[loan.loanAmount ? fmtVolume(loan.loanAmount) : null, shortStatus(loan.status)].filter(Boolean).join(" · ")}</small></span>
+                      <span className="d"><b>{fmtDate(loan.estClosing)}</b><small>{daysOut(days)}</small></span>
+                    </Tag>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="bp-pl-rw" style={{ height: runH }}>
+                <div className="bp-pl-tk now" style={{ left: 6 }}><span>Today</span></div>
+                {runTicks.map((t) => <div key={t.label} className="bp-pl-tk" style={{ left: t.x }}><span>{t.label}</span></div>)}
+                <div className="bp-pl-ax" style={{ top: axisY }} />
+                {placed.map(({ loan, days, x, left, lane }) => {
+                  const sc = statusColor(loan.status, T);
+                  const bpId = loan.bpClientId || importedIds[loan.id] || null;
+                  const open = bpId && onOpenClient ? () => onOpenClient({ borrowerId: bpId, borrowerName: loan.borrower || "" }) : null;
+                  const tip = `${loan.borrower || ""} · closes ${fmtDate(loan.estClosing)} · ${daysOut(days)}`;
+                  const up = lane === 0 || lane === 2;
+                  const far = lane >= 2 ? 1 : 0;
+                  const stem = 14 + far * LANE_H;
+                  const Tag = open ? "button" : "div";
+                  return (
+                    <React.Fragment key={loan.id}>
+                      {lane >= 0 && <span className="bp-pl-stem" style={{ left: x, top: up ? axisY - stem : axisY, height: stem, background: sc }} />}
+                      <span className="bp-pl-dot" title={tip} style={{ left: x, top: axisY, "--c": sc }} />
+                      {lane >= 0 && (
+                        <Tag className="bp-pl-chip" title={open ? `Open ${loan.borrower || "this client"} in Blueprint` : tip} style={{ left, top: up ? axisY - stem - CHIP_H : axisY + stem, width: CHIP_W, "--c": sc }} {...(open ? { type: "button", onClick: open } : {})}>
+                          <b>{loan.borrower || "—"}</b>
+                          <small>{[fmtDate(loan.estClosing), loan.loanAmount ? fmtVolume(loan.loanAmount) : null].filter(Boolean).join(" · ")} · <em>{shortStatus(loan.status)}</em></small>
+                        </Tag>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* The ledger: one solid card per group (dense data stays solid). Every
+          row carries a journey bar on one scale, application to funded. */}
+      {data && visibleCount > 0 && layout === "wide" && (
+        <div className="bp-pl-cols bp-pl-grid"><span>Borrower</span><span>Loan</span><span>Journey</span><span>Blueprint</span><span>Date</span></div>
+      )}
       {data && visibleCount > 0 && groups.map(([milestone, list]) => (
         <div key={milestone} style={{ marginBottom: 14 }}>
-          <div style={{ ...microLabel, padding: "0 4px 6px" }}>{milestone} · {list.length}</div>
-          <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 14, overflow: "hidden" }}>
+          <div className="bp-pl-grp">{milestone} · {list.length}</div>
+          <div className="bp-pl-led">
             {list.map((l, i) => {
               const sc = statusColor(l.status, T);
+              const st = stageOf(l);
               const isLead = (l.class || "live") === "lead";
               // A row imported this session flips to the Blueprint pill via
               // importedIds without waiting for the next server refetch.
               const bpId = l.bpClientId || importedIds[l.id] || null;
               const canOpenBp = Boolean(bpId && onOpenClient);
               const canImport = Boolean(!bpId && importCtx);
+              const step = journeyStep(l.status);
+              const loanBits = [l.loanType || null, l.rate ? fmtRate(l.rate) : null, l.lender || null].filter(Boolean);
+              const amount = l.loanAmount ? fmtMoney(l.loanAmount) : null;
+              const dateStr = isLead ? l.created : l.estClosing;
+              const days = st === "live" ? daysUntil(l.estClosing) : null;
+              const initials = String(l.borrower || "").trim().split(/\s+/).filter(Boolean).map((w) => w[0]).filter((_, k, a) => k === 0 || k === a.length - 1).join("").toUpperCase();
               return (
-                <div key={l.id || `${milestone}-${i}`} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 14px", borderBottom: i < list.length - 1 ? `1px solid ${T.separator}` : "none" }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontFamily: font, fontSize: 13.5, fontWeight: 600, color: T.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {l.borrower || "—"}
-                    </div>
-                    <div style={{ marginTop: 2, fontFamily: font, fontSize: 12, color: T.textSecondary }}>
-                      {[l.loanType || null, l.loanAmount ? fmtMoney(l.loanAmount) : null, l.rate ? fmtRate(l.rate) : null].filter(Boolean).join(" · ") || "—"}
-                      {l.lender ? <span style={{ color: T.textTertiary }}> · {l.lender}</span> : null}
-                      {touchedAt(l) > 0 && <span style={{ color: T.accent, fontWeight: 600 }}> · Blueprint {touchAgo(touchedAt(l))}</span>}
+                <div key={l.id || `${milestone}-${i}`} className="bp-pl-row bp-pl-grid" style={{ "--c": sc }}>
+                  <div className="bp-pl-who">
+                    <span className="bp-pl-av">{initials || "?"}</span>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="bp-pl-nm">{l.borrower || "—"}</div>
+                      <div className="bp-pl-sub">
+                        <span className="w">{amount || "No amount yet"}</span>
+                        <span className="n">{[l.loanType || null, amount, l.rate ? fmtRate(l.rate) : null, l.lender || null].filter(Boolean).join(" · ") || "—"}</span>
+                      </div>
                     </div>
                   </div>
-                  {canImport && (
-                    <button
-                      onClick={() => setImportRow(l)}
-                      title={`Import ${l.borrower || "this file"} from Arive into Blueprint`}
-                      style={{
-                        flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 5,
-                        padding: "3px 10px", borderRadius: 9999, cursor: "pointer",
-                        background: "transparent", border: `1px dashed ${T.accent}50`,
-                        color: T.accent, fontFamily: font, fontSize: 11, fontWeight: 700,
-                      }}
-                    >
-                      <Icon name="download" size={11} />
-                      {isDesktop ? "Import" : null}
-                    </button>
-                  )}
-                  {canOpenBp && (
-                    <button
-                      onClick={() => onOpenClient({ borrowerId: bpId, borrowerName: l.borrower || "" })}
-                      title={`Open ${l.borrower || "this client"} in Blueprint`}
-                      style={{
-                        flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 5,
-                        padding: "3px 10px", borderRadius: 9999, cursor: "pointer",
-                        background: `${T.accent}14`, border: `1px solid ${T.accent}40`,
-                        color: T.accent, fontFamily: font, fontSize: 11, fontWeight: 700,
-                      }}
-                    >
-                      <Icon name="external-link" size={11} />
-                      {isDesktop ? "Blueprint" : "BP"}
-                    </button>
-                  )}
-                  <span style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", background: `${sc}18`, color: sc, borderRadius: 9999, padding: "3px 10px", fontFamily: font, fontSize: 11, fontWeight: 700 }}>
-                    {shortStatus(l.status)}
-                  </span>
-                  <span
-                    title={isLead ? "Lead received" : "Estimated closing"}
-                    style={{ flexShrink: 0, minWidth: 52, textAlign: "right", fontFamily: font, fontSize: 12, fontWeight: 500, color: (isLead ? l.created : l.estClosing) ? T.textSecondary : T.textTertiary }}
-                  >
-                    {fmtDate(isLead ? l.created : l.estClosing)}
-                  </span>
+                  <div className="bp-pl-ln">{loanBits.join(" · ") || "—"}</div>
+                  <div className="bp-pl-jw">
+                    {step == null ? (
+                      <span className="bp-pl-st">{shortStatus(l.status)}</span>
+                    ) : (
+                      <>
+                        <div className="bp-pl-jr" role="img" aria-label={`${JOURNEY[step]}, step ${step + 1} of ${JOURNEY.length}`}>
+                          {JOURNEY.map((name, k) => <i key={name} className={`${k <= step ? "on" : ""}${k === step ? " cur" : ""}${k === 3 ? " gap" : ""}`} />)}
+                        </div>
+                        <div className="bp-pl-jl"><b>{shortStatus(l.status)}</b><span>{step + 1} of {JOURNEY.length}</span></div>
+                      </>
+                    )}
+                  </div>
+                  <div className="bp-pl-bp">
+                    {canImport && (
+                      <button className="bp-pl-btn dash" onClick={() => setImportRow(l)} title={`Import ${l.borrower || "this file"} from Arive into Blueprint`}>
+                        <Icon name="download" size={11} /> Import
+                      </button>
+                    )}
+                    {canOpenBp && (
+                      <button className="bp-pl-btn" onClick={() => onOpenClient({ borrowerId: bpId, borrowerName: l.borrower || "" })} title={`Open ${l.borrower || "this client"} in Blueprint`}>
+                        <Icon name="external-link" size={11} /> Blueprint
+                      </button>
+                    )}
+                    {touchedAt(l) > 0 && <span className="bp-pl-ago">{touchAgo(touchedAt(l))}</span>}
+                  </div>
+                  <div className="bp-pl-dt" title={isLead ? "Lead received" : st === "funded" ? "Closing date" : "Estimated closing"}>
+                    <b style={dateStr ? undefined : { color: T.textTertiary }}>{fmtDate(dateStr)}</b>
+                    {isLead && dateStr ? <small>received</small>
+                      : st === "funded" ? <small>funded</small>
+                      : days != null ? <small className={days <= 21 ? "soon" : ""}>{days < 0 ? "date passed" : daysOut(days)}</small> : null}
+                  </div>
                 </div>
               );
             })}
