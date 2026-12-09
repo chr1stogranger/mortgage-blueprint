@@ -160,7 +160,7 @@ export default function DownPaymentOptimizer({
     ? <>Putting {pctTxt(loPct)} down instead of {pctTxt(hiPct)} keeps <b>{kept}</b>, and over {years} years it comes out ahead even if that money earns nothing.</>
     : be.kind === "none"
       ? <>Putting {pctTxt(loPct)} down instead of {pctTxt(hiPct)} keeps <b>{kept}</b>, but over {years} years no market return up to 30% a year makes up what it costs.</>
-      : <>Putting {pctTxt(loPct)} down instead of {pctTxt(hiPct)} keeps <b>{kept}</b>. Invested, it has to average more than <b>{beTxt}</b> a year for {years} years to come out ahead.</>;
+      : <>Putting {pctTxt(loPct)} down instead of {pctTxt(hiPct)} keeps <b>{kept}</b>. Invested, it has to average more than <b>{beTxt}</b> a year, compounded, for {years} years to come out ahead.</>;
 
   const earnsTxt = earns.hasPmi ? <>earns <b>{one(earns.withPmi)}</b> a year while PMI is on, <b>{one(earns.afterPmi)}</b> after</> : <>earns <b>{one(earns.afterPmi)}</b> a year</>;
 
@@ -179,7 +179,7 @@ export default function DownPaymentOptimizer({
           <dt>Home value{app ? ` at ${pctTxt(app)} a year` : ""}</dt><dd>{money(value)}</dd>
           <dt>Loan balance</dt><dd>{money(bal)}</dd>
           <dt>Home equity</dt><dd>{money(value - bal)}</dd>
-          <dt>Investments, after tax</dt><dd>{hasRet ? money(side.invest) : "--"}</dd>
+          <dt>Investments, compounded, after tax</dt><dd>{hasRet ? money(side.invest) : "--"}</dd>
         </dl>
         {hasRet && (
           <div className="bp-dpo-stack" aria-hidden="true">
@@ -407,7 +407,7 @@ export default function DownPaymentOptimizer({
           </tbody>
         </table>
       </TabCard>
-      <p className="bp-dpo-foot">Tap a row to compare it with this Blueprint's down payment. Both paths start with the same cash and spend the same each month: whoever has the lower payment invests the difference. Investment gains are taxed at the end of the timeframe at long-term rates. A rate typed for a down payment is used for that row only.</p>
+      <p className="bp-dpo-foot">Tap a row to compare it with this Blueprint's down payment. Both paths start with the same cash and spend the same each month: whoever has the lower payment invests the difference. The investments compound: each year's growth stays invested and earns the next year's return. Investment gains are taxed at the end of the timeframe at long-term rates. A rate typed for a down payment is used for that row only.</p>
 
       {noIncome && <Note label="Tax · needs income" color={T.orange}>Add income to count the tax savings on each down payment. Until then the comparison leaves taxes out.</Note>}
       {!noIncome && share < 0.999 && (
@@ -419,7 +419,7 @@ export default function DownPaymentOptimizer({
         </Note>
       )}
       <Note label="Assumptions · not a forecast" color={T.orange}>
-        {hasRet ? <>{pctTxt(ret)} in the market</> : <>The market return you pick</>} and {pctTxt(app)} on the home are the same every year, with no bad years. What the extra down payment saves is certain. The home gains the same on both paths, so appreciation only moves the answer by taking PMI off sooner. An illustration, not investment advice.
+        {hasRet ? <>{pctTxt(ret)} in the market</> : <>The market return you pick</>} and {pctTxt(app)} on the home are the same every year, with no bad years, and the market return compounds year over year. What the extra down payment saves is certain. The home gains the same on both paths, so appreciation only moves the answer by taking PMI off sooner. An illustration, not investment advice.
       </Note>
     </div>
   );

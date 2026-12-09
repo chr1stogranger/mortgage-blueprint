@@ -64,13 +64,14 @@ describe("downPath", () => {
 });
 
 describe("downBreakeven", () => {
-  it("is the loan's own rate when there is no PMI and no tax", () => {
+  it("is the loan's own rate, compounded over the year, when there is no PMI and no tax", () => {
     // Paying a 6.5% loan down earns 6.5%. Investing the same dollars at 6.5%
     // ties, every year.
     const be = downBreakeven(path(10), path(20), 10);
     expect(be.kind).toBe("value");
-    expect(be.ret).toBeCloseTo(6.5, 2);
-    expect(downBreakeven(path(10), path(20), 25).ret).toBeCloseTo(6.5, 2);
+    const yearly = (Math.pow(1 + 6.5 / 1200, 12) - 1) * 100; // 6.5% charged monthly = 6.70% a year
+    expect(be.ret).toBeCloseTo(yearly, 2);
+    expect(downBreakeven(path(10), path(20), 25).ret).toBeCloseTo(yearly, 2);
   });
   it("is higher with PMI, and the gap is zero at it", () => {
     const lo = path(10, { pmiRateFor }), hi = path(20, { pmiRateFor });

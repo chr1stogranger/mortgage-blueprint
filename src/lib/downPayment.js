@@ -13,6 +13,7 @@
 //   - The score is home equity plus investments. The home is the same on both
 //     paths, so appreciation only moves the answer through the month PMI
 //     comes off.
+//   - The market return compounds: each year's growth earns the next year's.
 //
 // Nothing here knows a rate card or a tax table. The caller hands in:
 //   pmiRateFor(ltv)                 annual PMI rate as a fraction (0 at ≤ 80%)
@@ -204,7 +205,11 @@ export function downCompare(lo, hi, { ret = 0, gainTaxFor = null, until = null, 
   const full = Math.min(lo.months, hi.months);
   const n = until ? Math.min(full, Math.round(until) * 12) : full;
   const top = Math.max(lo.down, hi.down);
-  const g = num(ret) / 1200;
+  // The market return is a yearly figure and it compounds: the monthly growth
+  // is the twelfth root, so twelve months at 8% a year come to exactly 8%.
+  // (The loan's rate is a nominal one, charged monthly, so 6.5% on the loan is
+  // 6.70% a year compounded: that is what the investments have to match.)
+  const g = Math.pow(1 + num(ret) / 100, 1 / 12) - 1;
   const tax = (gain) => (gainTaxFor && gain > 0 ? Math.max(0, Math.min(gain, num(gainTaxFor(gain)))) : 0);
   let sa = top - lo.down, sb = top - hi.down, ca = sa, cb = sb;
   // Funded from stock: the smaller down payment keeps the unsold shares, gain and all.
