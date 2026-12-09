@@ -1,5 +1,6 @@
 import { FONT } from "./lib/fonts.js";
 import { todayLocal } from "./lib/today.js";
+import { liveComma, restoreCaret, groupDigits } from "./lib/liveComma.js";
 /**
  * WorkspaceView — Multi-pane layout engine for Workspace mode
  *
@@ -127,8 +128,8 @@ function ProceedsBar({ T, workspaceMode, linkedValues, updateLinkedValue }) {
             <span style={{ fontSize: 12, color: T.textSecondary }}>$</span>
             <input type="text" inputMode="decimal"
               value={editingExtra !== null ? editingExtra : fmtComma(localExtra)}
-              onFocus={() => setEditingExtra(localExtra > 0 ? String(localExtra) : "")}
-              onChange={(e) => { const raw = e.target.value.replace(/,/g, ""); if (raw === "" || /^\d*$/.test(raw)) { setEditingExtra(raw); const n = parseNum(raw); setLocalExtra(n); } }}
+              onFocus={() => setEditingExtra(localExtra > 0 ? groupDigits(String(localExtra)) : "")}
+              onChange={(e) => { const raw = e.target.value.replace(/,/g, ""); if (raw === "" || /^\d*$/.test(raw)) { const r = liveComma(e); setEditingExtra(r.text); restoreCaret(e.target, r.caret); const n = parseNum(raw); setLocalExtra(n); } }}
               onBlur={() => { setEditingExtra(null); updateLinkedValue("extraCash", localExtra); }}
               onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }}
               style={inputStyle} placeholder="0" />
@@ -140,8 +141,8 @@ function ProceedsBar({ T, workspaceMode, linkedValues, updateLinkedValue }) {
             <span style={{ fontSize: 12, color: T.textSecondary }}>$</span>
             <input type="text" inputMode="decimal"
               value={editingHoldback !== null ? editingHoldback : fmtComma(localHoldback)}
-              onFocus={() => setEditingHoldback(localHoldback > 0 ? String(localHoldback) : "")}
-              onChange={(e) => { const raw = e.target.value.replace(/,/g, ""); if (raw === "" || /^\d*$/.test(raw)) { setEditingHoldback(raw); const n = parseNum(raw); setLocalHoldback(n); } }}
+              onFocus={() => setEditingHoldback(localHoldback > 0 ? groupDigits(String(localHoldback)) : "")}
+              onChange={(e) => { const raw = e.target.value.replace(/,/g, ""); if (raw === "" || /^\d*$/.test(raw)) { const r = liveComma(e); setEditingHoldback(r.text); restoreCaret(e.target, r.caret); const n = parseNum(raw); setLocalHoldback(n); } }}
               onBlur={() => { setEditingHoldback(null); updateLinkedValue("holdbackAmount", localHoldback); }}
               onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }}
               style={inputStyle} placeholder="0" />

@@ -2,6 +2,7 @@ import { FONT, MONO } from "../lib/fonts.js";
 import { pickVaStatus } from "../lib/vaEntitlement.js";
 import { showSection } from "../lib/showSection.js";
 import { useWidth } from "../lib/useWidth.js";
+import { commaEdit, restoreCaret } from "../lib/liveComma.js";
 import { liveRateFor, isEstimatedRate } from "../lib/liveRates.js";
 import { withAdj, fmtAdj, fmtRate, clampAdj, RATE_ADJ_PICKS, reasonsFor, RATE_ADJ_STEP, RATE_ADJ_MAX } from "../lib/rateAdj.js";
 import React, { useState, useRef } from "react";
@@ -78,9 +79,12 @@ function InlineEditValue({ value, onChange, T }) {
           }
         }}
         onChange={(e) => {
-          const raw = e.target.value.replace(/[^0-9.]/g, "");
+          const el = e.target, v = el.value;
+          const raw = v.replace(/[^0-9.]/g, "");
           if (/^\d*\.?\d*$/.test(raw)) {
-            setEditStr(fmtComma(raw));
+            // Commas while typing, caret kept after the same digit.
+            const r = commaEdit(raw, v.slice(0, el.selectionStart ?? v.length).replace(/[^0-9.]/g, "").length);
+            setEditStr(r.text); restoreCaret(el, r.caret);
             const n = parseFloat(raw);
             if (!isNaN(n)) onChange(n);
           }
@@ -136,7 +140,7 @@ function MiniEdit({ value, onChange, prefix = "", suffix = "", T, width = 76, au
     return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (frac !== undefined ? "." + frac : "");
   };
   const shown = focused
-    ? (editStr !== null ? editStr : (value === 0 ? "" : String(value)))
+    ? (editStr !== null ? editStr : (value === 0 ? "" : fmtComma(value)))
     : `${prefix}${fmtComma(value || 0)}`;
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
@@ -156,9 +160,12 @@ function MiniEdit({ value, onChange, prefix = "", suffix = "", T, width = 76, au
           }
         }}
         onChange={(e) => {
-          const raw = e.target.value.replace(/[^0-9.]/g, "");
+          const el = e.target, v = el.value;
+          const raw = v.replace(/[^0-9.]/g, "");
           if (/^\d*\.?\d*$/.test(raw)) {
-            setEditStr(raw);
+            // Commas while typing, caret kept after the same digit.
+            const r = commaEdit(raw, v.slice(0, el.selectionStart ?? v.length).replace(/[^0-9.]/g, "").length);
+            setEditStr(r.text); restoreCaret(el, r.caret);
             const n = parseFloat(raw);
             if (!isNaN(n)) onChange(n);
           }

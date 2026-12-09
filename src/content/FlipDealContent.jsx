@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import TabCard from "../components/TabCard.jsx";
 import { FONT, MONO } from "../lib/fonts.js";
 import { useWidth } from "../lib/useWidth.js";
+import { groupDigits, liveComma, restoreCaret } from "../lib/liveComma.js";
 import {
   normalizeFlip, defaultArvPct, trackProfit, flipSchedule, flipHold, flipRehabMonths,
   FLIP_DOWN_PICKS, FLIP_FUND_PICKS, FLIP_IR_PICKS, FLIP_VESTING, FLIP_TRACK_KINDS,
@@ -43,14 +44,14 @@ const num = (text) => {
 function NumField({ ctx, value, onSet, money, suffix, placeholder, aria, disabled }) {
   const { T, box, ro } = ctx;
   const [draft, setDraft] = useState(null);
-  const shown = draft !== null ? draft : value == null ? "" : money ? Math.round(value).toLocaleString("en-US") : String(value);
+  const shown = draft !== null ? draft : value == null ? "" : money ? Math.round(value).toLocaleString("en-US") : groupDigits(String(value));
   const commit = () => { if (draft === null) return; const n = num(draft); setDraft(null); if (n !== value) onSet(n); };
   const off = disabled || ro;
   return (
     <span style={{ ...box, display: "flex", alignItems: "center", gap: 4, opacity: off ? 0.85 : 1 }}>
       {money && <span style={{ color: T.textTertiary }}>$</span>}
       <input inputMode="decimal" aria-label={aria} value={shown} placeholder={placeholder} disabled={off}
-        onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+        onChange={(e) => { const r = liveComma(e); setDraft(r.text); restoreCaret(e.target, r.caret); }} onBlur={commit}
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setDraft(null); e.currentTarget.blur(); } }}
         style={{ flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", color: T.text, fontFamily: FONT, fontSize: 14, fontWeight: 600, padding: 0 }} />
       {suffix && <span style={{ color: T.textTertiary, fontSize: 13 }}>{suffix}</span>}

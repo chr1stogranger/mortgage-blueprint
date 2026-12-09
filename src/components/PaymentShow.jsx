@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { amortPayment, simulatePayoff, spanText } from "../lib/payoffSim.js";
+import { commaEdit, groupDigits } from "../lib/liveComma.js";
 
 /* ═══════════════════════════════════════════════════════════════
    MONTHLY PAYMENT: the card that opens the Overview (Chris 2026-12-04)
@@ -240,8 +241,8 @@ function createShow(root) {
   R.play.addEventListener("click", () => { if (lapse.t0) { month = Math.round(shownM); lapse.t0 = 0; kick(); } else startLapse(11000); });
   const showExtra = () => { R.xVal.value = (extra ? "+" : "") + money(extra); R.xVal.classList.toggle("on", extra > 0); R.extra.style.setProperty("--f", Math.min(100, extra / EXTRA_MAX * 100) + "%"); R.xRes.classList.toggle("on", extra > 0); };
   R.extra.addEventListener("input", () => { extra = +R.extra.value || 0; showExtra(); kick(); });
-  R.xVal.addEventListener("focus", () => { R.xVal.value = extra ? String(extra) : ""; });
-  R.xVal.addEventListener("input", () => { extra = clamp(parseInt(R.xVal.value.replace(/[^\d]/g, ""), 10) || 0, 0, 99999); R.extra.value = Math.min(EXTRA_MAX, extra); R.extra.style.setProperty("--f", Math.min(100, extra / EXTRA_MAX * 100) + "%"); R.xRes.classList.toggle("on", extra > 0); kick(); });
+  R.xVal.addEventListener("focus", () => { R.xVal.value = extra ? groupDigits(String(extra)) : ""; });
+  R.xVal.addEventListener("input", () => { const ce = commaEdit(R.xVal.value, R.xVal.selectionStart ?? R.xVal.value.length); if (ce.text !== R.xVal.value) { R.xVal.value = ce.text; try { R.xVal.setSelectionRange(ce.caret, ce.caret); } catch { /* not focused */ } } extra = clamp(parseInt(R.xVal.value.replace(/[^\d]/g, ""), 10) || 0, 0, 99999); R.extra.value = Math.min(EXTRA_MAX, extra); R.extra.style.setProperty("--f", Math.min(100, extra / EXTRA_MAX * 100) + "%"); R.xRes.classList.toggle("on", extra > 0); kick(); });
   R.xVal.addEventListener("blur", showExtra);
   R.xVal.addEventListener("keydown", (ev) => { if (ev.key === "Enter") R.xVal.blur(); });
 

@@ -1,5 +1,6 @@
 import { FONT } from "./lib/fonts.js";
 import { liveRateFor } from "./lib/liveRates.js";
+import { liveComma, restoreCaret } from "./lib/liveComma.js";
 /**
  * BlueprintPane — Self-contained mortgage calculator for Workspace panes
  *
@@ -71,7 +72,7 @@ function PaneInp({ label, value, onChange, prefix = "$", suffix, step = 1, min =
       <input ref={inputRef} type="text" inputMode="decimal" value={display}
         onFocus={() => { setFocused(true); setEditStr(null); }}
         onBlur={() => { setFocused(false); if (editStr !== null) { const n = clamp(parseFloat(editStr.replace(/,/g, ""))); onChange(isNaN(n) ? 0 : n); setEditStr(null); } }}
-        onChange={e => { const raw = e.target.value.replace(/,/g, ""); if (raw === "" || raw === "-") { setEditStr(""); return; } if (/^-?\d*\.?\d*$/.test(raw)) { const n = parseFloat(raw); setEditStr(raw.replace(/\B(?=(\d{3})+(?!\d))/g, ",")); if (!isNaN(n)) onChange(n); } }}
+        onChange={e => { const raw = e.target.value.replace(/,/g, ""); if (raw === "" || raw === "-") { setEditStr(""); return; } if (/^-?\d*\.?\d*$/.test(raw)) { const n = parseFloat(raw); const r = liveComma(e); setEditStr(r.text); restoreCaret(e.target, r.caret); if (!isNaN(n)) onChange(n); } }}
         style={{ background: "transparent", border: "none", outline: "none", color: T.text, fontSize: 14, fontWeight: 600, fontFamily: FONT, width: "100%", letterSpacing: "normal", fontVariantNumeric: "tabular-nums" }} />
       {suffix && <span style={{ color: T.textTertiary, fontSize: 11, marginLeft: 4 }}>{suffix}</span>}
     </div>

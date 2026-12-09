@@ -2,6 +2,7 @@ import React from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon";
 import { feeMetaFor, feeSectionsFor, normalizeSheet, sheetTotal } from "../lib/feeDefaults.js";
+import { commaEdit, restoreCaret } from "../lib/liveComma.js";
 
 // Settings ▸ Default fees (Christo 2026-11-20). Two fee sheets, one for
 // purchases and one for refinances, edited right here: change an amount,
@@ -27,7 +28,14 @@ function Money({ T, value, onChange, ariaLabel, isDesktop, autoFocus }) {
         // so it does not turn the selection back into a caret.
         onFocus={(e) => { e.target.select(); justFocused.current = true; }}
         onMouseUp={(e) => { if (justFocused.current) { e.preventDefault(); justFocused.current = false; } }}
-        onChange={(e) => { const s = e.target.value.replace(/[^\d.]/g, ""); setStr(s); onChange(Math.min(Number(s) || 0, 9999999)); }}
+        onChange={(e) => {
+          const el = e.target;
+          const s = el.value.replace(/[^\d.]/g, "");
+          // Thousands commas as the digits go in (2026-12-08), caret kept after the same digit.
+          const r = commaEdit(s, el.value.slice(0, el.selectionStart ?? el.value.length).replace(/[^\d.]/g, "").length);
+          setStr(r.text); restoreCaret(el, r.caret);
+          onChange(Math.min(Number(s) || 0, 9999999));
+        }}
         onBlur={() => { setStr(null); justFocused.current = false; }}
         style={{ flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", textAlign: "right", color: T.text, fontFamily: FONT, fontSize: isDesktop ? 14 : 16, fontWeight: 600 }}
       />

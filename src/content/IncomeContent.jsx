@@ -1,6 +1,7 @@
 import { FONT, MONO } from "../lib/fonts.js";
 import { washOn } from "../lib/onColor.js";
 import { todayLocal } from "../lib/today.js";
+import { commaEdit, groupDigits, restoreCaret } from "../lib/liveComma.js";
 import React, { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import TabCard from "../components/TabCard.jsx";
 import { useSharedOpenMap } from "../lib/sharedOpen.js";
@@ -167,10 +168,15 @@ function MoneyInput({ value, onChange, onClear, style, placeholder = "0", autoFo
     : empty ? "" : Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 });
   return (
     <input type="text" inputMode="decimal" value={shown} placeholder={placeholder} autoFocus={autoFocus} aria-label={ariaLabel}
-      onFocus={() => setDraft(empty ? "" : String(value))}
+      onFocus={() => setDraft(empty ? "" : groupDigits(String(value)))}
       onChange={(e) => {
-        const raw = String(e.target.value).replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
-        setDraft(raw);
+        const el = e.target, v = String(el.value);
+        const raw = v.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+        // Commas while typing, caret kept after the same digit.
+        const keep = v.slice(0, el.selectionStart ?? v.length).replace(/[^0-9.]/g, "").length;
+        const r = commaEdit(raw, Math.min(keep, raw.length));
+        setDraft(r.text);
+        restoreCaret(el, r.caret);
         const n = parseFloat(raw);
         onChange(Number.isNaN(n) ? 0 : n);
       }}

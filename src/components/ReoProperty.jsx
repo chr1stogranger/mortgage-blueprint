@@ -14,6 +14,7 @@
 import React, { useEffect, useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import { RENT_FACTOR } from "../lib/reoDti.js";
+import { commaEdit, groupDigits, restoreCaret } from "../lib/liveComma.js";
 
 const HOA_COLOR = "#94A3B8";
 const RENT_COLOR = "#10B981";
@@ -65,8 +66,15 @@ function YearBox({ T, value, onChange, what }) {
       $
       <input type="text" inputMode="decimal" aria-label={`${what} per year`} placeholder="0" value={shown}
         style={{ color: T.text, fontFamily: FONT }}
-        onFocus={(e) => { setDraft(value ? String(round2(value)) : ""); const el = e.target; setTimeout(() => el.select(), 0); }}
-        onChange={(e) => { const t = e.target.value.replace(/[^0-9.]/g, ""); setDraft(t); onChange(parseFloat(t) || 0); }}
+        onFocus={(e) => { setDraft(value ? groupDigits(String(round2(value))) : ""); const el = e.target; setTimeout(() => el.select(), 0); }}
+        onChange={(e) => {
+          const el = e.target, v = el.value;
+          const t = v.replace(/[^0-9.]/g, "");
+          // Commas while typing, caret kept after the same digit.
+          const r = commaEdit(t, Math.min(v.slice(0, el.selectionStart ?? v.length).replace(/[^0-9.]/g, "").length, t.length));
+          setDraft(r.text); restoreCaret(el, r.caret);
+          onChange(parseFloat(t) || 0);
+        }}
         onBlur={() => setDraft(null)} />
       /yr
     </span>

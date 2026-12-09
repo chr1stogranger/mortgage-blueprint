@@ -2,6 +2,7 @@ import { useState } from "react";
 import TabCard from "../components/TabCard.jsx";
 import { FONT, MONO } from "../lib/fonts.js";
 import { useWidth } from "../lib/useWidth.js";
+import { groupDigits, liveComma, restoreCaret } from "../lib/liveComma.js";
 import { normalizeAio, aioSpan, aioMaxLtv, aioUpfrontMi, AIO_RULES, AIO_TRENDS, AIO_FREQS, AIO_COMP_TERMS } from "../lib/aio.js";
 
 // ── All In One tab (Chris 2026-12-04) ──
@@ -34,13 +35,13 @@ const num = (text) => {
 // never remounts a field mid-edit.
 function NumField({ T, value, onSet, money, suffix, placeholder, aria, disabled }) {
   const [draft, setDraft] = useState(null);
-  const shown = draft !== null ? draft : value == null ? "" : money ? Math.round(value).toLocaleString("en-US") : String(value);
+  const shown = draft !== null ? draft : value == null ? "" : money ? Math.round(value).toLocaleString("en-US") : groupDigits(String(value));
   const commit = () => { if (draft === null) return; const n = num(draft); setDraft(null); if (n !== value) onSet(n); };
   return (
     <span style={{ display: "flex", alignItems: "center", gap: 4, width: "100%", boxSizing: "border-box", background: disabled ? T.subFoot : T.inputBg, border: `1px solid ${disabled ? "transparent" : T.inputBorder}`, borderRadius: 10, padding: "8px 11px", minHeight: 38 }}>
       {money && <span style={{ color: T.textTertiary }}>$</span>}
       <input inputMode="decimal" aria-label={aria} value={shown} placeholder={placeholder} disabled={disabled}
-        onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+        onChange={(e) => { const r = liveComma(e); setDraft(r.text); restoreCaret(e.target, r.caret); }} onBlur={commit}
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setDraft(null); e.currentTarget.blur(); } }}
         style={{ flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", color: T.text, fontFamily: FONT, fontSize: 14, fontWeight: 600, padding: 0 }} />
       {suffix && <span style={{ color: T.textTertiary, fontSize: 13, whiteSpace: "nowrap" }}>{suffix}</span>}

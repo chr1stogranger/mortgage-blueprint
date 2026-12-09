@@ -1,5 +1,6 @@
 import { FONT } from "../lib/fonts.js";
 import React from "react";
+import { commaEdit, groupDigits, restoreCaret } from "../lib/liveComma.js";
 
 /* ═══════════════════════════════════════════════════════════════
    SCHEDULE E INPUTS
@@ -18,7 +19,7 @@ function MoneyInput({ value, onChange, T, placeholder = "0" }) {
   const [draft, setDraft] = React.useState(null);
   const comma = (n) => String(n ?? "").replace(/\B(?=(\d{3})+(?!\d))/g, "");
   const shown = focused
-    ? (draft !== null ? draft : (value ? String(value) : ""))
+    ? (draft !== null ? draft : (value ? groupDigits(String(value)) : ""))
     : (value ? `$${Number(value).toLocaleString()}` : "");
   return (
     <input
@@ -32,8 +33,14 @@ function MoneyInput({ value, onChange, T, placeholder = "0" }) {
         if (draft !== null) { const n = parseFloat(draft.replace(/,/g, "")); onChange(isNaN(n) ? 0 : n); setDraft(null); }
       }}
       onChange={(e) => {
-        const raw = e.target.value.replace(/[^0-9.]/g, "");
-        if (/^\d*\.?\d*$/.test(raw)) { setDraft(raw); const n = parseFloat(raw); if (!isNaN(n)) onChange(n); }
+        const el = e.target, v = el.value;
+        const raw = v.replace(/[^0-9.]/g, "");
+        if (/^\d*\.?\d*$/.test(raw)) {
+          // Commas while typing, caret kept after the same digit.
+          const r = commaEdit(raw, v.slice(0, el.selectionStart ?? v.length).replace(/[^0-9.]/g, "").length);
+          setDraft(r.text); restoreCaret(el, r.caret);
+          const n = parseFloat(raw); if (!isNaN(n)) onChange(n);
+        }
       }}
       style={{
         background: T.inputBg, border: `1px solid ${T.inputBorder}`, borderRadius: 8,

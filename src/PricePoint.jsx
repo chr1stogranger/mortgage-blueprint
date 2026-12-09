@@ -6,6 +6,7 @@ import MobileTabBar, { MOBILE_TAB_BAR_HEIGHT } from './components/MobileTabBar.j
 import AddressAutocomplete from './components/AddressAutocomplete.jsx';
 import { DARK } from './lib/theme.js';
 import { washOn } from './lib/onColor.js';
+import { liveComma, restoreCaret, groupDigits } from './lib/liveComma.js';
 import { LAUNCH_MARKETS, stateForCity } from './lib/ppMarkets.js';
 import { getCountyLimits, CONF_BASELINE } from './data/loanLimits.js';
 import { apiUrl, API_BASE } from './apiBase';
@@ -3787,12 +3788,12 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
         )}
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
           <input aria-label={monthly ? "Minimum monthly payment" : "Minimum price"} placeholder={monthly ? "No min /mo" : "No min"} inputMode="decimal" value={text.min}
-            onChange={e => setText(t => ({ ...t, min: e.target.value }))}
+            onChange={e => { const r = liveComma(e); setText(t => ({ ...t, min: r.text })); restoreCaret(e.target, r.caret); }}
             onBlur={e => setPrice(parseV(e.target.value), curMax)}
             onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()} style={inp} />
           <span style={{ color: T.textTertiary }}>–</span>
           <input aria-label={monthly ? "Maximum monthly payment" : "Maximum price"} placeholder={monthly ? "No max /mo" : "No max"} inputMode="decimal" value={text.max}
-            onChange={e => setText(t => ({ ...t, max: e.target.value }))}
+            onChange={e => { const r = liveComma(e); setText(t => ({ ...t, max: r.text })); restoreCaret(e.target, r.caret); }}
             onBlur={e => setPrice(curMin, parseV(e.target.value))}
             onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()} style={inp} />
         </div>
@@ -4993,7 +4994,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
                       <div style={{ fontSize: guess ? 21 : 16, fontWeight: guess ? 800 : 500, color: guess ? T.text : T.textTertiary, letterSpacing: guess ? "-0.02em" : 0, whiteSpace: "nowrap" }}>
                         {guess ? `$${parseInt(guess).toLocaleString("en-US")}` : (guessPlaceholder || "Tap to enter price")}
                       </div>
-                      <input id={`pp-guess-${badge || "d"}`} value={guess || ""} onChange={onGuessChange} onKeyDown={e => e.key === "Enter" && onGuess()} inputMode="numeric" autoComplete="off" aria-label={labelOverrides?.guessLabel || "Your guess"}
+                      <input id={`pp-guess-${badge || "d"}`} value={groupDigits(guess || "")} onChange={e => { const r = liveComma(e); onGuessChange(e); restoreCaret(e.target, r.caret); }} onKeyDown={e => e.key === "Enter" && onGuess()} inputMode="numeric" autoComplete="off" aria-label={labelOverrides?.guessLabel || "Your guess"}
                         style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, fontSize: 18, border: "none", outline: "none", background: "none", cursor: "text" }}
                         onFocus={e => e.target.parentElement.style.borderColor = accent} onBlur={e => e.target.parentElement.style.borderColor = guess ? T.cardBorder : accent} />
                     </div>
@@ -5094,7 +5095,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
                   <div style={{ fontSize: guess ? 24 : 17, fontWeight: guess ? 800 : 500, color: guess ? T.text : T.textTertiary, letterSpacing: guess ? "-0.02em" : 0, whiteSpace: "nowrap" }}>
                     {guess ? `$${parseInt(guess).toLocaleString("en-US")}` : (guessPlaceholder || "Tap to enter price")}
                   </div>
-                  <input id={`pp-guess-${badge || "d"}`} value={guess || ""} onChange={onGuessChange} onKeyDown={e => e.key === "Enter" && onGuess()} inputMode="numeric" autoComplete="off" aria-label={labelOverrides?.guessLabel || "Your guess"}
+                  <input id={`pp-guess-${badge || "d"}`} value={groupDigits(guess || "")} onChange={e => { const r = liveComma(e); onGuessChange(e); restoreCaret(e.target, r.caret); }} onKeyDown={e => e.key === "Enter" && onGuess()} inputMode="numeric" autoComplete="off" aria-label={labelOverrides?.guessLabel || "Your guess"}
                     style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, fontSize: 18, border: "none", outline: "none", background: "none", cursor: "text" }}
                     onFocus={e => e.target.parentElement.style.borderColor = accent} onBlur={e => e.target.parentElement.style.borderColor = guess ? T.cardBorder : accent} />
                 </div>
@@ -5263,7 +5264,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
               <div style={{ fontSize: guess ? (IS_MOBILE ? 20 : 28) : (IS_MOBILE ? 14 : 18), fontWeight: guess ? 900 : 500, color: guess ? T.text : T.textTertiary, fontFamily: FONT, letterSpacing: guess ? "-0.02em" : 0, transition: "all 0.15s", whiteSpace: "nowrap" }}>
                 {guess ? `$${parseInt(guess).toLocaleString("en-US")}` : (guessPlaceholder || (IS_MOBILE ? "Sold for?" : "Tap to enter price"))}
               </div>
-              <input id={`pp-guess-${badge || "d"}`} value={guess || ""} onChange={onGuessChange} onKeyDown={e => e.key === "Enter" && onGuess()} inputMode="numeric" autoComplete="off"
+              <input id={`pp-guess-${badge || "d"}`} value={groupDigits(guess || "")} onChange={e => { const r = liveComma(e); onGuessChange(e); restoreCaret(e.target, r.caret); }} onKeyDown={e => e.key === "Enter" && onGuess()} inputMode="numeric" autoComplete="off"
                 style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", opacity: 0, fontSize: 18, border: "none", outline: "none", background: "none", boxSizing: "border-box" }}
                 onFocus={e => e.target.parentElement.style.borderColor = accent} onBlur={e => e.target.parentElement.style.borderColor = T.cardBorder} />
             </div>

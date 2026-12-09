@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
+import { groupDigits, liveComma, restoreCaret } from "../lib/liveComma.js";
 import { normalizeFlip, defaultArvPct } from "../lib/flip.js";
 
 // ── Fix & Flip workup (Chris 2026-12-03) ──
@@ -30,14 +31,14 @@ const num = (text) => {
 // keystroke never re-renders the Blueprint.
 function Field({ T, value, onSet, money, width, placeholder, aria, readOnly, suffix = "%" }) {
   const [draft, setDraft] = useState(null);
-  const shown = draft !== null ? draft : value == null ? "" : money ? Math.round(value).toLocaleString("en-US") : String(value);
+  const shown = draft !== null ? draft : value == null ? "" : money ? Math.round(value).toLocaleString("en-US") : groupDigits(String(value));
   const commit = () => { if (draft === null) return; const n = num(draft); setDraft(null); if (n !== value) onSet(n); };
   if (readOnly) return <span style={{ fontWeight: 700, color: value == null ? T.textTertiary : T.text }}>{value == null ? "Not set" : money ? usd(value) : value}</span>;
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 3, background: T.inputBg, border: `1px solid ${T.inputBorder}`, borderRadius: 8, padding: "2px 8px", boxSizing: "border-box" }}>
       {money && <span style={{ color: T.textTertiary, fontSize: 12 }}>$</span>}
       <input inputMode="decimal" aria-label={aria} value={shown} placeholder={placeholder}
-        onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+        onChange={(e) => { const r = liveComma(e); setDraft(r.text); restoreCaret(e.target, r.caret); }} onBlur={commit}
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setDraft(null); e.currentTarget.blur(); } }}
         style={{ width: width || (money ? 92 : 30), border: "none", outline: "none", background: "transparent", color: T.text, fontFamily: FONT, fontSize: 13, fontWeight: 600, textAlign: "right", padding: 0 }} />
       {!money && suffix && <span style={{ color: T.textTertiary, fontSize: 12 }}>{suffix}</span>}

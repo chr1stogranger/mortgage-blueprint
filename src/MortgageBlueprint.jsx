@@ -184,6 +184,7 @@ import FeeDefaultsEditor from "./components/FeeDefaultsEditor.jsx";
 import { syncNativeStatusBar } from "./lib/nativeStatusBar.js";
 import useEscape from "./hooks/useEscape.js";
 import { householdRate } from "./lib/householdRate.js";
+import { liveComma, restoreCaret, groupDigits } from "./lib/liveComma.js";
 // ═══ REALTOR PARTNER DIRECTORY ═══
 // To add a new realtor: copy a block, change the fields, deploy. That's it.
 const REALTOR_PARTNERS = {
@@ -713,8 +714,8 @@ function StopLight({ checks, onPillarClick, hideBanner }) {
  </div>);
 }
 // Pinned statement figure (Monthly Payment table lock). Thousands separators
-// at rest; the plain number while focused so a typed "." isn't eaten by the
-// re-parse on every keystroke.
+// at rest and while typing (liveComma groups the whole part only, so a typed
+// "." is kept as typed and never eaten by the re-parse).
 function LockedMoneyInput({ value, onChange, style }) {
  const [draft, setDraft] = useState(null);
  const n = Number(value) || 0;
@@ -722,8 +723,8 @@ function LockedMoneyInput({ value, onChange, style }) {
  return (
   <input
    type="text" inputMode="decimal" value={shown} style={style}
-   onFocus={() => setDraft(String(n))}
-   onChange={(e) => { setDraft(e.target.value); const v = parseFloat(String(e.target.value).replace(/[^0-9.]/g, "")); onChange(Number.isFinite(v) ? v : 0); }}
+   onFocus={() => setDraft(groupDigits(String(n)))}
+   onChange={(e) => { const r = liveComma(e); setDraft(r.text); restoreCaret(e.target, r.caret); const v = parseFloat(String(e.target.value).replace(/[^0-9.]/g, "")); onChange(Number.isFinite(v) ? v : 0); }}
    onBlur={() => setDraft(null)}
   />
  );

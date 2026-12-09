@@ -4,6 +4,7 @@ import React, { useState, useContext, createContext, useMemo } from "react";
 import TabCard from "../components/TabCard.jsx";
 import FirstPayment from "../components/FirstPayment.jsx";
 import { useSharedOpen } from "../lib/sharedOpen.js";
+import { commaEdit, groupDigits, restoreCaret } from "../lib/liveComma.js";
 import Icon from "../Icon";
 import CashToCloseSummary from "../components/CashToCloseSummary";
 import { devCheckProps } from "../lib/devPropCheck.js";
@@ -284,7 +285,7 @@ function CompactNumPill({ value, onChange, suffix = "", min = -Infinity, max = I
   const { T } = useContext(CostsCtx);
   const [editStr, setEditStr] = useState(null);
   const [focused, setFocused] = useState(false);
-  const display = focused ? (editStr ?? String(value)) : String(value);
+  const display = focused ? (editStr ?? groupDigits(String(value))) : groupDigits(String(value));
   const clamp = (n) => Math.max(min, Math.min(max, n));
   return (
     <div style={{
@@ -296,21 +297,25 @@ function CompactNumPill({ value, onChange, suffix = "", min = -Infinity, max = I
         type="text"
         inputMode="decimal"
         value={display}
-        onFocus={() => { setFocused(true); setEditStr(String(value)); }}
+        onFocus={() => { setFocused(true); setEditStr(groupDigits(String(value))); }}
         onBlur={() => {
           setFocused(false);
           if (editStr !== null) {
-            const n = parseFloat(editStr);
+            const n = parseFloat(editStr.replace(/,/g, ""));
             onChange(isNaN(n) ? 0 : clamp(n));
             setEditStr(null);
           }
         }}
         onChange={e => {
           // Allow only digits, minus, dot. Permit intermediate states: "", "-", "1.", "-0."
-          const raw = e.target.value.replace(/[^\-0-9.]/g, "");
           // Only allow one leading minus and one decimal.
-          const cleaned = raw.replace(/(?!^)-/g, "").replace(/\.(?=.*\.)/g, "");
-          setEditStr(cleaned);
+          const clean = (v) => v.replace(/[^\-0-9.]/g, "").replace(/(?!^)-/g, "").replace(/\.(?=.*\.)/g, "");
+          const el = e.target;
+          const cleaned = clean(el.value);
+          // Thousands commas as the digits go in (2026-12-08), caret kept after the same digit.
+          const r = commaEdit(cleaned, clean(el.value.slice(0, el.selectionStart ?? el.value.length)).length);
+          setEditStr(r.text);
+          restoreCaret(el, r.caret);
           // Commit immediately if it parses to a finite number; otherwise leave value
           // alone so '-' or '' don't reset to 0 mid-typing.
           if (cleaned === "" || cleaned === "-" || cleaned === "." || cleaned === "-.") return;
@@ -352,7 +357,7 @@ function DashedInline({ value, onChange, prefix = "$", suffix = null, max }) {
     return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (frac !== undefined ? "." + frac : "");
   };
   const shown = focused
-    ? (editStr !== null ? editStr : (value === 0 ? "" : String(value)))
+    ? (editStr !== null ? editStr : (value === 0 ? "" : fmtComma(value)))
     : `${prefix || ""}${fmtComma(value || 0)}`;
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
@@ -370,9 +375,13 @@ function DashedInline({ value, onChange, prefix = "$", suffix = null, max }) {
           }
         }}
         onChange={(e) => {
-          const raw = e.target.value.replace(/[^0-9.]/g, "");
+          const el = e.target;
+          const raw = el.value.replace(/[^0-9.]/g, "");
           if (/^\d*\.?\d*$/.test(raw)) {
-            setEditStr(raw);
+            // Thousands commas as the digits go in (2026-12-08), caret kept after the same digit.
+            const r = commaEdit(raw, el.value.slice(0, el.selectionStart ?? el.value.length).replace(/[^0-9.]/g, "").length);
+            setEditStr(r.text);
+            restoreCaret(el, r.caret);
             const n = parseFloat(raw);
             if (!isNaN(n)) onChange(clamp(n));
           }

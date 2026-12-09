@@ -2,6 +2,7 @@ import { FONT, MONO } from "../lib/fonts.js";
 import { canvasGhost, blueFill } from "../lib/onColor.js";
 import React, { useMemo, useRef, useState } from "react";
 import { useSharedOpen } from "../lib/sharedOpen.js";
+import { commaEdit, restoreCaret } from "../lib/liveComma.js";
 import { winnerBy, firstLeaderChange } from "../lib/compareMetrics.js";
 import { HOLD_KEYS, LENS_HELD, modeForHeld, netOf, solveLens, minDownFor } from "../lib/compareLens.js";
 import CompareSnapshot, { InlineSnapshot } from "../components/CompareSnapshot.jsx";
@@ -523,7 +524,15 @@ function MoneyBox({ T, label, value, onChange, suffix, strong, placeholder, hold
       <span style={{ display: "flex", alignItems: "center", gap: 3, background: T.card, border: `1px solid ${strong ? T.blue + "88" : T.inputBorder}`, borderRadius: 10, padding: "0 10px", boxShadow: "inset 0 1px 2px rgba(16,27,46,0.06)" }}>
         <span style={{ color: T.textTertiary, fontWeight: 600, fontSize: 14 }}>$</span>
         <input inputMode="numeric" aria-label={label} value={value == null ? "" : Math.round(value).toLocaleString("en-US")} placeholder={placeholder > 0 ? Math.round(placeholder).toLocaleString("en-US") : ""}
-          onChange={e => { const n = Number(e.target.value.replace(/[^0-9]/g, "")); onChange(n > 0 ? n : null); }}
+          onChange={e => {
+            const el = e.target;
+            const digits = el.value.replace(/[^0-9]/g, "");
+            const n = Number(digits);
+            // The box redraws grouped from the number; keep the caret after the same digit.
+            const digitsBefore = el.value.slice(0, el.selectionStart ?? el.value.length).replace(/[^0-9]/g, "").length;
+            restoreCaret(el, commaEdit(digits, digitsBefore).caret);
+            onChange(n > 0 ? n : null);
+          }}
           style={{ width: 104, border: "none", background: "transparent", color: T.text, font: `600 14px ${FONT}`, padding: "7px 0", outline: "none" }} />
         {suffix && <span style={{ color: T.textTertiary, fontSize: 12, fontWeight: 500 }}>{suffix}</span>}
       </span>

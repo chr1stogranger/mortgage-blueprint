@@ -13,6 +13,15 @@ import { SEO_ORIGIN, caInsurancePath } from "../lib/seoPaths.js";
 import { useInsUplift, upliftAmount } from "../lib/insUplift.js";
 import { UpliftBox } from "./InsuranceAreaLine.jsx";
 import { canFrameTaxSite, openTaxSitePanel } from "./TaxSitePanel.jsx";
+import { commaEdit, restoreCaret } from "../lib/liveComma.js";
+
+// A dollar box that redraws itself grouped from the number (2026-12-08):
+// keep the caret after the same digit once the commas move.
+const keepCaret = (el) => {
+ const digits = el.value.replace(/[^0-9]/g, "");
+ const before = el.value.slice(0, el.selectionStart ?? el.value.length).replace(/[^0-9]/g, "").length;
+ restoreCaret(el, commaEdit(digits, before).caret);
+};
 
 // ── Side Notes — the docked right panel (Chris 2026-12-01) ──
 // The old spreadsheet's "Side Notes" column: reference cards that sit beside
@@ -408,7 +417,7 @@ export default function SideNotesPanel({
       <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: T.textTertiary }}>
        $<input type="text" inputMode="numeric" aria-label="Seller's current yearly taxes" placeholder="From their tax bill"
         value={notes.sellerTaxes === null ? "" : Math.round(notes.sellerTaxes).toLocaleString("en-US")}
-        onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, ""); setNote({ sellerTaxes: raw === "" ? null : Number(raw) }); }}
+        onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, ""); keepCaret(e.target); setNote({ sellerTaxes: raw === "" ? null : Number(raw) }); }}
         style={{ ...fieldStyle, width: 128, textAlign: "right" }} />
       </span>
      )}
@@ -837,7 +846,7 @@ export default function SideNotesPanel({
       <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: T.textTertiary }}>
        $<input type="text" inputMode="numeric" aria-label="Dwelling coverage" placeholder="From the quote"
         value={coverage ? Math.round(coverage).toLocaleString("en-US") : ""}
-        onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, ""); setCoverage(raw === "" ? null : Number(raw)); }}
+        onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, ""); keepCaret(e.target); setCoverage(raw === "" ? null : Number(raw)); }}
         style={{ ...fieldStyle, width: 128, textAlign: "right" }} />
       </span>
      )}

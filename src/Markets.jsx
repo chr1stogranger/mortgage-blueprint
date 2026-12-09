@@ -11,6 +11,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import Icon from './Icon';
+import { liveComma, restoreCaret, groupDigits } from './lib/liveComma.js';
 import {
   fetchLiveMarkets,
   fetchPracticeComps,
@@ -656,9 +657,10 @@ export default function Markets({ T, isDesktop, FONT, onBackToBlueprint, appMode
                 {!sellMode ? (
                   <>
                     <input
-                      type="number"
-                      value={tradeAmount}
-                      onChange={(e) => setTradeAmount(e.target.value)}
+                      type="text"
+                      inputMode="decimal"
+                      value={groupDigits(tradeAmount)}
+                      onChange={(e) => { const r = liveComma(e); const bare = r.text.replace(/,/g, ''); if (!/^\d*\.?\d*$/.test(bare)) return; setTradeAmount(bare); restoreCaret(e.target, r.caret); }}
                       placeholder={`Amount ($${MIN_BET} – $${MAX_BET})`}
                       style={inputStyle}
                     />
@@ -1399,18 +1401,20 @@ export default function Markets({ T, isDesktop, FONT, onBackToBlueprint, appMode
                 style={{ ...inputStyle, flex: 1, minWidth: 100, padding: '8px 12px', fontSize: 12 }}
               />
               <input
-                type="number"
+                type="text"
+                inputMode="numeric"
                 className="mkt-filter-input"
-                value={ui.filters.minPrice || ''}
-                onChange={(e) => dispatch(setFilters({ minPrice: e.target.value ? Number(e.target.value) : null }))}
+                value={ui.filters.minPrice ? groupDigits(String(ui.filters.minPrice)) : ''}
+                onChange={(e) => { const r = liveComma(e); const digits = e.target.value.replace(/\D/g, ''); dispatch(setFilters({ minPrice: digits ? Number(digits) : null })); restoreCaret(e.target, r.caret); }}
                 placeholder="Min price"
                 style={{ ...inputStyle, flex: 1, minWidth: 80, padding: '8px 12px', fontSize: 12 }}
               />
               <input
-                type="number"
+                type="text"
+                inputMode="numeric"
                 className="mkt-filter-input"
-                value={ui.filters.maxPrice || ''}
-                onChange={(e) => dispatch(setFilters({ maxPrice: e.target.value ? Number(e.target.value) : null }))}
+                value={ui.filters.maxPrice ? groupDigits(String(ui.filters.maxPrice)) : ''}
+                onChange={(e) => { const r = liveComma(e); const digits = e.target.value.replace(/\D/g, ''); dispatch(setFilters({ maxPrice: digits ? Number(digits) : null })); restoreCaret(e.target, r.caret); }}
                 placeholder="Max price"
                 style={{ ...inputStyle, flex: 1, minWidth: 80, padding: '8px 12px', fontSize: 12 }}
               />

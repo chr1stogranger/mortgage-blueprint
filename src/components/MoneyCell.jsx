@@ -4,6 +4,7 @@
 // `onCommit(null)` when it is cleared and `allowBlank` is set.
 import React, { useState } from "react";
 import { FONT } from "../lib/fonts.js";
+import { groupDigits, liveComma, restoreCaret } from "../lib/liveComma.js";
 
 export default function MoneyCell({ T, value, onCommit, prefix, suffix, width = 96, decimals = 0, ariaLabel, disabled, placeholder, align = "right", allowBlank = false }) {
   const [edit, setEdit] = useState(null);
@@ -21,7 +22,7 @@ export default function MoneyCell({ T, value, onCommit, prefix, suffix, width = 
       {prefix && <span style={{ fontSize: 12.5, color: T.textTertiary, fontFamily: FONT }}>{prefix}</span>}
       <input aria-label={ariaLabel} type="text" inputMode="decimal" disabled={disabled} placeholder={placeholder}
         value={edit === null ? fmt(value) : edit}
-        onFocus={() => setEdit(blank ? "" : String(value))} onChange={(e) => setEdit(e.target.value)} onBlur={commit}
+        onFocus={() => setEdit(blank ? "" : groupDigits(String(value)))} onChange={(e) => { const r = liveComma(e); setEdit(r.text); restoreCaret(e.target, r.caret); }} onBlur={commit}
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
         style={{ width, background: "transparent", border: "none", outline: "none", color: T.text, fontSize: 13.5, fontWeight: 650, fontFamily: FONT, textAlign: align, fontVariantNumeric: "tabular-nums", padding: 0 }} />
       {suffix && <span style={{ fontSize: 11.5, color: T.textTertiary, fontFamily: FONT, whiteSpace: "nowrap" }}>{suffix}</span>}
