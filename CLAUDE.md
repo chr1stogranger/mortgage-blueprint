@@ -335,10 +335,11 @@
   `calc.homeReadyLimit`; never put it back as a column of the summary table. The
   summary has no Total Annual row (Chris 2026-12-03): the year's income is
   small type on the Total Monthly Income line, and annual debts are not shown
-  at all. Min, Max and both Delta lines carry their arithmetic in small gray
-  type beside the label ("$7,692 ÷ 50%", "$20,000 × 50%", `math` in
-  `QualifyContent.jsx`, Chris 2026-12-09): keep it subtle, never bold or
-  colored.
+  at all. Min, Max and both Delta lines carry their arithmetic in 10px gray
+  type, right-aligned and leading into the figure ("$20,000 × 50% = $10,000",
+  `math` in `QualifyContent.jsx`, Chris 2026-12-09; a phone puts it on a
+  right-aligned line under the figure): keep it subtle, never bold or colored,
+  never back beside the label.
 - **Two income lines, two different things (2026-12-02).** 80% of the median is
   HomeReady: 3% down without being a first-time buyer. The first-time buyer
   line is 100% of the median, 120% in a high-cost county (loan limit above the

@@ -184,25 +184,27 @@ function DebtToIncomeSummary({
     { l: { label: "Other Monthly Income",        value: otherTotal },        r: { label: isDesktop ? "Investment Real Estate Net" : "Invest. Real Estate Net", value: investmentReNet } },
   ];
 
-  // The arithmetic behind Min, Max and Delta, small and gray beside the label
-  // (Chris 2026-12-09: "I want the math to be there", subtle). Like the /yr
-  // figure on the total line, it drops under the label when the column is
-  // narrow. On a phone the column is too narrow for the math beside the
-  // figure (the Delta line pushed its figure off the card), so there it is a
-  // line of its own under the label and the figure. It only restates figures
-  // already in the table.
+  // The arithmetic behind Min, Max and Delta (Chris 2026-12-09: "I want the
+  // math to be there", subtle): 10px gray, right-aligned, leading into the
+  // figure it makes ("$20,000 × 50% =  $10,000"). If the column is too narrow
+  // for both on one line the figure drops under the math, still right-aligned.
+  // On a phone it never fits beside the figure (the Delta line pushed its
+  // figure off the card), so there it is a right-aligned line of its own under
+  // the figure. It only restates figures already in the table.
   const maxPctText = `${(maxDTI * 100).toFixed((maxDTI * 100) % 1 ? 2 : 0)}%`;
-  const mathStyle = { fontSize: 11, fontWeight: 500, letterSpacing: 0, textTransform: "none", color: T.textTertiary, whiteSpace: "nowrap" };
-  const math = (label, text) => isDesktop
-    ? { label: <><span>{label}</span><span style={{ ...mathStyle, display: "inline-block", marginLeft: 8 }}>{text}</span></> }
-    : { label, note: text };
+  const mathStyle = { fontSize: 10, fontWeight: 500, letterSpacing: 0, textTransform: "none", color: T.textTertiary, whiteSpace: "nowrap" };
+  const math = (label, text) => ({ label, note: text });
 
-  // A single label/value grid cell. `left` adds the vertical divider.
   const Cell = ({ label, value, note, left, style, labelStyle, valueStyle }) => (
-    <div style={{ ...rowStyle, boxSizing: "border-box", borderRight: left ? divider : "none", ...(note ? { flexWrap: "wrap" } : null), ...style }}>
+    <div style={{ ...rowStyle, boxSizing: "border-box", borderRight: left ? divider : "none", ...(note ? { columnGap: 10 } : null), ...(note && !isDesktop ? { flexWrap: "wrap" } : null), ...style }}>
       <span style={{ ...cellLabel, ...labelStyle }}>{label}</span>
-      <span style={{ ...cellValue, ...valueStyle }}>{value}</span>
-      {note ? <span style={{ ...mathStyle, flexBasis: "100%", marginTop: 2 }}>{note}</span> : null}
+      {note && isDesktop
+        ? <span style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "baseline", columnGap: 7, minWidth: 0 }}>
+            <span style={mathStyle}>{note} =</span>
+            <span style={{ ...cellValue, ...valueStyle }}>{value}</span>
+          </span>
+        : <span style={{ ...cellValue, ...valueStyle }}>{value}</span>}
+      {note && !isDesktop ? <span style={{ ...mathStyle, flexBasis: "100%", textAlign: "right", marginTop: 2 }}>= {note}</span> : null}
     </div>
   );
 
