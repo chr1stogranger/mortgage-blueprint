@@ -102,7 +102,35 @@ describe("matchClients", () => {
   });
 });
 
-import { journeyStep, JOURNEY, daysUntil, runwayItems, runwayLanes } from './pipelineView.js';
+import { journeyStep, JOURNEY, daysUntil, runwayItems, runwayLanes, runwaySpan, runwayTicks, readRunwayRange, writeRunwayRange } from './pipelineView.js';
+
+describe('runway range', () => {
+  const now = new Date('2026-12-09T15:00:00').getTime();
+  const book = [{ estClosing: '2026-12-22' }, { estClosing: '2026-12-29' }, { estClosing: '2027-06-01' }];
+  it('auto ends a week past the last closing inside 90 days', () => {
+    expect(runwaySpan('auto', book, now)).toBe(27);
+    expect(runwaySpan('auto', [{ estClosing: '2026-12-12' }], now)).toBe(21);
+    expect(runwaySpan('auto', [{ estClosing: '2027-02-20' }], now)).toBe(80);
+    expect(runwaySpan('auto', [], now)).toBe(30);
+  });
+  it('30 and 60 are fixed', () => {
+    expect(runwaySpan('30', book, now)).toBe(30);
+    expect(runwaySpan('60', book, now)).toBe(60);
+  });
+  it('ticks weekly on a short line, on the 1st and 15th on a long one', () => {
+    expect(runwayTicks(1000, 27, now).map((t) => t.label)).toEqual(['Dec 16', 'Dec 23', 'Dec 30']);
+    expect(runwayTicks(1000, 60, now).map((t) => t.label)).toEqual(['Dec 15', 'Jan 1', 'Jan 15', 'Feb 1']);
+    runwayTicks(1000, 27, now).forEach((t) => expect(t.x).toBeGreaterThan(84));
+  });
+  it('remembers the pick, auto when nothing is saved', () => {
+    const mem = {}; const store = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } };
+    expect(readRunwayRange(store)).toBe('auto');
+    writeRunwayRange('30', store);
+    expect(readRunwayRange(store)).toBe('30');
+    mem.bp_pipeline_runway = 'junk';
+    expect(readRunwayRange(store)).toBe('auto');
+  });
+});
 
 describe('journey bar', () => {
   it('places Arive statuses on one scale', () => {

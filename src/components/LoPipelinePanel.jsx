@@ -35,7 +35,7 @@ import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
 import { fetchMyPipeline, fetchMyFlyers } from "../api.js";
 import { clientStage, STAGES } from "../lib/clientStage.js";
-import { readPipelineSort, writePipelineSort, splitByRecent, flyerKind, filterFlyers, flyerLeadsLabel, matchClients, JOURNEY, journeyStep, daysUntil, runwayItems, runwayLanes } from "../lib/pipelineView.js";
+import { readPipelineSort, writePipelineSort, splitByRecent, flyerKind, filterFlyers, flyerLeadsLabel, matchClients, JOURNEY, journeyStep, daysUntil, runwayItems, runwayLanes, runwaySpan, runwayTicks, readRunwayRange, writeRunwayRange, RUNWAY_MAX } from "../lib/pipelineView.js";
 import { useWidth } from "../lib/useWidth.js";
 import { CountUp, useShown } from "./Motion.jsx";
 import PipelineImportModal from "./PipelineImportModal.jsx";
@@ -120,10 +120,11 @@ function daysOut(d) {
 }
 
 // The closing runway's geometry: how far it looks ahead, and its labels' size.
-const RUNWAY_DAYS = 60;
 const CHIP_W = 176;
-const CHIP_H = 44;
-const LANE_H = 56;
+const CHIP_H = 40;
+const LANE_H = 48;
+const STEM = 10;
+const RANGE_LABEL = { auto: "Auto", 30: "30 days", 60: "60 days" };
 
 function agoLabel(ts) {
   if (!ts) return "";
@@ -142,6 +143,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   const [fetchedAt, setFetchedAt] = useState(null);
   const [filter, setFilter] = useState("all"); // 'all' | 'live' | 'leads' | 'flyers'
   const [sort, setSort] = useState(() => readPipelineSort()); // 'stage' | 'recent'
+  const [runRange, setRunRange] = useState(() => readRunwayRange()); // 'auto' | '30' | '60'
   const [flyers, setFlyers] = useState([]);
   const [query, setQuery] = useState("");
   // Import-from-Arive (2026-07-18): the row currently in the import modal, and
@@ -258,28 +260,24 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   // wide screen). 0 = not measured yet, drawn wide.
   const layout = rootW && rootW < 700 ? "narrow" : rootW && rootW < 980 ? "mid" : "wide";
 
-  // The closing runway: live loans closing in the next 60 days. Shown over
-  // the whole book or the live filter, never over a search.
-  const runway = runwayItems(liveLoans, Date.now(), RUNWAY_DAYS);
-  const showRunway = Boolean(data) && !onFlyers && !q && (view === "all" || view === "live") && runway.length > 0;
+  // The closing runway: live loans closing soon. Shown over the whole book
+  // or the live filter, never over a search. How far it looks is the
+  // person's pick (Auto = a week past the last closing, 30 or 60 days).
+  const runNow = Date.now();
+  const runAhead = runwayItems(liveLoans, runNow, RUNWAY_MAX);
+  const runSpan = runwaySpan(runRange, liveLoans, runNow);
+  const runway = runAhead.filter((r) => r.days <= runSpan);
+  const runEnd = new Date(runNow + runSpan * 86400000).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const showRunway = Boolean(data) && !onFlyers && !q && (view === "all" || view === "live") && runAhead.length > 0;
   const runW = layout === "narrow" ? 0 : Math.max(0, rootW - 300 - 52);
   const runList = runW < 420;
-  const placed = runList ? [] : runwayLanes(runway, runW, CHIP_W, RUNWAY_DAYS);
+  const placed = runList ? [] : runwayLanes(runway, runW, CHIP_W, runSpan);
   const lanesUsed = new Set(placed.map((p) => p.lane));
   const upLevels = lanesUsed.has(2) ? 2 : lanesUsed.has(0) ? 1 : 0;
   const downLevels = lanesUsed.has(3) ? 2 : lanesUsed.has(1) ? 1 : 0;
-  const axisY = upLevels ? upLevels * LANE_H + 14 : 16;
-  const runH = axisY + 14 + downLevels * LANE_H + 26;
-  const runTicks = [];
-  if (!runList) {
-    for (let d = 1; d <= RUNWAY_DAYS; d++) {
-      const dt = new Date(Date.now() + d * 86400000);
-      const x = 6 + (d / RUNWAY_DAYS) * (runW - 12);
-      if ((dt.getDate() === 1 || dt.getDate() === 15) && x > 84 && x < runW - 24) {
-        runTicks.push({ x, label: dt.toLocaleDateString("en-US", { month: "short", day: "numeric" }) });
-      }
-    }
-  }
+  const axisY = upLevels ? upLevels * LANE_H + STEM : 14;
+  const runH = axisY + Math.max(12, downLevels * LANE_H + STEM) + 22;
+  const runTicks = runList ? [] : runwayTicks(runW, runSpan, runNow);
 
   const microLabel = {
     fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: 1.2,
@@ -323,7 +321,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
         marginTop: 8, fontFamily: font,
         "--pl-card": T.card, "--pl-ink": T.text, "--pl-t2": T.textSecondary, "--pl-t3": T.textTertiary,
         "--pl-sep": T.separator, "--pl-border": T.cardBorder, "--pl-acc": T.accent, "--pl-orange": T.orange,
-        "--pl-shadow": T.cardShadow || "none",
+        "--pl-shadow": T.cardShadow || "none", "--pl-pill": T.pillBg || T.inputBg || "rgba(127,127,127,0.12)",
       }}
     >
       {/* Header: title + refresh pill + updated caption */}
@@ -561,13 +559,25 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
             <div className="bp-pl-bigsub">{liveCount} live {liveCount === 1 ? "loan" : "loans"}</div>
             <div className="bp-pl-next">
               Next to close
-              <b>{runway[0].loan.borrower || "—"} · {fmtDate(runway[0].loan.estClosing)}</b>
-              {daysOut(runway[0].days)} · {shortStatus(runway[0].loan.status)}
+              <b>{runAhead[0].loan.borrower || "—"} · {fmtDate(runAhead[0].loan.estClosing)}</b>
+              {daysOut(runAhead[0].days)} · {shortStatus(runAhead[0].loan.status)}
             </div>
           </div>
           <div className="bp-pl-run">
-            <div className="bp-pl-run-h"><b>Closing runway</b><span>{runway.length} closing · next {RUNWAY_DAYS} days</span></div>
-            {runList ? (
+            <div className="bp-pl-run-h">
+              <b>Closing runway</b>
+              <span>{runway.length} closing · {runRange === "auto" ? `through ${runEnd}` : `next ${runSpan} days`}</span>
+              <div className="bp-pl-range" role="group" aria-label="How far the runway looks ahead">
+                {["auto", "30", "60"].map((r) => (
+                  <button key={r} type="button" className={runRange === r ? "on" : ""} aria-pressed={runRange === r}
+                    title={r === "auto" ? "A week past the last closing" : `The next ${r} days`}
+                    onClick={() => { setRunRange(r); writeRunwayRange(r); }}>{RANGE_LABEL[r]}</button>
+                ))}
+              </div>
+            </div>
+            {runway.length === 0 ? (
+              <div className="bp-pl-run-none">Nothing closes in the next {runSpan} days. Next is {runAhead[0].loan.borrower || "a file"} on {fmtDate(runAhead[0].loan.estClosing)}.</div>
+            ) : runList ? (
               <div className="bp-pl-rl">
                 {runway.map(({ loan, days }) => {
                   const sc = statusColor(loan.status, T);
@@ -595,7 +605,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
                   const tip = `${loan.borrower || ""} · closes ${fmtDate(loan.estClosing)} · ${daysOut(days)}`;
                   const up = lane === 0 || lane === 2;
                   const far = lane >= 2 ? 1 : 0;
-                  const stem = 14 + far * LANE_H;
+                  const stem = STEM + far * LANE_H;
                   const Tag = open ? "button" : "div";
                   return (
                     <React.Fragment key={loan.id}>

@@ -110,6 +110,52 @@ export function runwayItems(loans, now = Date.now(), span = 60) {
 }
 
 /**
+ * How far the closing runway looks ahead. "auto" ends a week past the last
+ * closing (looking up to RUNWAY_MAX days out, never under three weeks), so
+ * a book that closes this month is not squeezed into the left of a 60-day line.
+ */
+export const RUNWAY_KEY = "bp_pipeline_runway";
+export const RUNWAY_RANGES = ["auto", "30", "60"];
+export const RUNWAY_MAX = 90;
+
+export function readRunwayRange(storage) {
+  try {
+    const v = (storage || globalThis.localStorage)?.getItem(RUNWAY_KEY);
+    return RUNWAY_RANGES.includes(v) ? v : "auto";
+  } catch { return "auto"; }
+}
+
+export function writeRunwayRange(range, storage) {
+  try { (storage || globalThis.localStorage)?.setItem(RUNWAY_KEY, range); } catch { /* ignore */ }
+}
+
+/** Days the line covers for a range pick. */
+export function runwaySpan(range, loans, now = Date.now()) {
+  if (range === "30") return 30;
+  if (range === "60") return 60;
+  const items = runwayItems(loans, now, RUNWAY_MAX);
+  if (!items.length) return 30;
+  return Math.max(21, items[items.length - 1].days + 7);
+}
+
+/**
+ * The dated guides on a line `width` px long: weekly on a short line, the
+ * 1st and 15th on a long one. None close enough to Today or the right edge
+ * to collide with them.
+ */
+export function runwayTicks(width, span, now = Date.now()) {
+  const out = [];
+  const weekly = span <= 45;
+  for (let d = 1; d <= span; d++) {
+    const dt = new Date(now + d * 86400000);
+    const hit = weekly ? d % 7 === 0 : dt.getDate() === 1 || dt.getDate() === 15;
+    const x = 6 + (d / span) * (width - 12);
+    if (hit && x > 84 && x < width - 24) out.push({ x, label: dt.toLocaleDateString("en-US", { month: "short", day: "numeric" }) });
+  }
+  return out;
+}
+
+/**
  * Where each runway item sits on a line `width` px long. `x` is its dot,
  * `left` its label's left edge (kept inside the line), `lane` which row the
  * label takes: 0 above, 1 below, 2 further above, 3 further below. A label
