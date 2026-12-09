@@ -21,6 +21,17 @@
 //                                   standard deduction and $750K limit)
 //   gainTaxFor(gain)                tax on investment gains at the end
 //
+// Selling investments for the down payment (Chris 2026-12-09): when the cash
+// comes from stock, the sale itself is taxed. `stockSale` works out how much
+// has to be sold to net a down payment after that tax. The caller hands in
+//   saleTaxFor(gain, longTerm)      { fed, niit, state, total } on a gain
+//                                   realized today (short-term gains are
+//                                   ordinary income)
+// In the comparison both paths start with the same holdings: the larger down
+// payment sells more of them, the smaller one keeps the difference invested
+// with its old cost basis, so the tax on that gain is put off to the end of
+// the timeframe, never skipped.
+//
 // PMI comes off on the lender's own rules (lib/miRemoval.js says the same in
 // words): on its own at 78% of the original value; on a new value, 75% after
 // two years and 80% after five.
@@ -35,7 +46,10 @@ export const DOWN_OPT_DEFAULTS = Object.freeze({
   years: 10,      // timeframe
   alt: null,      // the down payment compared with the Blueprint's own
   rates: {},      // a typed rate for a down payment, keyed by its percent
-});
+  stock: Object.freeze({ on: false, value: null, basis: null, term: "long" }),
+});                // stock: the down payment comes from selling investments.
+                   // value = what they are worth today, basis = what was paid,
+                   // both blank until typed; term = held over a year or not.
 
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const round2 = (v) => Math.round(num(v) * 100) / 100;
@@ -53,7 +67,54 @@ export function normalizeDownOpt(v) {
       if (val > 0 && val < 25) rates[key] = Math.round(val * 1000) / 1000;
     }
   }
-  return { on: !!s.on, ret, years, alt, rates };
+  return { on: !!s.on, ret, years, alt, rates, stock: normalizeStock(s.stock) };
+}
+
+function normalizeStock(v) {
+  const s = v && typeof v === "object" ? v : {};
+  const amt = (x) => (x === null || x === undefined || x === "" || !(num(x) >= 0) ? null : Math.round(num(x)));
+  const value = amt(s.value);
+  return { on: !!s.on, value: value > 0 ? value : null, basis: amt(s.basis), term: s.term === "short" ? "short" : "long" };
+}
+
+/**
+ * What has to be sold to put `need` dollars down, after the tax on the sale.
+ * The shares sold carry the holding's average cost basis. Returns null with
+ * nothing to sell. Otherwise { need, sell, gain, basis, tax, parts, net, cash,
+ * covered, share, rateOnGain, rateOnSale }: `cash` is what the holdings do not
+ * cover, `share` the part of every dollar sold that is gain, `parts` the
+ * tax split { fed, niit, state } when the caller's function gives one.
+ */
+export function stockSale({ need, value, basis, taxFor = null }) {
+  const N = Math.max(0, num(need)), V = Math.max(0, num(value));
+  if (!(V > 0)) return null;
+  const share = Math.max(0, Math.min(1, 1 - Math.max(0, num(basis)) / V));
+  const partsOf = (sell) => {
+    const g = sell * share;
+    const r = taxFor && g > 0 ? taxFor(g) : 0;
+    const total = Math.max(0, Math.min(g, num(r && typeof r === "object" ? r.total : r)));
+    return { total, parts: r && typeof r === "object" ? { fed: num(r.fed), niit: num(r.niit), state: num(r.state) } : null };
+  };
+  const netOf = (sell) => sell - partsOf(sell).total;
+  let sell = V;
+  if (netOf(V) > N) {
+    let a = Math.min(N, V), b = V;
+    for (let k = 0; k < 60; k++) { const mid = (a + b) / 2; if (netOf(mid) >= N) b = mid; else a = mid; }
+    sell = b;
+  }
+  const { total: tax, parts } = partsOf(sell);
+  const gain = sell * share, net = sell - tax;
+  return {
+    need: N, sell, gain, basis: sell - gain, tax, parts, net, cash: Math.max(0, N - net), covered: net >= N - 0.5, share,
+    rateOnGain: gain > 0 ? tax / gain : 0, rateOnSale: sell > 0 ? tax / sell : 0,
+  };
+}
+
+/** What the smaller down payment keeps invested when both are funded from the
+ *  same holdings: the stock not sold (at its old basis) plus any cash not used. */
+export function stockKept(saleLo, saleHi) {
+  const stock = Math.max(0, saleHi.sell - saleLo.sell), cash = Math.max(0, saleHi.cash - saleLo.cash);
+  return { value: stock + cash, basis: stock * (1 - saleHi.share) + cash, stock, cash, taxNow: Math.max(0, saleHi.tax - saleLo.tax) };
 }
 
 /** Where the comparison makes sense: a purchase on a plain conventional loan. */
@@ -139,13 +200,15 @@ export const downValueAt = (path, year) => path.price * Math.pow(1 + path.apprec
  * side is { bal, equity, invest (after tax), net } and gap = lo.net - hi.net
  * (positive: keeping the money invested is ahead).
  */
-export function downCompare(lo, hi, { ret = 0, gainTaxFor = null, until = null } = {}) {
+export function downCompare(lo, hi, { ret = 0, gainTaxFor = null, until = null, kept = null } = {}) {
   const full = Math.min(lo.months, hi.months);
   const n = until ? Math.min(full, Math.round(until) * 12) : full;
   const top = Math.max(lo.down, hi.down);
   const g = num(ret) / 1200;
   const tax = (gain) => (gainTaxFor && gain > 0 ? Math.max(0, Math.min(gain, num(gainTaxFor(gain)))) : 0);
   let sa = top - lo.down, sb = top - hi.down, ca = sa, cb = sb;
+  // Funded from stock: the smaller down payment keeps the unsold shares, gain and all.
+  if (kept) { sa = num(kept.value); ca = num(kept.basis); }
   const rows = [];
   for (let m = 0; m < n; m++) {
     const budget = Math.max(lo.cost[m], hi.cost[m]);
@@ -170,9 +233,9 @@ export function downCompare(lo, hi, { ret = 0, gainTaxFor = null, until = null }
  * { ret, kind }: "value" with the percent, "any" when keeping the money
  * invested wins at any return from 0% up, "none" when it loses even at 30%.
  */
-export function downBreakeven(lo, hi, years, { gainTaxFor = null } = {}) {
+export function downBreakeven(lo, hi, years, { gainTaxFor = null, kept = null } = {}) {
   const N = Math.max(1, Math.min(Math.floor(Math.min(lo.months, hi.months) / 12), Math.round(num(years)) || 1));
-  const gapAt = (r) => downCompare(lo, hi, { ret: r, gainTaxFor, until: N })[N - 1].gap;
+  const gapAt = (r) => downCompare(lo, hi, { ret: r, gainTaxFor, until: N, kept })[N - 1].gap;
   let a = 0, b = 30;
   if (gapAt(a) >= 0) return { ret: 0, kind: "any" };
   if (gapAt(b) < 0) return { ret: 30, kind: "none" };
@@ -201,8 +264,9 @@ export function downCrossover(rows) {
  * `withPmi` is while PMI is on, `afterPmi` once it is off (the same figure
  * when there is no PMI to save).
  */
-export function extraDownEarns(lo, hi) {
-  const extra = hi.down - lo.down;
+export function extraDownEarns(lo, hi, kept = null) {
+  // Funded from stock, the extra down payment costs the shares sold for it.
+  const extra = kept ? num(kept.value) : hi.down - lo.down;
   if (!(extra > 0)) return null;
   const interest = lo.interestYr[0] - hi.interestYr[0];
   const taxLost = lo.taxYr[0] - hi.taxYr[0];
@@ -247,7 +311,7 @@ export function breakevenText(be) {
  */
 export function downOptView({
   price, basePct, rate, termYears = 30, downOpt, appreciation = 0,
-  pmiRateFor = null, taxFor = null, gainTaxFor = null,
+  pmiRateFor = null, taxFor = null, gainTaxFor = null, saleTaxFor = null,
   income = 0, baseDti = null, maxDti = null, confLimit = 0, highBalLimit = 0, interestLimit = 750000, minDown = 0,
 }) {
   const P = num(price), base = round2(basePct);
@@ -263,15 +327,21 @@ export function downOptView({
   const alt = o.alt !== null && o.alt !== base && pcts.includes(o.alt) ? o.alt : defaultAlt(base, pcts);
   const category = (loan) => (highBalLimit > 0 && loan > highBalLimit ? "Jumbo" : confLimit > 0 && loan > confLimit ? "High balance" : "Conforming");
   const pair = (pct) => (pct < base ? [paths.get(pct), basePath] : [basePath, paths.get(pct)]);
+  // Selling investments: one sale per down payment, off the same holdings.
+  const st = o.stock;
+  const stockReady = st.on && st.value > 0 && st.basis !== null && !!saleTaxFor;
+  const sales = stockReady ? new Map(pcts.map((pct) => [pct, stockSale({ need: paths.get(pct).down, value: st.value, basis: st.basis, taxFor: (g) => saleTaxFor(g, st.term !== "short") })])) : null;
+  const keptOf = (lo, hi) => (sales ? stockKept(sales.get(lo.downPct), sales.get(hi.downPct)) : null);
 
   const options = pcts.map((pct) => {
     const p = paths.get(pct), isBase = pct === base;
     let be = null, gap = null;
     if (!isBase) {
       const [lo, hi] = pair(pct);
-      be = downBreakeven(lo, hi, years, { gainTaxFor });
+      const kept = keptOf(lo, hi);
+      be = downBreakeven(lo, hi, years, { gainTaxFor, kept });
       if (o.ret !== null) {
-        const g = downCompare(lo, hi, { ret: o.ret, gainTaxFor, until: years })[years - 1].gap;
+        const g = downCompare(lo, hi, { ret: o.ret, gainTaxFor, until: years, kept })[years - 1].gap;
         gap = pct < base ? g : -g;
       }
     }
@@ -280,19 +350,26 @@ export function downOptView({
     const cat = category(p.loan);
     return {
       pct, isBase, isAlt: pct === alt, path: p, typedRate: !isBase && o.rates[pct] > 0,
-      keep: basePath.down - p.down, be, gap,
+      keep: basePath.down - p.down, be, gap, sale: sales ? sales.get(pct) : null,
       dti, dtiOver: dti !== null && maxDti > 0 && dti > maxDti + 1e-9,
       category: cat, categoryChanged: cat !== category(basePath.loan),
     };
   });
 
-  if (alt === null) return { options, base, alt, years, maxYears, ret: o.ret, lo: null, hi: null };
+  const stockOf = (lo, hi) => ({
+    on: st.on, ready: stockReady, value: st.value, basis: st.basis, term: st.term,
+    needs: !st.on ? null : !saleTaxFor ? "income" : !(st.value > 0) ? "value" : st.basis === null ? "basis" : null,
+    base: sales ? sales.get(base) : null, lo: sales && lo ? sales.get(lo.downPct) : null, hi: sales && hi ? sales.get(hi.downPct) : null,
+    kept: lo && hi ? keptOf(lo, hi) : null,
+  });
+  if (alt === null) return { options, base, alt, years, maxYears, ret: o.ret, lo: null, hi: null, stock: stockOf(null, null) };
   const [lo, hi] = pair(alt);
   const be = options.find((x) => x.pct === alt).be;
-  const rows = o.ret !== null ? downCompare(lo, hi, { ret: o.ret, gainTaxFor }) : null;
+  const kept = keptOf(lo, hi);
+  const rows = o.ret !== null ? downCompare(lo, hi, { ret: o.ret, gainTaxFor, kept }) : null;
   return {
-    options, base, alt, years, maxYears, ret: o.ret, lo, hi, be,
-    earns: extraDownEarns(lo, hi), share: deductibleShare(lo, hi, interestLimit),
+    options, base, alt, years, maxYears, ret: o.ret, lo, hi, be, stock: stockOf(lo, hi),
+    earns: extraDownEarns(lo, hi, kept), share: deductibleShare(lo, hi, interestLimit),
     rows, at: rows ? rows[years - 1] : null, cross: rows ? downCrossover(rows) : null,
   };
 }

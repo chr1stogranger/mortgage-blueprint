@@ -8713,6 +8713,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // tax on an investment gain stacked on this income.
   const taxSavingsFor = ({ loan: l, interest, rate: r }) => computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan: l, rate: r || rate, schedAShare: personalUseShare, yearOneInterest: interest, current: currentHome }).totalTaxSavings;
   const gainTaxFor = (gain) => longTermGainFedTax(gain, yearlyInc, married) + gainNIIT(gain, yearlyInc, married) + stateGainTax(gain, yearlyInc, taxState, married, { longTerm: true });
+  // The tax on selling investments today, split out (Down Payment Optimizer:
+  // the down payment funded from stock). A short-term gain is ordinary income.
+  const saleTaxFor = (gain, longTerm = true) => {
+   const fed = longTerm ? longTermGainFedTax(gain, yearlyInc, married) : shortTermGainFedTax(gain, yearlyInc, married);
+   const niit = gainNIIT(gain, yearlyInc, married);
+   const state = stateGainTax(gain, yearlyInc, taxState, married, { longTerm });
+   return { fed, niit, state, total: fed + niit + state };
+  };
   const monthlyTaxSavings = totalTaxSavings / 12;
   // ── Refinance: the current loan against the new one (Chris 2026-12-06) ──
   // A second run of the same engine, for the refinance's Tax Savings section
@@ -9054,7 +9062,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ? calcTempBuydown(loan, rate, term, buydownType)
    : null;
   return {
-   taxSavingsFor, gainTaxFor,
+   taxSavingsFor, gainTaxFor, saleTaxFor,
    dp, baseLoan, loan, fhaUp, vaFundingFee, autoVAFF, vaFFRate, usdaFee, ltv, pi, ins, yearlyTax, monthlyTax, pmiRate, autoPmiRate, pmiCardRate, monthlyPMI, monthlyMIP, fhaMipRate, usdaMI, monthlyMI,
    taxRate, autoTaxRate, taxableValue, baseTax, yearlyFixedAssess, effectiveTaxRate, exemption,
    housingPayment, displayPayment: finalDisplayPayment, escrowAmount, purchEscTax, purchEscIns, monthlyIncome, employmentMonthlyIncome: totalIncomeFromEntries, incomeRows, qualifyingIncome, reoPositiveIncome, reoNegativeDebt, reoPrimaryDebt, reoInvestmentNet, annualIncome, totalAssetValue: totalAssetValueAll, totalForClosing: totalForClosingAll, totalReserves, saleProceedsAsset, saleAfterOk, sellsAfterClosing, afterSale: afterSaleView,
@@ -9831,7 +9839,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    : (l) => (Math.abs(l - calc.ltv) < 0.0005 ? (calc.pmiRate || 0) : (chart(l) || (calc.pmiCardRate ? calc.pmiCardRate(l) : getPMIRate(l, creditScore))));
   return downOptView({
    price: salesPrice, basePct: downPct, rate, termYears: term, downOpt, appreciation: appreciationRate,
-   pmiRateFor, taxFor: calc.yearlyInc > 0 ? calc.taxSavingsFor : null, gainTaxFor: calc.gainTaxFor,
+   pmiRateFor, taxFor: calc.yearlyInc > 0 ? calc.taxSavingsFor : null, gainTaxFor: calc.gainTaxFor, saleTaxFor: calc.yearlyInc > 0 ? calc.saleTaxFor : null,
    income: calc.qualifyingIncome, baseDti: calc.yourDTI, maxDti: calc.maxDTI,
    confLimit: calc.confLimit, highBalLimit: calc.highBalLimit, interestLimit: calc.mortIntDeductLimit || 750000,
   });
@@ -10313,7 +10321,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const renderDownOptSection = () => (
   <DownPaymentOptimizer T={T} fmt={fmt} view={dpoView} downOpt={downOpt} setDownOpt={setDownOpt}
    appreciationRate={appreciationRate} setAppreciationRate={setAppreciationRate}
-   applyDown={applyDownOpt} readOnly={roEnforced} Note={Note} noIncome={!(calc.yearlyInc > 0)} interestLimit={calc.mortIntDeductLimit || 750000}
+   applyDown={applyDownOpt} readOnly={roEnforced} Note={Note} noIncome={!(calc.yearlyInc > 0)} taxState={taxState} interestLimit={calc.mortIntDeductLimit || 750000}
    unavailable={downOptOk ? (salesPrice > 0 ? null : "Add a purchase price to compare down payments.") : `The comparison works on a conventional or jumbo purchase with one loan. This Blueprint is ${loanType}${calc.heloc?.split ? " with a HELOC" : ""}.`} />
  );
  const renderRefi3Section = () => (<>

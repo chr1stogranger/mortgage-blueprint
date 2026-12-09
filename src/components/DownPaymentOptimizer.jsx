@@ -50,6 +50,26 @@ function PctBox({ value, onCommit, disabled, label, placeholder = "" }) {
   );
 }
 
+/** A dollar box that commits when left. Blank stays blank. */
+function AmtBox({ value, onCommit, disabled, label }) {
+  const [draft, setDraft] = useState(null);
+  const shown = draft !== null ? draft : value === null || value === undefined ? "" : Number(value).toLocaleString("en-US");
+  const commit = () => {
+    if (draft === null) return;
+    const n = parseFloat(draft.replace(/,/g, ""));
+    onCommit(draft.trim() === "" || !Number.isFinite(n) ? null : n);
+    setDraft(null);
+  };
+  return (
+    <span className="bp-dpo-box amt">
+      <i>$</i>
+      <input type="text" inputMode="decimal" aria-label={label} disabled={disabled} value={shown}
+        onChange={(e) => setDraft(e.target.value.replace(/[^0-9.,]/g, ""))} onBlur={commit}
+        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+    </span>
+  );
+}
+
 function Chart({ T, rows, years, cross, pmiOffMonth, maxYears }) {
   const W = 660, H = 270, P = { l: 58, r: 14, t: 18, b: 30 };
   const gaps = rows.map((r) => r.gap);
@@ -105,7 +125,7 @@ function Chart({ T, rows, years, cross, pmiOffMonth, maxYears }) {
 
 export default function DownPaymentOptimizer({
   T, fmt, view, downOpt, setDownOpt, appreciationRate, setAppreciationRate,
-  applyDown, readOnly = false, Note, noIncome = false, unavailable = null, interestLimit = 750000,
+  applyDown, readOnly = false, Note, noIncome = false, unavailable = null, interestLimit = 750000, taxState = "",
 }) {
   const [ref, width] = useWidth();
   const wide = width >= 760, mid = width >= 560;
@@ -124,7 +144,9 @@ export default function DownPaymentOptimizer({
     );
   }
 
-  const { lo, hi, be, earns, years, maxYears, ret, rows, at, cross, share, options, base } = view;
+  const { lo, hi, be, earns, years, maxYears, ret, rows, at, cross, share, options, base, stock } = view;
+  const sold = !!(stock && stock.ready);
+  const kept = sold ? <>{money(earns.extra)} of investments unsold</> : <>{money(earns.extra)} in your pocket</>;
   const loPct = lo.downPct, hiPct = hi.downPct;
   const hasRet = ret !== null && !!at;
   const loAhead = hasRet && at.gap > 0;
@@ -135,10 +157,10 @@ export default function DownPaymentOptimizer({
   const baseRate = (options.find((o) => o.isBase) || {}).path?.rate;
 
   const beSentence = be.kind === "any"
-    ? <>Putting {pctTxt(loPct)} down instead of {pctTxt(hiPct)} keeps <b>{money(earns.extra)}</b> in your pocket, and over {years} years it comes out ahead even if that money earns nothing.</>
+    ? <>Putting {pctTxt(loPct)} down instead of {pctTxt(hiPct)} keeps <b>{kept}</b>, and over {years} years it comes out ahead even if that money earns nothing.</>
     : be.kind === "none"
-      ? <>Putting {pctTxt(loPct)} down instead of {pctTxt(hiPct)} keeps <b>{money(earns.extra)}</b> in your pocket, but over {years} years no market return up to 30% a year makes up what it costs.</>
-      : <>Putting {pctTxt(loPct)} down instead of {pctTxt(hiPct)} keeps <b>{money(earns.extra)}</b> in your pocket. Invested, it has to average more than <b>{beTxt}</b> a year for {years} years to come out ahead.</>;
+      ? <>Putting {pctTxt(loPct)} down instead of {pctTxt(hiPct)} keeps <b>{kept}</b>, but over {years} years no market return up to 30% a year makes up what it costs.</>
+      : <>Putting {pctTxt(loPct)} down instead of {pctTxt(hiPct)} keeps <b>{kept}</b>. Invested, it has to average more than <b>{beTxt}</b> a year for {years} years to come out ahead.</>;
 
   const earnsTxt = earns.hasPmi ? <>earns <b>{one(earns.withPmi)}</b> a year while PMI is on, <b>{one(earns.afterPmi)}</b> after</> : <>earns <b>{one(earns.afterPmi)}</b> a year</>;
 
@@ -169,6 +191,71 @@ export default function DownPaymentOptimizer({
     );
   };
 
+  // Where the down payment comes from: cash, or investments that have to be
+  // sold (and taxed) to raise it. Every figure is lib/downPayment.js's.
+  const setStock = (patch) => set({ stock: { ...(downOpt?.stock || {}), ...patch } });
+  const stockCard = () => {
+    const st = stock || {}, sale = st.base, basePath = (options.find((o) => o.isBase) || {}).path;
+    const long = st.term !== "short";
+    const whole = st.value > 0 && st.basis !== null ? Math.max(0, st.value - st.basis) : null;
+    const rate = (v) => `${(v * 100).toFixed(1)}%`;
+    const other = sale && st.lo && st.hi ? (st.lo === sale ? st.hi : st.lo) : null;
+    const otherPct = other ? (other === st.lo ? loPct : hiPct) : null;
+    return (
+      <TabCard T={T} title="Where the down payment comes from" figure={sale ? money(sale.tax) : undefined} sub={sale ? "tax to sell" : undefined}
+        style={{ background: T.card, borderRadius: 14, padding: "14px 16px", marginTop: 22, marginBottom: 18 }}>
+        <div className="bp-dpo-row">
+          <span className="bp-dpo-pills">
+            <button type="button" disabled={readOnly} className={`bp-dpo-pill${!st.on ? " on" : ""}`} aria-pressed={!st.on} onClick={() => setStock({ on: false })}>Cash on hand</button>
+            <button type="button" disabled={readOnly} className={`bp-dpo-pill${st.on ? " on" : ""}`} aria-pressed={!!st.on} onClick={() => setStock({ on: true })}>Selling investments</button>
+          </span>
+          {!st.on && <span className="bp-dpo-hint">Selling stock to fund it? The sale is taxed, and that changes the answer.</span>}
+        </div>
+        {st.on && (
+          <div className="bp-dpo-sell">
+            <div className="bp-dpo-sellin">
+              <label><span className="bp-dpo-over">Worth today</span><AmtBox label="What the investments are worth today" value={st.value} disabled={readOnly} onCommit={(n) => setStock({ value: n })} /></label>
+              <label><span className="bp-dpo-over">What was paid (cost basis)</span><AmtBox label="Cost basis of the investments" value={st.basis} disabled={readOnly} onCommit={(n) => setStock({ basis: n })} /></label>
+              <label><span className="bp-dpo-over">Held</span>
+                <span className="bp-dpo-pills">
+                  <button type="button" disabled={readOnly} className={`bp-dpo-pill${long ? " on" : ""}`} aria-pressed={long} onClick={() => setStock({ term: "long" })}>Over a year</button>
+                  <button type="button" disabled={readOnly} className={`bp-dpo-pill${!long ? " on" : ""}`} aria-pressed={!long} onClick={() => setStock({ term: "short" })}>A year or less</button>
+                </span>
+              </label>
+              {whole !== null && <p className="bp-dpo-foot">{whole > 0 ? <>Gain in the holdings: <b>{money(whole)}</b>, {Math.round((whole / st.value) * 100)} cents of every dollar sold. {long ? "Long-term: taxed at capital gains rates." : "Short-term: taxed as ordinary income."}</> : <>No gain in the holdings, so selling them is not taxed.</>}</p>}
+            </div>
+            <div className="bp-dpo-sellout">
+              {sale ? (<>
+                <div className="bp-dpo-over">To put {money(basePath.down)} down ({pctTxt(base)})</div>
+                <dl className="bp-dpo-dl">
+                  <dt>Investments to sell</dt><dd>{money(sale.sell)}</dd>
+                  <dt>Gain in that sale</dt><dd>{money(sale.gain)}</dd>
+                  {sale.parts && (<>
+                    <dt>Federal, {long ? "long-term rates" : "as ordinary income"}</dt><dd>{money(sale.parts.fed)}</dd>
+                    {sale.parts.niit > 0.5 && (<><dt>Net investment income tax, 3.8%</dt><dd>{money(sale.parts.niit)}</dd></>)}
+                    <dt>{taxState || "State"}</dt><dd>{sale.parts.state > 0.5 ? money(sale.parts.state) : "None"}</dd>
+                  </>)}
+                  <dt className="tot">Tax to sell</dt><dd className="tot">{money(sale.tax)}</dd>
+                  <dt>Effective rate on the gain</dt><dd>{sale.gain > 0 ? rate(sale.rateOnGain) : "--"}</dd>
+                  <dt>Tax as a share of what is sold</dt><dd>{rate(sale.rateOnSale)}</dd>
+                </dl>
+                {other && otherPct !== null && Math.abs(other.tax - sale.tax) > 0.5 && (
+                  <p className="bp-dpo-foot">At {pctTxt(otherPct)} down the sale is {money(other.sell)} with {money(other.tax)} of tax: {other.tax < sale.tax ? <>{money(sale.tax - other.tax)} less tax today, and {money(st.kept.stock)} of investments stay unsold.</> : <>{money(other.tax - sale.tax)} more tax today, and {money(st.kept.stock)} more of the investments are sold.</>}</p>
+                )}
+              </>) : (
+                <div className="bp-dpo-empty">{st.needs === "income" ? "The tax on a gain depends on the bracket it lands in. Add income to work it out." : st.needs === "value" ? "Type what the investments are worth today." : "Type what was paid for them. The tax is on the gain: the value less the cost basis."}</div>
+              )}
+            </div>
+          </div>
+        )}
+        {sale && !sale.covered && <Note label="Stock sale · falls short" color={T.orange} fact={{ value: money(sale.cash), label: "from cash" }}>Selling all of it nets {money(sale.net)} after tax, short of the {money(basePath.down)} down payment. The rest is counted as cash.</Note>}
+        {sale && !long && sale.gain > 0 && <Note label="Stock sale · short-term" color={T.orange}>Held a year or less, the gain is taxed as ordinary income. Shares that pass the one-year mark before they are sold get the lower long-term rates.</Note>}
+        {st.on && st.needs === "income" && <Note label="Stock sale · needs income" color={T.orange}>Add income to work out the tax on the sale. Until then the comparison treats the down payment as cash.</Note>}
+        {sale && <p className="bp-dpo-foot">The shares sold carry the holdings' average cost basis, and the gain is stacked on top of this Blueprint's income for the year. The comparison below starts both paths with the same investments: the smaller down payment sells less, keeps the rest invested with its gain, and pays the tax on it at the end of the timeframe at long-term rates. An estimate, not tax advice: confirm with a CPA.</p>}
+      </TabCard>
+    );
+  };
+
   const scalePos = (v) => Math.max(0, Math.min(100, (v / 14) * 100));
   const gaps = options.map((o) => Math.abs(o.gap || 0));
   const gapMax = Math.max(1, ...gaps);
@@ -193,6 +280,8 @@ export default function DownPaymentOptimizer({
           <input type="range" min="1" max={maxYears} value={years} disabled={readOnly} aria-label="Timeframe in years" onChange={(e) => set({ years: Number(e.target.value) })} />
         </label>
       </div>
+
+      {stockCard()}
 
       {/* The answer */}
       <div className="bp-dpo-band" style={{ ...T.band, background: blueFill(T, T.band.background) }}>
@@ -289,6 +378,7 @@ export default function DownPaymentOptimizer({
                     {o.dtiOver && <span className="bp-dpo-tag warn">DTI {Math.round(o.dti * 100)}%</span>}
                     {o.categoryChanged && <span className="bp-dpo-tag warn">{o.category}</span>}
                     <small>{money(p.down)} down · {money(p.loan)} loan</small>
+                    {o.sale && <small>Sell {money(o.sale.sell)} · {money(o.sale.tax)} tax</small>}
                   </td>
                   {mid && <td>{o.isBase ? "--" : `${o.keep > 0 ? "+" : "-"}${money(o.keep)}`}<small>{o.isBase ? "" : o.keep > 0 ? "stays invested" : "more into the home"}</small></td>}
                   <td>

@@ -1111,6 +1111,18 @@ html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { displa
 .bp-dpo-box input::placeholder { color: var(--dpo-ink3); font-weight: 500; }
 .bp-dpo-box i { font-style: normal; font-size: 12px; color: var(--dpo-ink3); }
 .bp-dpo-box:focus-within { border-color: var(--dpo-blue); }
+.bp-dpo-box.amt { padding: 0 12px 0 12px; height: 36px; }
+.bp-dpo-box.amt input { width: 104px; font-size: 14px; padding: 0 0 0 4px; text-align: left; }
+/* Where the down payment comes from: selling investments */
+.bp-dpo-hint { font-size: 12.5px; color: var(--dpo-ink2); }
+.bp-dpo-sell { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 14px; }
+.bp-dpo.wide .bp-dpo-sell { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 26px; }
+.bp-dpo-sellin { display: flex; flex-wrap: wrap; gap: 14px 18px; align-content: flex-start; }
+.bp-dpo-sellin label { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.bp-dpo-sellin .bp-dpo-foot { flex-basis: 100%; margin: 0; }
+.bp-dpo-sellout { border-radius: 12px; background: var(--dpo-wash); padding: 12px 14px; min-width: 0; }
+.bp-dpo-sellout .bp-dpo-foot { margin: 10px 0 0; }
+.bp-dpo-dl .tot { margin-top: 4px; padding-top: 9px; border-top: 1px solid var(--dpo-line); font-weight: 700; color: var(--dpo-ink); font-size: 15px; }
 
 .bp-dpo-band { border-radius: 16px; padding: 20px 22px; color: #fff; display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center; }
 .bp-dpo-big { font-size: 44px; font-weight: 700; line-height: 1.05; letter-spacing: -0.02em; margin-top: 6px; white-space: nowrap; }

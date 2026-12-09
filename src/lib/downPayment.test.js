@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   normalizeDownOpt, downOptApplies, downOptions, defaultAlt, downPath, downCompare,
-  downBreakeven, downCrossover, extraDownEarns, deductibleShare, breakevenText, downOptView,
+  downBreakeven, downCrossover, extraDownEarns, deductibleShare, breakevenText, downOptView, stockSale, stockKept,
 } from "./downPayment.js";
 
 const PRICE = 850000;
@@ -10,11 +10,11 @@ const path = (downPct, extra = {}) => downPath({ price: PRICE, downPct, rate: 6.
 
 describe("normalizeDownOpt", () => {
   it("starts with no market return and a 10 year timeframe", () => {
-    expect(normalizeDownOpt(null)).toEqual({ on: false, ret: null, years: 10, alt: null, rates: {} });
+    expect(normalizeDownOpt(null)).toEqual({ on: false, ret: null, years: 10, alt: null, rates: {}, stock: { on: false, value: null, basis: null, term: "long" } });
   });
   it("keeps a picked return of 0 and drops a bad typed rate", () => {
     const v = normalizeDownOpt({ on: 1, ret: 0, years: 99, alt: "10", rates: { 5: 6.875, 10: -1, 15: "abc" } });
-    expect(v).toEqual({ on: true, ret: 0, years: 30, alt: 10, rates: { 5: 6.875 } });
+    expect(v).toEqual({ on: true, ret: 0, years: 30, alt: 10, rates: { 5: 6.875 }, stock: { on: false, value: null, basis: null, term: "long" } });
   });
 });
 
@@ -182,5 +182,70 @@ describe("downOptView", () => {
     const v = view({ on: true }, { basePct: 12 });
     expect(v.options.map((o) => o.pct)).toEqual([5, 10, 12, 15, 20, 25]);
     expect(v.alt).toBe(10);
+  });
+});
+
+describe("selling investments for the down payment", () => {
+  const flat = (rate) => (gain) => ({ fed: gain * rate, niit: 0, state: 0, total: gain * rate });
+  it("keeps what was typed, and a basis of 0 is a basis", () => {
+    expect(normalizeDownOpt({ stock: { on: 1, value: "400000", basis: 0, term: "short" } }).stock).toEqual({ on: true, value: 400000, basis: 0, term: "short" });
+    expect(normalizeDownOpt({ stock: { on: true, value: 0, basis: "" } }).stock).toEqual({ on: true, value: null, basis: null, term: "long" });
+  });
+  it("sells enough to net the down payment after the tax", () => {
+    // Half of every dollar sold is gain, taxed at 20%: 10 cents a dollar.
+    const s = stockSale({ need: 100000, value: 400000, basis: 200000, taxFor: flat(0.2) });
+    expect(s.sell).toBeCloseTo(111111.11, 1);
+    expect(s.gain).toBeCloseTo(55555.56, 1);
+    expect(s.tax).toBeCloseTo(11111.11, 1);
+    expect(s.net).toBeCloseTo(100000, 1);
+    expect(s.rateOnGain).toBeCloseTo(0.2, 6);
+    expect(s.covered).toBe(true);
+    expect(s.cash).toBeCloseTo(0, 1);
+  });
+  it("has no tax with no gain, and none on a loss", () => {
+    expect(stockSale({ need: 100000, value: 400000, basis: 400000, taxFor: flat(0.2) }).tax).toBe(0);
+    const loss = stockSale({ need: 100000, value: 400000, basis: 500000, taxFor: flat(0.2) });
+    expect(loss.tax).toBe(0); expect(loss.sell).toBeCloseTo(100000, 1);
+  });
+  it("sells everything and leaves the rest to cash when the holdings fall short", () => {
+    const s = stockSale({ need: 100000, value: 50000, basis: 25000, taxFor: flat(0.2) });
+    expect(s.sell).toBe(50000); expect(s.tax).toBeCloseTo(5000, 6);
+    expect(s.covered).toBe(false); expect(s.cash).toBeCloseTo(55000, 6);
+  });
+  it("is nothing without holdings", () => {
+    expect(stockSale({ need: 100000, value: 0, basis: 0 })).toBe(null);
+  });
+  it("the smaller down payment keeps the unsold shares at their old basis", () => {
+    const tax = flat(0.2);
+    const lo = stockSale({ need: 85000, value: 400000, basis: 200000, taxFor: tax });
+    const hi = stockSale({ need: 170000, value: 400000, basis: 200000, taxFor: tax });
+    const k = stockKept(lo, hi);
+    expect(k.value).toBeCloseTo(85000 / 0.9, 1);
+    expect(k.basis).toBeCloseTo(k.value / 2, 1);
+    expect(k.taxNow).toBeCloseTo(85000 / 0.9 * 0.1, 1);
+  });
+  it("with no gain in the holdings the answer is the cash answer", () => {
+    const args = { price: PRICE, basePct: 20, rate: 6.5, termYears: 30, pmiRateFor, gainTaxFor: (g) => g * 0.2, saleTaxFor: (g) => ({ total: g * 0.2 }) };
+    const cash = downOptView({ ...args, downOpt: { on: true, ret: 8 } });
+    const stock = downOptView({ ...args, downOpt: { on: true, ret: 8, stock: { on: true, value: 500000, basis: 500000 } } });
+    expect(stock.be.ret).toBeCloseTo(cash.be.ret, 6);
+    expect(stock.at.gap).toBeCloseTo(cash.at.gap, 2);
+    expect(stock.stock.ready).toBe(true);
+  });
+  it("a gain in the holdings lowers the return it takes to keep them", () => {
+    const args = { price: PRICE, basePct: 20, rate: 6.5, termYears: 30, pmiRateFor, gainTaxFor: (g) => g * 0.2, saleTaxFor: (g) => ({ total: g * 0.2 }) };
+    const cash = downOptView({ ...args, downOpt: { on: true, ret: 8 } });
+    const stock = downOptView({ ...args, downOpt: { on: true, ret: 8, stock: { on: true, value: 500000, basis: 100000 } } });
+    expect(stock.be.ret).toBeLessThan(cash.be.ret);
+    expect(stock.stock.kept.value).toBeGreaterThan(cash.hi.down - cash.lo.down);
+    expect(stock.stock.kept.taxNow).toBeGreaterThan(0);
+    expect(stock.options.find((o) => o.isBase).sale.tax).toBeGreaterThan(0);
+  });
+  it("waits for a cost basis, and for income", () => {
+    const args = { price: PRICE, basePct: 20, rate: 6.5, termYears: 30, pmiRateFor };
+    const noBasis = downOptView({ ...args, saleTaxFor: (g) => ({ total: g * 0.2 }), downOpt: { on: true, stock: { on: true, value: 500000 } } });
+    expect(noBasis.stock.ready).toBe(false); expect(noBasis.stock.needs).toBe("basis");
+    const noIncome = downOptView({ ...args, downOpt: { on: true, stock: { on: true, value: 500000, basis: 100000 } } });
+    expect(noIncome.stock.needs).toBe("income"); expect(noIncome.options[0].sale).toBe(null);
   });
 });
