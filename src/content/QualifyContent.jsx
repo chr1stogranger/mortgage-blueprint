@@ -184,11 +184,25 @@ function DebtToIncomeSummary({
     { l: { label: "Other Monthly Income",        value: otherTotal },        r: { label: isDesktop ? "Investment Real Estate Net" : "Invest. Real Estate Net", value: investmentReNet } },
   ];
 
+  // The arithmetic behind Min, Max and Delta, small and gray beside the label
+  // (Chris 2026-12-09: "I want the math to be there", subtle). Like the /yr
+  // figure on the total line, it drops under the label when the column is
+  // narrow. On a phone the column is too narrow for the math beside the
+  // figure (the Delta line pushed its figure off the card), so there it is a
+  // line of its own under the label and the figure. It only restates figures
+  // already in the table.
+  const maxPctText = `${(maxDTI * 100).toFixed((maxDTI * 100) % 1 ? 2 : 0)}%`;
+  const mathStyle = { fontSize: 11, fontWeight: 500, letterSpacing: 0, textTransform: "none", color: T.textTertiary, whiteSpace: "nowrap" };
+  const math = (label, text) => isDesktop
+    ? { label: <><span>{label}</span><span style={{ ...mathStyle, display: "inline-block", marginLeft: 8 }}>{text}</span></> }
+    : { label, note: text };
+
   // A single label/value grid cell. `left` adds the vertical divider.
-  const Cell = ({ label, value, left, style, labelStyle, valueStyle }) => (
-    <div style={{ ...rowStyle, boxSizing: "border-box", borderRight: left ? divider : "none", ...style }}>
+  const Cell = ({ label, value, note, left, style, labelStyle, valueStyle }) => (
+    <div style={{ ...rowStyle, boxSizing: "border-box", borderRight: left ? divider : "none", ...(note ? { flexWrap: "wrap" } : null), ...style }}>
       <span style={{ ...cellLabel, ...labelStyle }}>{label}</span>
       <span style={{ ...cellValue, ...valueStyle }}>{value}</span>
+      {note ? <span style={{ ...mathStyle, flexBasis: "100%", marginTop: 2 }}>{note}</span> : null}
     </div>
   );
 
@@ -238,17 +252,17 @@ function DebtToIncomeSummary({
           style={totalRowStyle} labelStyle={{ color: T.text }} valueStyle={{ color: T.text, fontWeight: 700 }} />
 
         {/* Min / Max */}
-        <Cell left label="Min" value={fmt(incomeMin)}
+        <Cell left {...math("Min", `${fmt(totalDebts)} ÷ ${maxPctText}`)} value={fmt(incomeMin)}
           style={{ background: `${T.bg || "#fafafa"}`, padding: "10px 12px" }} labelStyle={{ fontSize: 11, color: T.textTertiary, letterSpacing: 0.6, textTransform: "uppercase" }} />
-        <Cell label="Max" value={fmt(debtsMax)}
+        <Cell {...math("Max", `${fmt(totalMonthlyIncome)} × ${maxPctText}`)} value={fmt(debtsMax)}
           style={{ background: `${T.bg || "#fafafa"}`, padding: "10px 12px" }} labelStyle={{ fontSize: 11, color: T.textTertiary, letterSpacing: 0.6, textTransform: "uppercase" }} />
 
         {/* Delta */}
-        <Cell left label="Delta" value={`${incomeDelta < 0 ? "−" : ""}${fmt(Math.abs(incomeDelta))}`}
+        <Cell left {...math("Delta", `${fmt(totalMonthlyIncome)} − ${fmt(incomeMin)}`)} value={`${incomeDelta < 0 ? "−" : ""}${fmt(Math.abs(incomeDelta))}`}
           style={{ background: incomeDelta < 0 ? `${T.red}10` : `${T.green}10` }}
           labelStyle={{ fontSize: 11, letterSpacing: 0.6, textTransform: "uppercase", color: incomeDelta < 0 ? T.red : T.green, fontWeight: 700 }}
           valueStyle={{ color: incomeDelta < 0 ? T.red : T.green, fontWeight: 700 }} />
-        <Cell label="Delta" value={`${debtsDelta > 0 ? "+" : ""}${fmt(debtsDelta)}`}
+        <Cell {...math("Delta", `${fmt(totalDebts)} − ${fmt(debtsMax)}`)} value={`${debtsDelta > 0 ? "+" : ""}${fmt(debtsDelta)}`}
           style={{ background: debtsDelta > 0 ? `${T.red}10` : `${T.green}10` }}
           labelStyle={{ fontSize: 11, letterSpacing: 0.6, textTransform: "uppercase", color: debtsDelta > 0 ? T.red : T.green, fontWeight: 700 }}
           valueStyle={{ color: debtsDelta > 0 ? T.red : T.green, fontWeight: 700 }} />
