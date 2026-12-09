@@ -38,6 +38,7 @@
 // two years and 80% after five.
 
 export const DOWN_OPTIONS = Object.freeze([5, 10, 15, 20, 25]);
+export const DOWN_OPTIONS_MORE = Object.freeze([30, 40, 50]); // behind "Load more"
 export const DOWN_RETURN_PICKS = Object.freeze([4, 6, 8, 10]);
 export const DOWN_APPRECIATION_PICKS = Object.freeze([0, 2, 3, 4, 5]);
 
@@ -47,6 +48,7 @@ export const DOWN_OPT_DEFAULTS = Object.freeze({
   years: 10,      // timeframe
   alt: null,      // the down payment compared with the Blueprint's own
   rates: {},      // a typed rate for a down payment, keyed by its percent
+  more: false,    // the ladder also lists 30 / 40 / 50% down
   stock: Object.freeze({ on: false, value: null, basis: null, term: "long" }),
 });                // stock: the down payment comes from selling investments.
                    // value = what they are worth today, basis = what was paid,
@@ -68,7 +70,7 @@ export function normalizeDownOpt(v) {
       if (val > 0 && val < 25) rates[key] = Math.round(val * 1000) / 1000;
     }
   }
-  return { on: !!s.on, ret, years, alt, rates, stock: normalizeStock(s.stock) };
+  return { on: !!s.on, ret, years, alt, rates, more: !!s.more, stock: normalizeStock(s.stock) };
 }
 
 function normalizeStock(v) {
@@ -122,9 +124,9 @@ export function stockKept(saleLo, saleHi) {
 export const downOptApplies = (loanType) => loanType === "Conventional" || loanType === "Jumbo";
 
 /** The down payments on the sheet: the standard five plus the Blueprint's own. */
-export function downOptions(basePct, min = 0) {
+export function downOptions(basePct, min = 0, more = false) {
   const base = round2(basePct);
-  const set = new Set(DOWN_OPTIONS.filter((d) => d >= min));
+  const set = new Set((more ? [...DOWN_OPTIONS, ...DOWN_OPTIONS_MORE] : DOWN_OPTIONS).filter((d) => d >= min));
   if (base > 0 && base < 100) set.add(base);
   return [...set].sort((a, b) => a - b);
 }
@@ -322,7 +324,9 @@ export function downOptView({
   const P = num(price), base = round2(basePct);
   if (!(P > 0) || !(base >= 0) || base >= 100) return null;
   const o = normalizeDownOpt(downOpt);
-  const pcts = downOptions(base, minDown);
+  // A larger down payment already being compared stays on the sheet.
+  const more = o.more || (o.alt !== null && DOWN_OPTIONS_MORE.includes(o.alt));
+  const pcts = downOptions(base, minDown, more);
   if (!pcts.includes(base)) { pcts.push(base); pcts.sort((a, b) => a - b); }
   const maxYears = Math.max(1, Math.floor(num(termYears)) || 30);
   const years = Math.min(o.years, maxYears);
@@ -367,13 +371,13 @@ export function downOptView({
     base: sales ? sales.get(base) : null, lo: sales && lo ? sales.get(lo.downPct) : null, hi: sales && hi ? sales.get(hi.downPct) : null,
     kept: lo && hi ? keptOf(lo, hi) : null,
   });
-  if (alt === null) return { options, base, alt, years, maxYears, ret: o.ret, lo: null, hi: null, stock: stockOf(null, null) };
+  if (alt === null) return { options, base, alt, years, maxYears, ret: o.ret, more, lo: null, hi: null, stock: stockOf(null, null) };
   const [lo, hi] = pair(alt);
   const be = options.find((x) => x.pct === alt).be;
   const kept = keptOf(lo, hi);
   const rows = o.ret !== null ? downCompare(lo, hi, { ret: o.ret, gainTaxFor, kept }) : null;
   return {
-    options, base, alt, years, maxYears, ret: o.ret, lo, hi, be, stock: stockOf(lo, hi),
+    options, base, alt, years, maxYears, ret: o.ret, more, lo, hi, be, stock: stockOf(lo, hi),
     earns: extraDownEarns(lo, hi, kept), share: deductibleShare(lo, hi, interestLimit),
     rows, at: rows ? rows[years - 1] : null, cross: rows ? downCrossover(rows) : null,
   };

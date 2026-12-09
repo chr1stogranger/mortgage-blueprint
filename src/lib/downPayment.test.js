@@ -10,11 +10,11 @@ const path = (downPct, extra = {}) => downPath({ price: PRICE, downPct, rate: 6.
 
 describe("normalizeDownOpt", () => {
   it("starts with no market return and a 10 year timeframe", () => {
-    expect(normalizeDownOpt(null)).toEqual({ on: false, ret: null, years: 10, alt: null, rates: {}, stock: { on: false, value: null, basis: null, term: "long" } });
+    expect(normalizeDownOpt(null)).toEqual({ on: false, ret: null, years: 10, alt: null, rates: {}, more: false, stock: { on: false, value: null, basis: null, term: "long" } });
   });
   it("keeps a picked return of 0 and drops a bad typed rate", () => {
     const v = normalizeDownOpt({ on: 1, ret: 0, years: 99, alt: "10", rates: { 5: 6.875, 10: -1, 15: "abc" } });
-    expect(v).toEqual({ on: true, ret: 0, years: 30, alt: 10, rates: { 5: 6.875 }, stock: { on: false, value: null, basis: null, term: "long" } });
+    expect(v).toEqual({ on: true, ret: 0, years: 30, alt: 10, rates: { 5: 6.875 }, more: false, stock: { on: false, value: null, basis: null, term: "long" } });
   });
 });
 
@@ -248,5 +248,21 @@ describe("selling investments for the down payment", () => {
     expect(noBasis.stock.ready).toBe(false); expect(noBasis.stock.needs).toBe("basis");
     const noIncome = downOptView({ ...args, downOpt: { on: true, stock: { on: true, value: 500000, basis: 100000 } } });
     expect(noIncome.stock.needs).toBe("income"); expect(noIncome.options[0].sale).toBe(null);
+  });
+});
+
+describe("load more down payments", () => {
+  const args = { price: PRICE, basePct: 20, rate: 6.5, termYears: 30, pmiRateFor };
+  it("adds 30, 40 and 50% to the sheet", () => {
+    expect(downOptions(20, 0, true)).toEqual([5, 10, 15, 20, 25, 30, 40, 50]);
+    const v = downOptView({ ...args, downOpt: { on: true, more: true } });
+    expect(v.options.map((o) => o.pct)).toEqual([5, 10, 15, 20, 25, 30, 40, 50]);
+    expect(v.more).toBe(true);
+    expect(v.options.find((o) => o.pct === 50).be.kind).toBe("value");
+  });
+  it("keeps them off until asked, unless one is being compared", () => {
+    expect(downOptView({ ...args, downOpt: { on: true } }).options.map((o) => o.pct)).toEqual([5, 10, 15, 20, 25]);
+    const v = downOptView({ ...args, downOpt: { on: true, alt: 40 } });
+    expect(v.alt).toBe(40); expect(v.more).toBe(true);
   });
 });

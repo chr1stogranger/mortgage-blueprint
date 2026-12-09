@@ -144,7 +144,7 @@ export default function DownPaymentOptimizer({
     );
   }
 
-  const { lo, hi, be, earns, years, maxYears, ret, rows, at, cross, share, options, base, stock } = view;
+  const { lo, hi, be, earns, years, maxYears, ret, rows, at, cross, share, options, base, stock, more } = view;
   const sold = !!(stock && stock.ready);
   const kept = sold ? <>{money(earns.extra)} of investments unsold</> : <>{money(earns.extra)} in your pocket</>;
   const loPct = lo.downPct, hiPct = hi.downPct;
@@ -406,6 +406,11 @@ export default function DownPaymentOptimizer({
             })}
           </tbody>
         </table>
+        {!readOnly && (
+          <button type="button" className="bp-dpo-more" onClick={() => set(more ? { more: false, ...(view.alt > 25 ? { alt: null } : {}) } : { more: true })}>
+            {more ? "Show fewer" : <>Load more <span>30%, 40% and 50% down</span></>}
+          </button>
+        )}
       </TabCard>
       <p className="bp-dpo-foot">Tap a row to compare it with this Blueprint's down payment. Both paths start with the same cash and spend the same each month: whoever has the lower payment invests the difference. The investments compound: each year's growth stays invested and earns the next year's return. Investment gains are taxed at the end of the timeframe at long-term rates. A rate typed for a down payment is used for that row only.</p>
 
