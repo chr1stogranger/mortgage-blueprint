@@ -113,7 +113,7 @@ export default function SetupContent(props) {
     lookupZip, Icon, TextInp, FieldLabel, Sec, GuidedNextButton, ClusterContinue,
     // Refi-specific states
     refiCurrentLoanType, setRefiCurrentLoanType, refiCurrentRateType, setRefiCurrentRateType,
-    refiArmStartRate, setRefiArmStartRate, refiArmAdjustedDate, setRefiArmAdjustedDate, refiArmCaps, setRefiArmCaps, refiArmView, setRefiArmView,
+    refiArmStartRate, setRefiArmStartRate, refiArmAdjustedDate, setRefiArmAdjustedDate, refiArmCaps, setRefiArmCaps, refiArmView, setRefiArmView, refiArmBalToday, setRefiArmBalToday,
     refiLastPaymentDate, setRefiLastPaymentDate, refiClosingPmtOverride, setRefiClosingPmtOverride,
     closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear,
     refiOriginalAmount, setRefiOriginalAmount,
@@ -1751,7 +1751,8 @@ export default function SetupContent(props) {
        )}
        {calc.refiArmTodaySteps?.length > 0 && setRefiArmView && (
         <div style={{ marginBottom: 12 }}>
-         <ArmViewToggle T={T} fmt={fmt} compact steps={calc.refiArmTodaySteps} view={refiArmView || 0} onView={setRefiArmView} todayRate={refiCurrentRate} todayPayment={calc.refiEffPIBaseToday} />
+         <ArmViewToggle T={T} fmt={fmt} compact steps={calc.refiArmTodaySteps} view={refiArmView || 0} onView={setRefiArmView} todayRate={refiCurrentRate} todayPayment={calc.refiEffPIBaseToday}
+          balToday={!!refiArmBalToday} onBalToday={setRefiArmBalToday} viewPayment={calc.armViewStep?.payment} todayBalance={calc.refiEffBalanceToday} viewBalance={calc.refiEffBalance} />
         </div>
        )}
        {on && !w && calc.refiEffPI > 0 && (

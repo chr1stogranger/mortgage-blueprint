@@ -2755,8 +2755,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // remaining interest is priced on the worst case those caps allow.
  const [refiArmCaps, setRefiArmCaps] = useState({ ...DEFAULT_ARM_CAPS });
  // Which adjustment the current loan is shown at: 0 = current period, 1-3 =
- // next / following / one more (worst case). A view, not saved.
+ // next / following / one more (worst case). Saved with the scenario (Chris
+ // 2026-12-10: switching to the 2027 scenario put it back on Current period).
  const [refiArmView, setRefiArmView] = useState(0);
+ // With an adjustment picked: true prices it on today's balance and the months
+ // left today ("if it adjusted today"), false on the balance paid down to the
+ // adjustment date (Chris 2026-12-10). Saved with the scenario.
+ const [refiArmBalToday, setRefiArmBalToday] = useState(false);
  // Statement anchors — the balance the servicer reports and the month of the
  // most recent payment. When present these beat the amortized estimate, and
  // the paid-through date is what per-diem payoff interest accrues from.
@@ -3060,7 +3065,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   propertyAddress, propertyTBD, propertyZip, propertyCounty, addressMode, addressInput,
   refiCurrentRate, refiCurrentBalance, refiCurrentPayment, refiCurPrinOverride, refiCurIntOverride, refiRemainingMonths, refiCashOut,
   refiCurrentEscrow, refiCurrentMI, refiCurrentLoanType, refiHomeValue, refiOriginalAmount, refiOriginalTerm, refiPurpose,
-  refiClosedDate, refiExtraPaid, refiAnnualTax, refiAnnualIns, refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiEscrowBalance, refiSkipMonths, refiNewLoanAmtOverride, insEffectiveDate, refiCurrentRateType, refiArmStartRate, refiArmAdjustedDate, refiArmCaps, refiLastPaymentDate, refiClosingPmtOverride, refiPayoffFees, showRefi3, borrowerEmail,
+  refiClosedDate, refiExtraPaid, refiAnnualTax, refiAnnualIns, refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiEscrowBalance, refiSkipMonths, refiNewLoanAmtOverride, insEffectiveDate, refiCurrentRateType, refiArmStartRate, refiArmAdjustedDate, refiArmCaps, refiArmView, refiArmBalToday, refiLastPaymentDate, refiClosingPmtOverride, refiPayoffFees, showRefi3, borrowerEmail,
   refiHasStatement, refiHunterKey, refiCurrentMIEstimated, refiEscrowMode, refiEscrowCombined, refiEscrowCombinedPeriod,
   refiSecondLien, refiSecondKind, refiSecondBalance, refiSecondRate, refiSecondPlan, refiSecondPmtOverride,
   refiThirdLien, refiThirdKind, refiThirdBalance, refiThirdRate, refiThirdPlan, refiThirdPmtOverride,
@@ -3338,6 +3343,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (s.refiArmStartRate !== undefined) setRefiArmStartRate(s.refiArmStartRate);
   if (s.refiArmAdjustedDate !== undefined) setRefiArmAdjustedDate(s.refiArmAdjustedDate);
   setRefiArmCaps({ ...DEFAULT_ARM_CAPS, ...(s.refiArmCaps || {}) });
+  setRefiArmView(Math.max(0, Math.min(3, Number(s.refiArmView) || 0)));
+  setRefiArmBalToday(!!s.refiArmBalToday);
   if (s.refiLastPaymentDate !== undefined) setRefiLastPaymentDate(s.refiLastPaymentDate);
   if (s.refiClosingPmtOverride !== undefined) setRefiClosingPmtOverride(s.refiClosingPmtOverride);
   if (s.refiPayoffFees !== undefined) setRefiPayoffFees(s.refiPayoffFees);
@@ -4490,7 +4497,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   propertyAddress, propertyTBD, propertyZip, propertyCounty, addressMode, addressInput,
   refiCurrentRate, refiCurrentBalance, refiCurrentPayment, refiCurPrinOverride, refiCurIntOverride, refiRemainingMonths, refiCashOut,
   refiCurrentEscrow, refiCurrentMI, refiCurrentLoanType, refiHomeValue, refiOriginalAmount, refiOriginalTerm, refiPurpose,
-  refiClosedDate, refiExtraPaid, refiAnnualTax, refiTaxAssessedMode, refiAnnualIns, refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiEscrowBalance, refiSkipMonths, refiNewLoanAmtOverride, insEffectiveDate, refiCurrentRateType, refiArmStartRate, refiArmAdjustedDate, refiArmCaps, refiLastPaymentDate, refiClosingPmtOverride, borrowerEmail,
+  refiClosedDate, refiExtraPaid, refiAnnualTax, refiTaxAssessedMode, refiAnnualIns, refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiEscrowBalance, refiSkipMonths, refiNewLoanAmtOverride, insEffectiveDate, refiCurrentRateType, refiArmStartRate, refiArmAdjustedDate, refiArmCaps, refiArmView, refiArmBalToday, refiLastPaymentDate, refiClosingPmtOverride, borrowerEmail,
   // These were missing from the autosave deps — a lien-only (or statement/
   // maturity-only) edit never triggered a save until some other field moved.
   refiHasStatement, refiHunterKey, refiCurrentMIEstimated, refiEscrowMode, refiEscrowCombined, refiEscrowCombinedPeriod,
@@ -6215,7 +6222,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // The ARM view prices the current loan at a future adjustment; the PDF
   // prints that rate and says which adjustment it is.
   refiCurrentRate: calc.refiCurRateEff ?? refiCurrentRate,
-  refiArmViewLabel: calc.armViewStep ? `Current loan shown after the ${calc.armViewStep.date.toLocaleDateString("en-US", { month: "long", year: "numeric" })} adjustment, worst case: ${calc.armViewStep.rate.toFixed(3)}%, ${fmt(calc.armViewStep.payment)}/mo P&I.` : "",
+  refiArmViewLabel: calc.armViewStep ? (calc.armViewStep.balToday
+   ? `Current loan as if the ${calc.armViewStep.date.toLocaleDateString("en-US", { month: "long", year: "numeric" })} adjustment happened today, worst case: ${calc.armViewStep.rate.toFixed(3)}% on today's balance of ${fmt(calc.refiEffBalance)}, ${fmt(calc.armViewStep.payment)}/mo P&I.`
+   : `Current loan shown after the ${calc.armViewStep.date.toLocaleDateString("en-US", { month: "long", year: "numeric" })} adjustment, worst case: ${calc.armViewStep.rate.toFixed(3)}%, ${fmt(calc.armViewStep.payment)}/mo P&I.`) : "",
   refiOriginalTerm, refiClosedDate, refiEscrowBalance, refiCurrentMI,
   refiSecondKind, refiShowTaxIns, refiPdfHousehold,
   hideBreakeven: !refiPdfBreakeven,
@@ -8225,7 +8234,17 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ? armWorstCase({ balance: refiEffBalanceToday, rate: refiCurrentRate, payment: refiEffPIBaseToday, remainingMonths: refiEffRemainingToday, startRate: refiArmStartRate, adjustedDate: refiArmAdjustedDate, caps: refiArmCaps })
    : null;
   const refiArmTodaySteps = refiArmTodayPath ? refiArmTodayPath.steps.slice(0, 3) : [];
-  const armViewStep = refiArmView > 0 ? (refiArmTodaySteps[refiArmView - 1] || null) : null;
+  const armViewStep0 = refiArmView > 0 ? (refiArmTodaySteps[refiArmView - 1] || null) : null;
+  // "If it adjusted today" (refiArmBalToday): the adjustment's rate on today's
+  // balance over the months left today, the payment recast to match. The
+  // step keeps its date and rate; only balance, payment and months change.
+  const armViewStep = armViewStep0 && refiArmBalToday && refiEffBalanceToday > 0 && refiEffRemainingToday > 0
+   ? (() => {
+     const r = armViewStep0.rate / 1200, n = refiEffRemainingToday;
+     const payment = r > 0 ? refiEffBalanceToday * r / (1 - Math.pow(1 + r, -n)) : refiEffBalanceToday / n;
+     return { ...armViewStep0, payment, month: 0, balToday: true };
+    })()
+   : armViewStep0;
   const refiCurRateEff = armViewStep ? armViewStep.rate : refiCurrentRate;
   const refiEffBalance = armViewStep
    ? (armViewStep.month > 0 ? refiArmTodayPath.rows[armViewStep.month - 1].bal : refiEffBalanceToday)
@@ -8449,7 +8468,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const refiArmPath = (isRefi && refiCurrentRateType === "Adjustable" && refiArmCaps?.worstCase !== false && refiEffPI > 0)
    ? (armViewStep
     ? armWorstCase({ balance: refiEffBalance, rate: refiCurRateEff, payment: refiEffPI, remainingMonths: refiEffRemaining, startRate: refiArmStartRate,
-      adjustedDate: `${armViewStep.date.getFullYear()}-${String(armViewStep.date.getMonth() + 1).padStart(2, "0")}-01`, caps: { ...refiArmCaps, nextAdj: "" }, now: armViewStep.date })
+      // On today's balance the adjustment happens this month, so the next one
+      // follows a period from now; otherwise from the adjustment date.
+      ...(() => { const d = armViewStep.balToday ? new Date() : armViewStep.date; return { adjustedDate: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`, now: d }; })(),
+      caps: { ...refiArmCaps, nextAdj: "" } })
     : armWorstCase({ balance: refiEffBalance, rate: refiCurrentRate, payment: refiEffPI, remainingMonths: refiEffRemaining, startRate: refiArmStartRate, adjustedDate: refiArmAdjustedDate, caps: refiArmCaps }))
    : null;
   const refiArmWorst = refiArmPath && refiArmPath.steps.length > 0 ? refiArmPath : null;
@@ -9205,7 +9227,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   incomes, otherIncome, otherIncome2, assets, payExtra, extraPayment, creditScore, pmiRateLocked, pmiRateOverride, pmiChartOverrides, pmiSource, numBorrowers, maxDtiOverrides, vaFundingFeeLocked, vaFundingFeeOverride,
   isRefi, reos, refiCurrentRate, refiCurrentBalance, refiCurrentPayment, refiRemainingMonths, refiCashOut,
   refiCurrentEscrow, refiCurrentMI, refiCurrentLoanType, refiHomeValue, refiOriginalAmount, refiOriginalTerm, refiPurpose,
-  refiClosedDate, refiExtraPaid, refiAnnualTax, refiTaxAssessedMode, refiAnnualIns, refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiEscrowBalance, refiSkipMonths, refiNewLoanAmtOverride, insEffectiveDate, refiCurrentRateType, refiArmStartRate, refiArmAdjustedDate, refiArmCaps, refiArmView, refiLastPaymentDate, refiClosingPmtOverride, refiPayoffFees, refiCurPrinOverride, refiCurIntOverride,
+  refiClosedDate, refiExtraPaid, refiAnnualTax, refiTaxAssessedMode, refiAnnualIns, refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiEscrowBalance, refiSkipMonths, refiNewLoanAmtOverride, insEffectiveDate, refiCurrentRateType, refiArmStartRate, refiArmAdjustedDate, refiArmCaps, refiArmView, refiArmBalToday, refiLastPaymentDate, refiClosingPmtOverride, refiPayoffFees, refiCurPrinOverride, refiCurIntOverride,
   refiHasStatement, refiEscrowMode, refiEscrowCombined, refiEscrowCombinedPeriod,
   refiSecondLien, refiSecondKind, refiSecondBalance, refiSecondRate, refiSecondPlan, refiSecondPmtOverride,
   refiThirdLien, refiThirdKind, refiThirdBalance, refiThirdRate, refiThirdPlan, refiThirdPmtOverride,
@@ -9365,7 +9387,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    setStmtBlob({ id: null, blob: null, type: '' });
    setStmtFill(null);
    setStmtBusy('');
-   setRefiArmView(0);
    stmtAutoReadRef.current = false;
    setRefiPreviewTab('summary');
   }
@@ -10025,7 +10046,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      three worst-case adjustments, then send a PDF for each (2026-11-24). */}
  {calc.refiArmTodaySteps?.length > 0 && (
   <div style={{ marginTop: 10 }}>
-   <ArmViewToggle T={T} fmt={fmt} steps={calc.refiArmTodaySteps} view={refiArmView} onView={setRefiArmView} todayRate={refiCurrentRate} todayPayment={calc.refiEffPIBaseToday} />
+   <ArmViewToggle T={T} fmt={fmt} steps={calc.refiArmTodaySteps} view={refiArmView} onView={setRefiArmView} todayRate={refiCurrentRate} todayPayment={calc.refiEffPIBaseToday}
+    balToday={refiArmBalToday} onBalToday={setRefiArmBalToday} viewPayment={calc.armViewStep?.payment} todayBalance={calc.refiEffBalanceToday} viewBalance={calc.refiEffBalance} />
   </div>
  )}
  {/* No statement: everything on this page is rebuilt from the original note
@@ -13396,7 +13418,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    invHoldYears, setInvHoldYears,
    invSellerComm, setInvSellerComm, invSellClosing, setInvSellClosing,
    /* Refi (for SetupContent) */
-   refiCurrentLoanType, setRefiCurrentLoanType, refiCurrentRateType, setRefiCurrentRateType, refiArmStartRate, setRefiArmStartRate, refiArmAdjustedDate, setRefiArmAdjustedDate, refiArmCaps, setRefiArmCaps, refiArmView, setRefiArmView, refiLastPaymentDate, setRefiLastPaymentDate, refiClosingPmtOverride, setRefiClosingPmtOverride,
+   refiCurrentLoanType, setRefiCurrentLoanType, refiCurrentRateType, setRefiCurrentRateType, refiArmStartRate, setRefiArmStartRate, refiArmAdjustedDate, setRefiArmAdjustedDate, refiArmCaps, setRefiArmCaps, refiArmView, setRefiArmView, refiArmBalToday, setRefiArmBalToday, refiLastPaymentDate, setRefiLastPaymentDate, refiClosingPmtOverride, setRefiClosingPmtOverride,
    refiOriginalAmount, setRefiOriginalAmount,
    refiOriginalTerm, setRefiOriginalTerm, setRefiCurrentRate,
    refiClosedDate, setRefiClosedDate,
@@ -13468,7 +13490,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  </BottomSheet>
 </Suspense>
 {/* ═══ SETUP (Redesigned) ═══ */}
-{tab === "setup" && <SetupContent {...{T, isRefi, setIsRefi: pickTransactionType, salesPrice, setSalesPrice, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, propType, setPropType, loanPurpose, setLoanPurpose, propertyState, setPropertyState, propertyCounty, setPropertyCounty, city, setCity, propertyZip, setPropertyZip, propertyAddress, setPropertyAddress, propertyTBD, setPropertyTBD, addressInput, setAddressInput, AddressAutocomplete, annualIns, setAnnualIns: setAnnualInsManual, hoa, setHoa, rate, setRate, term, setTerm, creditScore, setCreditScore: setCreditScoreUi, married, setMarried, firstTimeBuyer, setFirstTimeBuyer: pickFirstTimeBuyer, refiPurpose, setRefiPurpose, taxState, scenarioName, ownsProperties, setOwnsProperties: pickOwnsProperties, hasSellProperty, setHasSellProperty: pickSellProperty, showInvestor, setShowInvestor, showRentVsBuy, setShowRentVsBuy, showProp19, setShowProp19: pickProp19, showRateLadder, setShowRateLadder, downOptOn: downOpt.on, setDownOptOn: (v) => setDownOpt({ on: !!v }), showVaResidual, setShowVaResidual, skillLevel, onToggleSkillLevel: (level) => saveSkillLevel(typeof level === 'string' ? level : (skillLevel === 'guided' ? 'standard' : 'guided')), Inp, Sel, SearchSelect, Note, Hero, Card, InfoTip, gameMode, TAB_PROGRESSION, completedTabs, isTabFieldsComplete, markTouched, isPulse, calc, fmt, CITY_NAMES, STATE_NAMES_PROP, STATE_CITIES, SKILL_PRESETS, FILING_STATUSES, showCompareHint, setShowCompareHint, setTab, scenarioList, isDesktop, darkMode, propTaxMode, getTTCitiesForState, getTTForCity, lookupZip, Icon, TextInp, FieldLabel, Sec, GuidedNextButton, refiCurrentLoanType, setRefiCurrentLoanType, refiCurrentRateType, setRefiCurrentRateType, refiArmStartRate, setRefiArmStartRate, refiArmAdjustedDate, setRefiArmAdjustedDate, refiArmCaps, setRefiArmCaps, refiArmView, setRefiArmView, refiLastPaymentDate, setRefiLastPaymentDate, refiClosingPmtOverride, setRefiClosingPmtOverride, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, refiOriginalAmount, setRefiOriginalAmount, refiOriginalTerm, setRefiOriginalTerm, refiCurrentRate, setRefiCurrentRate, refiClosedDate, setRefiClosedDate, refiCurrentBalance, setRefiCurrentBalance, refiRemainingMonths, setRefiRemainingMonths, refiCurrentPayment, setRefiCurrentPayment, refiCurPrinOverride, setRefiCurPrinOverride, refiCurIntOverride, setRefiCurIntOverride, refiHasStatement, setRefiHasStatement, refiEscrowMode, setRefiEscrowMode, refiEscrowCombined, setRefiEscrowCombined, refiEscrowCombinedPeriod, setRefiEscrowCombinedPeriod, refiSecondLien, setRefiSecondLien, refiSecondKind, setRefiSecondKind, refiSecondBalance, setRefiSecondBalance, refiSecondRate, setRefiSecondRate, refiSecondPlan, setRefiSecondPlan, refiSecondPmtOverride, setRefiSecondPmtOverride, refiThirdLien, setRefiThirdLien, refiThirdKind, setRefiThirdKind, refiThirdBalance, setRefiThirdBalance, refiThirdRate, setRefiThirdRate, refiThirdPlan, setRefiThirdPlan, refiThirdPmtOverride, setRefiThirdPmtOverride, refiModified, setRefiModified, refiPrepayPenalty, setRefiPrepayPenalty, refiExtraCadence, setRefiExtraCadence, refiExtraOnceDate, setRefiExtraOnceDate, refiEscrowUnsure, setRefiEscrowUnsure, refiHasMaturity, setRefiHasMaturity, refiMaturityDate, setRefiMaturityDate, refiAnnualTax, setRefiAnnualTax, refiAnnualIns, setRefiAnnualIns, insEffectiveDate, setInsEffectiveDate: setInsEffectiveDateManual, refiCurrentEscrow, setRefiCurrentEscrow, refiCurEscrowTax, setRefiCurEscrowTax, refiCurEscrowIns, setRefiCurEscrowIns, refiEscrowBalance, setRefiEscrowBalance, refiSkipMonths, setRefiSkipMonths, refiCurrentMI, setRefiCurrentMI, refiCurrentMIEstimated, setRefiCurrentMIEstimated, refiCashOut, setRefiCashOut, refiExtraPaid, setRefiExtraPaid, refiHomeValue, setRefiHomeValue, refiPayoffFees, setRefiPayoffFees, showRefi3, setShowRefi3, ClusterContinue, refiPreviewOpen, setRefiPreviewOpen, refiStatementNode, refiPayoffDebts, setRefiPayoffDebts, debts, debtFree}} />}
+{tab === "setup" && <SetupContent {...{T, isRefi, setIsRefi: pickTransactionType, salesPrice, setSalesPrice, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, propType, setPropType, loanPurpose, setLoanPurpose, propertyState, setPropertyState, propertyCounty, setPropertyCounty, city, setCity, propertyZip, setPropertyZip, propertyAddress, setPropertyAddress, propertyTBD, setPropertyTBD, addressInput, setAddressInput, AddressAutocomplete, annualIns, setAnnualIns: setAnnualInsManual, hoa, setHoa, rate, setRate, term, setTerm, creditScore, setCreditScore: setCreditScoreUi, married, setMarried, firstTimeBuyer, setFirstTimeBuyer: pickFirstTimeBuyer, refiPurpose, setRefiPurpose, taxState, scenarioName, ownsProperties, setOwnsProperties: pickOwnsProperties, hasSellProperty, setHasSellProperty: pickSellProperty, showInvestor, setShowInvestor, showRentVsBuy, setShowRentVsBuy, showProp19, setShowProp19: pickProp19, showRateLadder, setShowRateLadder, downOptOn: downOpt.on, setDownOptOn: (v) => setDownOpt({ on: !!v }), showVaResidual, setShowVaResidual, skillLevel, onToggleSkillLevel: (level) => saveSkillLevel(typeof level === 'string' ? level : (skillLevel === 'guided' ? 'standard' : 'guided')), Inp, Sel, SearchSelect, Note, Hero, Card, InfoTip, gameMode, TAB_PROGRESSION, completedTabs, isTabFieldsComplete, markTouched, isPulse, calc, fmt, CITY_NAMES, STATE_NAMES_PROP, STATE_CITIES, SKILL_PRESETS, FILING_STATUSES, showCompareHint, setShowCompareHint, setTab, scenarioList, isDesktop, darkMode, propTaxMode, getTTCitiesForState, getTTForCity, lookupZip, Icon, TextInp, FieldLabel, Sec, GuidedNextButton, refiCurrentLoanType, setRefiCurrentLoanType, refiCurrentRateType, setRefiCurrentRateType, refiArmStartRate, setRefiArmStartRate, refiArmAdjustedDate, setRefiArmAdjustedDate, refiArmCaps, setRefiArmCaps, refiArmView, setRefiArmView, refiArmBalToday, setRefiArmBalToday, refiLastPaymentDate, setRefiLastPaymentDate, refiClosingPmtOverride, setRefiClosingPmtOverride, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, refiOriginalAmount, setRefiOriginalAmount, refiOriginalTerm, setRefiOriginalTerm, refiCurrentRate, setRefiCurrentRate, refiClosedDate, setRefiClosedDate, refiCurrentBalance, setRefiCurrentBalance, refiRemainingMonths, setRefiRemainingMonths, refiCurrentPayment, setRefiCurrentPayment, refiCurPrinOverride, setRefiCurPrinOverride, refiCurIntOverride, setRefiCurIntOverride, refiHasStatement, setRefiHasStatement, refiEscrowMode, setRefiEscrowMode, refiEscrowCombined, setRefiEscrowCombined, refiEscrowCombinedPeriod, setRefiEscrowCombinedPeriod, refiSecondLien, setRefiSecondLien, refiSecondKind, setRefiSecondKind, refiSecondBalance, setRefiSecondBalance, refiSecondRate, setRefiSecondRate, refiSecondPlan, setRefiSecondPlan, refiSecondPmtOverride, setRefiSecondPmtOverride, refiThirdLien, setRefiThirdLien, refiThirdKind, setRefiThirdKind, refiThirdBalance, setRefiThirdBalance, refiThirdRate, setRefiThirdRate, refiThirdPlan, setRefiThirdPlan, refiThirdPmtOverride, setRefiThirdPmtOverride, refiModified, setRefiModified, refiPrepayPenalty, setRefiPrepayPenalty, refiExtraCadence, setRefiExtraCadence, refiExtraOnceDate, setRefiExtraOnceDate, refiEscrowUnsure, setRefiEscrowUnsure, refiHasMaturity, setRefiHasMaturity, refiMaturityDate, setRefiMaturityDate, refiAnnualTax, setRefiAnnualTax, refiAnnualIns, setRefiAnnualIns, insEffectiveDate, setInsEffectiveDate: setInsEffectiveDateManual, refiCurrentEscrow, setRefiCurrentEscrow, refiCurEscrowTax, setRefiCurEscrowTax, refiCurEscrowIns, setRefiCurEscrowIns, refiEscrowBalance, setRefiEscrowBalance, refiSkipMonths, setRefiSkipMonths, refiCurrentMI, setRefiCurrentMI, refiCurrentMIEstimated, setRefiCurrentMIEstimated, refiCashOut, setRefiCashOut, refiExtraPaid, setRefiExtraPaid, refiHomeValue, setRefiHomeValue, refiPayoffFees, setRefiPayoffFees, showRefi3, setShowRefi3, ClusterContinue, refiPreviewOpen, setRefiPreviewOpen, refiStatementNode, refiPayoffDebts, setRefiPayoffDebts, debts, debtFree}} />}
 {/* ═══ REFI SUMMARY ═══ */}
 {tab === "refi" && renderRefiSummarySection()}
 {/* ═══ 3-POINT REFI TEST ═══ */}

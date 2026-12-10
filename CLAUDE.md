@@ -1100,6 +1100,20 @@
   loan mid-year; `equitySeries` folds it into one row per year, so a row's
   place in the list is its year.
 
+## Current ARM: the adjustment view and its balance (Chris 2026-12-10)
+- The "Current period / Next adjustment / ..." pill (`ArmViewToggle`, on the
+  Refi Summary and in Setup's ARM block) is **saved with the scenario**
+  (`refiArmView`). It used to be reset on every scenario switch, so the 2027
+  scenario fell back to Current period.
+- With an adjustment picked, a **Balance: At <date> | Today** switch
+  (`refiArmBalToday`, saved with the scenario, At <date> by default). At <date>
+  is the balance paid down to the adjustment, the months left then. Today is
+  "if it adjusted today": the adjustment's worst-case rate on today's balance
+  over today's months, the payment recast, and the next adjustment a period
+  from now. One place in the engine (`armViewStep` in MortgageBlueprint.jsx,
+  `balToday` on it); savings, the 3-Point Test and the PDF follow, and the
+  PDF's ARM line says which balance it is.
+
 ## Refinance Review & send: the verdict and one send composer (Chris 2026-12-03)
 - The Refi Summary opens on **the verdict** (`src/components/RefiVerdict.jsx`)
   on the brand band (`T.band`, navy on a colored background): what the
