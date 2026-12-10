@@ -15,6 +15,7 @@ describe("refinance email with several scenarios attached", () => {
     expect(buildRefiEmailHtml({ message: "Hi", attachmentName: "A.pdf" })).toContain("A.pdf.");
   });
   it("names each file by its scenario only when there are several", () => {
+    expect(worksheetFileName("John Meaney", "30 Year Fixed - 2027", "refi", { withScenario: true })).toMatch(/^RefiSummary-Meaney-30-Year-Fixed-2027-/);
     expect(worksheetFileName("John Meaney", "2027", "refi", { withScenario: true })).toMatch(/^RefiSummary-Meaney-2027-[A-Z][a-z]{2}\d+\.pdf$/);
     expect(worksheetFileName("John Meaney", "2027", "refi")).toMatch(/^RefiSummary-Meaney-[A-Z][a-z]{2}\d+\.pdf$/);
   });

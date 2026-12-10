@@ -41,7 +41,7 @@ export async function renderWorksheetBlob(worksheetProps, docKind = "fees") {
 // name too, or they all read RefiSummary-Meaney-Dec10.pdf.
 export function worksheetFileName(borrowerName, scenarioName, docKind = "fees", { withScenario = false } = {}) {
   const last = (borrowerName || "").trim().split(/\s+/).pop() || "";
-  const clean = (x) => String(x || "").replace(/[^A-Za-z0-9-_ ]/g, "").trim().replace(/\s+/g, "-");
+  const clean = (x) => String(x || "").replace(/[^A-Za-z0-9-_ ]/g, "").trim().replace(/\s+/g, "-").replace(/-{2,}/g, "-");
   const base = [clean(last || scenarioName || "Scenario"), withScenario && last ? clean(scenarioName) : ""].filter(Boolean).join("-");
   const d = new Date();
   const datePart = `${d.toLocaleDateString("en-US", { month: "short" })}${d.getDate()}`;
