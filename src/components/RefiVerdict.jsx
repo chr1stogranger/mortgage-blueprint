@@ -28,6 +28,10 @@ export default function RefiVerdict({
   const sv = Number(calc.refiPiMiSavings) || 0;
   const be = Number(calc.refiBreakevenMonths) || 0;
   const cash = Number(calc.refiNetCashInHand) || 0;
+  // Due at signing, before the skipped payments and the escrow refund come
+  // back: the PDF's "Estimated Cash to Close". Never the net figure.
+  const due = calc.refiEstCashOut == null ? cash : Number(calc.refiEstCashOut) || 0;
+  const netSub = Math.abs(cash - due) >= 0.5 ? `net ${cash < -0.5 ? "\u2212" : ""}${fmt(Math.abs(Math.round(cash)))} in hand` : "due at signing";
   const life = Number(calc.refiLifetimeSavings) || 0;
   const liens = Number(calc.refiLienPmtSaved) || 0;
   const blended = calc.refiCurTotalDebt > calc.refiEffBalance && calc.refiBlendedRate > 0;
@@ -68,7 +72,9 @@ export default function RefiVerdict({
   const stats = [
     be > 0 && { label: "Breakeven", value: `${be} mo`, sub: be >= 12 ? `${(be / 12).toFixed(1)} years` : "under a year" },
     Math.abs(life) >= 1 && { label: life > 0 ? "Lifetime savings" : "Lifetime cost", value: money(life), sub: `over ${term} years`, good: life > 0 },
-    { label: cash >= 0 ? "Cash back" : "Cash to close", value: money(cash), sub: cash >= 0 ? "at or after closing" : "due at signing", good: cash > 0 },
+    due < -0.5
+      ? { label: "Cash to close", value: money(due), sub: netSub }
+      : { label: cash >= 0 ? "Cash back" : "Cash to close", value: money(cash), sub: cash >= 0 ? "at or after closing" : "due at signing", good: cash > 0 },
     { label: "3-Point Test", value: `${passed} of 3`, sub: passed === 3 ? "all clear" : `${3 - passed} to review`, good: passed === 3 },
   ].filter(Boolean);
 

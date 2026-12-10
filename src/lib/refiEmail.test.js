@@ -33,6 +33,24 @@ describe("refiEmailFigures", () => {
     expect(f.map((x) => x.label)).toEqual(["Monthly savings", "New rate", "Cash to close"]);
   });
 
+  it("keeps cash to close and net cash in hand apart", () => {
+    const c = { ...calc, refiEstCashOut: -7018.55, refiSkipPmtAmt: 5846.64, refiEscrowRefund: 0, refiNetCashInHand: -1171.91 };
+    const on = refiEmailFigures({ calc: c, rate: 6.5 });
+    expect(on.map((x) => [x.label, x.value])).toEqual([
+      ["Monthly savings", "$593/mo"], ["New rate", "6.500%"], ["Breakeven", "10 months"], ["Cash to close", "$7,019"],
+    ]);
+    const off = refiEmailFigures({ calc: c, rate: 6.5, breakeven: false });
+    expect(off.map((x) => [x.label, x.value, x.sub])).toEqual([
+      ["Monthly savings", "$593/mo", "Principal, interest and mortgage insurance"],
+      ["New rate", "6.500%", ""],
+      ["Cash to close", "$7,019", "Due at signing"],
+      ["Net cash in hand", "\u2212$1,172", "After skipped payments"],
+    ]);
+    // Skipped payments that more than cover it: money the client keeps.
+    const ahead = refiEmailFigures({ calc: { ...c, refiNetCashInHand: 3607.31, refiEscrowRefund: 4000 }, rate: 6.5, breakeven: false });
+    expect(ahead[3]).toEqual({ label: "Net cash in hand", value: "$3,607", sub: "After skipped payments and the escrow refund", tone: "good" });
+  });
+
   it("calls a higher payment an increase and cash received cash back", () => {
     const f = refiEmailFigures({ calc: { ...calc, refiPiMiSavings: -210, refiBreakevenMonths: 0, refiNetCashInHand: 48000 }, rate: 6.5 });
     expect(f.map((x) => [x.label, x.value, x.tone])).toEqual([
