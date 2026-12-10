@@ -1150,6 +1150,21 @@ html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { displa
 .bp-dpo-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 8px; }
 .bp-dpo.wide .bp-dpo-grid { grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 16px; }
 .bp-dpo-grid > * { min-width: 0; }
+/* The two cards of the row are one height: the shorter one's card stretches. */
+.bp-dpo-grid > .bp-tc > .bp-tc-card { flex: 1 1 auto; display: flex; flex-direction: column; }
+.bp-dpo-grid > .bp-tc > .bp-tc-card > .bp-dpo-foot:last-child, .bp-dpo-grid > .bp-tc > .bp-tc-card > .bp-dpo-chips:last-child { margin-top: auto; padding-top: 12px; }
+/* Tax savings at each down payment: the math */
+.bp-dpo-lede { margin: 0 0 14px; font-size: 14px; line-height: 1.55; color: var(--dpo-ink); max-width: 860px; }
+.bp-dpo-table.math { margin-top: 6px; }
+.bp-dpo-table.math tbody tr { cursor: default; }
+.bp-dpo-table.math td { padding: 8px 10px; font-weight: 600; }
+.bp-dpo-table.math td:first-child { font-weight: 500; color: var(--dpo-ink2); }
+.bp-dpo-table.math td:first-child b { font-size: 15px; color: var(--dpo-ink); margin-right: 6px; }
+.bp-dpo-table.math tr.sub td { font-weight: 700; color: var(--dpo-ink); }
+.bp-dpo-table.math tr.tot td { border-top: 1.5px solid var(--dpo-ink3); font-weight: 700; font-size: 15px; color: var(--dpo-ink); }
+.bp-dpo-table.math tr.tot2 td { font-weight: 700; color: var(--dpo-ink); }
+.bp-dpo-table.math td.less { color: var(--dpo-amber); }
+.bp-dpo-table.math td.more { color: var(--dpo-green); }
 .bp-dpo-legend { display: flex; gap: 6px 16px; flex-wrap: wrap; color: var(--dpo-ink2); font-size: 12px; margin-top: 8px; }
 .bp-dpo-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 .bp-dpo-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }

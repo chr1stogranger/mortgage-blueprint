@@ -13,6 +13,7 @@
 import React, { useState } from "react";
 import TabCard from "./TabCard.jsx";
 import { useWidth } from "../lib/useWidth.js";
+import { useSharedOpen } from "../lib/sharedOpen.js";
 import { blueFill } from "../lib/onColor.js";
 import { DOWN_RETURN_PICKS, DOWN_APPRECIATION_PICKS, breakevenText, downValueAt } from "../lib/downPayment.js";
 
@@ -129,6 +130,8 @@ export default function DownPaymentOptimizer({
 }) {
   const [ref, width] = useWidth();
   const wide = width >= 760, mid = width >= 560;
+  // The tax math follows the presenter, like every other disclosure.
+  const [taxOpen, setTaxOpen] = useSharedOpen("dpo.tax");
   const money = (v) => fmt(Math.abs(Math.round(v)));
   const vars = {
     "--dpo-ink": T.text, "--dpo-ink2": T.textSecondary, "--dpo-ink3": T.textTertiary, "--dpo-line": T.separator,
@@ -256,6 +259,72 @@ export default function DownPaymentOptimizer({
     );
   };
 
+  // The tax savings behind each down payment, and what the larger one gives up.
+  const taxCard = () => {
+    const tHi = options.find((o) => o.pct === hiPct)?.tax, tLo = options.find((o) => o.pct === loPct)?.tax;
+    if (!tHi || !tLo) return null;
+    const lost1 = tLo.year1 - tHi.year1, lostAll = tLo.total - tHi.total;
+    const yrs = `${years} ${years === 1 ? "year" : "years"}`;
+    const a = tHi.detail, b = tLo.detail;
+    const line = (label, x, y, cls = "") => (<tr className={cls}><td>{label}</td><td>{x}</td><td>{y}</td></tr>);
+    const signed = (v) => (Math.abs(v) < 0.5 ? "Same" : `${v > 0 ? "-" : "+"}${money(v)}`);
+    return (
+      <TabCard T={T} title="Tax savings at each down payment" open={taxOpen} onToggle={() => setTaxOpen(!taxOpen)}
+        figure={lost1 > 0.5 ? money(lost1) : "No change"} sub={lost1 > 0.5 ? ` a year given up at ${pctTxt(hiPct)}` : null}
+        style={{ background: T.card, borderRadius: 14, padding: "14px 16px", marginTop: 22, overflowX: "auto" }}>
+        <p className="bp-dpo-lede">
+          {lost1 > 0.5
+            ? <>A larger down payment means a smaller loan and less interest to write off. Putting <b>{pctTxt(hiPct)}</b> down instead of {pctTxt(loPct)} gives up <b>{money(lost1)}</b> of tax savings in year one and <b>{money(lostAll)}</b> over {yrs}. It also means {money(tLo.interestTotal - tHi.interestTotal)} less interest paid over those years. Both are already counted in the break-even above.</>
+            : <>The tax savings are the same at {pctTxt(hiPct)} and {pctTxt(loPct)} down: the extra interest does not add a write-off on this file.</>}
+        </p>
+        {a && b && (<>
+          <div className="bp-dpo-over">The math, year one</div>
+          <table className="bp-dpo-table math">
+            <thead><tr><th /><th>{pctTxt(hiPct)} down</th><th>{pctTxt(loPct)} down</th></tr></thead>
+            <tbody>
+              {line("Loan", money(hi.loan), money(lo.loan))}
+              {line("Interest paid in year one", money(tHi.interest1), money(tLo.interest1))}
+              {line(<>Interest that counts <small>on the first {fmt(a.mortIntDeductLimit)} of loan</small></>, money(a.fedMortInt), money(b.fedMortInt))}
+              {line(<>Property tax and state income tax <small>one bucket, capped at {fmt(a.saltCap)}</small></>, money(a.fedSalt), money(b.fedSalt))}
+              {line("Itemized write-offs", money(a.fedItemized), money(b.fedItemized), "sub")}
+              {line("Standard deduction", money(a.fedStdDeduction), money(b.fedStdDeduction))}
+              {line(<>Deduction used <small>the larger of the two</small></>, money(a.fedDeductionAfter), money(b.fedDeductionAfter))}
+              {line(a.hasCurrentHome ? "Deduction today, in the current home" : "Deduction today, renting", money(a.fedDeductionBefore), money(b.fedDeductionBefore))}
+              {line("Federal tax saved", money(a.fedSavings), money(b.fedSavings), "sub")}
+              {line(`${taxState || "State"} tax saved`, a.stateSavings > 0.5 || b.stateSavings > 0.5 ? money(a.stateSavings) : "None", a.stateSavings > 0.5 || b.stateSavings > 0.5 ? money(b.stateSavings) : "None")}
+              {line("Tax savings, year one", money(tHi.year1), money(tLo.year1), "tot")}
+              {line(`Tax savings over ${yrs}`, money(tHi.total), money(tLo.total), "tot2")}
+            </tbody>
+          </table>
+        </>)}
+        <div className="bp-dpo-over" style={{ marginTop: 18 }}>Every down payment</div>
+        <table className="bp-dpo-table math">
+          <thead><tr>
+            <th>Down payment</th>
+            {mid && <th>Loan</th>}
+            {mid && <th>Interest, year one</th>}
+            <th>Tax savings, year one</th>
+            <th>Against {pctTxt(base)} down</th>
+            {mid && <th>Over {yrs}</th>}
+          </tr></thead>
+          <tbody>
+            {options.filter((o) => o.tax).map((o) => (
+              <tr key={o.pct} className={o.isBase ? "base" : ""}>
+                <td><b>{pctTxt(o.pct)}</b>{o.isBase && <span className="bp-dpo-tag">This Blueprint</span>}</td>
+                {mid && <td>{money(o.path.loan)}</td>}
+                {mid && <td>{money(o.tax.interest1)}</td>}
+                <td>{money(o.tax.year1)}</td>
+                <td className={o.isBase ? "" : o.tax.lost1 > 0.5 ? "less" : o.tax.lost1 < -0.5 ? "more" : ""}>{o.isBase ? "--" : signed(o.tax.lost1)}{!o.isBase && mid && Math.abs(o.tax.lostTotal) >= 0.5 && <small>{signed(o.tax.lostTotal)} over {yrs}</small>}</td>
+                {mid && <td>{money(o.tax.total)}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="bp-dpo-foot">Year one is the largest: interest falls each year as the loan is paid down, so the tax savings do too. Each year is worked out by the same engine as the Tax Savings section, on this Blueprint's income, filing status and state. An estimate, not tax advice: confirm with a CPA.</p>
+      </TabCard>
+    );
+  };
+
   const scalePos = (v) => Math.max(0, Math.min(100, (v / 14) * 100));
   const gaps = options.map((o) => Math.abs(o.gap || 0));
   const gapMax = Math.max(1, ...gaps);
@@ -349,6 +418,13 @@ export default function DownPaymentOptimizer({
             <div><span className="bp-dpo-over">Extra down earns{earns.hasPmi ? ", PMI on" : ""}</span><b>{one(earns.withPmi)}</b></div>
             <div><span className="bp-dpo-over">{earns.hasPmi ? "After PMI is off" : "Certain, after tax"}</span><b>{one(earns.afterPmi)}</b></div>
           </div>
+          <div className="bp-dpo-over" style={{ marginTop: 16 }}>The math, year one</div>
+          <dl className="bp-dpo-dl">
+            <dt>Interest not paid</dt><dd>{money(earns.interestSaved)}</dd>
+            {earns.hasPmi && (<><dt>PMI not paid</dt><dd>{money(earns.pmiSaved)}</dd></>)}
+            {!noIncome && (<><dt>Tax savings given up</dt><dd>{earns.taxLost > 0.5 ? `-${money(earns.taxLost)}` : "None"}</dd></>)}
+            <dt className="tot">Earned on the extra {money(earns.extra)}</dt><dd className="tot">{money(earns.interestSaved + earns.pmiSaved - earns.taxLost)} · {one(earns.withPmi)}</dd>
+          </dl>
           <p className="bp-dpo-foot">The scale runs 0% to 14% a year. What the extra down payment earns is interest and PMI not paid, less the tax savings given up: it does not depend on the market.</p>
         </TabCard>
       </div>
@@ -412,6 +488,7 @@ export default function DownPaymentOptimizer({
           </button>
         )}
       </TabCard>
+      {!noIncome && taxCard()}
       <p className="bp-dpo-foot">Tap a row to compare it with this Blueprint's down payment. Both paths start with the same cash and spend the same each month: whoever has the lower payment invests the difference. The investments compound: each year's growth stays invested and earns the next year's return. Investment gains are taxed at the end of the timeframe at long-term rates. A rate typed for a down payment is used for that row only.</p>
 
       {noIncome && <Note label="Tax · needs income" color={T.orange}>Add income to count the tax savings on each down payment. Until then the comparison leaves taxes out.</Note>}

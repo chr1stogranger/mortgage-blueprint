@@ -318,7 +318,7 @@ export function breakevenText(be) {
  */
 export function downOptView({
   price, basePct, rate, termYears = 30, downOpt, appreciation = 0,
-  pmiRateFor = null, taxFor = null, gainTaxFor = null, saleTaxFor = null,
+  pmiRateFor = null, taxFor = null, taxDetailFor = null, gainTaxFor = null, saleTaxFor = null,
   income = 0, baseDti = null, maxDti = null, confLimit = 0, highBalLimit = 0, interestLimit = 750000, minDown = 0,
 }) {
   const P = num(price), base = round2(basePct);
@@ -342,6 +342,15 @@ export function downOptView({
   const sales = stockReady ? new Map(pcts.map((pct) => [pct, stockSale({ need: paths.get(pct).down, value: st.value, basis: st.basis, taxFor: (g) => saleTaxFor(g, st.term !== "short") })])) : null;
   const keptOf = (lo, hi) => (sales ? stockKept(sales.get(lo.downPct), sales.get(hi.downPct)) : null);
 
+  // The tax savings behind each down payment: year one (with the Tax Savings
+  // engine's own breakdown when the caller hands it over) and the timeframe's
+  // total. A view of what the paths already count, never a second calculation.
+  const sumYears = (a) => a.slice(0, years).reduce((t, v) => t + num(v), 0);
+  const taxOf = (p) => (taxFor ? {
+    year1: num(p.taxYr[0]), total: sumYears(p.taxYr), interest1: num(p.interestYr[0]), interestTotal: sumYears(p.interestYr),
+    detail: taxDetailFor ? taxDetailFor({ loan: p.loan, interest: p.interestYr[0], rate: p.rate }) : null,
+  } : null);
+  const baseTax = taxOf(basePath);
   const options = pcts.map((pct) => {
     const p = paths.get(pct), isBase = pct === base;
     let be = null, gap = null;
@@ -358,12 +367,15 @@ export function downOptView({
       ? baseDti + ((p.pi + p.pmi) - (basePath.pi + basePath.pmi)) / income : null;
     const cat = category(p.loan);
     return {
+      tax: taxOf(p),
       pct, isBase, isAlt: pct === alt, path: p, typedRate: !isBase && o.rates[pct] > 0,
       keep: basePath.down - p.down, be, gap, sale: sales ? sales.get(pct) : null,
       dti, dtiOver: dti !== null && maxDti > 0 && dti > maxDti + 1e-9,
       category: cat, categoryChanged: cat !== category(basePath.loan),
     };
   });
+
+  for (const o of options) if (o.tax) { o.tax.lost1 = baseTax.year1 - o.tax.year1; o.tax.lostTotal = baseTax.total - o.tax.total; }
 
   const stockOf = (lo, hi) => ({
     on: st.on, ready: stockReady, value: st.value, basis: st.basis, term: st.term,

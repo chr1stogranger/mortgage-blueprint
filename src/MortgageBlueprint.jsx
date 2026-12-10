@@ -8717,6 +8717,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // The same two engines for another loan on this home (Down Payment
   // Optimizer): a year's tax savings at a given balance and interest, and the
   // tax on an investment gain stacked on this income.
+  const taxDetailFor = ({ loan: l, interest, rate: r }) => computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan: l, rate: r || rate, schedAShare: personalUseShare, yearOneInterest: interest, current: currentHome });
   const taxSavingsFor = ({ loan: l, interest, rate: r }) => computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan: l, rate: r || rate, schedAShare: personalUseShare, yearOneInterest: interest, current: currentHome }).totalTaxSavings;
   const gainTaxFor = (gain) => longTermGainFedTax(gain, yearlyInc, married) + gainNIIT(gain, yearlyInc, married) + stateGainTax(gain, yearlyInc, taxState, married, { longTerm: true });
   // The tax on selling investments today, split out (Down Payment Optimizer:
@@ -9068,7 +9069,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ? calcTempBuydown(loan, rate, term, buydownType)
    : null;
   return {
-   taxSavingsFor, gainTaxFor, saleTaxFor,
+   taxSavingsFor, taxDetailFor, gainTaxFor, saleTaxFor,
    dp, baseLoan, loan, fhaUp, vaFundingFee, autoVAFF, vaFFRate, usdaFee, ltv, pi, ins, yearlyTax, monthlyTax, pmiRate, autoPmiRate, pmiCardRate, monthlyPMI, monthlyMIP, fhaMipRate, usdaMI, monthlyMI,
    taxRate, autoTaxRate, taxableValue, baseTax, yearlyFixedAssess, effectiveTaxRate, exemption,
    housingPayment, displayPayment: finalDisplayPayment, escrowAmount, purchEscTax, purchEscIns, monthlyIncome, employmentMonthlyIncome: totalIncomeFromEntries, incomeRows, qualifyingIncome, reoPositiveIncome, reoNegativeDebt, reoPrimaryDebt, reoInvestmentNet, annualIncome, totalAssetValue: totalAssetValueAll, totalForClosing: totalForClosingAll, totalReserves, saleProceedsAsset, saleAfterOk, sellsAfterClosing, afterSale: afterSaleView,
@@ -9845,7 +9846,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    : (l) => (Math.abs(l - calc.ltv) < 0.0005 ? (calc.pmiRate || 0) : (chart(l) || (calc.pmiCardRate ? calc.pmiCardRate(l) : getPMIRate(l, creditScore))));
   return downOptView({
    price: salesPrice, basePct: downPct, rate, termYears: term, downOpt, appreciation: appreciationRate,
-   pmiRateFor, taxFor: calc.yearlyInc > 0 ? calc.taxSavingsFor : null, gainTaxFor: calc.gainTaxFor, saleTaxFor: calc.yearlyInc > 0 ? calc.saleTaxFor : null,
+   pmiRateFor, taxFor: calc.yearlyInc > 0 ? calc.taxSavingsFor : null, taxDetailFor: calc.yearlyInc > 0 ? calc.taxDetailFor : null, gainTaxFor: calc.gainTaxFor, saleTaxFor: calc.yearlyInc > 0 ? calc.saleTaxFor : null,
    income: calc.qualifyingIncome, baseDti: calc.yourDTI, maxDti: calc.maxDTI,
    confLimit: calc.confLimit, highBalLimit: calc.highBalLimit, interestLimit: calc.mortIntDeductLimit || 750000,
   });
@@ -10553,7 +10554,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   ...(!isRefi && calc.qualMethod !== "flip" ? [{ id: "overview-afford", label: "What Can I Qualify For?" }] : []),
   ...((isRefi ? !!calc.refiTax : true) && calc.qualMethod !== "flip" ? [{ id: "overview-tax", label: isRefi ? "Tax Impact" : "Tax Savings" }] : []),
   ...(calc.qualMethod !== "flip" ? [{ id: "overview-equity", label: "Equity" }] : []),
-  ...((downOpt.on && !isRefi && calc.qualMethod !== "flip") ? [{ id: "overview-downopt", label: "Down Payment" }] : []),
+  ...((downOpt.on && !isRefi && calc.qualMethod !== "flip") ? [{ id: "overview-downopt", label: "Down Payment Optimizer" }] : []),
   ...((showRentVsBuy && !isRefi && calc.qualMethod !== "flip") ? [{ id: "overview-rentvbuy", label: "Rent vs Buy" }] : []),
   ...(showInvestor ? [{ id: "overview-investor", label: "Investor" }] : []),
   ...((showProp19 && propertyState === "California" && !isRefi) ? [{ id: "overview-prop19", label: "Prop 19" }] : []),

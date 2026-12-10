@@ -266,3 +266,24 @@ describe("load more down payments", () => {
     expect(v.alt).toBe(40); expect(v.more).toBe(true);
   });
 });
+
+describe("tax savings behind each down payment", () => {
+  const taxFor = ({ interest }) => interest * 0.3;
+  const taxDetailFor = ({ loan, interest }) => ({ loan, totalTaxSavings: interest * 0.3 });
+  const args = { price: PRICE, basePct: 20, rate: 6.5, termYears: 30, pmiRateFor, taxFor, taxDetailFor };
+  it("lists year one, the timeframe and what each gives up against the Blueprint's own", () => {
+    const v = downOptView({ ...args, downOpt: { on: true, alt: 10, years: 7 } });
+    const t10 = v.options.find((o) => o.pct === 10).tax, t20 = v.options.find((o) => o.pct === 20).tax;
+    expect(t10.year1).toBeCloseTo(v.lo.taxYr[0], 6);
+    expect(t10.total).toBeCloseTo(v.lo.taxYr.slice(0, 7).reduce((a, b) => a + b, 0), 6);
+    expect(t10.detail.totalTaxSavings).toBeCloseTo(t10.year1, 6);
+    expect(t20.lost1).toBe(0);
+    expect(t10.lost1).toBeCloseTo(t20.year1 - t10.year1, 6);
+    expect(t10.lost1).toBeLessThan(0);
+    expect(t10.year1 - t20.year1).toBeCloseTo(v.earns.taxLost, 6);
+  });
+  it("is left out when there is no income to tax", () => {
+    const v = downOptView({ ...args, taxFor: null, taxDetailFor: null, downOpt: { on: true, alt: 10 } });
+    expect(v.options.every((o) => o.tax === null)).toBe(true);
+  });
+});
