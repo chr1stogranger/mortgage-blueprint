@@ -235,7 +235,7 @@ export default function DownPaymentOptimizer({
               </>) : (!readOnly && st.value > 0 && st.basis !== null && whole > 0 && (
                 <p className="bp-dpo-foot"><button type="button" className="bp-dpo-link" onClick={() => setPick({ on: true })}>+ Picking which shares to sell?</button> Selling the shares paid the most for first can cut the tax.</p>
               ))}
-              {whole !== null && <p className="bp-dpo-foot">{whole > 0 ? <>Gain in the holdings: <b>{money(whole)}</b>, {Math.round((whole / st.value) * 100)} cents of every dollar sold. {long ? "Long-term: taxed at capital gains rates." : "Short-term: taxed as ordinary income."}</> : <>No gain in the holdings, so selling them is not taxed.</>}</p>}
+              {whole !== null && <p className="bp-dpo-foot">{whole > 0 ? <>Gain in the holdings: <b>{money(whole)}</b>, {Math.round((whole / st.value) * 100)} cents of every dollar {st.pick?.used ? "across the holdings; the shares picked carry their own" : "sold"}. {long ? "Long-term: taxed at capital gains rates." : "Short-term: taxed as ordinary income."}</> : <>No gain in the holdings, so selling them is not taxed.</>}</p>}
             </div>
             <div className="bp-dpo-sellout">
               {sale ? (<>
