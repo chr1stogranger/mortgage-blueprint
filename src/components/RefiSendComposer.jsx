@@ -13,6 +13,12 @@
 //
 // Loan officers only. Everyone else gets the small "email it to me" card the
 // parent draws instead.
+//
+// Several scenarios in one email (Chris 2026-12-10): when the file has more
+// than one refinance scenario (John Meaney's 2026 and 2027, after his loan
+// adjusts), "Attach the summary for" lists them as checkboxes, the open one
+// ticked. Each ticked scenario adds its own Refi Summary PDF, named with the
+// scenario; the parent draws the others (renderScenarioPdf).
 import React, { useMemo, useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
@@ -57,6 +63,8 @@ export default function RefiSendComposer({
   borrowerId, authEmail, realtorPartner,
   footer,                   // optional node under the quiet links
   buildPdfProps,            // (includeFees) => the PDF document's props
+  scenarioChoices = [],     // [{ key, name, current }] the file's refinance scenarios, sidebar order
+  renderScenarioPdf,        // (key, { includeFees, hideBreakeven }) => Promise<Blob> for one that is not open
   includeFees, onIncludeFees,
   showBreakeven = true, onShowBreakeven, // breakeven in the figures panel and on the PDF (one switch for both)
   attachExtra,              // optional node beside the attachment toggles (household rate)
@@ -81,6 +89,18 @@ export default function RefiSendComposer({
   const [cc, setCc] = useState([]);
   const [phase, setPhase] = useState("idle"); // idle | sending | sent | error
   const [error, setError] = useState(null);
+  const [step, setStep] = useState("");      // what Send is doing right now
+  const multi = isRefiDoc && !!renderScenarioPdf && scenarioChoices.length > 1;
+  const openKey = scenarioChoices.find((c) => c.current)?.key ?? "open";
+  const [picked, setPicked] = useState(() => [openKey]);
+  const attached = multi
+    ? scenarioChoices.filter((c) => picked.includes(c.key))
+    : [{ key: openKey, name: scenarioName, current: true }];
+  const togglePick = (key) => setPicked((prev) => (prev.includes(key)
+    ? (prev.length > 1 ? prev.filter((k) => k !== key) : prev)
+    : [...prev, key]));
+  const fileNameOf = (c) => worksheetFileName(borrowerName, c.name, docKind, { withScenario: attached.length > 1 });
+  const [viewBusy, setViewBusy] = useState("");
 
   const recipients = useMemo(() => to.split(/[,;]+/).map((x) => x.trim()).filter(Boolean), [to]);
   const toValid = recipients.length > 0 && recipients.every((r) => EMAIL_RE.test(r));
@@ -90,24 +110,37 @@ export default function RefiSendComposer({
   const linked = !!getStoredGmailToken();
   const busy = phase === "sending";
   const ready = toValid && message.trim().length > 0;
-  const fileName = worksheetFileName(borrowerName, scenarioName, docKind);
+  const fileNames = attached.map(fileNameOf);
   const shownFigures = showFigures ? figures : [];
   const subjectLine = subject.trim() || copy.subject({ firstName });
 
-  const emailArgs = { message, figures: shownFigures, attachmentName: fileName, includeFees, overline: copy.overline, attachmentNote: copy.note || "", signature, loInfo };
+  const emailArgs = { message, figures: shownFigures, attachmentName: fileNames, includeFees, overline: copy.overline, attachmentNote: copy.note || "", signature, loInfo };
   const previewHtml = useMemo(
     () => buildRefiEmailHtml(emailArgs),
-    [message, shownFigures, fileName, includeFees, docKind, signature, loInfo], // eslint-disable-line react-hooks/exhaustive-deps
+    [message, shownFigures, fileNames.join("|"), includeFees, docKind, signature, loInfo], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const handleSend = async () => {
     if (!ready || busy) return;
     setPhase("sending"); setError(null);
     try {
-      const blob = await renderWorksheetBlob(buildPdfProps(includeFees), docKind);
-      const contentBase64 = await blobToBase64(blob);
-      if (contentBase64.length > MAX_B64_CHARS) {
-        throw new Error("The PDF is too large to attach. Download it and send it from your mail app.");
+      // One PDF per ticked scenario, in sidebar order. The open one first so
+      // its figures are drawn before any other scenario is loaded.
+      const attachments = [];
+      for (const c of [...attached].sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0))) {
+        setStep(attached.length > 1 ? `Preparing ${c.name}…` : "");
+        const blob = c.current
+          ? await renderWorksheetBlob(buildPdfProps(includeFees), docKind)
+          : await renderScenarioPdf(c.key, { includeFees: !!includeFees, hideBreakeven: !showBreakeven });
+        attachments.push({ order: attached.indexOf(c), filename: fileNameOf(c), mimeType: "application/pdf", contentBase64: await blobToBase64(blob) });
+      }
+      attachments.sort((a, b) => a.order - b.order);
+      setStep("");
+      const total = attachments.reduce((n, a) => n + a.contentBase64.length, 0);
+      if (total > MAX_B64_CHARS) {
+        throw new Error(attachments.length > 1
+          ? "These PDFs are too large to send together. Untick a scenario, or leave out the closing costs page."
+          : "The PDF is too large to attach. Download it and send it from your mail app.");
       }
       await sendMailViaOps({
         to: recipients.join(", "),
@@ -116,11 +149,11 @@ export default function RefiSendComposer({
         fromName: loInfo.loanOfficer || undefined,
         cc: cc.length ? cc.join(", ") : undefined,
         bcc: loInfo.loEmail || undefined,
-        attachments: [{ filename: fileName, mimeType: "application/pdf", contentBase64 }],
+        attachments: attachments.map(({ filename, mimeType, contentBase64 }) => ({ filename, mimeType, contentBase64 })),
         log: {
           borrowerEmail: recipients.join(", "),
           borrowerName: borrowerName || "",
-          scenarioName: scenarioName || "",
+          scenarioName: attached.map((c) => c.name).join(", ") || scenarioName || "",
           loEmail: loInfo.loEmail || "",
           sentVia: mailName().toLowerCase(),
           ccRealtor: realtorOn,
@@ -129,6 +162,7 @@ export default function RefiSendComposer({
       setPhase("sent");
       onSent?.(recipients);
     } catch (e) {
+      setStep("");
       setPhase("error");
       setError(e?.message || "Something went wrong sending the email.");
     }
@@ -140,6 +174,23 @@ export default function RefiSendComposer({
     const bccParam = loInfo.loEmail ? `&bcc=${encodeURIComponent(loInfo.loEmail)}` : "";
     const body = buildRefiEmailText({ message, figures: shownFigures, loInfo });
     window.open(`mailto:${recipients.map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(subjectLine)}&body=${encodeURIComponent(body)}${ccParam}${bccParam}`, "_self");
+  };
+
+  // Open another scenario's PDF from its tile, the way the open one's does.
+  const viewOther = async (c) => {
+    if (viewBusy) return;
+    const w = window.open("", "_blank");
+    setViewBusy(c.key);
+    try {
+      const blob = await renderScenarioPdf(c.key, { includeFees: !!includeFees, hideBreakeven: !showBreakeven });
+      const url = URL.createObjectURL(blob);
+      if (w) w.location.href = url; else window.open(url, "_blank");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      try { w?.close(); } catch { /* ignore */ }
+      setPhase("error"); setError(e?.message || "Couldn't draw that PDF.");
+    }
+    setViewBusy("");
   };
 
   const saveDefault = () => {
@@ -212,6 +263,32 @@ export default function RefiSendComposer({
             {savedNote && <span role="status" style={{ fontSize: 12.5, color: T.green, fontFamily: FONT, display: "inline-flex", alignItems: "center", gap: 5 }}><Icon name="check" size={12} />{savedNote}</span>}
           </div>
 
+          {multi && (
+            <div style={{ marginBottom: 16 }}>
+              <span style={label}>Attach the summary for</span>
+              <div role="group" aria-label="Scenarios to attach" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                {scenarioChoices.map((c) => {
+                  const on = picked.includes(c.key);
+                  const last = on && picked.length === 1;
+                  return (
+                    <label key={c.key} title={last ? "At least one summary goes with the email" : undefined}
+                      style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, padding: "4px 2px", cursor: last ? "default" : "pointer", fontFamily: FONT, fontSize: 14, color: T.text }}>
+                      <input type="checkbox" checked={on} disabled={busy || last} onChange={() => togglePick(c.key)}
+                        style={{ width: 18, height: 18, margin: 0, accentColor: T.blue, cursor: last ? "default" : "pointer", flexShrink: 0 }} />
+                      <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: on ? 600 : 500 }}>{c.name}</span>
+                      {c.current && <span style={{ fontSize: 12, color: T.textTertiary, flexShrink: 0 }}>open now</span>}
+                    </label>
+                  );
+                })}
+              </div>
+              {picked.length > 1 && (
+                <div style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, lineHeight: 1.5, marginTop: 4 }}>
+                  One PDF each. The headline figures in the email are {attached.find((c) => c.current) ? `${scenarioName}'s` : "the open scenario's"}.
+                </div>
+              )}
+            </div>
+          )}
+
           <div style={{ marginBottom: 18 }}>
             <span style={label}>In the email</span>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
@@ -253,7 +330,7 @@ export default function RefiSendComposer({
                   fontWeight: 700, fontSize: 15, fontFamily: FONT, cursor: !ready || busy ? "default" : "pointer", opacity: busy ? 0.7 : 1,
                 }}>
                 <Icon name="send" size={15} />
-                {busy ? "Sending…" : linked ? `Send from my ${mailName()}` : `Connect ${mailName()} and send`}
+                {busy ? (step || "Sending…") : linked ? `Send from my ${mailName()}` : `Connect ${mailName()} and send`}
               </button>
               {!linked && (
                 <div style={{ fontSize: 12, color: T.textTertiary, textAlign: "center", marginTop: 10, fontFamily: FONT, lineHeight: 1.5 }}>
@@ -291,15 +368,19 @@ export default function RefiSendComposer({
             </div>
             <EmailPreview html={previewHtml} />
             {/* The attachment, the way a mail app lists it under the message. */}
-            <div style={{ padding: "4px 16px 16px" }}>
-              <button type="button" onClick={onViewPdf} title="Open the attached PDF"
-                style={{ display: "inline-flex", alignItems: "center", gap: 10, maxWidth: "100%", padding: "9px 14px 9px 10px", borderRadius: 12, border: "1px solid #DDE2EA", background: "#F6F8FB", cursor: "pointer", textAlign: "left" }}>
-                <span aria-hidden="true" style={{ flexShrink: 0, width: 30, height: 36, borderRadius: 5, background: "#fff", border: "1px solid #DDE2EA", display: "inline-flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: 4, boxSizing: "border-box", fontFamily: MONO, fontSize: 8, fontWeight: 700, letterSpacing: "0.06em", color: "#C2362B" }}>PDF</span>
-                <span style={{ minWidth: 0 }}>
-                  <span style={{ display: "block", fontFamily: FONT, fontSize: 13, fontWeight: 600, color: "#111827", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fileName}</span>
-                  <span style={{ display: "block", fontFamily: FONT, fontSize: 11.5, color: "#6B7280" }}>{copy.tile(includeFees)} · View</span>
-                </span>
-              </button>
+            <div style={{ padding: "4px 16px 16px", display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {attached.map((c, i) => (
+                <button key={c.key} type="button" onClick={c.current ? onViewPdf : () => viewOther(c)} disabled={!!viewBusy} title="Open the attached PDF"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 10, maxWidth: "100%", minWidth: 0, padding: "9px 14px 9px 10px", borderRadius: 12, border: "1px solid #DDE2EA", background: "#F6F8FB", cursor: viewBusy ? "default" : "pointer", textAlign: "left" }}>
+                  <span aria-hidden="true" style={{ flexShrink: 0, width: 30, height: 36, borderRadius: 5, background: "#fff", border: "1px solid #DDE2EA", display: "inline-flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: 4, boxSizing: "border-box", fontFamily: MONO, fontSize: 8, fontWeight: 700, letterSpacing: "0.06em", color: "#C2362B" }}>PDF</span>
+                  <span style={{ minWidth: 0 }}>
+                    <span style={{ display: "block", fontFamily: FONT, fontSize: 13, fontWeight: 600, color: "#111827", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fileNames[i]}</span>
+                    <span style={{ display: "block", fontFamily: FONT, fontSize: 11.5, color: "#6B7280" }}>
+                      {attached.length > 1 ? `${c.name} · ` : ""}{copy.tile(includeFees)} · {viewBusy === c.key ? "Preparing…" : "View"}
+                    </span>
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
         </div>

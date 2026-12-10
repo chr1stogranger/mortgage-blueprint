@@ -1913,6 +1913,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // getState() answers with THAT, so every save, sync and switch writes the
  // real scenario and never the home being looked at. Device only.
  const ppBaseRef = useRef(null);      // { state, id } while the scratch copy is on screen
+ // Several scenarios' PDFs in one refinance email (Chris 2026-12-10): another
+ // scenario's figures only exist once the engine runs on it, so its PDF is
+ // drawn by loading it for a moment behind a cover and putting the open one
+ // back (renderOtherRefiPdf). While this is set, getState() answers with the
+ // open scenario and autosave stands still, so nothing of the other one is
+ // ever written here.
+ const pdfSwapRef = useRef(null);     // { state } while another scenario is loaded for its PDF
  const ppKeyRef = useRef("");         // the home it is on
  const ppHoaRef = useRef(0);
  const ppRemoteRef = useRef(false);   // the scratch copy follows the presenter's screen, not this one's pane
@@ -3069,7 +3076,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  });
  // What gets saved. While the PricePoint scenario is on screen that is the
  // open scenario as it was before it (see ppBaseRef), not the home on screen.
- const getState = () => (ppBaseRef.current ? ppBaseRef.current.state : liveState());
+ const getState = () => (pdfSwapRef.current ? pdfSwapRef.current.state : ppBaseRef.current ? ppBaseRef.current.state : liveState());
  // The state a brand-new scenario starts from, captured once from the real
  // useState defaults so it can never drift from them. A SAVED scenario carries
  // every key, so loadState's `!== undefined` guards act as a full replace — but
@@ -4426,6 +4433,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 
  useEffect(() => {
   if (!loaded) return;
+  if (pdfSwapRef.current) return; // another scenario is on loan for its PDF: never save it here
   clearTimeout(undoRef.current.timer);
   undoRef.current.timer = setTimeout(commitUndoPoint, 700);
   if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -6212,6 +6220,49 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   refiSecondKind, refiShowTaxIns, refiPdfHousehold,
   hideBreakeven: !refiPdfBreakeven,
  });
+ const refiPropsFnRef = useRef(null);
+ refiPropsFnRef.current = buildRefiSummaryProps;
+ const [pdfSwapMsg, setPdfSwapMsg] = useState("");
+ // The file's refinance scenarios, in sidebar order, for the send composer's
+ // "Attach the summary for" checkboxes (Chris 2026-12-10: John Meaney's 2026
+ // and 2027, after his loan adjusts, in one email). Cloud files only.
+ const refiScenarioChoices = (scenariosAreCloud && isRefi) ? scenarioList.map((name) => {
+  if (name === scenarioName) return { key: activeScenarioId || "open", name, current: true };
+  const row = cloudRowForName(name);
+  return row?.state_data?.isRefi ? { key: row.id, name, current: false } : null;
+ }).filter(Boolean) : [];
+ // Another scenario's Refi Summary, drawn by the same engine as the open one:
+ // load it behind a cover, let the page settle, take the PDF's props, put the
+ // open scenario back exactly as it was. The email's own switches (closing
+ // costs page, breakeven) apply to every PDF in it.
+ const renderOtherRefiPdf = async (id, { includeFees = true, hideBreakeven = false } = {}) => {
+  const row = borrowerScenarios.find((x) => x.id === id);
+  if (!row?.state_data) throw new Error("Couldn't read that scenario. Open it once and try again.");
+  if (pdfSwapRef.current || ppBaseRef.current) throw new Error("Busy with another PDF. Try again in a moment.");
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // A save still waiting on the open scenario goes out first.
+  if (pendingSaveRef.current) { clearTimeout(saveTimer.current); try { await pendingSaveRef.current(); } catch { /* the swap still restores */ } }
+  const held = liveState();
+  const y = window.scrollY;
+  pdfSwapRef.current = { state: held };
+  setPdfSwapMsg(`Preparing the ${row.name || "scenario"} summary`);
+  let props = null;
+  try {
+   await wait(30);
+   loadState(row.state_data);
+   // Let it render and its effects (rate following today's market) settle.
+   await wait(120); await wait(120); await wait(120);
+   props = { ...refiPropsFnRef.current(includeFees), scenarioName: row.name || "", hideBreakeven };
+  } finally {
+   loadState(held);
+   await wait(120);
+   pdfSwapRef.current = null;
+   setPdfSwapMsg("");
+   try { window.scrollTo(0, y); } catch { /* ignore */ }
+  }
+  const [{ pdf }, { RefiSummaryDoc }] = await Promise.all([import("@react-pdf/renderer"), import("./lib/RefiSummaryPdf.jsx")]);
+  return pdf(React.createElement(RefiSummaryDoc, props)).toBlob();
+ };
  const renderRefiSummaryBlob = async (includeFees) => {
   const [{ pdf }, { RefiSummaryDoc }] = await Promise.all([
    import("@react-pdf/renderer"),
@@ -9676,7 +9727,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (!forced && !isAutoScenarioName(scenarioName)) return;
   const next = uniqueScenarioName(autoNameTarget, scenarioList, scenarioName);
   if (next === scenarioName) { if (forced) pendingAutoNameRef.current = null; return; }
-  const t = setTimeout(() => { pendingAutoNameRef.current = null; renameScenario(scenarioName, next); }, forced ? 600 : 1500);
+  if (pdfSwapRef.current) return;
+  const t = setTimeout(() => { if (pdfSwapRef.current) return; pendingAutoNameRef.current = null; renameScenario(scenarioName, next); }, forced ? 600 : 1500);
   return () => clearTimeout(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [autoNameTarget, scenarioName, scenarioList, showListingBanner, canRenameActive, !!ppHome]);
@@ -9996,6 +10048,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    signature={loSignature}
    borrowerId={activeBorrower?.id || null} authEmail={auth?.user?.email || ""} realtorPartner={realtorPartner}
    buildPdfProps={buildRefiSummaryProps}
+   scenarioChoices={refiScenarioChoices} renderScenarioPdf={renderOtherRefiPdf}
    includeFees={refiSendFees}
    onIncludeFees={(v) => { setRefiSendFees(v); setRefiPreviewTab(v ? "fees" : "summary"); }}
    showBreakeven={refiPdfBreakeven} onShowBreakeven={setRefiPdfBreakeven}
@@ -12884,6 +12937,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      signature={loSignature}
      borrowerId={activeBorrower?.id || null} authEmail={auth?.user?.email || ""} realtorPartner={realtorPartner}
      buildPdfProps={isRefi ? buildRefiSummaryProps : () => buildWorksheetProps()}
+     scenarioChoices={isRefi ? refiScenarioChoices : []} renderScenarioPdf={isRefi ? renderOtherRefiPdf : undefined}
      includeFees={isRefi ? refiSendFees : false}
      onIncludeFees={isRefi ? setRefiSendFees : undefined}
      showBreakeven={refiPdfBreakeven} onShowBreakeven={isRefi ? setRefiPdfBreakeven : undefined}
@@ -13123,6 +13177,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   </div>
  );
 })()}
+{/* Covers the page while another scenario is loaded for its PDF (renderOtherRefiPdf). */}
+{pdfSwapMsg && createPortal(
+ <div role="status" aria-live="polite" style={{ position: "fixed", inset: 0, zIndex: 9995, background: T.bg || T.card, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+  <div style={{ display: "flex", alignItems: "center", gap: 12, fontFamily: FONT, fontSize: 15, fontWeight: 600, color: T.text }}>
+   <span className="bp-spin" aria-hidden="true" style={{ width: 18, height: 18, borderRadius: "50%", border: `2px solid ${T.separator}`, borderTopColor: T.blue, display: "inline-block" }} />
+   {pdfSwapMsg}…
+  </div>
+ </div>, document.body)}
 {tab === "overview" && !isDesktop && skillLevel !== "guided" && OVERVIEW_SECTIONS.length > 0 && !keyboardOpen && !sectionPillHidden && (
  <>
   {/* Fixed (html/body carry overflow-x:hidden, so sticky would scroll away).

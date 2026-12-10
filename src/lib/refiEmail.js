@@ -174,7 +174,8 @@ ${rows.join("\n")}
  * @param {object} o
  * @param {string} o.message         the loan officer's words (plain text; escaped here)
  * @param {object[]} o.figures       from refiEmailFigures; [] leaves the panel out
- * @param {string} o.attachmentName  the PDF's file name; "" leaves the line out
+ * @param {string|string[]} o.attachmentName  the PDF's file name, or one per
+ *                                  scenario when several ride along; "" leaves the line out
  * @param {boolean} o.includeFees    the closing costs page rides along
  * @param {string} o.overline        the small heading over the message
  * @param {string} o.attachmentNote  what the attachment is; "" = the refinance wording
@@ -197,9 +198,13 @@ export function buildRefiEmailHtml({ message = "", figures = [], attachmentName 
       (String(signature || "").trim() ? String(signature).trim().split("\n") : signerLines(loInfo))
         .map((ln, i) => (i === 0 ? `<div style="font-weight:600;color:#111827;">${esc(ln)}</div>` : `<div>${esc(ln)}</div>`)).join("")
     }</div>`;
-  const attached = attachmentName
+  const names = (Array.isArray(attachmentName) ? attachmentName : [attachmentName]).filter(Boolean);
+  const what = names.length > 1
+    ? (includeFees ? "A savings summary for each scenario, each with its closing costs on the page after it." : "A savings summary for each scenario, one page each.")
+    : (attachmentNote || (includeFees ? "The savings summary, with your closing costs on page 2." : "The full savings summary on one page."));
+  const attached = names.length
     ? `<tr><td style="padding:14px 28px 2px;">
-<div style="font-family:${SANS};font-size:12.5px;line-height:1.55;color:#6B7280;"><span style="font-weight:600;color:#374151;">Attached:</span> ${esc(attachmentName)}. ${esc(attachmentNote || (includeFees ? "The savings summary, with your closing costs on page 2." : "The full savings summary on one page."))}</div>
+<div style="font-family:${SANS};font-size:12.5px;line-height:1.55;color:#6B7280;"><span style="font-weight:600;color:#374151;">Attached:</span> ${names.map(esc).join(", ")}. ${esc(what)}</div>
 </td></tr>`
     : "";
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0;padding:0;font-family:${SANS};">

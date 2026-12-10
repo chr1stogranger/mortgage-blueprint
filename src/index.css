@@ -1443,3 +1443,8 @@ button.bp-pl-rli { cursor: pointer; }
 .bp-pl.narrow .bp-pl-btn { min-height: 36px; padding: 0 14px; font-size: 12.5px; }
 @media (prefers-reduced-motion: reduce) { .bp-pl-plate.fresh::after { animation: none; display: none; } .bp-pl-chip, .bp-pl-cell, .bp-pl-row { transition: none; } }
 html[data-bp-still] .bp-pl-plate.fresh::after { display: none; }
+
+/* Small spinner: the cover while another scenario's PDF is prepared (2026-12-10). */
+.bp-spin { animation: bp-spin 0.8s linear infinite; }
+@keyframes bp-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .bp-spin { animation: none; } }
