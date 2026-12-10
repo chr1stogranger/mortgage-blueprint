@@ -70,11 +70,16 @@ describe("RefiSummaryDoc", () => {
     expect(pageCount(buf)).toBe(1);
   });
 
-  // The send composer's Breakeven chip: the months line leaves the page.
-  it("leaves Months to Break Even off when the loan officer hides it", () => {
+  // The send composer's Breakeven chip: the savings, cost and months lines
+  // under the payment table leave the page together.
+  it("leaves the breakeven lines off when the loan officer hides it", () => {
     const flat = (el) => JSON.stringify(el, (k, v) => (k === "_owner" ? undefined : v));
     expect(flat(RefiSummaryDoc(props))).toContain("Months to Break Even");
-    expect(flat(RefiSummaryDoc({ ...props, hideBreakeven: true }))).not.toContain("Months to Break Even");
+    const off = flat(RefiSummaryDoc({ ...props, hideBreakeven: true }));
+    for (const line of ["Months to Break Even", "Refi Cost (closing costs only)", "Monthly Savings (P&I + MI"]) {
+      expect(flat(RefiSummaryDoc(props))).toContain(line);
+      expect(off).not.toContain(line);
+    }
   });
 
   // Cash-out with consolidated debts: the Household Interest Rate section

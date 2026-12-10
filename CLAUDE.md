@@ -1127,8 +1127,9 @@
   (`bp_refi_email_tpl`). Unlike the live-Blueprint email it carries numbers,
   because the PDF beside them is a snapshot of the same moment.
 - **A Breakeven chip beside them (Chris 2026-12-09)** takes the breakeven out
-  of the email's figures panel and the "Months to Break Even" line off the
-  PDF, for a file where the savings and the rate make the case and the
+  of the email's figures panel and the three lines under the PDF's payment
+  table (Monthly Savings, Refi Cost, Months to Break Even: without the months
+  the other two only repeat the table and Cash to Close), for a file where the savings and the rate make the case and the
   breakeven does not. One switch for both (`refiPdfBreakeven`, saved with the
   scenario like `refiPdfHousehold`, on unless switched off; the PDF prop is
   `hideBreakeven`). The verdict on the loan officer's own screen and the Cost

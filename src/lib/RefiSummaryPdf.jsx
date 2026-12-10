@@ -409,6 +409,11 @@ export function RefiSummaryDoc(p) {
           <Text style={[s.cNum, s.bold]}>{usd2(nw.total)}</Text>
           <Text style={[s.cNum, s.bold, { color: savings >= 0 ? GREEN : RED }]}>{savings >= 0 ? usd2(savings) + " saved" : signed2(nw.total - cur.total)}</Text>
         </View>
+        {/* The breakeven sum: savings, cost, months. The send composer's
+            Breakeven chip takes all three off together (Chris 2026-12-09): the
+            savings are the table's total line and the cost is in Cash to Close
+            and on the fees page, so without the months they only repeat. */}
+        {p.hideBreakeven ? null : <>
         <View style={[s.line, { borderBottomWidth: 0, marginTop: 3 }]}>
           <Text style={[s.lineLabel, s.bold, { color: INK }]}>{retiredPmtSaved > 0 ? "Monthly Savings (P&I + MI + retired debts; taxes/ins/HOA unchanged)" : "Monthly Savings (P&I + MI; taxes/ins/HOA unchanged)"}</Text>
           <Text style={[s.lineValue, s.bold, { color: piMiSavings >= 0 ? GREEN : RED }]}>{piMiSavings >= 0 ? usd2(piMiSavings) : signed2(-piMiSavings)}</Text>
@@ -417,14 +422,13 @@ export function RefiSummaryDoc(p) {
           <Text style={[s.lineLabel, s.bold, { color: INK }]}>Refi Cost (closing costs only)</Text>
           <Text style={[s.lineValue, s.bold]}>{usd2(c.totalClosingCosts)}</Text>
         </View>
-        {/* The loan officer can leave the breakeven off (the send composer's
-            Breakeven chip): the savings and the cost stay, the months go. */}
-        {p.hideBreakeven ? null : <View style={[s.line, { borderBottomWidth: 0 }]}>
+        <View style={[s.line, { borderBottomWidth: 0 }]}>
           <Text style={[s.lineLabel, s.bold, { color: INK }]}>Months to Break Even</Text>
           {/* Whole months, rounded up: the same figure the app and the 3-Point
               Test show. The PDF used to print the raw ratio (3.0 vs 4 on screen). */}
           <Text style={[s.lineValue, s.bold]}>{c.refiBreakevenMonths > 0 ? String(c.refiBreakevenMonths) : piMiSavings > 0 && c.totalClosingCosts > 0 ? String(Math.ceil(c.totalClosingCosts / piMiSavings)) : "—"}</Text>
-        </View>}
+        </View>
+        </>}
 
         {/* ── Option 2: Long Term Difference ── */}
         <View style={s.secHead}><Text style={s.secHeadText}>Option 2 · Long-Term Difference (Reinvest the Savings)</Text></View>
