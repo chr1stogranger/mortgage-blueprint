@@ -270,7 +270,7 @@ export default function DownPaymentOptimizer({
     const signed = (v) => (Math.abs(v) < 0.5 ? "Same" : `${v > 0 ? "-" : "+"}${money(v)}`);
     return (
       <TabCard T={T} title="Tax savings at each down payment" open={taxOpen} onToggle={() => setTaxOpen(!taxOpen)}
-        figure={lost1 > 0.5 ? money(lost1) : "No change"} sub={lost1 > 0.5 ? ` a year given up at ${pctTxt(hiPct)}` : null}
+        figure={!mid ? null : lost1 > 0.5 ? money(lost1) : "No change"} sub={mid && lost1 > 0.5 ? ` a year given up at ${pctTxt(hiPct)}` : null}
         style={{ background: T.card, borderRadius: 14, padding: "14px 16px", marginTop: 22, overflowX: "auto" }}>
         <p className="bp-dpo-lede">
           {lost1 > 0.5
@@ -300,17 +300,17 @@ export default function DownPaymentOptimizer({
         <div className="bp-dpo-over" style={{ marginTop: 18 }}>Every down payment</div>
         <table className="bp-dpo-table math">
           <thead><tr>
-            <th>Down payment</th>
+            <th>{mid ? "Down payment" : "Down"}</th>
             {mid && <th>Loan</th>}
             {mid && <th>Interest, year one</th>}
-            <th>Tax savings, year one</th>
-            <th>Against {pctTxt(base)} down</th>
+            <th>{mid ? "Tax savings, year one" : "Saved, yr 1"}</th>
+            <th>{mid ? `Against ${pctTxt(base)} down` : `vs ${pctTxt(base)}`}</th>
             {mid && <th>Over {yrs}</th>}
           </tr></thead>
           <tbody>
             {options.filter((o) => o.tax).map((o) => (
               <tr key={o.pct} className={o.isBase ? "base" : ""}>
-                <td><b>{pctTxt(o.pct)}</b>{o.isBase && <span className="bp-dpo-tag">This Blueprint</span>}</td>
+                <td><b>{pctTxt(o.pct)}</b>{o.isBase && mid && <span className="bp-dpo-tag">This Blueprint</span>}</td>
                 {mid && <td>{money(o.path.loan)}</td>}
                 {mid && <td>{money(o.tax.interest1)}</td>}
                 <td>{money(o.tax.year1)}</td>
