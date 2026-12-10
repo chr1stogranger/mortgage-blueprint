@@ -104,27 +104,25 @@ export function refiEmailFigures({ calc = {}, rate, term, loanType, currentRate,
   const be = Number(calc.refiBreakevenMonths) || 0;
   // breakeven: false is the loan officer's switch on the send composer.
   if (breakeven !== false && be > 0) out.push({ label: "Breakeven", value: `${be} month${be === 1 ? "" : "s"}`, sub: "Until the savings cover the cost" });
-  // Two different figures (Chris 2026-12-09). Cash to close is what is due at
-  // signing (refiEstCashOut, the PDF's "Estimated Cash to Close"). Net cash in
-  // hand is that less the skipped payments and the escrow refund, which come
-  // after closing. The email once showed the net figure under "Cash to close".
+  // Two different figures (Chris 2026-12-09/10). The closing box is the
+  // closing table only (refiEstCashOut, the PDF's Cash to Close Summary):
+  // "Cash to close" when they bring money, "Cash back" when they get it. Net
+  // cash in hand (refiNetCashInHand) is its own box, after the dust settles:
+  // the closing figure plus the skipped payments and the escrow refund. The
+  // email once put the net figure in the closing box, under either label.
   const net = Number(calc.refiNetCashInHand) || 0;
   const est = calc.refiEstCashOut == null ? net : Number(calc.refiEstCashOut) || 0;
-  if (est < -0.5) {
-    out.push({ label: "Cash to close", value: money(est), sub: "Due at signing" });
-    if (Math.abs(net - est) >= 0.5) {
-      const from = [Number(calc.refiSkipPmtAmt) > 0 && "skipped payments", Number(calc.refiEscrowRefund) > 0 && "the escrow refund"].filter(Boolean);
-      out.push({
-        label: "Net cash in hand",
-        value: `${net < -0.5 ? "\u2212" : ""}${money(net)}`,
-        sub: from.length ? `After ${from.join(" and ")}` : "After closing",
-        tone: net > 0.5 ? "good" : undefined,
-      });
-    }
-  } else if (Math.abs(net) >= 0.5) {
-    out.push(net > 0
-      ? { label: "Cash back", value: money(net), sub: "At or after closing", tone: "good" }
-      : { label: "Cash to close", value: money(net), sub: "Due at signing" });
+  if (est < -0.5) out.push({ label: "Cash to close", value: money(est), sub: "Due at signing" });
+  else if (est > 0.5) out.push({ label: "Cash back", value: money(est), sub: "At closing", tone: "good" });
+  else if (Math.abs(net - est) >= 0.5) out.push({ label: "Cash to close", value: "$0", sub: "Nothing due at signing" });
+  if (Math.abs(net - est) >= 0.5) {
+    const from = [Number(calc.refiSkipPmtAmt) > 0 && "skipped payments", Number(calc.refiEscrowRefund) > 0 && "the escrow refund"].filter(Boolean);
+    out.push({
+      label: "Net cash in hand",
+      value: `${net < -0.5 ? "\u2212" : ""}${money(net)}`,
+      sub: from.length ? `After ${from.join(" and ")}` : "After closing",
+      tone: net > 0.5 ? "good" : undefined,
+    });
   }
   // Four boxes: with the breakeven in, net cash in hand is the one left out.
   return out.slice(0, 4);

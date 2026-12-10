@@ -46,6 +46,14 @@ describe("refiEmailFigures", () => {
       ["Cash to close", "$7,019", "Due at signing"],
       ["Net cash in hand", "\u2212$1,172", "After skipped payments"],
     ]);
+    // Cash back at closing: the closing box is the closing table's figure, and
+    // net cash in hand is the box after it.
+    const back = { ...c, refiEstCashOut: 2551.3, refiNetCashInHand: 8397.94 };
+    expect(refiEmailFigures({ calc: back, rate: 6.375, breakeven: false }).slice(2).map((x) => [x.label, x.value, x.sub, x.tone])).toEqual([
+      ["Cash back", "$2,551", "At closing", "good"],
+      ["Net cash in hand", "$8,398", "After skipped payments", "good"],
+    ]);
+    expect(refiEmailFigures({ calc: back, rate: 6.375 }).map((x) => x.label)).toEqual(["Monthly savings", "New rate", "Breakeven", "Cash back"]);
     // Skipped payments that more than cover it: money the client keeps.
     const ahead = refiEmailFigures({ calc: { ...c, refiNetCashInHand: 3607.31, refiEscrowRefund: 4000 }, rate: 6.5, breakeven: false });
     expect(ahead[3]).toEqual({ label: "Net cash in hand", value: "$3,607", sub: "After skipped payments and the escrow refund", tone: "good" });

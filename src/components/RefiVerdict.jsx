@@ -74,7 +74,9 @@ export default function RefiVerdict({
     Math.abs(life) >= 1 && { label: life > 0 ? "Lifetime savings" : "Lifetime cost", value: money(life), sub: `over ${term} years`, good: life > 0 },
     due < -0.5
       ? { label: "Cash to close", value: money(due), sub: netSub }
-      : { label: cash >= 0 ? "Cash back" : "Cash to close", value: money(cash), sub: cash >= 0 ? "at or after closing" : "due at signing", good: cash > 0 },
+      : due > 0.5
+        ? { label: "Cash back", value: money(due), sub: Math.abs(cash - due) >= 0.5 ? `net ${fmt(Math.abs(Math.round(cash)))} in hand` : "at closing", good: true }
+        : { label: cash >= 0 ? "Net cash in hand" : "Cash to close", value: money(cash), sub: cash >= 0 ? "after closing" : "due at signing", good: cash > 0 },
     { label: "3-Point Test", value: `${passed} of 3`, sub: passed === 3 ? "all clear" : `${3 - passed} to review`, good: passed === 3 },
   ].filter(Boolean);
 

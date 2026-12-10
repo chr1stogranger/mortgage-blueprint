@@ -1133,10 +1133,12 @@
   breakeven does not. One switch for both (`refiPdfBreakeven`, saved with the
   scenario like `refiPdfHousehold`, on unless switched off; the PDF prop is
   `hideBreakeven`). With it off the email's fourth box is Net cash in hand.
-  **Cash to close is `calc.refiEstCashOut` (due at signing); net cash in hand
-  is `calc.refiNetCashInHand` (after the skipped payments and escrow refund).
-  Never show the net figure under "Cash to close"**: the email and the verdict
-  both did. The verdict on the loan officer's own screen and the Cost
+  **The closing box is `calc.refiEstCashOut` only: "Cash to close" when they
+  bring money, "Cash back" when they get it at closing. Net cash in hand is
+  `calc.refiNetCashInHand` (that plus the skipped payments and escrow refund),
+  its own box after the dust settles. Never show the net figure under "Cash to
+  close" or "Cash back"** (Chris 2026-12-10): the email and the verdict both
+  did. The verdict on the loan officer's own screen and the Cost
   of Waiting table keep theirs.
 - Borrowers and signed-out visitors get a small "Keep a copy" card there
   instead (Email it to me, Download the PDF).
