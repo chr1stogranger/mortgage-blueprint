@@ -150,6 +150,7 @@ function createShow(root) {
   const An = { vals: new Array(MAX_PIECES).fill(0), total: 0, loan: 0, other: 0, mi: 0, extra: 0 };
   const hov = { i: -1 };
   const G = { R: 118, cx: 280, cy: 166, k: 1 }; // arc geometry, set by layout()
+  const fitS = { key: "", cap: 9, room: 0 }; // the fit's ceiling, see layout()
 
   // ── Today: build ──
   const arcSvg = R.arcSvg;
@@ -260,8 +261,19 @@ function createShow(root) {
     let k = kW;
     if (P.fit && view === "today" && W) {
       const have = R.tilt.offsetHeight, room = Math.round(root.clientHeight) - 8, kCur = G.k || kW;
-      const kT = have > 40 && room > 40 ? clamp(kCur * room / have, kW, Math.max(kW, Math.min(1.4, (w - 20) / 300, w < 470 ? 9 : (w + 8) / (102 * Math.max(4, (P.pieces || []).filter((q) => q.value >= 1).length) + 1)))) : kW; // never so big the chips wrap to a second row
+      const live = Math.max(4, (P.pieces || []).filter((q) => q.value >= 1).length);
+      // The card's height is not a straight line in k: at some size the line
+      // under the chips wraps and the card jumps 30px. Growing into the jump
+      // and stepping back out of it, every frame, shook the whole page (a
+      // refinance with tax and insurance paid outside, card about 700 to 720
+      // wide; Chris 2026-12-09). So a size that had to be stepped back from is
+      // a ceiling: the dial never grows past it again until the card's width,
+      // its pieces or the room it is given really change.
+      const key = w + "|" + live + "|" + (P.note ? 1 : 0);
+      if (fitS.key !== key || room > fitS.room + 16) { fitS.key = key; fitS.cap = 9; fitS.room = room; }
+      const kT = have > 40 && room > 40 ? clamp(kCur * room / have, kW, Math.max(kW, Math.min(1.4, fitS.cap, (w - 20) / 300, w < 470 ? 9 : (w + 8) / (102 * live + 1)))) : kW; // never so big the chips wrap to a second row
       k = Math.abs(kT - kCur) < 0.012 ? kCur : kT;
+      if (k < kCur) { fitS.cap = k; fitS.room = room; }
     }
     if (w === W && Math.abs(k - (G.k || 0)) < 0.0005) return;
     W = w; root.classList.toggle("narrow", W < 470); root.classList.toggle("tiny", W < 290);
