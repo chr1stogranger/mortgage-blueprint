@@ -202,6 +202,9 @@ export default function DownPaymentOptimizer({
     const long = st.term !== "short";
     const whole = st.value > 0 && st.basis !== null ? Math.max(0, st.value - st.basis) : null;
     const rate = (v) => `${(v * 100).toFixed(1)}%`;
+    const cents = (v) => `${parseFloat((v * 100).toFixed(1))}¢`;
+    const pk = st.pick || {}, setPick = (patch) => setStock({ pick: { ...(downOpt?.stock?.pick || {}), ...patch } });
+    const avg = st.avgBase, closing = st.closing;
     const other = sale && st.lo && st.hi ? (st.lo === sale ? st.hi : st.lo) : null;
     const otherPct = other ? (other === st.lo ? loPct : hiPct) : null;
     return (
@@ -225,23 +228,33 @@ export default function DownPaymentOptimizer({
                   <button type="button" disabled={readOnly} className={`bp-dpo-pill${!long ? " on" : ""}`} aria-pressed={!long} onClick={() => setStock({ term: "short" })}>A year or less</button>
                 </span>
               </label>
+              {pk.on ? (<>
+                <label><span className="bp-dpo-over">Shares sold first: worth today</span><AmtBox label="What the shares picked to sell first are worth today" value={pk.value} disabled={readOnly} onCommit={(n) => setPick({ value: n })} /></label>
+                <label><span className="bp-dpo-over">What was paid for them</span><AmtBox label="Cost basis of the shares picked to sell first" value={pk.basis} disabled={readOnly} onCommit={(n) => setPick({ basis: n })} /></label>
+                <p className="bp-dpo-foot">Picking which shares are sold is called specific identification: the lots are chosen with the broker when the sale is placed, not afterward. The shares paid the most for carry the least gain. Blank, every share sold carries the average cost. {!readOnly && <button type="button" className="bp-dpo-link" onClick={() => setPick({ on: false })}>Use average cost</button>}</p>
+              </>) : (!readOnly && st.value > 0 && st.basis !== null && whole > 0 && (
+                <p className="bp-dpo-foot"><button type="button" className="bp-dpo-link" onClick={() => setPick({ on: true })}>+ Picking which shares to sell?</button> Selling the shares paid the most for first can cut the tax.</p>
+              ))}
               {whole !== null && <p className="bp-dpo-foot">{whole > 0 ? <>Gain in the holdings: <b>{money(whole)}</b>, {Math.round((whole / st.value) * 100)} cents of every dollar sold. {long ? "Long-term: taxed at capital gains rates." : "Short-term: taxed as ordinary income."}</> : <>No gain in the holdings, so selling them is not taxed.</>}</p>}
             </div>
             <div className="bp-dpo-sellout">
               {sale ? (<>
                 <div className="bp-dpo-over">To put {money(basePath.down)} down ({pctTxt(base)})</div>
                 <dl className="bp-dpo-dl">
-                  <dt>Investments to sell</dt><dd>{money(sale.sell)}</dd>
-                  <dt>Gain in that sale</dt><dd>{money(sale.gain)}</dd>
-                  {sale.parts && (<>
-                    <dt>Federal, {long ? "long-term rates" : "as ordinary income"}</dt><dd>{money(sale.parts.fed)}</dd>
-                    {sale.parts.niit > 0.5 && (<><dt>Net investment income tax, 3.8%</dt><dd>{money(sale.parts.niit)}</dd></>)}
-                    <dt>{taxState || "State"}</dt><dd>{sale.parts.state > 0.5 ? money(sale.parts.state) : "None"}</dd>
+                  <dt>Investments to sell<small>{sale.tax > 0.5 ? <>{money(sale.need)} ÷ (1 − {rate(sale.rateOnSale)}): what is left after the tax is the down payment</> : <>No tax on the sale, so it is the down payment</>}</small></dt><dd>{money(sale.sell)}</dd>
+                  <dt>Gain in that sale<small>{money(sale.sell)} × {rate(sale.share)}. The other {cents(1 - sale.share)} of each dollar sold is what was paid, and comes back untaxed{st.pick?.used ? <>. {money(sale.picked)} of it is the shares picked</> : null}</small></dt><dd>{money(sale.gain)}</dd>
+                  {sale.parts && sale.gain > 0.5 && (<>
+                    <dt>Federal, {long ? "long-term rates" : "as ordinary income"}<small>{money(sale.gain)} × {rate(sale.parts.fed / sale.gain)}{long ? ". Long-term gains are taxed at 0%, 15% or 20%, by income" : ". Stacked on top of income, at its brackets"}</small></dt><dd>{money(sale.parts.fed)}</dd>
+                    {sale.parts.niit > 0.5 && (<><dt>Net investment income tax<small>{money(sale.parts.niitBase)} × 3.8%: only the part of the gain that lifts income over {fmt(sale.parts.niitOver)}</small></dt><dd>{money(sale.parts.niit)}</dd></>)}
+                    <dt>{taxState || "State"}<small>{sale.parts.state > 0.5 ? <>{money(sale.gain)} × {rate(sale.parts.state / sale.gain)}, the state's income tax on the gain</> : "No state tax on the gain"}</small></dt><dd>{sale.parts.state > 0.5 ? money(sale.parts.state) : "None"}</dd>
                   </>)}
                   <dt className="tot">Tax to sell</dt><dd className="tot">{money(sale.tax)}</dd>
-                  <dt>Effective rate on the gain</dt><dd>{sale.gain > 0 ? rate(sale.rateOnGain) : "--"}</dd>
-                  <dt>Tax as a share of what is sold</dt><dd>{rate(sale.rateOnSale)}</dd>
+                  <dt>Tax rate on the gain<small>{sale.gain > 0.5 ? <>{money(sale.tax)} ÷ {money(sale.gain)}</> : "No gain in the sale"}</small></dt><dd>{sale.gain > 0.5 ? rate(sale.rateOnGain) : "--"}</dd>
+                  <dt>Tax on each dollar sold<small>{rate(sale.share)} of a dollar is gain × {rate(sale.rateOnGain)}</small></dt><dd>{cents(sale.rateOnSale)}</dd>
                 </dl>
+                {avg && Math.abs(avg.tax - sale.tax) > 0.5 && (
+                  <p className="bp-dpo-foot">At average cost the sale would be {money(avg.sell)} with {money(avg.tax)} of tax. Picking the shares {avg.tax > sale.tax ? <>saves <b>{money(avg.tax - sale.tax)}</b> of tax today</> : <>costs <b>{money(sale.tax - avg.tax)}</b> more tax today</>}; the shares left carry the rest of the gain.</p>
+                )}
                 {other && otherPct !== null && Math.abs(other.tax - sale.tax) > 0.5 && (
                   <p className="bp-dpo-foot">At {pctTxt(otherPct)} down the sale is {money(other.sell)} with {money(other.tax)} of tax: {other.tax < sale.tax ? <>{money(sale.tax - other.tax)} less tax today, and {money(st.kept.stock)} of investments stay unsold.</> : <>{money(other.tax - sale.tax)} more tax today, and {money(st.kept.stock)} more of the investments are sold.</>}</p>
                 )}
@@ -251,10 +264,18 @@ export default function DownPaymentOptimizer({
             </div>
           </div>
         )}
+        {st.pick?.bad && <Note label="Shares picked · do not fit" color={T.orange}>The shares picked to sell first are worth more, or cost more, than the holdings above. Until that is fixed the sale is worked out at average cost.</Note>}
+        {sale && closing && (
+          <Note label="Stock sale · down payment only" color={T.blue} fact={closing.sale ? { value: money(closing.sale.sell), label: "to cover all of it" } : undefined}>
+            The sale above raises the down payment. Cash to close on this Blueprint is {money(closing.cashToClose)}: the down payment plus {money(closing.costs)} of closing costs and prepaids, which are about the same at every down payment.
+            {closing.sale && <> Raising all of it from the sale means selling {money(closing.sale.sell)}, with {money(closing.sale.tax)} of tax{closing.sale.covered ? "" : " (the holdings fall short)"}.</>}
+            {sale.tax > 0.5 && <> The tax is not paid at closing: it comes due with the tax return or estimated payments, so it has to be set aside.</>}
+          </Note>
+        )}
         {sale && !sale.covered && <Note label="Stock sale · falls short" color={T.orange} fact={{ value: money(sale.cash), label: "from cash" }}>Selling all of it nets {money(sale.net)} after tax, short of the {money(basePath.down)} down payment. The rest is counted as cash.</Note>}
         {sale && !long && sale.gain > 0 && <Note label="Stock sale · short-term" color={T.orange}>Held a year or less, the gain is taxed as ordinary income. Shares that pass the one-year mark before they are sold get the lower long-term rates.</Note>}
         {st.on && st.needs === "income" && <Note label="Stock sale · needs income" color={T.orange}>Add income to work out the tax on the sale. Until then the comparison treats the down payment as cash.</Note>}
-        {sale && <p className="bp-dpo-foot">The shares sold carry the holdings' average cost basis, and the gain is stacked on top of this Blueprint's income for the year. The comparison below starts both paths with the same investments: the smaller down payment sells less, keeps the rest invested with its gain, and pays the tax on it at the end of the timeframe at long-term rates. An estimate, not tax advice: confirm with a CPA.</p>}
+        {sale && <p className="bp-dpo-foot">{st.pick?.used ? "The shares picked are sold first at their own cost basis, then the rest at what basis is left" : "The shares sold carry the holdings' average cost basis"}, and the gain is stacked on top of this Blueprint's income for the year. The comparison below starts both paths with the same investments: the smaller down payment sells less, keeps the rest invested with its gain, and pays the tax on it at the end of the timeframe at long-term rates. An estimate, not tax advice: confirm with a CPA.</p>}
       </TabCard>
     );
   };

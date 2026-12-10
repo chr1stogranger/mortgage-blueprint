@@ -49,8 +49,9 @@ export const DOWN_OPT_DEFAULTS = Object.freeze({
   alt: null,      // the down payment compared with the Blueprint's own
   rates: {},      // a typed rate for a down payment, keyed by its percent
   more: false,    // the ladder also lists 30 / 40 / 50% down
-  stock: Object.freeze({ on: false, value: null, basis: null, term: "long" }),
-});                // stock: the down payment comes from selling investments.
+  stock: Object.freeze({ on: false, value: null, basis: null, term: "long", pick: Object.freeze({ on: false, value: null, basis: null }) }),
+});                // pick: the shares chosen to sell first (specific identification),
+                   // their value today and what was paid. Blank = average cost.                // stock: the down payment comes from selling investments.
                    // value = what they are worth today, basis = what was paid,
                    // both blank until typed; term = held over a year or not.
 
@@ -77,26 +78,36 @@ function normalizeStock(v) {
   const s = v && typeof v === "object" ? v : {};
   const amt = (x) => (x === null || x === undefined || x === "" || !(num(x) >= 0) ? null : Math.round(num(x)));
   const value = amt(s.value);
-  return { on: !!s.on, value: value > 0 ? value : null, basis: amt(s.basis), term: s.term === "short" ? "short" : "long" };
+  const p = s.pick && typeof s.pick === "object" ? s.pick : {};
+  const pv = amt(p.value);
+  return { on: !!s.on, value: value > 0 ? value : null, basis: amt(s.basis), term: s.term === "short" ? "short" : "long", pick: { on: !!p.on, value: pv > 0 ? pv : null, basis: amt(p.basis) } };
 }
 
 /**
  * What has to be sold to put `need` dollars down, after the tax on the sale.
- * The shares sold carry the holding's average cost basis. Returns null with
+ * The shares sold carry the holding's average cost basis, unless `first`
+ * names the shares picked to sell first ({ value, basis }: specific
+ * identification): those go first at their own basis, then the rest of the
+ * holding at what basis is left. Returns null with
  * nothing to sell. Otherwise { need, sell, gain, basis, tax, parts, net, cash,
  * covered, share, rateOnGain, rateOnSale }: `cash` is what the holdings do not
  * cover, `share` the part of every dollar sold that is gain, `parts` the
  * tax split { fed, niit, state } when the caller's function gives one.
  */
-export function stockSale({ need, value, basis, taxFor = null }) {
+export function stockSale({ need, value, basis, taxFor = null, first = null }) {
   const N = Math.max(0, num(need)), V = Math.max(0, num(value));
   if (!(V > 0)) return null;
-  const share = Math.max(0, Math.min(1, 1 - Math.max(0, num(basis)) / V));
+  const B = Math.max(0, num(basis));
+  const gainShare = (v, b) => (v > 0 ? Math.max(0, Math.min(1, 1 - b / v)) : 0);
+  const fV = first ? Math.max(0, Math.min(V, num(first.value))) : 0;
+  const fB = first ? Math.max(0, Math.min(B, num(first.basis))) : 0;
+  const s1 = gainShare(fV, fB), s2 = fV > 0 ? gainShare(V - fV, B - fB) : gainShare(V, B);
+  const gainOf = (sell) => Math.min(sell, fV) * s1 + Math.max(0, sell - fV) * s2;
   const partsOf = (sell) => {
-    const g = sell * share;
+    const g = gainOf(sell);
     const r = taxFor && g > 0 ? taxFor(g) : 0;
     const total = Math.max(0, Math.min(g, num(r && typeof r === "object" ? r.total : r)));
-    return { total, parts: r && typeof r === "object" ? { fed: num(r.fed), niit: num(r.niit), state: num(r.state) } : null };
+    return { total, parts: r && typeof r === "object" ? { fed: num(r.fed), niit: num(r.niit), state: num(r.state), niitBase: num(r.niitBase), niitOver: num(r.niitOver) } : null };
   };
   const netOf = (sell) => sell - partsOf(sell).total;
   let sell = V;
@@ -106,9 +117,10 @@ export function stockSale({ need, value, basis, taxFor = null }) {
     sell = b;
   }
   const { total: tax, parts } = partsOf(sell);
-  const gain = sell * share, net = sell - tax;
+  const gain = gainOf(sell), net = sell - tax, share = sell > 0 ? gain / sell : 0;
   return {
     need: N, sell, gain, basis: sell - gain, tax, parts, net, cash: Math.max(0, N - net), covered: net >= N - 0.5, share,
+    picked: fV > 0 ? Math.min(sell, fV) : 0,
     rateOnGain: gain > 0 ? tax / gain : 0, rateOnSale: sell > 0 ? tax / sell : 0,
   };
 }
@@ -117,7 +129,7 @@ export function stockSale({ need, value, basis, taxFor = null }) {
  *  same holdings: the stock not sold (at its old basis) plus any cash not used. */
 export function stockKept(saleLo, saleHi) {
   const stock = Math.max(0, saleHi.sell - saleLo.sell), cash = Math.max(0, saleHi.cash - saleLo.cash);
-  return { value: stock + cash, basis: stock * (1 - saleHi.share) + cash, stock, cash, taxNow: Math.max(0, saleHi.tax - saleLo.tax) };
+  return { value: stock + cash, basis: Math.max(0, saleHi.basis - saleLo.basis) + cash, stock, cash, taxNow: Math.max(0, saleHi.tax - saleLo.tax) };
 }
 
 /** Where the comparison makes sense: a purchase on a plain conventional loan. */
@@ -319,7 +331,7 @@ export function breakevenText(be) {
 export function downOptView({
   price, basePct, rate, termYears = 30, downOpt, appreciation = 0,
   pmiRateFor = null, taxFor = null, taxDetailFor = null, gainTaxFor = null, saleTaxFor = null,
-  income = 0, baseDti = null, maxDti = null, confLimit = 0, highBalLimit = 0, interestLimit = 750000, minDown = 0,
+  cashToClose = 0, income = 0, baseDti = null, maxDti = null, confLimit = 0, highBalLimit = 0, interestLimit = 750000, minDown = 0,
 }) {
   const P = num(price), base = round2(basePct);
   if (!(P > 0) || !(base >= 0) || base >= 100) return null;
@@ -339,7 +351,13 @@ export function downOptView({
   // Selling investments: one sale per down payment, off the same holdings.
   const st = o.stock;
   const stockReady = st.on && st.value > 0 && st.basis !== null && !!saleTaxFor;
-  const sales = stockReady ? new Map(pcts.map((pct) => [pct, stockSale({ need: paths.get(pct).down, value: st.value, basis: st.basis, taxFor: (g) => saleTaxFor(g, st.term !== "short") })])) : null;
+  // Shares picked to sell first: used only when they fit inside the holding.
+  const pk = st.pick || {};
+  const pickTyped = !!pk.on && pk.value > 0 && pk.basis !== null;
+  const pickBad = pickTyped && (pk.value > st.value || pk.basis > num(st.basis));
+  const first = pickTyped && !pickBad ? { value: pk.value, basis: pk.basis } : null;
+  const sellFor = (need, f = first) => stockSale({ need, value: st.value, basis: st.basis, first: f, taxFor: (g) => saleTaxFor(g, st.term !== "short") });
+  const sales = stockReady ? new Map(pcts.map((pct) => [pct, sellFor(paths.get(pct).down)])) : null;
   const keptOf = (lo, hi) => (sales ? stockKept(sales.get(lo.downPct), sales.get(hi.downPct)) : null);
 
   // The tax savings behind each down payment: year one (with the Tax Savings
@@ -382,6 +400,11 @@ export function downOptView({
     needs: !st.on ? null : !saleTaxFor ? "income" : !(st.value > 0) ? "value" : st.basis === null ? "basis" : null,
     base: sales ? sales.get(base) : null, lo: sales && lo ? sales.get(lo.downPct) : null, hi: sales && hi ? sales.get(hi.downPct) : null,
     kept: lo && hi ? keptOf(lo, hi) : null,
+    pick: { on: !!pk.on, value: pk.value ?? null, basis: pk.basis ?? null, used: !!first, bad: pickBad },
+    // The same sale at average cost, to show what picking the shares saves.
+    avgBase: sales && first ? sellFor(basePath.down, null) : null,
+    // The sale that would also cover closing costs and prepaids.
+    closing: num(cashToClose) > basePath.down + 1 ? { cashToClose: num(cashToClose), costs: num(cashToClose) - basePath.down, sale: sales ? sellFor(num(cashToClose)) : null } : null,
   });
   if (alt === null) return { options, base, alt, years, maxYears, ret: o.ret, more, lo: null, hi: null, stock: stockOf(null, null) };
   const [lo, hi] = pair(alt);

@@ -8726,7 +8726,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const fed = longTerm ? longTermGainFedTax(gain, yearlyInc, married) : shortTermGainFedTax(gain, yearlyInc, married);
    const niit = gainNIIT(gain, yearlyInc, married);
    const state = stateGainTax(gain, yearlyInc, taxState, married, { longTerm });
-   return { fed, niit, state, total: fed + niit + state };
+   // niitBase is the part of the gain the 3.8% lands on; niitOver the income
+   // line it starts at (for the math shown in the Down Payment Optimizer).
+   return { fed, niit, state, total: fed + niit + state, niitBase: niit / 0.038, niitOver: married === "MFJ" ? 250000 : married === "MFS" ? 125000 : 200000 };
   };
   const monthlyTaxSavings = totalTaxSavings / 12;
   // ── Refinance: the current loan against the new one (Chris 2026-12-06) ──
@@ -9847,7 +9849,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   return downOptView({
    price: salesPrice, basePct: downPct, rate, termYears: term, downOpt, appreciation: appreciationRate,
    pmiRateFor, taxFor: calc.yearlyInc > 0 ? calc.taxSavingsFor : null, taxDetailFor: calc.yearlyInc > 0 ? calc.taxDetailFor : null, gainTaxFor: calc.gainTaxFor, saleTaxFor: calc.yearlyInc > 0 ? calc.saleTaxFor : null,
-   income: calc.qualifyingIncome, baseDti: calc.yourDTI, maxDti: calc.maxDTI,
+   cashToClose: calc.cashToClose, income: calc.qualifyingIncome, baseDti: calc.yourDTI, maxDti: calc.maxDTI,
    confLimit: calc.confLimit, highBalLimit: calc.highBalLimit, interestLimit: calc.mortIntDeductLimit || 750000,
   });
  }, [downOpt, downOptOk, calc, salesPrice, downPct, rate, term, loanType, appreciationRate, pmiChartOverrides, creditScore]);

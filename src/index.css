@@ -1139,6 +1139,8 @@ html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { displa
 .bp-dpo-dl { margin: 8px 0 0; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 13.5px; }
 .bp-dpo-dl dt { color: var(--dpo-ink2); }
 .bp-dpo-dl dd { margin: 0; font-weight: 600; text-align: right; }
+.bp-dpo-dl dt small { display: block; margin-top: 1px; font-size: 11px; line-height: 1.4; color: var(--dpo-ink3); font-weight: 400; }
+.bp-dpo-foot .bp-dpo-link { padding: 0; font-size: inherit; }
 .bp-dpo-dl dt.yr { grid-column: 1 / -1; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--dpo-line); font-family: "Geist Mono", "JetBrains Mono", ui-monospace, monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.15em; text-transform: uppercase; color: var(--dpo-ink3); }
 .bp-dpo-stack { display: flex; height: 10px; border-radius: 9999px; overflow: hidden; background: var(--dpo-wash); margin-top: 12px; }
 .bp-dpo-stack i { display: block; height: 100%; }
