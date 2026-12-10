@@ -106,8 +106,10 @@ export default function RefiSteps({ T, isDesktop, step, onStep, calc = {}, fmt, 
           <div style={figure(T.text)}>{be > 0 ? `${be} mo` : "—"}</div>
         </div>
         <div>
-          <div style={label}>{!known || cash >= 0 ? "Cash back" : "Cash to close"}</div>
-          <div style={figure(!known ? T.textSecondary : cash >= 0 ? T.green : T.red)}>{known ? fmt(Math.abs(Math.round(cash))) : "—"}</div>
+          {/* This is net cash in hand (after skipped payments and the escrow
+              refund), the top bar's Net Cash: never call it cash to close. */}
+          <div style={label}>{!known || cash >= 0 ? "Cash back" : "Net cash"}</div>
+          <div style={figure(!known ? T.textSecondary : cash >= 0 ? T.green : T.red)}>{known ? `${cash < -0.5 ? "\u2212" : ""}${fmt(Math.abs(Math.round(cash)))}` : "—"}</div>
         </div>
         {onShowAll && (
           <button type="button" onClick={onShowAll} title="Show every section on one page"
