@@ -28,6 +28,11 @@ describe("refiEmailFigures", () => {
     expect(f[3].tone).toBeUndefined();
   });
 
+  it("leaves the breakeven out when the loan officer switches it off", () => {
+    const f = refiEmailFigures({ calc, rate: 6.125, breakeven: false });
+    expect(f.map((x) => x.label)).toEqual(["Monthly savings", "New rate", "Cash to close"]);
+  });
+
   it("calls a higher payment an increase and cash received cash back", () => {
     const f = refiEmailFigures({ calc: { ...calc, refiPiMiSavings: -210, refiBreakevenMonths: 0, refiNetCashInHand: 48000 }, rate: 6.5 });
     expect(f.map((x) => [x.label, x.value, x.tone])).toEqual([

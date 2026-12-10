@@ -70,6 +70,13 @@ describe("RefiSummaryDoc", () => {
     expect(pageCount(buf)).toBe(1);
   });
 
+  // The send composer's Breakeven chip: the months line leaves the page.
+  it("leaves Months to Break Even off when the loan officer hides it", () => {
+    const flat = (el) => JSON.stringify(el, (k, v) => (k === "_owner" ? undefined : v));
+    expect(flat(RefiSummaryDoc(props))).toContain("Months to Break Even");
+    expect(flat(RefiSummaryDoc({ ...props, hideBreakeven: true }))).not.toContain("Months to Break Even");
+  });
+
   // Cash-out with consolidated debts: the Household Interest Rate section
   // prints, and the page (with the full Cost of Waiting matrix) stays one page.
   it("fits the household rate section on page 1 for a debt-consolidation cash-out", async () => {

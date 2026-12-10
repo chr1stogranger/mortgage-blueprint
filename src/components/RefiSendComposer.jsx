@@ -58,6 +58,7 @@ export default function RefiSendComposer({
   footer,                   // optional node under the quiet links
   buildPdfProps,            // (includeFees) => the PDF document's props
   includeFees, onIncludeFees,
+  showBreakeven = true, onShowBreakeven, // breakeven in the figures panel and on the PDF (one switch for both)
   attachExtra,              // optional node beside the attachment toggles (household rate)
   onViewPdf, onDownloadPdf, onPrintPdf, pdfBusy = false,
   onSent,                   // (recipients[]) => void once it has gone out
@@ -222,6 +223,11 @@ export default function RefiSendComposer({
               {isRefiDoc && (
                 <button type="button" aria-pressed={!!includeFees} onClick={() => onIncludeFees?.(!includeFees)} title={includeFees ? "Attach the summary only" : "Attach the closing costs page too"} style={chip(!!includeFees)}>
                   <Icon name={includeFees ? "check" : "plus"} size={12} />Closing costs page
+                </button>
+              )}
+              {isRefiDoc && onShowBreakeven && (
+                <button type="button" aria-pressed={!!showBreakeven} onClick={() => onShowBreakeven(!showBreakeven)} title={showBreakeven ? "Leave the breakeven out of the email and off the PDF" : "Show the breakeven in the email and on the PDF"} style={chip(!!showBreakeven)}>
+                  <Icon name={showBreakeven ? "check" : "plus"} size={12} />Breakeven
                 </button>
               )}
               {attachExtra}

@@ -79,7 +79,7 @@ export function purchaseEmailFigures({ calc = {}, rate, term, loanType, salesPri
  * { label, value, sub?, tone? } with tone "good" for money the client keeps.
  * Nothing is shown until the current loan is entered.
  */
-export function refiEmailFigures({ calc = {}, rate, term, loanType, currentRate } = {}) {
+export function refiEmailFigures({ calc = {}, rate, term, loanType, currentRate, breakeven = true } = {}) {
   const out = [];
   const known = [calc.refiTest1Pass, calc.refiTest2Pass, calc.refiTest3Pass].some((t) => t === true || t === false);
   if (!known) return out;
@@ -102,7 +102,8 @@ export function refiEmailFigures({ calc = {}, rate, term, loanType, currentRate 
     });
   }
   const be = Number(calc.refiBreakevenMonths) || 0;
-  if (be > 0) out.push({ label: "Breakeven", value: `${be} month${be === 1 ? "" : "s"}`, sub: "Until the savings cover the cost" });
+  // breakeven: false is the loan officer's switch on the send composer.
+  if (breakeven !== false && be > 0) out.push({ label: "Breakeven", value: `${be} month${be === 1 ? "" : "s"}`, sub: "Until the savings cover the cost" });
   const cash = Number(calc.refiNetCashInHand) || 0;
   if (Math.abs(cash) >= 0.5) {
     out.push(cash > 0

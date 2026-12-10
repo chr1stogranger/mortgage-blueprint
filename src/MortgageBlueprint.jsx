@@ -2810,6 +2810,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Household interest rate section on the cash-out Refi Summary PDF — the LO
  // switches it per scenario (Christo 2026-11-15). On unless turned off.
  const [refiPdfHousehold, setRefiPdfHousehold] = useState(true);
+ // Breakeven on the Refi Summary PDF and in the email's figures (Chris
+ // 2026-12-09): off for a file where the savings and the rate carry the case
+ // and the breakeven does not. Saved with the scenario, on unless switched off.
+ const [refiPdfBreakeven, setRefiPdfBreakeven] = useState(true);
  // History flags — "" (unanswered) | yes | no | unsure.
  const [refiModified, setRefiModified] = useState("");
  const [refiPrepayPenalty, setRefiPrepayPenalty] = useState("");
@@ -3054,7 +3058,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   refiSecondLien, refiSecondKind, refiSecondBalance, refiSecondRate, refiSecondPlan, refiSecondPmtOverride,
   refiThirdLien, refiThirdKind, refiThirdBalance, refiThirdRate, refiThirdPlan, refiThirdPmtOverride,
   refiModified, refiPrepayPenalty, refiExtraCadence, refiExtraOnceDate, refiEscrowUnsure,
-  refiHasMaturity, refiMaturityDate, refiPayoffDebts, refiPdfHousehold,
+  refiHasMaturity, refiMaturityDate, refiPayoffDebts, refiPdfHousehold, refiPdfBreakeven,
   showInvestor, showRentVsBuy, invMonthlyRent, invVacancy, invMgmt, invMaintPct, invCapEx, invRentGrowth, invHoldYears, invSellerComm, invSellClosing,
   showRateLadder, rateLadder,
   showVaResidual, vaResidual, vaElig,
@@ -3365,6 +3369,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // would silently roll one client's debts into another client's loan.
   setRefiPayoffDebts(s.refiPayoffDebts !== undefined ? s.refiPayoffDebts : null);
   setRefiPdfHousehold(s.refiPdfHousehold !== false);
+  setRefiPdfBreakeven(s.refiPdfBreakeven !== false);
   if (s.refiModified !== undefined) setRefiModified(s.refiModified);
   if (s.refiPrepayPenalty !== undefined) setRefiPrepayPenalty(s.refiPrepayPenalty);
   if (s.refiExtraCadence !== undefined) setRefiExtraCadence(s.refiExtraCadence);
@@ -4484,7 +4489,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   refiSecondLien, refiSecondKind, refiSecondBalance, refiSecondRate, refiSecondPlan, refiSecondPmtOverride,
   refiThirdLien, refiThirdKind, refiThirdBalance, refiThirdRate, refiThirdPlan, refiThirdPmtOverride,
   refiModified, refiPrepayPenalty, refiExtraCadence, refiExtraOnceDate, refiEscrowUnsure,
-  refiHasMaturity, refiMaturityDate, refiPayoffFees, refiPayoffDebts, refiPdfHousehold, showRefi3, debtFree,
+  refiHasMaturity, refiMaturityDate, refiPayoffFees, refiPayoffDebts, refiPdfHousehold, refiPdfBreakeven, showRefi3, debtFree,
   darkMode, loaded, scenarioName]);
 
  // ── Blueprint switcher (left panel): client callbacks + open helper ──
@@ -6205,6 +6210,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   refiArmViewLabel: calc.armViewStep ? `Current loan shown after the ${calc.armViewStep.date.toLocaleDateString("en-US", { month: "long", year: "numeric" })} adjustment, worst case: ${calc.armViewStep.rate.toFixed(3)}%, ${fmt(calc.armViewStep.payment)}/mo P&I.` : "",
   refiOriginalTerm, refiClosedDate, refiEscrowBalance, refiCurrentMI,
   refiSecondKind, refiShowTaxIns, refiPdfHousehold,
+  hideBreakeven: !refiPdfBreakeven,
  });
  const renderRefiSummaryBlob = async (includeFees) => {
   const [{ pdf }, { RefiSummaryDoc }] = await Promise.all([
@@ -9245,7 +9251,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (!refiPreviewOpen || !isRefi || loanType === "HELOC") return "";
   try { return JSON.stringify(buildRefiSummaryProps(refiPreviewFees)); } catch { return ""; }
   // eslint-disable-next-line react-hooks/exhaustive-deps
- }, [refiPreviewOpen, isRefi, loanType, calc, refiShowTaxIns, refiPdfHousehold, borrowerName, scenarioName, refiPreviewFees]);
+ }, [refiPreviewOpen, isRefi, loanType, calc, refiShowTaxIns, refiPdfHousehold, refiPdfBreakeven, borrowerName, scenarioName, refiPreviewFees]);
  useEffect(() => {
   if (!refiPreviewOpen || !isRefi || !refiPreviewFingerprint) return;
   let stale = false;
@@ -9982,13 +9988,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   <Suspense fallback={null}><RefiSendComposer key={`${activeScenarioId || "local"}:${scenarioName}`} T={T}
    firstName={firstNameOf(borrowerName)} borrowerName={borrowerName} scenarioName={scenarioName}
    defaultTo={borrowerEmail}
-   figures={refiEmailFigures({ calc, rate, term, loanType, currentRate: calc.refiCurTotalDebt > calc.refiEffBalance && calc.refiBlendedRate > 0 ? calc.refiBlendedRate : calc.refiCurRateEff })}
+   figures={refiEmailFigures({ calc, rate, term, loanType, breakeven: refiPdfBreakeven, currentRate: calc.refiCurTotalDebt > calc.refiEffBalance && calc.refiBlendedRate > 0 ? calc.refiBlendedRate : calc.refiCurRateEff })}
    loInfo={{ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls }}
    signature={loSignature}
    borrowerId={activeBorrower?.id || null} authEmail={auth?.user?.email || ""} realtorPartner={realtorPartner}
    buildPdfProps={buildRefiSummaryProps}
    includeFees={refiSendFees}
    onIncludeFees={(v) => { setRefiSendFees(v); setRefiPreviewTab(v ? "fees" : "summary"); }}
+   showBreakeven={refiPdfBreakeven} onShowBreakeven={setRefiPdfBreakeven}
    attachExtra={householdPdfEligible ? householdPdfToggle(false) : null}
    onViewPdf={() => { if (isDesktop) { setRefiPreviewTab(refiSendFees ? "fees" : "summary"); setRefiPreviewOpen(true); } else openRefiSummaryPdf(false, refiSendFees); }}
    onDownloadPdf={() => downloadRefiSummaryPdf(refiSendFees)}
@@ -12868,7 +12875,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      firstName={firstName || firstNameOf(borrowerName)} borrowerName={borrowerName} scenarioName={scenarioName}
      defaultTo={toEmail || borrowerEmail}
      figures={isRefi
-      ? refiEmailFigures({ calc, rate, term, loanType, currentRate: calc.refiCurTotalDebt > calc.refiEffBalance && calc.refiBlendedRate > 0 ? calc.refiBlendedRate : calc.refiCurRateEff })
+      ? refiEmailFigures({ calc, rate, term, loanType, breakeven: refiPdfBreakeven, currentRate: calc.refiCurTotalDebt > calc.refiEffBalance && calc.refiBlendedRate > 0 ? calc.refiBlendedRate : calc.refiCurRateEff })
       : purchaseEmailFigures({ calc, rate, term, loanType, salesPrice })}
      loInfo={{ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls }}
      signature={loSignature}
@@ -12876,6 +12883,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      buildPdfProps={isRefi ? buildRefiSummaryProps : () => buildWorksheetProps()}
      includeFees={isRefi ? refiSendFees : false}
      onIncludeFees={isRefi ? setRefiSendFees : undefined}
+     showBreakeven={refiPdfBreakeven} onShowBreakeven={isRefi ? setRefiPdfBreakeven : undefined}
      attachExtra={isRefi && householdPdfEligible ? householdPdfToggle(false) : null}
      onViewPdf={isRefi ? () => openRefiSummaryPdf(false, refiSendFees) : viewWorksheetPdf}
      onDownloadPdf={isRefi ? () => downloadRefiSummaryPdf(refiSendFees) : handleDownloadWorksheet}

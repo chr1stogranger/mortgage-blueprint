@@ -1126,6 +1126,13 @@
   what is attached. Wording can be saved as the default on the device
   (`bp_refi_email_tpl`). Unlike the live-Blueprint email it carries numbers,
   because the PDF beside them is a snapshot of the same moment.
+- **A Breakeven chip beside them (Chris 2026-12-09)** takes the breakeven out
+  of the email's figures panel and the "Months to Break Even" line off the
+  PDF, for a file where the savings and the rate make the case and the
+  breakeven does not. One switch for both (`refiPdfBreakeven`, saved with the
+  scenario like `refiPdfHousehold`, on unless switched off; the PDF prop is
+  `hideBreakeven`). The verdict on the loan officer's own screen and the Cost
+  of Waiting table keep theirs.
 - Borrowers and signed-out visitors get a small "Keep a copy" card there
   instead (Email it to me, Download the PDF).
 - On Review & send the page's big "Share This Blueprint" button is a quiet
