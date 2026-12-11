@@ -6,6 +6,7 @@
 
 import { normalizeFlip, trackProfit, flipSchedule } from "./flip.js";
 import { sowTotals, FLIP_CONDITIONS } from "./flipScope.js";
+import { messageLineHtml } from "./emailLinks.js";
 
 const usd = (v) => (v == null || !isFinite(v) ? "[ ]" : `$${Math.round(v).toLocaleString("en-US")}`);
 const pct1 = (r) => (r == null || !isFinite(r) ? "[ ]" : `${(r * 100).toFixed(1)}%`);
@@ -135,7 +136,7 @@ export function flipLenderEmailHtml({ message = "", signature = "", lo = {} }) {
   const body = String(message).replace(/\s+$/, "").split("\n").map((ln) => {
     if (ln.trim() === "") return '<div style="height:10px;line-height:10px;font-size:10px;">&nbsp;</div>';
     const t = ln.trim();
-    const shown = esc(t);
+    const shown = messageLineHtml(esc(t));
     const heading = /^[A-Z0-9 &·/,'-]{4,}$/.test(t) && /[A-Z]{3}/.test(t);
     const indent = /^\s+•/.test(ln);
     return `<div style="${heading ? "font-weight:700;margin-top:4px;" : ""}${indent ? "padding-left:14px;" : ""}">${shown}</div>`;

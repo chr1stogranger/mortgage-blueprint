@@ -11,10 +11,11 @@
 // Recipients are picked from People with access, never typed: the link only
 // opens for those emails, so a typed address would get a button that turns
 // them away. (Adding someone under People with access already emails them.)
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
+import MessageLinkTools from "./MessageLinkTools.jsx";
 import CcPicker from "./CcPicker.jsx";
 import EmailPreview from "./EmailPreview.jsx";
 import { gmailSendAvailable, getStoredGmailToken } from "../lib/gmailAuth.js";
@@ -61,6 +62,7 @@ export default function SendBlueprintModal({
   const [picked, setPicked] = useState(() => new Set(seedTo));
   const [subject, setSubject] = useState(() => defaultBlueprintSubject({ firstName, isRefi, applyUrl: loInfo.applyUrl }));
   const [message, setMessage] = useState(seed.message);
+  const messageRef = useRef(null);
   const [buttonLabel, setButtonLabel] = useState(seed.buttonLabel);
   const [usingSaved, setUsingSaved] = useState(seed.saved);
   // Which wording is in the fields: "new" (the first invite) or "past" (the
@@ -245,7 +247,7 @@ export default function SendBlueprintModal({
           </div>
           {wording === "next" && (
             <div style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginTop: 8, lineHeight: 1.5 }}>
-              For a new client: what the Blueprint is, then application, Blueprint, call. Words in [brackets](https://…) go out as a link.
+              For a new client: what the Blueprint is, then application, Blueprint, call.
             </div>
           )}
           {wording === "past" && (
@@ -262,7 +264,8 @@ export default function SendBlueprintModal({
 
         <div style={{ marginBottom: 14 }}>
           <label style={label} htmlFor="bp-send-message">Message</label>
-          <textarea id="bp-send-message" value={message} onChange={(e) => { setMessage(e.target.value); setSavedNote(""); }} rows={10}
+          <MessageLinkTools T={T} boxRef={messageRef} value={message} onChange={(v) => { setMessage(v); setSavedNote(""); }} disabled={busy} />
+          <textarea ref={messageRef} id="bp-send-message" value={message} onChange={(e) => { setMessage(e.target.value); setSavedNote(""); }} rows={10}
             style={{ ...input, resize: "vertical", lineHeight: 1.5, minHeight: 190 }} />
         </div>
 

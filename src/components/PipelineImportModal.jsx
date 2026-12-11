@@ -28,13 +28,14 @@ import { FONT, MONO } from "../lib/fonts.js";
  *   fetchPayload(row), createClient(payload) — provided by MortgageBlueprint
  *   loInfo           — { loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls, loSignature }
  */
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Icon from "../Icon.jsx";
 import { WEB_ORIGIN } from "../apiBase.js";
 import { gmailSendAvailable, getStoredGmailToken } from "../lib/gmailAuth.js";
 import { mailName } from "../lib/microsoftAuth.js";
 import { sendMailViaOps } from "../lib/opsMail.js";
+import MessageLinkTools from "./MessageLinkTools.jsx";
 import CcPicker from "./CcPicker.jsx";
 import {
   buildBlueprintEmailHtml, buildBlueprintMailto, defaultBlueprintMessage, defaultBlueprintSubject,
@@ -51,6 +52,7 @@ export default function PipelineImportModal({ open, row, onClose, T, fetchPayloa
   const [payload, setPayload] = useState(null);
   const [borrower, setBorrower] = useState(null); // created Blueprint client row
   const [message, setMessage] = useState("");
+  const messageRef = useRef(null);
   const [buttonLabel, setButtonLabel] = useState(BLUEPRINT_EMAIL_BUTTON);
   const [cc, setCc] = useState([]); // from CcPicker: loan team + saved addresses
   const [error, setError] = useState(null);
@@ -268,7 +270,8 @@ export default function PipelineImportModal({ open, row, onClose, T, fetchPayloa
                 ? `Your message, an "${buttonLabel}" button and your signature go to ${clientEmail}. Nothing sends until you hit the button.`
                 : "This client has no email on the Arive file. Open their Blueprint and add one, then send the link from the share menu."}
             </div>
-            <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={7}
+            <MessageLinkTools T={T} boxRef={messageRef} value={message} onChange={setMessage} disabled={phase === "sending"} />
+            <textarea ref={messageRef} value={message} onChange={(e) => setMessage(e.target.value)} rows={7}
               style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5, minHeight: 130, marginBottom: 10 }} />
             {emailValid && (
               <div style={{ marginBottom: 12 }}>

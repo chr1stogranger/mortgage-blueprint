@@ -26,6 +26,10 @@
 // (Outlook on Windows squares the corners, nothing else changes). Body copy is
 // in <div>s, not <p>s: Ops restyles every bare <p> on send (styleBodyText).
 
+// Links and videos in the message: lib/emailLinks.js (the same file as Ops').
+import { linkify, messageLineHtml, nameToToken, unlinkify } from "./emailLinks.js";
+export { linkify, unlinkify };
+
 export const BLUEPRINT_EMAIL_BUTTON = "Open your Blueprint";
 export const EMAIL_CARD_WIDTH = 600;
 
@@ -132,20 +136,6 @@ export function wordingDefaults(kind, { firstName = "", isRefi = false, applyUrl
   return { subject: defaultBlueprintSubject({ firstName, isRefi }), message: defaultBlueprintMessage({ firstName }) };
 }
 
-// A link in the message is written [words](https://…). Only https links.
-const LINK_RE = /\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)/g;
-
-/** One escaped message line with its [words](https://…) links drawn as anchors. */
-export function linkify(escapedLine) {
-  return String(escapedLine).replace(LINK_RE, (_, words, url) =>
-    `<a href="${url}" target="_blank" style="color:#2B4FCE;text-decoration:underline;">${words}</a>`);
-}
-
-/** Plain text: [words](url) reads "words (url)". */
-export function unlinkify(text) {
-  return String(text).replace(LINK_RE, (_, words, url) => `${words} (${url})`);
-}
-
 /** The sign-in line. One address is named; with several, each uses their own. */
 export function signInLine(signInEmails = []) {
   const list = (signInEmails || []).filter(Boolean);
@@ -183,7 +173,7 @@ export function buildBlueprintEmailHtml({ message = "", buttonLabel, shareUrl, s
   const shown = esc(httpsUrl(shareUrl).replace(/^https:\/\//i, "").replace(/[/?].*$/, ""));
   const label = esc(String(buttonLabel || "").trim() || BLUEPRINT_EMAIL_BUTTON);
   const msgHtml = esc(String(message).replace(/\s+$/, "")).split("\n")
-    .map((ln) => (ln.trim() === "" ? '<div style="height:12px;line-height:12px;font-size:12px;">&nbsp;</div>' : `<div>${linkify(ln)}</div>`))
+    .map((ln) => (ln.trim() === "" ? '<div style="height:12px;line-height:12px;font-size:12px;">&nbsp;</div>' : `<div>${messageLineHtml(ln)}</div>`))
     .join("");
   const sigHtml = isHtml(signature)
     ? signature
@@ -258,9 +248,7 @@ export function loadEmailTemplate(kind = "new") {
 }
 
 export function saveEmailTemplate({ message, buttonLabel, firstName = "", kind = "new" }) {
-  const name = String(firstName || "").trim();
-  const re = name ? new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g") : null;
-  const tpl = { message: re ? String(message).replace(re, "{first}") : String(message), buttonLabel: String(buttonLabel || "").trim() };
+  const tpl = { message: nameToToken(message, firstName), buttonLabel: String(buttonLabel || "").trim() };
   try { localStorage.setItem(tplKey(kind), JSON.stringify(tpl)); } catch { /* private mode */ }
   return tpl;
 }

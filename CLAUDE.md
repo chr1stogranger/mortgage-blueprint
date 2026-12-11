@@ -1159,6 +1159,13 @@
 - On Review & send the page's big "Share This Blueprint" button is a quiet
   link to the Share tab (`onReview` in `OverviewTab.jsx`).
 
+## Links and videos in every email (Chris 2026-12-11)
+- Chris 2026-12-11: "any times that we send emails, we should have the ability to link it", mainly to drop in a personal or explainer video. **Every window where a person writes or edits an email has a Link and a Video button. A new one gets them in the same piece of work.**
+- `src/lib/emailLinks.js` is the pure half and is **the same file in Ops (`src/utils/emailLinks.js`) and Blueprint (`src/lib/emailLinks.js`)**: change one, copy it to the other (`emailLinks.test.js` is in both). `cleanUrl` decides what may be linked (https only; the HTML editors also take mailto, tel and a `{{merge field}}`), `videoCard` is the one drawing of a video.
+- **The video card has no picture on purpose**: mail apps hide images, and a thumbnail would mean fetching from the video's host. Its colors are on `bgcolor`, the round button is a table of its own (a two-line title stretched it into an oval), and fonts are set on the `<a>` only, since Ops reads the first font on a block tag as the email's font. It is marked `data-rs-video="1"`.
+- **Plain-text message boxes** write `[words](https://…)` and, on its own line, `[video: title](https://…)`. Each escaped line is drawn with `messageLineHtml`; a plain-text copy (mailto, Copy) goes through `unlinkify`; a saved default swaps the first name with `nameToToken`, which leaves web addresses alone.
+- The buttons are `<MessageLinkTools>` (`src/components/MessageLinkTools.jsx`: the box's ref, value and setter), on Email the live Blueprint, the refinance send composer, the flip lender email, the fees worksheet email and the email after an Arive import. `src/lib/emailVideos.test.js` checks that each email draws both.
+
 ## Three sites in the right panel (Chris 2026-12-03)
 - The docked panel that shows the property tax site (`TaxSitePanel.jsx`) shows
   three (four since 2026-12-07, see the transfer tax section below): **Property tax | Insurance | Loan limits | Transfer tax**, a switch in its header.

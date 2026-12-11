@@ -19,9 +19,10 @@
 // adjusts), "Attach the summary for" lists them as checkboxes, the open one
 // ticked. Each ticked scenario adds its own Refi Summary PDF, named with the
 // scenario; the parent draws the others (renderScenarioPdf).
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
+import MessageLinkTools from "./MessageLinkTools.jsx";
 import CcPicker from "./CcPicker.jsx";
 import EmailPreview from "./EmailPreview.jsx";
 import { getStoredGmailToken } from "../lib/gmailAuth.js";
@@ -83,6 +84,7 @@ export default function RefiSendComposer({
   const [to, setTo] = useState(defaultTo || "");
   const [subject, setSubject] = useState(() => (COPY[docKind] || COPY.refi).subject({ firstName }));
   const [message, setMessage] = useState(seed.message);
+  const messageRef = useRef(null);
   const [showFigures, setShowFigures] = useState(true);
   const [usingSaved, setUsingSaved] = useState(seed.saved);
   const [savedNote, setSavedNote] = useState("");
@@ -254,7 +256,8 @@ export default function RefiSendComposer({
 
           <div style={{ marginBottom: 10 }}>
             <label style={label} htmlFor="refi-send-message">Message</label>
-            <textarea id="refi-send-message" value={message} onChange={(e) => { setMessage(e.target.value); setSavedNote(""); }} rows={11}
+            <MessageLinkTools T={T} boxRef={messageRef} value={message} onChange={(v) => { setMessage(v); setSavedNote(""); }} disabled={busy} />
+            <textarea ref={messageRef} id="refi-send-message" value={message} onChange={(e) => { setMessage(e.target.value); setSavedNote(""); }} rows={11}
               style={{ ...input, fontSize: 15, resize: "vertical", lineHeight: 1.5, minHeight: 210 }} />
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 16px", marginBottom: 18 }}>

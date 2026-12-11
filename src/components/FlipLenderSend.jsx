@@ -9,9 +9,10 @@
 // The message starts as the scenario (lib/flipEmail.js) and follows it while
 // nobody has typed in it; once edited it is the loan officer's words until
 // "Start over from the scenario".
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
+import MessageLinkTools from "./MessageLinkTools.jsx";
 import CcPicker from "./CcPicker.jsx";
 import EmailPreview from "./EmailPreview.jsx";
 import { useWidth } from "../lib/useWidth.js";
@@ -19,6 +20,7 @@ import { EMAIL_RE } from "../lib/emailCc.js";
 import { gmailSendAvailable, getStoredGmailToken } from "../lib/gmailAuth.js";
 import { mailName } from "../lib/microsoftAuth.js";
 import { sendMailViaOps } from "../lib/opsMail.js";
+import { unlinkify } from "../lib/emailLinks.js";
 import { flipLenderEmailHtml } from "../lib/flipEmail.js";
 import { loadContacts, saveContacts, addContact, bccOf } from "../lib/flipContacts.js";
 
@@ -42,6 +44,7 @@ export default function FlipLenderSend({
   const [cc, setCc] = useState([]);
   const [subject, setSubject] = useState(null);   // null: follows the scenario
   const [message, setMessage] = useState(null);   // null: follows the scenario
+  const messageRef = useRef(null);
   const [phase, setPhase] = useState("idle");     // idle | sending | sent | error
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -90,13 +93,13 @@ export default function FlipLenderSend({
   const mailApp = () => {
     if (!ready) return;
     const sig = [lo.name, lo.nmls ? `NMLS #${lo.nmls}` : "", lo.company].filter(Boolean).join("\n");
-    const body = `${msg.replace(/\s+$/, "")}\n${sig}`;
+    const body = `${unlinkify(msg.replace(/\s+$/, ""))}\n${sig}`;
     const q = [`subject=${encodeURIComponent(subj)}`, `body=${encodeURIComponent(body)}`,
       cc.length ? `cc=${cc.map(encodeURIComponent).join(",")}` : "", `bcc=${bcc.map(encodeURIComponent).join(",")}`].filter(Boolean).join("&");
     window.open(`mailto:${toList.map(encodeURIComponent).join(",")}?${q}`, "_self");
   };
   const copy = async () => {
-    try { await navigator.clipboard.writeText(message != null ? msg : fullText); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setCopied(false); }
+    try { await navigator.clipboard.writeText(message != null ? unlinkify(msg) : fullText); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setCopied(false); }
   };
 
   const label = { display: "block", fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: T.textTertiary, marginBottom: 6 };
@@ -158,7 +161,8 @@ export default function FlipLenderSend({
       </div>
       <div style={{ marginBottom: 10 }}>
         <label style={label} htmlFor="flip-send-message">Message</label>
-        <textarea id="flip-send-message" value={msg} onChange={(e) => setMessage(e.target.value)} rows={14}
+        <MessageLinkTools T={T} boxRef={messageRef} value={msg} onChange={setMessage} disabled={busy} />
+        <textarea ref={messageRef} id="flip-send-message" value={msg} onChange={(e) => setMessage(e.target.value)} rows={14}
           style={{ ...input, resize: "vertical", lineHeight: 1.5, minHeight: 220, fontSize: 14 }} />
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 16px", marginBottom: 14 }}>

@@ -11,6 +11,7 @@
 // Unlike the live-Blueprint email, this one carries numbers: it travels with a
 // PDF that is a snapshot of the same moment, so the two cannot disagree.
 import { signerLines } from "./blueprintEmail.js";
+import { messageLineHtml, nameToToken, unlinkify } from "./emailLinks.js";
 
 const SANS = "'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const LABEL = "ui-monospace,'SF Mono',Menlo,Consolas,monospace";
@@ -187,7 +188,7 @@ export function buildRefiEmailHtml({ message = "", figures = [], attachmentName 
   // ahead of the next steps: the answer first, then what to do about it.
   const [opening, rest] = splitOpening(message);
   const lines = (text) => esc(text).split("\n")
-    .map((ln) => (ln.trim() === "" ? '<div style="height:12px;line-height:12px;font-size:12px;">&nbsp;</div>' : `<div>${ln}</div>`))
+    .map((ln) => (ln.trim() === "" ? '<div style="height:12px;line-height:12px;font-size:12px;">&nbsp;</div>' : `<div>${messageLineHtml(ln)}</div>`))
     .join("");
   const body = (text, pad) => (text
     ? `<tr><td style="padding:${pad};"><div style="font-family:${SANS};font-size:15px;line-height:1.6;color:#1F2937;">${lines(text)}</div></td></tr>`
@@ -234,7 +235,7 @@ ${attached}
 /** Plain-text twin for the mail-app fallback (a mailto: can't carry HTML or the PDF). */
 export function buildRefiEmailText({ message = "", figures = [], loInfo = {} } = {}) {
   return [
-    String(message).replace(/\s+$/, ""),
+    unlinkify(String(message).replace(/\s+$/, "")),
     ...(figures.length ? ["", ...figures.map((f) => `${f.label}: ${f.value}`)] : []),
     "",
     signerLines(loInfo).join("\n"),
@@ -254,9 +255,7 @@ export function loadRefiTemplate(kind = "refi") {
 }
 
 export function saveRefiTemplate({ message, firstName = "", kind = "refi" }) {
-  const name = String(firstName || "").trim();
-  const re = name ? new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g") : null;
-  const tpl = { message: re ? String(message).replace(re, "{first}") : String(message) };
+  const tpl = { message: nameToToken(message, firstName) };
   try { localStorage.setItem(tplKey(kind), JSON.stringify(tpl)); } catch { /* private mode */ }
   return tpl;
 }

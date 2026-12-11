@@ -10,13 +10,15 @@ import { FONT } from "../lib/fonts.js";
 // should only render this when gmailSendAvailable() is true and fall back to
 // mailto otherwise.
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   gmailSendAvailable, getStoredGmailToken, clearGmailToken,
   requestGmailToken, ensureGmailToken,
 } from "../lib/gmailAuth.js";
 import { mailName } from "../lib/microsoftAuth.js";
+import MessageLinkTools from "./MessageLinkTools.jsx";
 import CcPicker from "./CcPicker.jsx";
+import { messageLineHtml } from "../lib/emailLinks.js";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "https://ops.realstack.app";
 // Ops caps attachments at ~700KB of base64 (fits its 1MB body limit).
@@ -59,7 +61,7 @@ export function blobToBase64(blob) {
 
 // Wrap the plain-text body in a minimal branded HTML shell. The text is
 // escaped first — borrower names etc. are data, not markup.
-function bodyToHtml(text) {
+export function bodyToHtml(text) {
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   const lines = esc(text).split("\n").map((ln) => {
     // Figure bullets ("• Label: $1,234") — Inter with tabular figures per the
@@ -67,7 +69,7 @@ function bodyToHtml(text) {
     if (/^\s*•/.test(ln)) {
       return `<div style="font-family:${FONT};font-variant-numeric:tabular-nums;font-size:13.5px;padding:2px 0 2px 8px;">${ln}</div>`;
     }
-    return ln.trim() === "" ? '<div style="height:10px"></div>' : `<div>${ln}</div>`;
+    return ln.trim() === "" ? '<div style="height:10px"></div>' : `<div>${messageLineHtml(ln)}</div>`;
   }).join("");
   return `<div style="font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;font-size:15px;line-height:1.55;color:#171717;max-width:560px;">${lines}</div>`;
 }
@@ -88,6 +90,7 @@ export default function SendWorksheetModal({
   const [to, setTo] = useState(defaultTo || "");
   const [subject, setSubject] = useState(defaultSubject || "");
   const [body, setBody] = useState(defaultBody || "");
+  const bodyRef = useRef(null);
   const [phase, setPhase] = useState("idle"); // idle | sending | sent | error
   const [error, setError] = useState(null);
   const [cc, setCc] = useState([]); // from CcPicker: loan team + saved addresses (+ realtor if ticked)
@@ -213,7 +216,8 @@ export default function SendWorksheetModal({
         </div>
         <div style={{ marginBottom: 10 }}>
           <label style={labelStyle}>Message</label>
-          <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={9}
+          <MessageLinkTools T={T} boxRef={bodyRef} value={body} onChange={setBody} disabled={phase === "sending"} />
+          <textarea ref={bodyRef} value={body} onChange={(e) => setBody(e.target.value)} rows={9}
             style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5, minHeight: 150 }} />
           {signatureHtml ? (
             <div style={{ fontSize: 11.5, color: T?.textTertiary || "#888", marginTop: 6 }}>
