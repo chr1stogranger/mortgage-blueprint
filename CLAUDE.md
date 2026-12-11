@@ -1569,6 +1569,23 @@ Work that no user would notice (refactors, fixes that restore the described beha
   California average" stay on the reported figures. It is the person's own
   setting: never in the scenario, never sent to a follower.
 
+## FEMA flood zone at the address (Chris 2026-12-11)
+- `api/flood-zone.js` places the address (`api/_geocode.js`, shared with
+  `fire-zone.js`) and asks FEMA's National Flood Hazard Layer; what a zone
+  means is one file, `src/lib/floodZone.js`. It shows in the Insurance
+  "Annual" line, the Side Notes Insurance card and as a chip on the closed
+  Insurance row (`InsuranceRowChips`, which measures its own room: both
+  chips, flood alone, then one word; never over the monthly box).
+- **Two looks, on purpose:** the address lands on the street, so the lookup
+  also asks what lies within 50 m. A beach house whose road is "minimal" reads
+  "Next to zone VE" / "Check flood". Never answer from the point alone.
+- The closed chip is only for zones where a lender is likely to require a
+  policy. Flood insurance is a separate policy: no premium is estimated, and
+  nothing is added to the payment. Never guess one.
+- FEMA's server drops connections in bursts: the endpoint retries, is separate
+  from the fire zone so it never holds it up, and a miss reads "FEMA didn't
+  answer", never "minimal". Never send `distance=0`: FEMA ignores the point.
+
 ## Escrow: a switch on the Tax and Insurance chips (Chris 2026-12-05)
 - The Tax + Ins / Tax only / P&I only pill is gone, and so is the separate
   "two pockets" escrow card that replaced it for a few hours (Chris: "kill the

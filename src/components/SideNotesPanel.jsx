@@ -11,7 +11,7 @@ import TaxBillPull from "./TaxBillPull.jsx";
 import { highRiskPct, insuranceTrendPct, estimateForCoverage } from "../lib/homeInsurance.js";
 import { SEO_ORIGIN, caInsurancePath } from "../lib/seoPaths.js";
 import { useInsUplift, upliftAmount } from "../lib/insUplift.js";
-import { UpliftBox } from "./InsuranceAreaLine.jsx";
+import { UpliftBox, floodColor } from "./InsuranceAreaLine.jsx";
 import { canFrameTaxSite, openTaxSitePanel } from "./TaxSitePanel.jsx";
 import { commaEdit, restoreCaret } from "../lib/liveComma.js";
 
@@ -791,10 +791,11 @@ export default function SideNotesPanel({
   </Card>
  ) : null;
  // ── Home insurance: the Department of Insurance's ZIP figures and CAL
- // FIRE's zone at the address (lib/homeInsurance.js). California only.
+ // FIRE's zone at the address (lib/homeInsurance.js), and FEMA's flood zone
+ // there (lib/floodZone.js). California only.
  const insCard = insurance ? (() => {
   const { area, coverage, setCoverage, onUse, monthly } = insurance;
-  const { ins, fire, fireLoading, hasAddress, verdict, lastYear, nrYear, stateNr } = area;
+  const { ins, fire, fireLoading, flood, floodError, floodLoading, hasAddress, verdict, lastYear, nrYear, stateNr } = area;
   const trend = insuranceTrendPct(ins);
   const hi = highRiskPct(ins);
   const estBase = estimateForCoverage(ins, coverage);
@@ -863,6 +864,14 @@ export default function SideNotesPanel({
       <span style={{ fontSize: 11, fontWeight: 700, borderRadius: 9999, padding: "2px 9px", color: fire.zone === 0 ? T.textSecondary : fire.zone === 1 ? T.orange : T.red, background: fire.zone === 0 ? T.subFoot : `${fire.zone === 1 ? T.orange : T.red}18` }}>{fire.label}</span>
      ) : fireLoading ? quiet("Checking") : hasAddress ? quiet("Couldn't place the address") : quiet("Add the street address")}
     </Row>
+    <Row l="FEMA flood zone" sub="at the address" last={!!flood?.text}>
+     {flood ? (
+      <span style={{ fontSize: 11, fontWeight: 700, borderRadius: 9999, padding: "2px 9px", whiteSpace: "nowrap", color: floodColor(T, flood.tone), background: flood.tone === "high" || flood.tone === "watch" ? `${floodColor(T, flood.tone)}18` : T.subFoot }}>{flood.label}</span>
+     ) : floodLoading ? quiet("Checking") : floodError === "not_found" ? quiet("Couldn't place the address") : hasAddress ? quiet("FEMA didn't answer") : quiet("Add the street address")}
+    </Row>
+    {flood?.text && (
+     <div style={{ ...smallPrint, paddingTop: 0, borderBottom: `1px solid ${T.separator}` }}>{flood.text}</div>
+    )}
     {ins.risk && (
      <div style={{ padding: "8px 14px", borderBottom: `1px solid ${T.separator}` }}>
       <div style={{ color: T.textSecondary, marginBottom: 6 }}>How insurers score wildfire risk here</div>
@@ -887,11 +896,12 @@ export default function SideNotesPanel({
      <a href={SEO_ORIGIN + caInsurancePath(ins.zip)} target="_blank" rel="noopener noreferrer" style={{ ...link, fontWeight: 700 }}
       onClick={(e) => { if (canFrameTaxSite()) { e.preventDefault(); openTaxSitePanel("ins"); } }}>See {ins.zip} on the insurance map</a>
      <a href="https://osfm.fire.ca.gov/fhsz" target="_blank" rel="noopener noreferrer" style={link}>CAL FIRE hazard map</a>
+     <a href="https://msc.fema.gov/portal/search" target="_blank" rel="noopener noreferrer" style={link}>FEMA flood map</a>
      <a href="https://www.insurance.ca.gov/01-consumers/200-wrr/Safer-from-Wildfires.cfm" target="_blank" rel="noopener noreferrer" style={link}>Wildfire discounts</a>
      {verdict?.level === "hard" && <a href="https://www.cfpnet.com/" target="_blank" rel="noopener noreferrer" style={link}>FAIR Plan</a>}
     </div>
     <div style={{ ...smallPrint, paddingTop: 0, fontSize: 11, color: T.textTertiary }}>
-     California Department of Insurance ZIP figures ({lastYear}, the latest released; admitted insurers, no FAIR Plan) and CAL FIRE hazard zones. Premiums have risen since: the increase added here is an assumption you can change, and a quote is the real number.
+     California Department of Insurance ZIP figures ({lastYear}, the latest released; admitted insurers, no FAIR Plan), CAL FIRE hazard zones and FEMA's flood map. The zones are read at the street address, not the building. Premiums have risen since: the increase added here is an assumption you can change, and a quote is the real number.
     </div>
    </Card>
   );

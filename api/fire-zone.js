@@ -13,8 +13,8 @@
 
 import { applyCors } from "./_cors.js";
 import { rateLimited } from "./_ratelimit.js";
+import { geocode, getJson } from "./_geocode.js";
 
-const GEOCODER = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress";
 const CALFIRE = "https://services1.arcgis.com/jUJYIo9tSA7EHvfZ/ArcGIS/rest/services";
 const LRA = `${CALFIRE}/FHSALRA25_v1_All/FeatureServer/0/query`;
 const SRA = `${CALFIRE}/FHSZSRA25_3/FeatureServer/0/query`;
@@ -31,15 +31,6 @@ function remember(key, body) {
     for (const [k, v] of cache) if (now - v.at > TTL) cache.delete(k);
     while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
   }
-}
-
-async function getJson(url, ms = 8000) {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), ms);
-  try {
-    const r = await fetch(url, { signal: ctl.signal, headers: { "User-Agent": "RealStack Blueprint" } });
-    return r.ok ? await r.json() : null;
-  } finally { clearTimeout(t); }
 }
 
 async function zoneAt(layer, lng, lat) {
@@ -75,20 +66,18 @@ export default async function handler(req, res) {
   if (hit && Date.now() - hit.at < TTL) { res.status(hit.status).json(hit.body); return; }
 
   try {
-    const g = await getJson(`${GEOCODER}?${new URLSearchParams({ address, benchmark: "Public_AR_Current", format: "json" })}`);
-    const m = g?.result?.addressMatches?.[0];
+    const m = await geocode(address);
     if (!m) {
       const body = { zone: null, error: "not_found" };
       remember(key, body);
       res.status(200).json(body);
       return;
     }
-    const st = m.addressComponents?.state;
-    if (st && st !== "CA") { res.status(200).json({ zone: null, error: "not_california" }); return; }
-    const { x: lng, y: lat } = m.coordinates;
+    if (m.state && m.state !== "CA") { res.status(200).json({ zone: null, error: "not_california" }); return; }
+    const { lng, lat } = m;
     const [lra, sra] = await Promise.all([zoneAt(LRA, lng, lat), zoneAt(SRA, lng, lat)]);
     const zone = Math.max(lra, sra);
-    const body = { zone, label: LABELS[zone], area: zone ? (sra >= lra ? "SRA" : "LRA") : null, matched: m.matchedAddress };
+    const body = { zone, label: LABELS[zone], area: zone ? (sra >= lra ? "SRA" : "LRA") : null, matched: m.matched };
     remember(key, body);
     res.status(200).json(body);
   } catch {

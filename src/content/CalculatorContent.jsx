@@ -10,7 +10,7 @@ import TabCard from "../components/TabCard.jsx";
 import CashToCloseSummary from "../components/CashToCloseSummary";
 import NetPaymentLadder from "../components/NetPaymentLadder";
 import PricePointPriceCheck from "../components/PricePointPriceCheck.jsx";
-import InsuranceAreaLine, { Chip as InsChip, verdictColor } from "../components/InsuranceAreaLine.jsx";
+import InsuranceAreaLine, { InsuranceRowChips } from "../components/InsuranceAreaLine.jsx";
 import { useSharedOpen } from "../lib/sharedOpen.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { refiStructureTargets, activeRefiStructure } from "../lib/refiStructures.js";
@@ -1941,7 +1941,7 @@ export default function CalculatorContent(props) {
       return (
       <React.Fragment key={i}>
        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 28 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, ...(row.annual && !insAnnualOpen ? { flex: "1 1 0", minWidth: 0 } : {}) }}>
          <span style={{ width: 8, height: 8, borderRadius: 4, background: row.pi ? `linear-gradient(90deg, ${T.cyan || T.blue} 50%, ${T.blue} 50%)` : row.color, flexShrink: 0, opacity: row.excluded ? 0.4 : 1 }} />
          <span style={{ fontSize: 13, color: row.excluded ? T.textTertiary : T.textSecondary, fontFamily: FONT }}>{row.label}</span>
          {row.excluded && (
@@ -2001,16 +2001,10 @@ export default function CalculatorContent(props) {
            <span style={{ fontSize: 10, color: T.blue, lineHeight: 1, transform: "translateY(-1px)" }}>▾</span>
           </span>
          )}
-         {/* Closed, a hard-to-insure area still says so, as a chip on the row
-             (never a line of its own); the chip opens the chevron. */}
-         {row.annual && !insAnnualOpen && !isRefi && !helocAlone && props.insArea?.verdict && props.insArea.verdict.level !== "easy" && (
-          <span role="button" tabIndex={0} onClick={() => setInsAnnualOpen(true)} style={{ cursor: "pointer" }}
-           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setInsAnnualOpen(true); } }}>
-           <InsChip compact={!isDesktop} color={verdictColor(T, props.insArea.verdict.level)} title={`${props.insArea.verdict.label}: what homes in this ZIP pay, and why`}>{/* A narrow phone's row has about 45px for it: one word there, and the
-                full verdict is a tap away. A wide phone fits "Shop early" small. */}
-            {!isDesktop && (props.insArea.verdict.level === "hard" || (typeof window !== "undefined" && window.innerWidth < 420))
-              ? (props.insArea.verdict.level === "hard" ? "Hard" : "Shop") : props.insArea.verdict.label}</InsChip>
-          </span>
+         {/* Closed, a flood zone or a hard-to-insure area still says so, as a
+             chip on the row (never a line of its own); it opens the chevron. */}
+         {row.annual && !insAnnualOpen && !isRefi && !helocAlone && props.insArea?.ins && (
+          <InsuranceRowChips T={T} area={props.insArea} phone={!isDesktop} onOpen={() => setInsAnnualOpen(true)} />
          )}
          {row.annual && insAnnualOpen && (
           <span style={{ display: "inline-flex", alignItems: "center", gap: 4, marginLeft: 2 }}
@@ -2040,7 +2034,7 @@ export default function CalculatorContent(props) {
        </div>
 
        {/* What homes in the ZIP paid (California purchases), with Use and
-           the CAL FIRE zone (components/InsuranceAreaLine.jsx). */}
+           the fire and flood zones (components/InsuranceAreaLine.jsx). */}
        {row.annual && insAnnualOpen && !isRefi && !helocAlone && props.insArea?.ins && (
         <InsuranceAreaLine T={T} fmt={fmt} area={props.insArea} monthly={dispIns}
          onUse={(yr) => setInsYear(yr)} onMore={props.onInsuranceNotes || null} />

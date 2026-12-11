@@ -2,13 +2,14 @@
 // California purchase, shown only while the row's "Annual" chevron is open
 // (Chris 2026-12-03, .claude/mockups/home-insurance-by-area.html):
 // what homes in the ZIP averaged (the Department of Insurance's latest year),
-// with Use to put it in the box, and the CAL FIRE zone chip when the address
-// is in one. The box stays the person's number: nothing changes until Use.
+// with Use to put it in the box, and the CAL FIRE and FEMA flood zone chips
+// when the address is in one (flood: Chris 2026-12-11, lib/floodZone.js). The box stays the person's number: nothing changes until Use.
 import React from "react";
 import { FONT } from "../lib/fonts.js";
 import { highRiskPct, insuranceTrendPct } from "../lib/homeInsurance.js";
 import { caInsurancePath } from "../lib/seoPaths.js";
 import { openSite } from "./TaxSitePanel.jsx";
+import { useWidth } from "../lib/useWidth.js";
 import { useInsUplift, upliftAmount, INS_UPLIFT_MAX } from "../lib/insUplift.js";
 
 // The small percent box: how much premiums are assumed to have risen since
@@ -32,6 +33,10 @@ export function verdictColor(T, level) {
   return level === "hard" ? T.red : level === "shop" ? T.orange : T.green;
 }
 
+export function floodColor(T, tone) {
+  return tone === "high" ? T.red : tone === "watch" ? T.orange : T.textSecondary;
+}
+
 // compact: the small chip for a phone's Insurance row, where the full one ran
 // into the monthly box (Chris 2026-12-07).
 export function Chip({ color, children, title, compact }) {
@@ -42,10 +47,33 @@ export function Chip({ color, children, title, compact }) {
   );
 }
 
+// The closed Insurance row's chips: flood, then hard to insure. They fit the
+// room left on the row (Side Notes docked beside it, a phone), never run over
+// the monthly box: both, then flood alone (it adds a bill), then one word.
+export function InsuranceRowChips({ T, area, phone, onOpen }) {
+  const [ref, w] = useWidth();
+  const flood = area?.flood?.chip ? area.flood : null;
+  const verdict = area?.verdict && area.verdict.level !== "easy" ? area.verdict : null;
+  const short = phone || (w > 0 && w < (flood ? 100 : 110));
+  const shortVerdict = verdict && (verdict.level === "hard" ? "Hard" : w > 0 && w < 68 ? "Shop" : verdict.label);
+  const chip = (key, color, title, text) => (
+    <span key={key} role="button" tabIndex={0} onClick={onOpen} style={{ cursor: "pointer", display: "inline-flex" }}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } }}>
+      <Chip compact={short} color={color} title={title}>{text}</Chip>
+    </span>
+  );
+  return (
+    <span ref={ref} style={{ display: "flex", alignItems: "center", gap: 6, flex: "1 1 0", minWidth: 0, overflow: "hidden" }}>
+      {flood && chip("flood", floodColor(T, flood.tone), `FEMA flood zone at this address: ${flood.label}`, short ? "Flood" : flood.chip)}
+      {verdict && (!flood || (!phone && w >= 215)) && chip("verdict", verdictColor(T, verdict.level), `${verdict.label}: what homes in this ZIP pay, and why`, short ? shortVerdict : verdict.label)}
+    </span>
+  );
+}
+
 export default function InsuranceAreaLine({ T, area, monthly, onUse, onMore, fmt }) {
   const [uplift, setUplift] = useInsUplift();
   if (!area?.ins) return null;
-  const { ins, fire, verdict, lastYear } = area;
+  const { ins, fire, flood, verdict, lastYear } = area;
   // The reported average is a few years old: what goes in the box is the
   // estimate for today, the average plus the assumed increase.
   const today = upliftAmount(ins.avg, uplift);
@@ -75,6 +103,13 @@ export default function InsuranceAreaLine({ T, area, monthly, onUse, onMore, fmt
             </button>
           )}
         </div>
+        {/* Nothing for a minimal zone, like the fire chip: the Side Notes card says it. */}
+        {flood?.text && (
+          <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+            <Chip color={floodColor(T, flood.tone)} title="FEMA flood zone at this address">FEMA flood: {flood.label}</Chip>
+            <span style={{ flex: "1 1 220px" }}>{flood.text}</span>
+          </div>
+        )}
         {(
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 5, fontSize: 11, color: T.textTertiary }}>
             {verdict && verdict.level !== "easy" && <Chip color={verdictColor(T, verdict.level)}>{verdict.label}</Chip>}
