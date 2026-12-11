@@ -25,6 +25,13 @@ const FIRE = [
   { cls: 2, label: "High" },
   { cls: 3, label: "Very High" },
 ];
+// FEMA flood zones (build-ins-flood.mjs), their own file: fetched the first
+// time the layer is turned on.
+const FLOOD = [
+  { cls: 1, label: "Moderate (0.2% a year)" },
+  { cls: 2, label: "High risk (A, AE)" },
+  { cls: 3, label: "Coastal high risk (V, VE)" },
+];
 const MAX_K = 120;
 const DRAG_PX = 5;
 
@@ -186,6 +193,8 @@ async function initMap(el, data, { onPick }) {
 
   let mode = MODES[0];
   let fireOn = true; // the zones are the first thing people look for
+  let floodOn = false;
+  let floodState = "none"; // none | loading | ready | failed
   let selected = null;
   const year = data.year;
 
@@ -208,9 +217,12 @@ async function initMap(el, data, { onPick }) {
     `<path class="m-base" d="${geo.land || ""}"/>` +
     `<g class="m-zips">${geo.zips.map((z) => `<path data-z="${z.z}" d="${z.d}"/>`).join("")}</g>` +
     `<g class="m-fire" hidden>${FIRE.map((f) => `<path class="f${f.cls}" d="${(geo.fire[f.cls] || []).join("")}"/>`).join("")}</g>` +
+    `<defs>${FLOOD.map((x) => `<pattern id="m-hatch-w${x.cls}" class="m-hatch" patternUnits="userSpaceOnUse" patternTransform="rotate(45)" width="6" height="6"><rect class="hb w${x.cls}" width="6" height="6"/><rect class="hs w${x.cls}" width="2.6" height="6"/></pattern>`).join("")}</defs>` +
+    `<g class="m-flood" hidden></g>` +
     `<path class="m-lakes" d="${geo.lakes || ""}"/>` +
     `<path class="m-coast" d="${geo.land || ""}"/>` +
     `<path class="m-hover"/><path class="m-sel-halo"/><path class="m-sel"/><g class="m-pin" hidden><circle class="p2"/><circle class="p1"/></g><g class="m-places"></g><g class="m-labels"></g>`;
+  const floodG = svg.querySelector(".m-flood");
   const [zipG, fireG, hoverP, selP, selHaloP, labelsG, placesG] = [".m-zips", ".m-fire", ".m-hover", ".m-sel", ".m-sel-halo", ".m-labels", ".m-places"].map((s) => svg.querySelector(s));
   const pathOf = new Map([...zipG.children].map((p) => [p.dataset.z, p]));
   const tip = h("div", "m-tip");
@@ -248,13 +260,34 @@ async function initMap(el, data, { onPick }) {
   fireBtn.type = "button";
   fireBtn.append(h("i"), document.createTextNode("CAL FIRE zones"));
   fireBtn.addEventListener("click", () => { fireOn = !fireOn; paint(); });
-  chips.append(seg, fireBtn);
+  const floodBtn = h("button", "m-chip m-firechip m-floodchip");
+  floodBtn.type = "button";
+  floodBtn.append(h("i"), document.createTextNode("FEMA flood zones"));
+  floodBtn.addEventListener("click", () => { floodOn = !floodOn; if (floodOn) loadFlood(); paint(); });
+  chips.append(seg, fireBtn, floodBtn);
+
+  async function loadFlood() {
+    if (floodState === "loading" || floodState === "ready" || !el.dataset.flood) return;
+    floodState = "loading";
+    try {
+      const r = await fetch(el.dataset.flood);
+      if (!r.ok) throw new Error(`flood map: ${r.status}`);
+      const fg = await r.json();
+      floodG.innerHTML = FLOOD.map((x) => `<path class="w${x.cls}" fill="url(#m-hatch-w${x.cls})" d="${(fg.flood[x.cls] || []).join("")}"/>`).join("");
+      floodState = "ready";
+    } catch {
+      floodState = "failed";
+    }
+    paint();
+  }
 
   function paint() {
     modeBtns.forEach((b, i) => b.setAttribute("aria-pressed", MODES[i] === mode ? "true" : "false"));
     fireBtn.setAttribute("aria-pressed", fireOn ? "true" : "false");
     fireG.toggleAttribute("hidden", !fireOn); // SVG elements have no .hidden property
-    el.classList.toggle("fire-on", fireOn); // quiets the ZIP shading so the zone colors read true
+    el.classList.toggle("fire-on", fireOn || floodOn); // quiets the ZIP shading so the zone colors read true
+    floodBtn.setAttribute("aria-pressed", floodOn ? "true" : "false");
+    floodG.toggleAttribute("hidden", !floodOn);
     for (const [z, p] of pathOf) {
       const r = data.zips[z];
       const v = r ? r[mode.col] : null;
@@ -279,6 +312,17 @@ async function initMap(el, data, { onPick }) {
         legend.append(item);
       }
     }
+    if (floodOn) {
+      legend.append(h("span", "m-legend-title m-legend-fire", "FEMA flood zone"));
+      if (floodState === "failed") legend.append(h("span", "m-key", "The flood zones did not load. Try again later."));
+      else if (floodState !== "ready") legend.append(h("span", "m-key", "Loading the flood zones..."));
+      else for (const x of FLOOD) {
+        const item = h("span", "m-key");
+        item.append(h("i", `w${x.cls}`), document.createTextNode(x.label));
+        legend.append(item);
+      }
+      if (floodState === "ready") legend.append(h("span", "m-legend-note", "Most mortgages require flood insurance in A and V zones. Check the address on FEMA's map."));
+    }
   }
 
   // ── view: center (x, y) in map units, zoom k (1 = whole state fits) ──
@@ -294,6 +338,18 @@ async function initMap(el, data, { onPick }) {
     svg.style.touchAction = view.k > 1.02 ? "none" : "pan-y";
     drawLabels(s);
     drawPin(s);
+    sizeHatch(s);
+  }
+  // The flood hatching: 7 px a stripe pair on screen, whatever the zoom.
+  const hatches = [...svg.querySelectorAll(".m-hatch")];
+  function sizeHatch(s) {
+    const u = 7 / s;
+    for (const p of hatches) {
+      p.setAttribute("width", u); p.setAttribute("height", u);
+      const [b, st] = p.children;
+      b.setAttribute("width", u); b.setAttribute("height", u);
+      st.setAttribute("width", u * 0.45); st.setAttribute("height", u);
+    }
   }
   // A picked ZIP too small to see on screen gets a pin on it.
   let selBox = null;

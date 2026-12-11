@@ -31,6 +31,7 @@ export const IN_PANEL_SRC = 'if (self !== top) document.documentElement.classLis
 export const INS_MAP_JS = "/seo/ins-map.js";
 export const INS_DATA_JSON = "/seo/ca-home-insurance.json";
 export const INS_MAP_JSON = "/seo/ins-map-geo.json";
+export const INS_FLOOD_JSON = "/seo/ins-flood-geo.json"; // FEMA flood zones, fetched when the flood layer is turned on
 export const TT_CALC_JS = "/seo/tt-calc.js";
 export const TT_DATA_JSON = "/seo/ca-transfer-tax.json";
 export const TT_MAP_JSON = "/seo/ca-transfer-tax-map.json";
@@ -230,7 +231,7 @@ ${page.breadcrumbs.length > 2 ? `<nav aria-label="Breadcrumb" class="crumbs"><ol
 <a class="pill hub-bill" href="/">See the fire zone and insurance for an address in Mortgage Blueprint</a>
 <p class="hub-note">California Department of Insurance figures for homeowners policies, ${esc(String(b.meta.since))} to ${esc(String(b.meta.year))}, the most recent it has published. Averages, not a quote for any one home.</p>
 </div>
-<div class="hub-map"><div class="taxmap insmap" data-insmap data-src="${INS_MAP_JSON}" hidden></div></div>
+<div class="hub-map"><div class="taxmap insmap" data-insmap data-src="${INS_MAP_JSON}" data-flood="${INS_FLOOD_JSON}" hidden></div></div>
 </form>`;
 }
 
@@ -677,6 +678,23 @@ footer.site p { color: var(--text3); }
 .m-frame .f2, .m-key .f2 { fill: #f28d2b; background: #f28d2b; }
 .m-frame .f3, .m-key .f3 { fill: #d7322a; background: #d7322a; }
 .m-fire { opacity: 0.94; }
+.m-flood[hidden] { display: none; }
+.m-flood path { pointer-events: none; }
+/* Flood zones are hatched, so they read as a layer over the blue ZIP shading. */
+.m-hatch .hb { stroke: none; }
+.m-hatch .hb.w1 { fill: rgba(255, 255, 255, 0.55); }
+.m-hatch .hb.w2 { fill: rgba(255, 255, 255, 0.35); }
+.m-hatch .hb.w3 { fill: rgba(255, 255, 255, 0.35); }
+.m-hatch .hs.w1 { fill: #5b9ae6; }
+.m-hatch .hs.w2 { fill: #1546b8; }
+.m-hatch .hs.w3 { fill: #4a1a9e; }
+.m-flood path.w1 { stroke: #5b9ae6; }
+.m-flood path.w2 { stroke: #1546b8; }
+.m-flood path.w3 { stroke: #4a1a9e; }
+.m-flood path { stroke-width: 0.9px; vector-effect: non-scaling-stroke; }
+.m-key i.w1 { background: repeating-linear-gradient(45deg, #5b9ae6 0 2px, #e3eefb 2px 4.5px); box-shadow: inset 0 0 0 1px #5b9ae6; }
+.m-key i.w2 { background: repeating-linear-gradient(45deg, #1546b8 0 2px, #d6e0f3 2px 4.5px); box-shadow: inset 0 0 0 1px #1546b8; }
+.m-key i.w3 { background: repeating-linear-gradient(45deg, #4a1a9e 0 2px, #e1d8f0 2px 4.5px); box-shadow: inset 0 0 0 1px #4a1a9e; }
 .inshub .m-hover { stroke: #0b2545; }
 .inshub .m-sel { stroke: #0b2545; stroke-width: 2px; }
 .m-sel-halo { fill: none; stroke: #fff; stroke-width: 5.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
@@ -702,10 +720,12 @@ footer.site p { color: var(--text3); }
 .m-firechip i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
 .inshub .m-firechip[aria-pressed="true"] { border-color: rgba(11, 37, 69, 0.12); background: var(--hub-glass); color: var(--text); }
 .m-firechip[aria-pressed="true"] i { background: linear-gradient(90deg, #f5b93a, #ec6a2a 55%, #d7322a); }
+.m-floodchip[aria-pressed="true"] i { background: linear-gradient(90deg, #5b9ae6, #1546b8 55%, #4a1a9e); }
 .m-firechip[aria-pressed="true"] i::after { transform: translateX(11px); }
 .inshub .m-zoom { border-color: rgba(11, 37, 69, 0.12); box-shadow: 0 6px 18px -10px rgba(11, 37, 69, 0.45); }
 .m-zoom .m-home { display: grid; place-items: center; }
 .inshub .m-legend { width: 204px; border-color: rgba(11, 37, 69, 0.12); box-shadow: 0 10px 28px -14px rgba(11, 37, 69, 0.5); }
+.m-legend-note { width: 100%; font-size: 11px; line-height: 1.35; color: var(--text2); }
 .m-legend-fire { width: 100%; margin-top: 5px; padding-top: 8px; border-top: 1px solid rgba(11, 37, 69, 0.12); }
 .m-stamp { position: absolute; z-index: 6; right: 14px; bottom: 14px; display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 7px; width: 190px; padding: 10px 14px 11px; border: 1px solid rgba(11, 37, 69, 0.12); border-radius: 14px; background: var(--hub-glass); box-shadow: 0 10px 28px -14px rgba(11, 37, 69, 0.5); color: #0b2545; pointer-events: none; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .m-stamp strong { font-size: 46px; line-height: 0.95; font-weight: 800; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
@@ -727,7 +747,7 @@ footer.site p { color: var(--text3); }
   .taxhub.inshub .m-chips { left: 10px; right: 10px; flex-wrap: wrap; overflow: visible; gap: 6px; }
   .inshub .m-seg .m-chip { padding: 5px 8px; font-size: 12px; }
   .inshub .m-firechip { padding: 6px 12px 6px 8px; font-size: 12px; }
-  .inshub .m-zoom { top: 54px; right: 10px; }
+  .inshub .m-zoom { top: 98px; right: 10px; } /* under the two rows of switches */
 }
 .ins-verdict { margin: 0 8px 8px; padding: 10px 14px; border-radius: 12px; background: #e2f7f3; font-size: 13px; line-height: 1.4; color: #33465e; }
 .ins-verdict strong { display: block; margin-bottom: 2px; font-size: 14px; color: #08766b; }

@@ -825,14 +825,16 @@ export function buildSite({ now, limitSource }) {
     link(INS_SOURCE, `residential insurance data by ZIP code (${firstYear} to ${INS_LAST_YEAR})`),
     ", which insurers report under Insurance Code section 929, and CAL FIRE's ",
     link("https://osfm.fire.ca.gov/fhsz", "Fire Hazard Severity Zones"),
-    ". The average premium is what insurers earned on homeowners policies (HO-3 and similar) in the ZIP, divided by the policies in force for the year. ZIPs with fewer than 50 insured homes are left out. Map boundaries are the U.S. Census Bureau's 2020 ZIP Code Tabulation Areas.",
+    ", and FEMA's ",
+    link("https://msc.fema.gov/portal/home", "National Flood Hazard Layer"),
+    " for the flood zones. The average premium is what insurers earned on homeowners policies (HO-3 and similar) in the ZIP, divided by the policies in force for the year. ZIPs with fewer than 50 insured homes are left out. Map boundaries are the U.S. Census Bureau's 2020 ZIP Code Tabulation Areas.",
   );
   pages.push(page({
     now,
     path: INS_HUB,
     titleCore: "California Home Insurance Costs by ZIP Code",
     shareTitle: "California Home Insurance Map",
-    description: `What homes in each California ZIP paid for homeowners insurance in ${INS_LAST_YEAR}, wildfire risk, non-renewals and CAL FIRE hazard zones, on one map.`,
+    description: `What homes in each California ZIP paid for homeowners insurance in ${INS_LAST_YEAR}, wildfire risk, non-renewals, fire hazard zones and flood zones, on one map.`,
     layout: "inshub",
     h1: "California Home Insurance by ZIP Code",
     intro: "Enter a ZIP and see what homes there paid for insurance, how many policies weren't renewed, and how hard it may be to insure.",
@@ -842,12 +844,13 @@ export function buildSite({ now, limitSource }) {
       { heading: "Home insurance by ZIP", blocks: [{ type: "inscalc", zip: INS_DEFAULT_ZIP, row: insData.zips[INS_DEFAULT_ZIP], meta: insData }] },
       {
         heading: "Reading the map",
-        cards: ["Average premium", "Wildfire risk", "Non-renewals", "Fire hazard zones", "When no one will write it"],
+        cards: ["Average premium", "Wildfire risk", "Non-renewals", "Fire hazard zones", "Flood zones", "When no one will write it"],
         blocks: [
           p(`What homeowners policies in the ZIP cost on average in ${INS_LAST_YEAR}. A bigger or pricier home pays more, so the cost per $1,000 of dwelling coverage is the fairer way to compare.`),
           p("The share of the ZIP's insured homes that insurers' own wildfire models score high or extreme risk. Insurers price and decide whether to write a home from scores like these."),
           p(`The share of policies the insurer chose not to renew in ${INS_NR_YEAR}. A high number means insurers are pulling back and new buyers will have fewer companies to choose from.`),
           p("CAL FIRE's Moderate, High and Very High Fire Hazard Severity Zones. A home in a Very High zone is usually the hardest to insure, and it adds disclosures and defensible-space rules at sale."),
+          p("FEMA's flood zones. In a 1% a year zone (A or AE, or V along the coast) a loan backed by Fannie Mae, Freddie Mac, FHA, VA or USDA requires flood insurance, which a homeowners policy does not cover. The 0.2% zones are moderate risk: not required, often cheap, worth a quote. The map leaves out the smallest zones along creeks, and FEMA has not mapped every county digitally: check the address on FEMA's flood map before you count on it."),
           p("If no insurer will write a home, the California FAIR Plan is the insurer of last resort. It covers fire only, so a separate \"difference in conditions\" policy covers the rest. Together they usually cost more and cover less."),
         ],
       },
