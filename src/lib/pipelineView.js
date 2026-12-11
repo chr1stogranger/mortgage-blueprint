@@ -56,6 +56,12 @@ export function flyerLeadsLabel(n) {
   return `${c.toLocaleString("en-US")} ${c === 1 ? "lead" : "leads"}`;
 }
 
+/** "42 scans" / "1 scan", "" before the first. A scan is one phone. */
+export function flyerScansLabel(n) {
+  const c = Number(n) || 0;
+  return c > 0 ? `${c.toLocaleString("en-US")} ${c === 1 ? "scan" : "scans"}` : "";
+}
+
 // Blueprint clients whose name or email holds the search, minus the ones
 // already on a pipeline row. Nothing without a search; at most 20.
 export function matchClients(clients, query, shownIds = [], off = false) {

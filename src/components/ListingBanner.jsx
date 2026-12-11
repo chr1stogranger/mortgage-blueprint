@@ -60,7 +60,9 @@ function Contact({ T, name, micro, phone, email, discColor, photo }) {
 // `save` = { signedIn, status: idle|saving|error, loName, onClick } when the
 // visitor can keep these scenarios (a flyer, and not a loan officer's device);
 // saving shares their name and email with the flyer's loan officer, and the
-// line under the button says so.
+// line under the button says so. A signed-out visitor's button opens the
+// contact card instead (`onAsk`, FlyerContactCard), with sign-in beside it;
+// `sent` = they already left their info.
 export default function ListingBanner({ T, isDesktop, listing, fmt, onDismiss, photos = null, save = null }) {
  if (!listing) return null;
  const street = listing.street || (listing.address || "").split(",")[0].trim();
@@ -107,7 +109,20 @@ export default function ListingBanner({ T, isDesktop, listing, fmt, onDismiss, p
      {hasLo && <Contact T={T} name={lo.name} micro={loMicro} phone={lo.phone} email={lo.email} discColor={T.accent} photo={photos?.lo} />}
     </div>
    )}
-   {save && (
+   {save && !save.signedIn && save.onAsk && (
+    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "4px 12px", marginTop: 12, paddingTop: 12, borderTop: `1px solid ${T.separator}` }}>
+     {save.sent
+      ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600, color: T.text }}><Icon name="check" size={15} style={{ color: T.green }} />Sent to {save.loName ? loFirstName(save.loName) : "the loan officer"}</span>
+      : <button type="button" onClick={save.onAsk} style={{
+         display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, background: T.accent, color: "#fff", border: "none",
+         borderRadius: 9999, fontFamily: FONT, fontSize: 13, fontWeight: 600, padding: "9px 16px", minHeight: 40, cursor: "pointer", flexShrink: 0,
+        }}><Icon name="send" size={14} />Send me these numbers</button>}
+     <button type="button" onClick={save.onClick} style={{ background: "none", border: "none", color: T.accent, fontFamily: FONT, fontSize: 12.5, fontWeight: 600, padding: "0 4px", minHeight: 40, cursor: "pointer" }}>
+      {save.sent ? "Sign in to keep your changes" : "or sign in to save them"}
+     </button>
+    </div>
+   )}
+   {save && (save.signedIn || !save.onAsk) && (
     <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px 12px", marginTop: 12, paddingTop: 12, borderTop: `1px solid ${T.separator}` }}>
      <button type="button" onClick={save.onClick} disabled={save.status === "saving"} style={{
       display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6,

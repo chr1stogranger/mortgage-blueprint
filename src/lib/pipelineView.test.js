@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   PIPELINE_SORT_KEY, readPipelineSort, writePipelineSort, splitByRecent,
-  flyerKind, filterFlyers, flyerLeadsLabel, matchClients,
+  flyerKind, filterFlyers, flyerLeadsLabel, flyerScansLabel, matchClients,
 } from './pipelineView.js';
 
 const store = (init = {}) => {
@@ -79,6 +79,7 @@ describe('flyers on My Pipeline', () => {
     expect(flyerLeadsLabel(1250)).toBe('1,250 leads');
     expect(flyerLeadsLabel(0)).toBe('');
     expect(flyerLeadsLabel(undefined)).toBe('');
+    expect([flyerScansLabel(0), flyerScansLabel(1), flyerScansLabel(1250)]).toEqual(['', '1 scan', '1,250 scans']);
   });
 });
 

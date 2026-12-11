@@ -1448,3 +1448,9 @@ html[data-bp-still] .bp-pl-plate.fresh::after { display: none; }
 .bp-spin { animation: bp-spin 0.8s linear infinite; }
 @keyframes bp-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .bp-spin { animation: none; } }
+
+/* ── Flyer contact card (components/FlyerContactCard.jsx) ── */
+@keyframes bp-flyer-card-in { from { transform: translateY(28px); opacity: 0; } to { transform: none; opacity: 1; } }
+.bp-flyer-card { animation: bp-flyer-card-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.bp-flyer-card input:focus-visible, .bp-flyer-card button:focus-visible, .bp-flyer-card a:focus-visible { outline: 2px solid #3B6BF5; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .bp-flyer-card { animation: none; } }

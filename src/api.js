@@ -559,6 +559,23 @@ export async function fetchListingPhotos(token) {
   } catch { return null; }
 }
 
+// The visitor's side of a flyer, no sign-in (api/_flyerLeadCore.js in Ops).
+// A scan is a count only and never throws.
+export function postFlyerScan(token, visitor) {
+  return fetch(`${API_BASE}/api/listing`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token, action: 'scan', visitor }),
+  }).catch(() => null);
+}
+// The contact card. Throws an Error with `.status` and, when Ops named one, `.field`.
+export async function sendFlyerContact(body) {
+  const res = await fetch(`${API_BASE}/api/listing`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, action: 'contact' }),
+  });
+  if (res.ok) return true;
+  const d = await res.json().catch(() => ({}));
+  throw Object.assign(new Error(d.error || 'Could not send'), { status: res.status, field: d.field || '' });
+}
+
 // ─── Flyers (LO only) ───────────────────────────────────────────────────────
 // The book's saved flyers that have a property link, for the sidebar's Flyers
 // section: [{ id, token, label, template, leads, updated_at }]. Each opens

@@ -176,11 +176,23 @@
   holds its "open my shared Blueprint" switch while one is pending.
 - **Say what is shared before it is shared.** The banner and the sign-in sheet
   both say that saving shares the visitor's name and email with the flyer's
-  loan officer. Nothing is sent for someone who only looks, and a sign-in
+  loan officer; the contact card says they may call, text or email. Someone who
+  only looks is only counted as a scan, and a sign-in
   started with no flyer on screen clears any pending one. Never save a flyer
   for a signed-in loan officer.
+- **Contact card (2026-12-11, `FlyerContactCard.jsx`, rules in
+  `src/lib/flyerContact.js`):** asked, not forced. A signed-out (or borrower)
+  visitor on the flyer's own scenarios is asked for a name plus a phone or an
+  email ~20s after the welcome closes, or 2.5s after their last number change;
+  "Just looking" is kept 12 hours per flyer, sent for good. `requireContact`
+  on the listing makes it cover the page, keeps `?listing=` in the address bar
+  so a reload asks again, and lets the visitor through if Ops fails. It POSTs
+  Ops `/api/listing` (`sendFlyerContact`) with the flyer's scenarios and the
+  visitor's edits. `postFlyerScan` counts one scan per browser (random id).
+  Never for a loan officer, in an embed, or over the sign-in sheet. The welcome
+  has its own wording on a flyer: never "no contact info" there.
 - **My Pipeline's Flyers pill** (loan officers, `LoPipelinePanel`) lists the
-  book's flyers from Ops `_route=my-flyers` with a lead count each; Open goes
+  book's flyers from Ops `_route=my-flyers` with scans and leads each; Open goes
   to `/?listing=<token>`, the same thing a scanner sees. Flyers are not loans,
   so they stay out of All, and they are **not in the sidebar** (Christo
   2026-12-01: the rail is clients only). Scenarios are built in the flyer (Ops

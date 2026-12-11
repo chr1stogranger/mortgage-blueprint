@@ -45,6 +45,8 @@ import { refiEmailFigures, purchaseEmailFigures } from "./lib/refiEmail.js";
 import { firstNameOf } from "./lib/blueprintEmail.js";
 import PlacesAddressInput, { STATE_MAP } from "./components/AddressAutocomplete.jsx";
 import ListingBanner, { ListingNotice } from "./components/ListingBanner.jsx";
+import FlyerContactCard from "./components/FlyerContactCard.jsx";
+import { cardState } from "./lib/flyerContact.js";
 import { readListingToken, listingScenarioPlans } from "./lib/listingPrefill.js";
 import { readPendingFlyer, setPendingFlyer, clearPendingFlyer, readFlyerParam, flyerOfListing, flyerScenarioPayload } from "./lib/flyerLead.js";
 import { rememberMine } from "./lib/myBlueprint.js";
@@ -5286,6 +5288,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const flyerBusyRef = useRef(false);
  const flyerLiveRef = useRef(null);
  useEffect(() => { flyerLiveRef.current = { listing, scenarioName, account }; });
+ // The flyer's scenarios with whatever the visitor changed on this device.
+ const collectFlyerScenarios = useCallback(async (data) => {
+  const plans = freshPlans(listingScenarioPlans(data, LISTING_PREFILL_DEPS), blankStateRef.current);
+  const mine = {};
+  for (const p of plans) {
+   if (p.name === flyerLiveRef.current.scenarioName) { mine[p.name] = getStateRef.current(); continue; }
+   try { mine[p.name] = JSON.parse((await LS.get("scenario:" + p.name)).value); } catch { /* untouched column */ }
+  }
+  return flyerScenarioPayload(plans, (n) => mine[n] || null);
+ }, []);
  const saveFlyerNow = useCallback(async (token) => {
   if (!token || flyerBusyRef.current) return;
   flyerBusyRef.current = true;
@@ -5293,14 +5305,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   try {
    const live = flyerLiveRef.current;
    const data = live.listing && !live.listing.kind && live.listing.token === token ? live.listing : await fetchListing(token);
-   const plans = freshPlans(listingScenarioPlans(data, LISTING_PREFILL_DEPS), blankStateRef.current);
-   // Numbers the visitor already changed on this device go with them.
-   const mine = {};
-   for (const p of plans) {
-    if (p.name === live.scenarioName) { mine[p.name] = getStateRef.current(); continue; }
-    try { mine[p.name] = JSON.parse((await LS.get("scenario:" + p.name)).value); } catch { /* untouched column */ }
-   }
-   const out = await live.account.saveFlyer({ token, scenarios: flyerScenarioPayload(plans, (n) => mine[n] || null) });
+   const out = await live.account.saveFlyer({ token, scenarios: await collectFlyerScenarios(data) });
    clearPendingFlyer();
    if (out?.share_token) {
     rememberMine(live.account.session?.user?.id, out.share_token);
@@ -5318,7 +5323,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    if (e?.status >= 400 && e?.status < 500) clearPendingFlyer();
    setFlyerSave("error");
   } finally { flyerBusyRef.current = false; }
- }, []);
+ }, [collectFlyerScenarios]);
  useEffect(() => {
   if (!loaded || !selfMode) return;
   const pending = readPendingFlyer();
@@ -5338,6 +5343,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   fetchListingPhotos(flyerToken).then((p) => { if (live) setListingPhotos(p); });
   return () => { live = false; };
  }, [flyerToken]);
+ // The contact card (components/FlyerContactCard.jsx): visitors only, on the
+ // flyer's own scenarios. `flyerAsk` opens it from the banner.
+ const [flyerAsk, setFlyerAsk] = useState(0);
+ const [flyerSentToken, setFlyerSentToken] = useState(null);
+ const flyerCardOn = !!flyerOfListing(listing) && !isCloud && !EMBED && !presenterAny && !activeBorrower && listingScenarios.includes(scenarioName) && flyerSave !== "saving";
+ const flyerSent = !!flyerToken && (flyerSentToken === flyerToken || cardState(flyerToken) === "sent");
  // ── My Pipeline's Flyers pill (loan officers): LoPipelinePanel lists the
  // book's flyers with a property link. Opening one loads what a scanner sees
  // through the same ?listing= path, as a fresh page so the open client is
@@ -5376,6 +5387,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      save={!isCloud && flyerOfListing(listing) ? {
       signedIn: selfMode, status: flyerSave, loName: listing.lo?.name || "",
       onClick: () => (selfMode ? saveFlyerNow(listing.token) : setShowAccountSheet(true)),
+      onAsk: flyerCardOn ? () => setFlyerAsk((n) => n + 1) : null, sent: flyerSent,
      } : null} />
   : listingFailed
    ? <ListingNotice T={T} reason={listingFailed} noun={listingFailKind === 'plan' ? 'Blueprint link' : undefined} onDismiss={() => setListingFailed(false)} />
@@ -12269,6 +12281,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     flyer={showListingBanner ? flyerOfListing(listing) : null}
    />
   )}
+  {flyerToken && (
+   <FlyerContactCard
+    key={flyerToken} T={T} isDesktop={isDesktop} listing={listing} on={flyerCardOn} ready={!!consentGiven} hold={showAccountSheet} openKey={flyerAsk}
+    scenarios={() => collectFlyerScenarios(listing)} onSent={() => setFlyerSentToken(flyerToken)}
+    who={selfMode ? { name: account.account?.name || "", email: account.session?.user?.email || "" } : null}
+   />
+  )}
   {selfMode && account.syncEnabled && Array.isArray(selfSync.mergeCandidates) && selfSync.mergeCandidates.length > 0 && (
    <CloudMergeSheet
     candidates={selfSync.mergeCandidates}
@@ -12309,7 +12328,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       still appears the first time they switch into Blueprint. */}
   {!consentGiven && appMode === "blueprint" && <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
    <div style={{ background: T.card, borderRadius: 24, maxWidth: 400, width: "100%", padding: "28px 22px", boxShadow: "0 20px 60px rgba(0,0,0,0.5)" }}>
-    <div style={{ fontSize: 20, fontWeight: 700, textAlign: "center", marginBottom: 6 }}>{isBorrower ? "Your Blueprint is ready" : "See your real payment"}</div>
+    <div style={{ fontSize: 20, fontWeight: 700, textAlign: "center", marginBottom: 6 }}>{isBorrower ? "Your Blueprint is ready" : flyerToken ? "See the payment on this home" : "See your real payment"}</div>
     {/* Softer welcome (Christo 2026-10-27): it read like a loan application
         and a legal wall. Same three promises, consent stays clickwrap.
         Share-link borrowers just signed in, so "no account" would be false
@@ -12317,12 +12336,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.6, marginBottom: 14, textAlign: "center" }}>
      {isBorrower
       ? "Your loan officer built this for you. Change any number and the payment updates. They'll see what you try."
+      : flyerToken ? "The numbers from the flyer are filled in. Change any of them to see your own payment."
       : "Start with just a price and ZIP. Add income, debts and savings later if you want to see what you qualify for."}
     </div>
     <div style={{ background: T.pillBg, borderRadius: 14, padding: "12px 14px", marginBottom: 14, fontSize: 12.5, color: T.textSecondary, lineHeight: 1.7 }}>
      {isBorrower ? <>
       <div><strong>Private.</strong> Only you, the people you add and your loan officer's team can open it</div>
       <div><strong>Saved for you.</strong> Changes save automatically, on every device you sign in on</div>
+     </> : flyerToken ? <>
+      <div><strong>Free.</strong> No account needed</div>
+      <div><strong>Private.</strong> Your numbers stay on this device until you send or save them</div>
      </> : <>
       <div><strong>Free.</strong> No account, no contact info</div>
       <div><strong>Private.</strong> Your numbers stay on this device unless you turn on sync</div>

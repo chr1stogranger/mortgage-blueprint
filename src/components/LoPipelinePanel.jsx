@@ -20,7 +20,7 @@
  * Flyers (2026-12-01): a fourth pill lists the book's flyers that have a
  * property link (Ops Marketing tab). They live here and not in the sidebar
  * (Christo 2026-12-01). A row opens what someone who scans the flyer sees and
- * shows how many people signed in from it. Flyers are not loans, so they are
+ * shows how many phones scanned it and how many became leads. Flyers are not loans, so they are
  * kept out of All.
  *
  * Layout (Grange): glass stat tiles (chrome) up top — Live / Pre-Approved /
@@ -35,7 +35,7 @@ import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
 import { fetchMyPipeline, fetchMyFlyers } from "../api.js";
 import { clientStage, STAGES } from "../lib/clientStage.js";
-import { readPipelineSort, writePipelineSort, splitByRecent, flyerKind, filterFlyers, flyerLeadsLabel, matchClients, JOURNEY, journeyStep, daysUntil, runwayItems, runwayLanes, runwaySpan, runwayTicks, readRunwayRange, writeRunwayRange, RUNWAY_MAX } from "../lib/pipelineView.js";
+import { readPipelineSort, writePipelineSort, splitByRecent, flyerKind, filterFlyers, flyerLeadsLabel, flyerScansLabel, matchClients, JOURNEY, journeyStep, daysUntil, runwayItems, runwayLanes, runwaySpan, runwayTicks, readRunwayRange, writeRunwayRange, RUNWAY_MAX } from "../lib/pipelineView.js";
 import { useWidth } from "../lib/useWidth.js";
 import { CountUp, useShown } from "./Motion.jsx";
 import PipelineImportModal from "./PipelineImportModal.jsx";
@@ -492,7 +492,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
       )}
 
       {/* Flyers: the book's flyers with a property link. Each opens what a
-          scanner sees; the count is how many people signed in from it. */}
+          scanner sees; scans and leads are counted per flyer. */}
       {onFlyers && (
         <div style={{ marginBottom: 14 }}>
           <div style={{ ...microLabel, padding: "0 4px 6px" }}>Flyers · {visibleFlyers.length}</div>
@@ -513,11 +513,12 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
                         <div style={{ marginTop: 2, fontFamily: font, fontSize: 12, color: T.textSecondary }}>
                           {kind ? `${kind} flyer` : "Flyer"}
                           {f.updated_at ? <span style={{ color: T.textTertiary }}> · updated {fmtDate(f.updated_at)}</span> : null}
+                          {flyerScansLabel(f.scans) ? <span style={{ color: T.textTertiary }}> · {flyerScansLabel(f.scans)}</span> : null}
                         </div>
                       </div>
                       {leadsLabel && (
                         <span
-                          title={`${leadsLabel} signed in from this flyer`}
+                          title={`${leadsLabel} from this flyer`}
                           style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", background: `${T.purple}18`, color: T.purple, borderRadius: 9999, padding: "3px 10px", fontFamily: font, fontSize: 11, fontWeight: 700 }}
                         >
                           {leadsLabel}
