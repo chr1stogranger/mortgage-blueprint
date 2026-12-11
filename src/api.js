@@ -6,6 +6,7 @@
  */
 
 import { getSession } from './lib/supabaseClient';
+import { bookHeader } from './lib/book.js';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://ops.realstack.app';
 
@@ -30,6 +31,7 @@ async function authFetch(path, options = {}) {
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${token}`,
+      ...bookHeader(), // whose book this tab has open (lib/book.js)
       ...options.headers,
     },
     body: options.body ? JSON.stringify(options.body) : undefined,
@@ -73,6 +75,26 @@ export async function fetchBorrowerById(id) {
   const data = await fetchBorrowers({ id });
   if (Array.isArray(data)) return data[0] || null;
   return data || null;
+}
+
+// A client looked up in another book this person works in, without switching.
+// null = not there (or not theirs to see).
+export async function findBorrowerInBook(id, bookId) {
+  const data = await authFetch(`/api/borrowers?id=${encodeURIComponent(id)}`, { headers: { 'X-Tenant-Id': bookId } }).catch(() => null);
+  return (Array.isArray(data) ? data[0] : data) || null;
+}
+
+// Ops' answer to "which books does this person work in, and which one are you
+// answering for". Asked once per page load and sign-in (a switch reloads).
+let _books = null;
+export function fetchBooks() {
+  const token = getToken();
+  if (!_books || _books.token !== token) {
+    const p = authFetch('/api/pipeline-data?_route=workspaces');
+    _books = { token, p };
+    p.catch(() => { if (_books?.p === p) _books = null; });
+  }
+  return _books.p;
 }
 
 export async function updateBorrower(data) {

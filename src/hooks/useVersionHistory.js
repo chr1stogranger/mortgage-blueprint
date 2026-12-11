@@ -11,6 +11,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { subscribeToVersionHistory } from '../lib/supabaseClient';
+import { bookHeader } from '../lib/book.js';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://ops.realstack.app';
 
@@ -38,7 +39,7 @@ export default function useVersionHistory({
       try {
         const token = localStorage.getItem('bp_token');
         const headers = { 'Content-Type': 'application/json' };
-        if (token) headers['Authorization'] = `Bearer ${token}`;
+        if (token) Object.assign(headers, { Authorization: `Bearer ${token}` }, bookHeader());
 
         const res = await fetch(
           `${API_BASE}/api/collab?resource=changes&scenario_id=${scenarioId}&limit=${maxHistory}`,
@@ -137,7 +138,7 @@ export default function useVersionHistory({
     try {
       const token = localStorage.getItem('bp_token');
       const headers = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (token) Object.assign(headers, { Authorization: `Bearer ${token}` }, bookHeader());
 
       const res = await fetch(`${API_BASE}/api/collab?resource=changes`, {
         method: 'POST',

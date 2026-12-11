@@ -39,6 +39,8 @@ import {
  computeTaxSavings, computeRentalTaxEffect, computePassiveLossAllowance, buildAmortization, firstYearInterest, computeProp19,
  VA_FUNDING_FEES, FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax, longTermGainFedTax, gainNIIT,
 } from "./lib/finance.js";
+import { bookHeader, bookKey, bookUrl, booksFrom, inOtherBook, loanOfficerOf, pickBook, pickedBook, settleBook } from "./lib/book.js";
+import BookSwitcher, { BookRows } from "./components/BookSwitcher.jsx";
 import SendWorksheetModal, { downloadWorksheetPdf, renderWorksheetBlob, BorrowerSendModal } from "./components/SendWorksheetModal.jsx";
 import RefiVerdict from "./components/RefiVerdict.jsx";
 import { refiEmailFigures, purchaseEmailFigures } from "./lib/refiEmail.js";
@@ -138,7 +140,7 @@ import { armWorstCase, DEFAULT_ARM_CAPS } from "./lib/armWorstCase.js";
 import { cleanHunterKey, refiPrefillFromHandoff, canMarkOfferSent, estimateCurrentMi } from "./lib/refiHandoff.js";
 import { WorkspaceProvider, useWorkspace, WORKSPACE_MODES } from "./WorkspaceContext";
 import {
-  fetchBorrowers, fetchBorrowerById, createBorrower, updateBorrower, deleteBorrower, findBorrowersByEmail,
+  fetchBorrowers, fetchBorrowerById, findBorrowerInBook, fetchBooks, createBorrower, updateBorrower, deleteBorrower, findBorrowersByEmail,
   fetchRecentScenarios,
   fetchScenarios as apiFetchScenarios, createScenario as apiCreateScenario,
   updateScenario as apiUpdateScenario, deleteScenarioAPI,
@@ -2348,7 +2350,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // switches and sync; "Set once — applies to all scenarios" for real now).
  const loInfoSaved = (() => {
   try {
-   const saved = JSON.parse(localStorage.getItem("bp_lo_info") || "{}") || {};
+   const saved = JSON.parse(localStorage.getItem(bookKey("bp_lo_info")) || "{}") || {};
    // The built-in company name lost its "Inc." (Chris 2026-12-01): the short
    // name is the contact / brand spelling in both apps, the legal name stays
    // on the license lines only. Every device saved the old default back to
@@ -2361,13 +2363,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // effect writes the defaults back) — the signal that identity was never
  // customized here, so a signed-in LO should be seeded from their Ops profile.
  const [loInfoWasEmpty] = useState(!loInfoSaved.loanOfficer && !loInfoSaved.loEmail);
- const [loanOfficer, setLoanOfficer] = useState(loInfoSaved.loanOfficer ?? "Chris Granger");
- const [loEmail, setLoEmail] = useState(loInfoSaved.loEmail ?? "cgranger@xperthomelending.com");
- const [loPhone, setLoPhone] = useState(loInfoSaved.loPhone ?? "(415) 987-8489");
- const [loNmls, setLoNmls] = useState(loInfoSaved.loNmls ?? "952015");
+ // In another loan officer's book the built-in contact is the wrong person:
+ // blank until Ops says whose book it is (lib/book.js).
+ const otherBook = inOtherBook();
+ const [loanOfficer, setLoanOfficer] = useState(loInfoSaved.loanOfficer ?? (otherBook ? "" : "Chris Granger"));
+ const [loEmail, setLoEmail] = useState(loInfoSaved.loEmail ?? (otherBook ? "" : "cgranger@xperthomelending.com"));
+ const [loPhone, setLoPhone] = useState(loInfoSaved.loPhone ?? (otherBook ? "" : "(415) 987-8489"));
+ const [loNmls, setLoNmls] = useState(loInfoSaved.loNmls ?? (otherBook ? "" : "952015"));
  // Where "Get Pre-Approved" sends borrowers — each LO's own 1003 portal.
  // Default stays Chris's portal so the public consumer app is unchanged.
- const [applyUrl, setApplyUrl] = useState(loInfoSaved.applyUrl ?? DEFAULT_APPLY_URL);
+ const [applyUrl, setApplyUrl] = useState(loInfoSaved.applyUrl ?? (otherBook ? "" : DEFAULT_APPLY_URL));
  // Email signature (Christo 2026-07-05) — used at the bottom of worksheet
  // emails; device-persisted like Ops' signature (bp_email_signature).
  const [loSignature, setLoSignature] = useState(() => {
@@ -2385,7 +2390,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // (Effect must sit BELOW every const it references — TDZ in deps array
  //  crashed the 2026-07-05 deploy when it lived above companyName.)
  useEffect(() => {
-  try { localStorage.setItem("bp_lo_info", JSON.stringify({ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls, applyUrl })); } catch { /* private mode */ }
+  try { localStorage.setItem(bookKey("bp_lo_info"), JSON.stringify({ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls, applyUrl })); } catch { /* private mode */ }
  }, [loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls, applyUrl]);
  // ── ?lo=<code>: an LO's personal link (email signature, texts). A guest
  // device adopts that LO as its contact, pre-approval link included, and keeps
@@ -2435,6 +2440,31 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // My role on the Ops team (lo / team_lo / loa / processor / admin), announced
  // the same way so the who's-here list names it instead of "Loan Officer".
  const [myOpsRole, setMyOpsRole] = useState("");
+ // The books this person works in (Ops' workspaces), the open one marked. The
+ // name on screen is always Ops' answer, never what this tab asked for.
+ const [books, setBooks] = useState([]);
+ useEffect(() => {
+  if (!isCloud || isBorrower || !auth?.user?.email) { setBooks([]); return; }
+  let alive = true;
+  fetchBooks().then((answer) => {
+   if (!alive || !answer) return;
+   const next = settleBook(answer, pickedBook());
+   // Not a book they work in (another person's pick, access taken away): back
+   // to their own, with nothing of the wrong one left on screen.
+   if (next.action === "reset") { if (pickBook("")) window.location.reload(); return; }
+   if (next.action === "pin" && pickBook(next.id) && next.reload) { window.location.reload(); return; }
+   setBooks(booksFrom(answer));
+  }).catch(() => { /* offline: no switcher */ });
+  return () => { alive = false; };
+ }, [auth?.user?.email, isBorrower, isCloud]);
+ const openBook = books.find((b) => b.active) || null;
+ const manyBooks = books.length > 1;
+ // An assistant or processor: the numbers carry the book's loan officer, but a
+ // mailbox is their own, so emails go out and sign off as them.
+ const supporting = !!loanOfficerOf(openBook);
+ const mailLo = supporting
+  ? { loanOfficer: auth?.user?.name || "", loEmail: auth?.user?.email || "", loPhone: "", loNmls: "", companyName, companyNmls }
+  : { loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls };
  useEffect(() => {
   const email = (auth?.user?.email || "").toLowerCase();
   if (!email || isBorrower || !isCloud) return;
@@ -2447,14 +2477,15 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    try {
     const token = localStorage.getItem("bp_token") || "";
     const base = import.meta.env.VITE_API_BASE || "https://ops.realstack.app";
-    const hdrs = { Authorization: `Bearer ${token}` };
-    const [pRes, lRes, sRes, iRes] = await Promise.all([
+    const hdrs = { Authorization: `Bearer ${token}`, ...bookHeader() };
+    const [pRes, lRes, sRes, iRes, booksAnswer] = await Promise.all([
      fetch(`${base}/api/pipeline-data?_route=marketing&kind=profiles`, { headers: hdrs }),
      fetch(`${base}/api/pipeline-data?_route=marketing&kind=los`, { headers: hdrs }),
      fetch(`${base}/api/pipeline-data?_route=signatures`, { headers: hdrs, cache: "no-store" }).catch(() => null),
      // Which of this person's emails is their LO identity (Ops → Integrations →
      // Your Blueprint identity, 2026-11-13). Missing or failed = the login itself.
      fetch(`${base}/api/pipeline-data?_route=lo-identity`, { headers: hdrs, cache: "no-store" }).catch(() => null),
+     fetchBooks().catch(() => null),
     ]);
     if (cancelled) return;
     const profiles = pRes.ok ? await pRes.json() : [];
@@ -2464,12 +2495,31 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     const idEmail = String(ident?.email || email).toLowerCase();
     if (cancelled) return;
     const me = sigs?.me || {};
+    // Whose name goes on the numbers: an assistant's own never does, the
+    // book's loan officer's does (Chris 2026-12-11). Everything below the next
+    // block is the person themselves.
+    const bookLo = booksAnswer ? loanOfficerOf(booksFrom(booksAnswer).find((b) => b.active)) : null;
+    if (bookLo) {
+     if (!pRes.ok || !lRes.ok) throw new Error("profile not loaded");
+     const p = (Array.isArray(profiles) ? profiles : []).find((x) => (x.email || "").toLowerCase() === bookLo.email) || null;
+     const r = (roster?.los || []).find((x) => (x.email || "").toLowerCase() === bookLo.email)
+      || (roster?.los || []).find((x) => (x.name || "").trim().toLowerCase() === bookLo.name.trim().toLowerCase()) || null;
+     // Blanks are set too: a figure Ops doesn't have is missing, never the
+     // last person's.
+     setLoanOfficer(p?.name || r?.name || bookLo.name);
+     setLoEmail(p?.email || bookLo.email);
+     setLoPhone(p?.phone || r?.phone || "");
+     setLoNmls(p?.nmls || r?.nmls || "");
+     if (p?.company) setCompanyName(p.company);
+     setApplyUrl(p?.apply_url || "");
+     setMyPhotoEmail(idEmail);
+    }
     const myName = (auth?.user?.name || "").trim().toLowerCase();
     const prof = (Array.isArray(profiles) ? profiles : []).find((p) => (p.email || "").toLowerCase() === idEmail) || null;
     const row = (roster?.los || []).find((r) => r.email === idEmail)
      || (roster?.los || []).find((r) => (r.name || "").trim().toLowerCase() === myName)
      || null;
-    const set = (v, fn) => { if (v) fn(v); };
+    const set = (v, fn) => { if (v && !bookLo) fn(v); };
     set(prof?.name || row?.name || me.name || (newOwner ? auth?.user?.name : ""), setLoanOfficer);
     set(prof?.email || row?.email || idEmail, setLoEmail);
     set(prof?.phone || row?.phone || me.phone, setLoPhone);
@@ -2477,7 +2527,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     // Company: profile value if set (defaults to the brokerage in Ops);
     // company NMLS is brokerage-wide and stays a Blueprint setting.
     set(prof?.company, setCompanyName);
-    setMyPhotoEmail(String(prof?.email || row?.email || idEmail || ""));
+    if (!bookLo) setMyPhotoEmail(String(prof?.email || row?.email || idEmail || ""));
     setMyOpsRole(String(roster?.me?.role || ""));
     const rows = Array.isArray(sigs?.rows) ? sigs.rows.filter((r) => r?.html) : [];
     const sig = rows.find((r) => r.is_default) || rows[0] || null;
@@ -2485,7 +2535,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     else if (sigs) { setLoSignature(""); setOpsSigState("none"); }
     else setOpsSigState("none");
     // The LO's pre-approval link now lives on their Ops profile (2026-11-13).
-    if (newOwner) setApplyUrl(prof?.apply_url || "");
+    if (bookLo) { /* set above */ }
+    else if (newOwner) setApplyUrl(prof?.apply_url || "");
     else if (prof?.apply_url) setApplyUrl(prof.apply_url);
     claim();
    } catch { if (!cancelled) setOpsSigState("none"); /* offline — keep whatever the device had */ }
@@ -4194,6 +4245,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // scenarios and float each client to their newest scenario's
  // updated_at / last_opened_at. Clients with no recent scenario keep the
  // server order (updated_at desc) via the stable index tiebreak.
+ const borrowerListLoadedRef = useRef(false); // a book with no clients yet still answers
  useEffect(() => {
   if (!isCloud) return;
   let cancelled = false;
@@ -4212,6 +4264,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      .map((b, i) => [b, lastUsed[b.id] || 0, i])
      .sort((a, b) => (b[1] - a[1]) || (a[2] - b[2]))
      .map((x) => x[0]);
+    borrowerListLoadedRef.current = true;
     setBorrowerList(sorted);
    } catch (e) {
     console.warn('[Blueprint] Failed to load borrowers:', e.message);
@@ -4398,6 +4451,20 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    if (supabaseSaveTimer.current) clearTimeout(supabaseSaveTimer.current);
    try { await saveToCloud(getState(), activeScenarioId); } catch { /* the restore still applies */ }
   }
+ };
+ // ── Open another book (lib/book.js) ── Edits in hand are saved first (notes
+ // and the local copy go out on the pagehide flush), then the page reloads.
+ const [bookBusy, setBookBusy] = useState("");
+ const switchBook = async (b) => {
+  if (!b?.id || b.active || bookBusy) return;
+  setBookBusy(b.id);
+  try {
+   window.dispatchEvent(new Event("pagehide"));
+   const dirty = scenariosAreCloud && activeScenarioId && !pdfSwapRef.current && sync.shouldWrite(getState());
+   await Promise.all([dirty ? flushActiveScenario() : null, new Promise(r => setTimeout(r, 700))]);
+  } catch { /* the save already says when it fails */ }
+  if (pickBook(b.id, { byHand: true })) { window.location.replace(bookUrl()); return; }
+  setBookBusy("");
  };
  const restoreVersion = async (v) => {
   const id = activeScenarioId;
@@ -4628,7 +4695,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    setBorrowerList(prev => prev.filter(b => b.id !== id));
    try { removeBlueprintEntry?.(id); } catch(e) {}
    // Don't let the refresh-restore reopen a deleted client.
-   try { const saved = JSON.parse(localStorage.getItem('bp_last_client') || 'null'); if (String(saved?.borrowerId) === String(id)) localStorage.removeItem('bp_last_client'); } catch { /* ignore */ }
+   try { const saved = JSON.parse(localStorage.getItem(bookKey('bp_last_client')) || 'null'); if (String(saved?.borrowerId) === String(id)) localStorage.removeItem(bookKey('bp_last_client')); } catch { /* ignore */ }
    setActiveBorrower(null);
    setActiveScenarioId(null);
    setBorrowerScenarios([]);
@@ -4921,7 +4988,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // the theme — never synced.
  useEffect(() => {
   if (!isCloud || isBorrower || !activeBorrower?.id || EMBED === "pane") return; // the second pane never becomes "last client"
-  try { localStorage.setItem('bp_last_client', JSON.stringify({ borrowerId: activeBorrower.id, scenarioId: activeScenarioId || null })); } catch { /* ignore */ }
+  try { localStorage.setItem(bookKey('bp_last_client'), JSON.stringify({ borrowerId: activeBorrower.id, scenarioId: activeScenarioId || null })); } catch { /* ignore */ }
  }, [isCloud, isBorrower, activeBorrower?.id, activeScenarioId]);
  const bootRestoreConsumedRef = useRef(false);
  // A refi deep link is mid-import: the boot "reopen last client" restore must
@@ -4946,7 +5013,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (refiDeepLinkBusyRef.current) return;           // a Refi Hunter deep link is importing
   if (activeBorrower?.id) return;                    // already in a file (import, share, …)
   let saved = null;
-  try { saved = JSON.parse(localStorage.getItem('bp_last_client') || 'null'); } catch { /* ignore */ }
+  try { saved = JSON.parse(localStorage.getItem(bookKey('bp_last_client')) || 'null'); } catch { /* ignore */ }
   if (!saved?.borrowerId) return;
   const b = borrowerList.find(x => String(x.id) === String(saved.borrowerId));
   skipClientTopRef.current = true;
@@ -4984,7 +5051,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const deepLinkClientConsumedRef = useRef(false);
  useEffect(() => {
   if (deepLinkClientConsumedRef.current) return;
-  if (!isCloud || isBorrower || !borrowerList.length) return;
+  if (!isCloud || isBorrower || !(borrowerList.length || borrowerListLoadedRef.current)) return;
   // ?listing= wins over ?client= (they never ship together; if they do, the
   // flyer is the newer intent and must not be written into a client).
   if (listingToken || planToken || placeLink) { deepLinkClientConsumedRef.current = true; return; }
@@ -5003,7 +5070,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // was not in it and the link silently showed the local sample file instead
   // (Chris 2026-11-23: William Foster's link opened "John Doe"). Ask Ops for
   // that one record; it answers only for a client this LO may open.
-  fetchBorrowerById(clientId).then(fresh => { if (fresh?.id) go(fresh); }).catch(() => { /* not theirs: no-op */ });
+  // Someone who works in two books may have followed a link to the other one's
+  // client: look there, and open that book on them.
+  fetchBorrowerById(clientId).catch(() => null).then(async (fresh) => {
+   if (fresh?.id) { go(fresh); return; }
+   const others = booksFrom(await fetchBooks()).filter(b => !b.active);
+   for (const other of others) {
+    const found = await findBorrowerInBook(clientId, other.id);
+    if (found?.id && pickBook(other.id)) { window.location.replace(bookUrl({ client: clientId, pscn: preferScenarioId })); return; }
+   }
+  }).catch(() => { /* not theirs: no-op */ });
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [isCloud, isBorrower, borrowerList]);
 
@@ -6476,7 +6552,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const subject = encodeURIComponent(`${isRefi ? "Refinance" : "Purchase"} Estimate: ${scenarioName}`);
   const body = encodeURIComponent(generateSummaryText());
   const to = encodeURIComponent(borrowerEmail || "");
-  const bccParam = loEmail ? `&bcc=${encodeURIComponent(loEmail)}` : "";
+  const bccParam = mailLo.loEmail ? `&bcc=${encodeURIComponent(mailLo.loEmail)}` : "";
   window.open(`mailto:${to}?subject=${subject}&body=${body}${bccParam}`, "_self");
  };
  // ── Fees Worksheet (PDF) — build props + one-click Gmail send ──
@@ -6563,9 +6639,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     : loSignature.trim()
     ? loSignature.trim().split("\n")
     : [
-       [loanOfficer || "Your Loan Officer", loNmls ? `NMLS #${loNmls}` : ""].filter(Boolean).join(" "),
+       [mailLo.loanOfficer || "Your Loan Officer", mailLo.loNmls ? `NMLS #${mailLo.loNmls}` : ""].filter(Boolean).join(" "),
        [companyName, companyNmls ? `NMLS #${companyNmls}` : ""].filter(Boolean).join(" "),
-       loPhone || "",
+       mailLo.loPhone || "",
       ]),
   ].filter((l) => l !== null && l !== undefined);
   return lines.join("\n");
@@ -9651,10 +9727,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    '',
    "Open it, tap Upload or take a photo of the statement on the Your Current Loan step, and it fills in your loan for us automatically.",
    '',
-   loanOfficer ? `Thanks,\n${loanOfficer}` : 'Thanks!',
+   mailLo.loanOfficer ? `Thanks,\n${mailLo.loanOfficer}` : 'Thanks!',
   ].join('\n');
   const to = activeBorrower?.email || borrowerEmail || '';
-  const bcc = loEmail ? `&bcc=${encodeURIComponent(loEmail)}` : '';
+  const bcc = mailLo.loEmail ? `&bcc=${encodeURIComponent(mailLo.loEmail)}` : '';
   return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent('Your mortgage statement for the refinance')}&body=${encodeURIComponent(body)}${bcc}`;
  })() : null;
  const refiStatementNode = isRefi ? (
@@ -10078,7 +10154,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    firstName={firstNameOf(borrowerName)} borrowerName={borrowerName} scenarioName={scenarioName}
    defaultTo={borrowerEmail}
    figures={refiEmailFigures({ calc, rate, term, loanType, breakeven: refiPdfBreakeven, currentRate: calc.refiCurTotalDebt > calc.refiEffBalance && calc.refiBlendedRate > 0 ? calc.refiBlendedRate : calc.refiCurRateEff })}
-   loInfo={{ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls }}
+   loInfo={mailLo}
    signature={loSignature}
    borrowerId={activeBorrower?.id || null} authEmail={auth?.user?.email || ""} realtorPartner={realtorPartner}
    buildPdfProps={buildRefiSummaryProps}
@@ -11274,15 +11350,19 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  }
  // The header's Side Notes pill: an outline on the navy bar, filled while the
  // panel is open. Desktop only; a phone opens it from the More sheet.
+ // Whose book is open, beside Side Notes: only for someone who works in two.
+ // The split-view pane is the same tab, so the left bar already says it.
+ const bookButton = manyBooks && isDesktop && EMBED !== "pane"
+  ? <BookSwitcher T={T} navy={navyChrome} books={books} onPick={switchBook} busy={bookBusy} /> : null;
  const sideNotesButton = sideAllowed && isDesktop ? (
-  <button type="button" onClick={toggleSideNotes} aria-pressed={sideShown}
+  <button type="button" onClick={toggleSideNotes} aria-pressed={sideShown} aria-label="Side Notes"
    title={sideShown ? "Hide Side Notes" : "Side Notes: notes, taxes, escrow, PMI, dates, income and a calculator beside the Blueprint"}
    style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "6px 14px", borderRadius: 9999, fontSize: 12, fontWeight: 700, fontFamily: FONT, cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap",
     ...(navyChrome
      ? { background: sideShown ? "#fff" : "rgba(255,255,255,0.14)", color: sideShown ? "#0B2545" : "#fff", border: "1px solid rgba(255,255,255,0.85)" }
      : { background: sideShown ? `${T.blue}18` : T.pillBg, color: sideShown ? T.blue : T.text, border: `1px solid ${sideShown ? T.blue : T.inputBorder}` }) }}>
    <Icon name="clipboard" size={13} />
-   Side Notes
+   <span className="bp-sn-label">Side Notes</span>
   </button>
  ) : null;
  const livePdfButton = (isRefi && loanType !== "HELOC") ? (
@@ -12104,7 +12184,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     scenarioActions={{ rename: renameScenario, autoName: applyAutoScenarioName, isCustomName: (n) => !isAutoScenarioName(n) && !(showListingBanner && n === scenarioName), duplicate: duplicateScenarioByName, remove: deleteScenario, create: createScenario, ...(isBorrower ? { canManage: (n) => borrowerCanManageRow(cloudRowForName(n)) } : {}), ...(versionsAvailable ? { history: openVersionHistory } : {}) }}
     canEditScenarios={!isBorrower || borrowerCanCreate}
     embed={EMBED}
-    headerActions={<>{sideNotesButton}{livePdfButton}</>}
+    headerActions={<>{bookButton}{sideNotesButton}{livePdfButton}</>}
+    bookLabel={manyBooks && openBook ? openBook.label : ""}
+    bookRows={manyBooks && EMBED !== "pane" ? <BookRows T={T} books={books} onPick={switchBook} busy={bookBusy} /> : null}
     panelControls={EMBED === "ops" ? (
      <EmbedPanelControls T={T} frac={opsPanel.frac} follow={opsPanel.follow}
       popoutUrl={isCloud && !isBorrower && activeBorrower?.id ? `${window.location.origin}/?client=${encodeURIComponent(activeBorrower.id)}` : `${window.location.origin}/`} />
@@ -12207,6 +12289,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
          </button>
         );
        })}
+       {manyBooks && (
+        <div style={{ borderTop: `1px solid ${T.separator}`, marginTop: 6, paddingTop: 10, order: 2 }}>
+         <div style={{ padding: "0 12px 4px", fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary }}>Whose book</div>
+         <BookRows T={T} books={books} onPick={switchBook} busy={bookBusy} />
+        </div>
+       )}
        {/* Side Notes on a phone: here, not the top bar, where one more
            button squeezed the scenario name down to a letter. */}
        {sideAllowed && (
@@ -12411,8 +12499,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    defaultTo={borrowerEmail}
    defaultSubject={isRefi ? `Your Refinance Savings Summary: ${scenarioName}` : `Your Purchase Fees Worksheet: ${scenarioName}`}
    defaultBody={buildWorksheetEmailBody()}
-   loEmail={loEmail}
-   loanOfficer={loanOfficer}
+   loEmail={mailLo.loEmail}
+   loanOfficer={mailLo.loanOfficer}
    scenarioName={scenarioName}
    borrowerName={borrowerName}
    realtorPartner={realtorPartner}
@@ -12433,7 +12521,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    borrowerName={sendBlueprint.name}
    isRefi={isRefi}
    shareUrl={OPEN_URL}
-   loInfo={{ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls, applyUrl }}
+   loInfo={{ ...mailLo, applyUrl }}
    signature={loSignature}
    realtorPartner={realtorPartner}
    authEmail={auth?.user?.email || ""}
@@ -12804,7 +12892,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     // lack it — row.id then degrades to a friendly in-modal error.
     fetchPayload: (row) => fetchAriveImport(row.guid || row.id),
     create: createClientFromArivePayload,
-    loInfo: { loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls, loSignature, authEmail: auth?.user?.email || "" },
+    loInfo: { ...mailLo, loSignature, authEmail: auth?.user?.email || "" },
    }} />
  </Suspense>
 )}
@@ -12953,7 +13041,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        borrowerName={activeBorrower?.name || ""}
        isRefi={isRefi}
        shareUrl={OPEN_URL}
-       loInfo={{ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls, applyUrl }}
+       loInfo={{ ...mailLo, applyUrl }}
        signature={loSignature}
        realtorPartner={realtorPartner}
        authEmail={auth?.user?.email || ""}
@@ -12978,7 +13066,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      figures={isRefi
       ? refiEmailFigures({ calc, rate, term, loanType, breakeven: refiPdfBreakeven, currentRate: calc.refiCurTotalDebt > calc.refiEffBalance && calc.refiBlendedRate > 0 ? calc.refiBlendedRate : calc.refiCurRateEff })
       : purchaseEmailFigures({ calc, rate, term, loanType, salesPrice })}
-     loInfo={{ loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls }}
+     loInfo={mailLo}
      signature={loSignature}
      borrowerId={activeBorrower?.id || null} authEmail={auth?.user?.email || ""} realtorPartner={realtorPartner}
      buildPdfProps={isRefi ? buildRefiSummaryProps : () => buildWorksheetProps()}
@@ -13526,6 +13614,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, processingFee, setProcessingFee, propertyState,
   lo: { name: loanOfficer, nmls: loNmls, company: companyName, email: loEmail }, Card, Sec, Note,
   setDiscountPts: isBorrower || scenarioReadOnly ? null : setDiscountPts, setUnderwritingFee: isBorrower || scenarioReadOnly ? null : setUnderwritingFee,
+  mailLo: { name: mailLo.loanOfficer, nmls: mailLo.loNmls, company: companyName, email: mailLo.loEmail },
   canSend: !isBorrower, signature: loSignature, borrowerId: activeBorrower?.id, authEmail: auth?.user?.email || ""}} />}
 {tab === "invest" && <InvestContent {...{T, isDesktop, calc, fmt, invCalc, invMonthlyRent, setInvMonthlyRent, invVacancy, setInvVacancy, invRentGrowth, setInvRentGrowth, invMgmt, setInvMgmt, invMaintPct, setInvMaintPct, invCapEx, setInvCapEx, hoa, invHoldYears, setInvHoldYears, invSellerComm, setInvSellerComm, invSellClosing, setInvSellClosing, appreciationRate, setAppreciationRate, Hero, Card, Sec, Inp, MRow, GuidedNextButton}} />}
 {/* ═══ RENT VS BUY ═══ */}
@@ -14087,7 +14176,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      from Ops on every sign-in (marketing profile + roster + Signature Studio,
      see the LO-identity effect) and shown here read-only, with one door back
      to Ops. Only what Ops doesn't hold stays editable here. */}
- {!isBorrower && isCloud && <SetShell title="Your profile" meta="From RealStack Ops">
+ {!isBorrower && isCloud && <SetShell title={supporting ? "Loan officer on this book" : "Your profile"} meta="From RealStack Ops">
    {[["Name", loanOfficer], ["NMLS", loNmls ? `#${loNmls}` : ""], ["Phone", loPhone], ["Email", loEmail], ["Company", companyName]].map(([l, v]) => (
     <div key={l} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "9px 0", borderBottom: `1px solid ${T.separator}`, fontFamily: FONT }}>
      <span style={{ fontSize: 13, color: T.textSecondary }}>{l}</span>
@@ -14095,7 +14184,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     </div>
    ))}
    <div style={{ padding: "10px 0 4px" }}>
-    <div style={{ fontSize: 13, color: T.textSecondary, fontFamily: FONT, marginBottom: 8 }}>Email signature</div>
+    <div style={{ fontSize: 13, color: T.textSecondary, fontFamily: FONT, marginBottom: 8 }}>{supporting ? "Your email signature" : "Email signature"}</div>
     {opsSigState === "ops" && loSigIsHtml ? (
      <div style={{ background: "#fff", border: `1px solid ${T.inputBorder}`, borderRadius: 12, padding: "12px 14px", color: "#171717", overflowX: "auto" }}
       dangerouslySetInnerHTML={{ __html: loSignature }} />

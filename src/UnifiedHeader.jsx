@@ -107,6 +107,9 @@ export default function UnifiedHeader({
   /* Header buttons: the refi Live PDF toggle (left of the controls divider)
      and, inside Ops, the panel's width / pin / pop-out / close controls. */
   headerActions = null,
+  // Someone who works in two loan officers' books (lib/book.js): whose is open,
+  // said under the wordmark on a phone, and the rows that switch it.
+  bookLabel = "", bookRows = null,
   panelControls = null,
   /* Split view: keep the header off the right-hand pane (CSS length). */
   rightInset = 0,
@@ -602,8 +605,11 @@ export default function UnifiedHeader({
     return () => ro.disconnect();
   }, []);
 
+  // The book pill needs its room on a narrow desktop bar: the wordmark goes
+  // short, the client's name sooner, and Side Notes is its icon (index.css).
+  const bookTight = isDesktop && !!bookLabel && barW > 0 && barW < 960;
   return (
-    <div ref={headerRef} className={navyBar ? "bp-navy-grid" : undefined} style={{
+    <div ref={headerRef} className={navyBar ? "bp-navy-grid" : undefined} data-tight={bookTight ? "" : undefined} style={{
       position: "fixed",
       top: 0,
       // Borrowers get the sidebar too (2026-05-12), so the header starts
@@ -653,7 +659,7 @@ export default function UnifiedHeader({
               fontSize: 16, fontWeight: 800,
               letterSpacing: "-0.03em", color: T.text,
               whiteSpace: "nowrap",
-            }}>{embed ? "Blueprint" : "Mortgage Blueprint"}</span>
+            }}>{embed || bookTight ? "Blueprint" : "Mortgage Blueprint"}</span>
           ) : (
             /* Mobile (2026-09-06): the hamburger is gone. Tapping the wordmark
                opens the RealStack shell drawer (product switcher + theme + LO
@@ -670,7 +676,7 @@ export default function UnifiedHeader({
                 {onOpenApp && <span style={{ fontSize: 10, color: T.textSecondary, lineHeight: 1 }}>▾</span>}
                 {onOpenApp && <span style={{ position: "relative", fontSize: 9.5, fontWeight: 700, color: T.blue, background: `${T.blue}15`, borderRadius: 9999, padding: "2px 6px", lineHeight: 1.2, fontFamily: FONT }}>3 apps{!ppSeen && <span style={{ position: "absolute", top: -2, right: -3, width: 6, height: 6, borderRadius: "50%", background: "#ef4444" }} />}</span>}
               </span>
-              <span style={{ fontFamily: MONO, fontSize: 8.5, fontWeight: 500, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary, lineHeight: 1, whiteSpace: "nowrap" }}>Powered by RealStack</span>
+              <span style={{ fontFamily: MONO, fontSize: 8.5, fontWeight: 500, letterSpacing: "0.15em", textTransform: "uppercase", color: bookLabel ? T.blue : T.textTertiary, lineHeight: 1, whiteSpace: "nowrap" }}>{bookLabel || "Powered by RealStack"}</span>
             </button>
             {onOpenApp && appPickerOpen && (<>
               <div onClick={() => setAppPickerOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 950, background: "rgba(15,23,41,0.25)" }} />
@@ -688,6 +694,7 @@ export default function UnifiedHeader({
                   </button>
                 ))}
                 <div style={{ height: 1, background: P.separator, margin: "4px 8px" }} />
+                {bookRows && <>{bookRows}<div style={{ height: 1, background: P.separator, margin: "4px 8px" }} /></>}
                 <button type="button" onClick={() => { setAppPickerOpen(false); onOpenMobileMenu?.(); }}
                   style={{ display: "block", width: "100%", padding: "8px 10px", border: "none", background: "transparent", textAlign: "left", fontSize: 12.5, fontWeight: 600, color: P.textSecondary, cursor: "pointer", fontFamily: FONT }}>Open menu · clients, settings, theme</button>
               </div>
@@ -710,7 +717,7 @@ export default function UnifiedHeader({
                     fontSize: 14, fontWeight: navyBar ? 700 : 600, color: nameBlue, fontFamily: FONT,
                     letterSpacing: "-0.01em", textDecoration: "none", cursor: "pointer",
                   }}>
-                  <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 260 }}>{clientLabel}</span>
+                  <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: bookTight ? 130 : 260 }}>{clientLabel}</span>
                   <Icon name="external-link" size={12} style={{ flexShrink: 0, opacity: 0.7 }} />
                 </a>
               ) : (
@@ -719,7 +726,7 @@ export default function UnifiedHeader({
                 color: nameBlue, fontFamily: FONT,
                 whiteSpace: "nowrap", letterSpacing: "-0.01em",
                 minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
-                maxWidth: isDesktop ? 260 : 130,
+                maxWidth: isDesktop && !bookTight ? 260 : 130,
               }} title={`Blueprint for ${clientLabel}`}>{clientLabel}</span>
               )}
             </>

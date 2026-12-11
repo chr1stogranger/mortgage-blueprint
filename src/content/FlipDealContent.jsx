@@ -114,7 +114,7 @@ export default function FlipDealContent({
   salesPrice, setSalesPrice, rate, setRate, creditScore, setCreditScore,
   propType, setPropType, PROP_TYPES, propertyAddress, setPropertyAddress,
   closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear,
-  processingFee, setProcessingFee, propertyState, lo, Card, Sec, Note,
+  processingFee, setProcessingFee, propertyState, lo, mailLo = lo, Card, Sec, Note,
   setDiscountPts, setUnderwritingFee,   // a lender preset's points and flat fees go to Costs
   canSend = false, signature = "", borrowerId, authEmail = "",
 }) {
@@ -167,7 +167,7 @@ export default function FlipDealContent({
 
   const emailArgs = {
     flip, sizing: s, price: salesPrice, rate, creditScore, propType, address: propertyAddress, coe: coeShown,
-    brokerFees: processingFee, lo,
+    brokerFees: processingFee, lo: mailLo,
   };
   const email = flipLenderEmail(emailArgs);
   const emailBody = flipLenderEmail({ ...emailArgs, signoff: false });
@@ -420,7 +420,7 @@ export default function FlipDealContent({
     <Panel title="Email to lenders" tag="To you · lenders in BCC">
       <FlipLenderSend T={T} scenarioText={emailBody} fullText={email}
         subjectDefault={flipLenderSubject({ flip, sizing: s, address: propertyAddress })}
-        lo={lo} signature={signature} borrowerId={borrowerId} authEmail={authEmail} />
+        lo={mailLo} signature={signature} borrowerId={borrowerId} authEmail={authEmail} />
     </Panel>
   ) : null;
 

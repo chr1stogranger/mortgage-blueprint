@@ -1501,6 +1501,30 @@
 - Needs `migrations/032_share_access_levels.sql` run by hand. Until then a
   View only or Realtor pick answers "not switched on yet".
 
+## Whose book: assistants who work for two loan officers (Chris 2026-12-11)
+- Gina works for Chris and Kim; either of her sign-ins opens both books without
+  signing out. The pill beside Side Notes says whose book is open ("Kimberly's
+  book") and switches it (`BookSwitcher.jsx`); a phone says it under the
+  wordmark in place of the RealStack line and switches from the wordmark's menu
+  or More. Only for someone who works in two or more books; a book held on
+  support access (`manager`) is never offered.
+- **One file, `src/lib/book.js`.** The pick is per tab, and every Ops call about
+  clients sends it as `X-Tenant-Id` (`bookHeader()`; `authFetch` does it). A
+  new raw `fetch` to Ops with `bp_token` must spread `bookHeader()`, or it
+  reads the person's default book. Ops decides access (`tenant_members`, never a
+  name) and the label is always Ops' answer.
+- **Switching reloads the page**, after saving what is in hand. Never swap books
+  in memory: an open client of one must not save into the other.
+- **Device memory is per book** (`bookKey()`): last client, recents, pins,
+  `bp_lo_info`. Chris's book keeps the plain keys. A new key that remembers a
+  client or a loan officer goes through it.
+- **An assistant or processor is never the loan officer on the numbers.** The
+  book's owner is (name, NMLS, phone, application link), blanks included: in
+  another book a missing figure stays missing, never Chris's. Their mailbox is
+  their own, so emails are sent, copied and signed as them (`mailLo`): a new
+  email composer takes `mailLo`, not `loanOfficer` / `loEmail`.
+- `?client=` for a client in the other book switches to that book by itself.
+
 ## Gotchas
 - **Supabase presence is the slow lane (2026-12-01).** Supabase closes the
   channel of any client that updates presence more than a few times in a few

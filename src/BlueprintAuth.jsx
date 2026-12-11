@@ -8,6 +8,7 @@
  * backward compatibility for the public calculator.
  */
 import { useState, useEffect, useCallback, useRef, createContext, useContext } from "react";
+import { pickBook } from "./lib/book.js";
 import { getSession, onAuthStateChange, signOut as supabaseSignOut, signInWithGoogleIdToken, signInWithMicrosoftIdToken } from "./lib/supabaseClient";
 import { lastSignInMethod, rememberSignInMethod } from "./lib/lastSignIn.js";
 import LastUsedBadge from "./components/LastUsedBadge.jsx";
@@ -391,6 +392,7 @@ export default function BlueprintAuth({ children }) {
     }
     localStorage.removeItem("bp_user");
     localStorage.removeItem("bp_token");
+    pickBook(""); // the next person here starts in their own book
     // Explicit sign-out must stick: blocks the silent One Tap re-auth AND
     // Google's auto_select until the next deliberate sign-in.
     localStorage.setItem("bp_signed_out", "1");

@@ -15,9 +15,12 @@
  */
 
 import { useState, useCallback, useEffect } from 'react';
+import { bookKey } from '../lib/book.js';
 
-const PINNED_KEY = 'bp_pinned_clients';
-const RECENTS_KEY = 'bp_recent_clients';
+// Kept apart per book for someone who works in two (lib/book.js). Read once at
+// load: switching books reloads the page.
+const PINNED_KEY = bookKey('bp_pinned_clients');
+const RECENTS_KEY = bookKey('bp_recent_clients');
 const MAX_RECENTS = 15;
 
 function readList(key) {

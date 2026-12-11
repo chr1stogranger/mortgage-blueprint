@@ -1454,3 +1454,6 @@ html[data-bp-still] .bp-pl-plate.fresh::after { display: none; }
 .bp-flyer-card { animation: bp-flyer-card-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .bp-flyer-card input:focus-visible, .bp-flyer-card button:focus-visible, .bp-flyer-card a:focus-visible { outline: 2px solid #3B6BF5; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .bp-flyer-card { animation: none; } }
+
+/* Narrow desktop bar for someone who works in two books (UnifiedHeader). */
+[data-tight] .bp-sn-label { display: none; }

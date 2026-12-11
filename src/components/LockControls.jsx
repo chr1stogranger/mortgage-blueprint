@@ -8,6 +8,7 @@ import { FONT } from "../lib/fonts.js";
  */
 
 import { DARK } from "../lib/theme.js";
+import { bookHeader } from "../lib/book.js";
 import React, { useState, useCallback } from 'react';
 
 
@@ -39,6 +40,7 @@ export default function LockControls({
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
+          ...bookHeader(),
         },
         body: JSON.stringify({
           scenario_id: scenarioId,

@@ -81,6 +81,7 @@ const icons = {
   history: <><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></>,
   calendar: <><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></>,
   'chevron-up': <><polyline points="18 15 12 9 6 15"/></>,
+  briefcase: <><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></>,
   'chevron-down': <><polyline points="6 9 12 15 18 9"/></>,
   'chevron-right': <><polyline points="9 18 15 12 9 6"/></>,
   'chevron-left': <><polyline points="15 18 9 12 15 6"/></>,
