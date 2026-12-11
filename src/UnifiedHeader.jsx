@@ -972,6 +972,11 @@ export default function UnifiedHeader({
 function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, switchScenario, actions, canEdit, compact = false, shared = null, ariveUrl = "", onSwitchClient = null, nameColor = null }) {
   const [open, setOpen] = useState(false);
   const [menuFor, setMenuFor] = useState(null);      // scenario name with the action strip open
+  // Delete takes a second tap, like the sidebar's menu (Chris 2026-12-11). Any
+  // other row, or closing the list, lets go of it; a double-tap doesn't count.
+  const [armDelete, setArmDelete] = useState(null);
+  const armedAt = useRef(0);
+  useEffect(() => { setArmDelete(null); }, [menuFor, open]);
   const [editing, setEditing] = useState(null);      // scenario name being renamed
   const [editValue, setEditValue] = useState("");
   const [rect, setRect] = useState(null);
@@ -1092,11 +1097,13 @@ function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, sw
                         ...(actions?.canManage?.(name) !== false && actions?.isCustomName?.(name) ? [["Use automatic name", "refresh-cw", () => { actions.autoName(name); close(); }]] : []),
                         ["Duplicate", "copy", () => { actions?.duplicate?.(name); close(); }],
                         ...(actions?.history ? [["History", "history", () => { actions.history(name); close(); }]] : []),
-                        ...(scenarioList.length > 1 && actions?.canManage?.(name) !== false ? [["Delete", "trash", () => { actions?.remove?.(name); close(); }]] : []),
-                      ].map(([l, ico, fn]) => (
-                        <button key={l} type="button" onClick={(e) => { e.stopPropagation(); fn(); }}
-                          style={{ display: "flex", alignItems: "center", gap: 5, minHeight: 36, padding: "0 12px", borderRadius: 9999, border: `1px solid ${(P || T).cardBorder}`, background: (P || T).pillBg, cursor: "pointer", fontSize: 12, fontWeight: 600, fontFamily: FONT, color: l === "Delete" ? (P || T).red : (P || T).text }}>
-                          <Icon name={ico} size={13} color={l === "Delete" ? (P || T).red : (P || T).textSecondary} />{l}
+                        ...(scenarioList.length > 1 && actions?.canManage?.(name) !== false ? [armDelete === name
+                          ? ["Tap again to delete", "trash", () => { if (Date.now() - armedAt.current <= 400) return; actions?.remove?.(name); close(); }, "armed"]
+                          : ["Delete", "trash", () => { armedAt.current = Date.now(); setArmDelete(name); }, "delete"]] : []),
+                      ].map(([l, ico, fn, del]) => (
+                        <button key={del ? "delete" : l} type="button" onClick={(e) => { e.stopPropagation(); fn(); }}
+                          style={{ display: "flex", alignItems: "center", gap: 5, minHeight: 36, padding: "0 12px", borderRadius: 9999, border: `1px solid ${del === "armed" ? (P || T).red : (P || T).cardBorder}`, background: del === "armed" ? (P || T).red : (P || T).pillBg, cursor: "pointer", fontSize: 12, fontWeight: 600, fontFamily: FONT, color: del === "armed" ? "#fff" : del ? (P || T).red : (P || T).text }}>
+                          <Icon name={ico} size={13} color={del === "armed" ? "#fff" : del ? (P || T).red : (P || T).textSecondary} />{l}
                         </button>
                       ))}
                     </div>
