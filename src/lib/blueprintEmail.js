@@ -237,8 +237,8 @@ export function buildBlueprintMailto({ to = [], subject, cc = [], bcc, ...rest }
 // Saved with the client's first name swapped for {first}, so one template
 // serves every client.
 const TPL_KEY = "bp_share_email_tpl";
-// Each wording keeps its own saved default ("past" = the past-client one).
-const tplKey = (kind) => (kind === "past" ? `${TPL_KEY}_past` : TPL_KEY);
+// Each wording keeps its own saved default. "new" has the plain key (it came first).
+const tplKey = (kind = "new") => (kind === "new" ? TPL_KEY : `${TPL_KEY}_${kind}`);
 
 export function loadEmailTemplate(kind = "new") {
   try {
