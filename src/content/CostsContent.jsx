@@ -5,6 +5,7 @@ import TabCard from "../components/TabCard.jsx";
 import FirstPayment from "../components/FirstPayment.jsx";
 import { useSharedOpen } from "../lib/sharedOpen.js";
 import { commaEdit, groupDigits, restoreCaret } from "../lib/liveComma.js";
+import UnitToggle from "../components/UnitToggle.jsx";
 import Icon from "../Icon";
 import CashToCloseSummary from "../components/CashToCloseSummary";
 import { devCheckProps } from "../lib/devPropCheck.js";
@@ -880,7 +881,7 @@ function EscrowCalendar({
 
 export default function CostsContent(props) {
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
-  if (import.meta.env.DEV) devCheckProps("CostsContent", props, ["T", "isDesktop", "calc", "fmt", "fmt2", "isRefi", "downPct", "underwritingFee", "setUnderwritingFee", "processingFee", "setProcessingFee", "adminFee", "setAdminFee", "lenderWireFee", "setLenderWireFee", "discountPts", "setDiscountPts", "originatorComp", "setOriginatorComp", "appraisalFee", "setAppraisalFee", "creditReportFee", "setCreditReportFee", "floodCertFee", "setFloodCertFee", "mersFee", "setMersFee", "taxServiceFee", "setTaxServiceFee", "escrowFee", "setEscrowFee", "courierFee", "setCourierFee", "loanTieInFee", "setLoanTieInFee", "notaryFee", "setNotaryFee", "envProtectionLien", "setEnvProtectionLien", "titleInsurance", "setTitleInsurance", "titleSearch", "setTitleSearch", "settlementFee", "setSettlementFee", "transferTaxCity", "setTransferTaxCity", "transferTaxSplit", "setTransferTaxSplit", "transferTaxCountySplit", "setTransferTaxCountySplit", "city", "propertyState", "propertyCounty", "salesPrice", "getTTCitiesForState", "getTTForCity", "recordingFee", "setRecordingFee", "ownersTitleIns", "setOwnersTitleIns", "homeWarranty", "setHomeWarranty", "hoa", "hoaTransferFee", "setHoaTransferFee", "buyerPaysComm", "setBuyerPaysComm", "buyerCommPct", "setBuyerCommPct", "closingMonth", "setClosingMonth", "closingDay", "setClosingDay", "closingYear", "setClosingYear", "propertyTaxesInstallment", "setPropertyTaxesInstallment", "sellersProratedTaxCredit", "setSellersProratedTaxCredit", "annualIns", "setAnnualIns", "includeEscrow", "setIncludeEscrow", "lenderCredit", "setLenderCredit", "sellerCredit", "setSellerCredit", "sellerCreditPct", "setSellerCreditPct", "realtorCredit", "setRealtorCredit", "emd", "setEmd", "emdPct", "setEmdPct", "emdPaid", "setEmdPaid", "customFees", "setCustomFees", "hiddenFees", "setHiddenFees", "emdLocked", "setEmdLocked", "emdFlat", "setEmdFlat", "Hero", "Card", "Sec", "Inp", "Sel", "Note", "MRow", "GuidedNextButton", "skillLevel", "isPulse", "markTouched", "ClusterContinue"]);
+  if (import.meta.env.DEV) devCheckProps("CostsContent", props, ["T", "isDesktop", "calc", "fmt", "fmt2", "isRefi", "downPct", "underwritingFee", "setUnderwritingFee", "processingFee", "setProcessingFee", "adminFee", "setAdminFee", "lenderWireFee", "setLenderWireFee", "discountPts", "setDiscountPts", "discountAmt", "setDiscountAmt", "originatorComp", "setOriginatorComp", "originatorPct", "setOriginatorPct", "appraisalFee", "setAppraisalFee", "creditReportFee", "setCreditReportFee", "floodCertFee", "setFloodCertFee", "mersFee", "setMersFee", "taxServiceFee", "setTaxServiceFee", "escrowFee", "setEscrowFee", "courierFee", "setCourierFee", "loanTieInFee", "setLoanTieInFee", "notaryFee", "setNotaryFee", "envProtectionLien", "setEnvProtectionLien", "titleInsurance", "setTitleInsurance", "titleSearch", "setTitleSearch", "settlementFee", "setSettlementFee", "transferTaxCity", "setTransferTaxCity", "transferTaxSplit", "setTransferTaxSplit", "transferTaxCountySplit", "setTransferTaxCountySplit", "city", "propertyState", "propertyCounty", "salesPrice", "getTTCitiesForState", "getTTForCity", "recordingFee", "setRecordingFee", "ownersTitleIns", "setOwnersTitleIns", "homeWarranty", "setHomeWarranty", "hoa", "hoaTransferFee", "setHoaTransferFee", "buyerPaysComm", "setBuyerPaysComm", "buyerCommPct", "setBuyerCommPct", "closingMonth", "setClosingMonth", "closingDay", "setClosingDay", "closingYear", "setClosingYear", "propertyTaxesInstallment", "setPropertyTaxesInstallment", "sellersProratedTaxCredit", "setSellersProratedTaxCredit", "annualIns", "setAnnualIns", "includeEscrow", "setIncludeEscrow", "lenderCredit", "setLenderCredit", "sellerCredit", "setSellerCredit", "sellerCreditPct", "setSellerCreditPct", "realtorCredit", "setRealtorCredit", "emd", "setEmd", "emdPct", "setEmdPct", "emdPaid", "setEmdPaid", "customFees", "setCustomFees", "hiddenFees", "setHiddenFees", "emdLocked", "setEmdLocked", "emdFlat", "setEmdFlat", "Hero", "Card", "Sec", "Inp", "Sel", "Note", "MRow", "GuidedNextButton", "skillLevel", "isPulse", "markTouched", "ClusterContinue"]);
   const {
   T, isDesktop, calc, fmt, fmt2,
   isRefi, downPct,
@@ -888,8 +889,8 @@ export default function CostsContent(props) {
   processingFee, setProcessingFee,
   adminFee, setAdminFee,
   lenderWireFee, setLenderWireFee,
-  discountPts, setDiscountPts,
-  originatorComp, setOriginatorComp,
+  discountPts, setDiscountPts, discountAmt, setDiscountAmt,
+  originatorComp, setOriginatorComp, originatorPct, setOriginatorPct,
   appraisalFee, setAppraisalFee,
   creditReportFee, setCreditReportFee,
   floodCertFee, setFloodCertFee,
@@ -941,6 +942,8 @@ export default function CostsContent(props) {
   // Section-level lock state — closing-cost subsections (A, B, C, E, H) start LOCKED for clean read-only view.
   const [sectionLocks, setSectionLocks] = useState({ A: true, B: true, C: true, E: true, F: true, H: true });
   const [escrowCalendarOpen, setEscrowCalendarOpen] = useSharedOpen("costs.escrowCal");
+  // Dollars as a percent of the loan, for a fee switched from $ to %.
+  const pctOfLoan = (amt) => (calc.feeLoanBasis > 0 ? Math.min(10, Math.round((amt || 0) / calc.feeLoanBasis * 100000) / 1000) : 0);
   const toggleLock = (k) => setSectionLocks(s => ({ ...s, [k]: !s[k] }));
 
   // ── LO fee management (Christo 2026-07-05): built-in fees can be deleted
@@ -1157,7 +1160,13 @@ export default function CostsContent(props) {
 
         {/* A. Origination Charges — lockable */}
         <LetterSection letter="A" title="Origination Charges" total={fmt2(calc.origCharges)} lockable>
-          {/* Points — ALWAYS inline editable. Negative values flip label to "Lender Credit". */}
+          {/* Points — a percent of the loan or, since 2026-12-11, dollars. */}
+          {discountAmt != null ? (
+            <FeeRow label="Discount Points" value={discountAmt} onChange={setDiscountAmt} alwaysEdit
+              prefixEditor={<UnitToggle T={T} pct={false} label="Enter discount points as dollars or percent of the loan" pctTitle="Enter as a percent of the loan" onChange={() => setDiscountPts(pctOfLoan(discountAmt))} />}
+              explainer="Buy down the rate by paying points upfront. 1 point = 1% of the loan." />
+          ) : (
+          /* Percent — ALWAYS inline editable. Negative values flip label to "Lender Credit". */
           <FeeRow
             label={discountPts < 0
               ? `${Math.abs(discountPts)}% Lender Credit`
@@ -1166,31 +1175,37 @@ export default function CostsContent(props) {
             color={discountPts < 0 ? T.green : undefined}
             // Render value as negative when it's a credit
             isDollar={true}
-            calc={discountPts !== 0
-              ? `${Math.abs(discountPts)}% × ${fmt(calc.loan)} = ${discountPts < 0 ? "−" : ""}${fmt(Math.abs(calc.pointsCost))}`
+            calc={discountPts !== 0 && isDesktop
+              ? `${Math.abs(discountPts)}% × ${fmt(calc.feeLoanBasis)} = ${discountPts < 0 ? "−" : ""}${fmt(Math.abs(calc.pointsCost))}`
               : undefined}
             explainer={discountPts < 0
               ? "Negative: lender credits go to your closing costs (often in exchange for a slightly higher rate)"
               : (discountPts > 0
                 ? "1 point = 1% of loan, typically lowers rate ~0.25%"
                 : "Buy down the rate by paying points upfront, or go negative for a lender credit")}
-            alwaysEdit
-            inlineEditor={
-              // Negative values are valid (becomes Lender Credit) — CompactNumPill keeps
-              // a local edit-string so the user can type the leading '-' without it being
-              // immediately clamped to 0 mid-typing.
-              <CompactNumPill
-                value={discountPts}
-                onChange={setDiscountPts}
-                suffix="%"
-                min={-5}
-                max={10}
-                width={48}
-                title="1 point = 1% of loan amount. Negative values become Lender Credits."
-              />
+            readOnly
+            prefixEditor={
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                {discountPts >= 0 && <UnitToggle T={T} pct label="Enter discount points as dollars or percent of the loan" pctTitle="Enter as a percent of the loan" onChange={() => setDiscountAmt(Math.round(calc.pointsCost))} />}
+                {/* Negative values are valid (becomes Lender Credit): CompactNumPill keeps a
+                    local edit-string so a leading '-' is not clamped to 0 mid-typing. */}
+                <CompactNumPill value={discountPts} onChange={setDiscountPts} suffix="%" min={-5} max={10} width={48}
+                  title="1 point = 1% of loan amount. Negative values become Lender Credits." />
+              </span>
             }
           />
-          <FeeRow label="Origination Fee" value={originatorComp}  onChange={setOriginatorComp}  hidden={isHidden("originatorComp")} onDelete={() => deleteBuiltin("originatorComp")} explainer="Paid to the loan officer/originator" />
+          )}
+          <FeeRow label="Origination Fee" value={calc.originatorFee} onChange={setOriginatorComp} readOnly={originatorPct != null}
+            hidden={isHidden("originatorComp")} onDelete={() => deleteBuiltin("originatorComp")}
+            calc={originatorPct > 0 && (isDesktop || sectionLocks.A) ? `${originatorPct}% × ${fmt(calc.feeLoanBasis)}` : null}
+            prefixEditor={sectionLocks.A ? null : (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <UnitToggle T={T} pct={originatorPct != null} label="Enter origination fee as dollars or percent of the loan" pctTitle="Enter as a percent of the loan"
+                onChange={(isPct) => (isPct ? setOriginatorPct(pctOfLoan(originatorComp)) : setOriginatorComp(Math.round(calc.originatorFee)))} />
+              {originatorPct != null && <CompactNumPill value={originatorPct} onChange={setOriginatorPct} suffix="%" min={0} max={10} width={48} title="Origination fee as a percent of the loan amount" />}
+              </span>
+            )}
+            explainer="Paid to the loan officer/originator. Enter a dollar amount, or a percent of the loan that follows the loan amount as it changes." />
           <FeeRow label="Administration Fee"       value={adminFee}        onChange={setAdminFee}        hidden={isHidden("adminFee")} onDelete={() => deleteBuiltin("adminFee")} explainer="Lender administration fee" />
           <FeeRow label="Lender Wire Fee"          value={lenderWireFee}   onChange={setLenderWireFee}   hidden={isHidden("lenderWireFee")} onDelete={() => deleteBuiltin("lenderWireFee")} explainer="Fee to wire loan funds at closing" />
           <FeeRow label="Underwriting Fee"        value={underwritingFee} onChange={setUnderwritingFee} hidden={isHidden("underwritingFee")} onDelete={() => deleteBuiltin("underwritingFee")} explainer="Lender's fee for evaluating the loan" />
@@ -1659,23 +1674,8 @@ export default function CostsContent(props) {
             calc={sellerCreditPct != null && salesPrice > 0 ? `${sellerCreditPct}% × ${fmt(salesPrice)}` : null}
             prefixEditor={(
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <span role="group" aria-label="Enter seller credit as dollars or percent of price" style={{ display: "inline-flex", border: `1px solid ${T.separator}`, borderRadius: 9999, overflow: "hidden" }}>
-                  {[["$", false], ["%", true]].map(([lab, isPct]) => {
-                    const on = (sellerCreditPct != null) === isPct;
-                    return (
-                      <button key={lab} type="button" aria-pressed={on}
-                        title={isPct ? "Enter as a percent of the price" : "Enter a dollar amount"}
-                        onClick={() => {
-                          if (on) return;
-                          if (isPct) setSellerCreditPct(salesPrice > 0 && sellerCredit > 0 ? Math.round(sellerCredit / salesPrice * 10000) / 100 : 0);
-                          else setSellerCreditPct(null);
-                        }}
-                        style={{ border: "none", cursor: on ? "default" : "pointer", padding: "1px 9px", fontSize: 11, fontWeight: 700, fontFamily: FONT, background: on ? (T.cta || ACCENT) : "transparent", color: on ? "#fff" : T.textSecondary }}>
-                        {lab}
-                      </button>
-                    );
-                  })}
-                </span>
+                <UnitToggle T={T} pct={sellerCreditPct != null} label="Enter seller credit as dollars or percent of price" pctTitle="Enter as a percent of the price"
+                  onChange={(isPct) => setSellerCreditPct(!isPct ? null : salesPrice > 0 && sellerCredit > 0 ? Math.round(sellerCredit / salesPrice * 10000) / 100 : 0)} />
                 {sellerCreditPct != null && (
                   <CompactNumPill value={sellerCreditPct} onChange={setSellerCreditPct} suffix="%" min={0} max={100} width={52} title="Seller credit as a percent of the sales price" />
                 )}

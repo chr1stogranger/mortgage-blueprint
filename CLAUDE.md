@@ -1421,6 +1421,21 @@
 - **The sale shows its math, and the shares can be picked (Chris 2026-12-09):** every line of the stock sale carries its arithmetic in small gray type (the gain as a share of each dollar sold, federal at its average rate on the gain, the 3.8% on only the part of the gain over the income line, the state, the tax per dollar sold, and why that much is sold). `saleTaxFor` hands over `niitBase` / `niitOver` for it. "+ Picking which shares to sell?" opens two boxes, what the shares sold first are worth and what was paid for them (`downOpt.stock.pick`, specific identification): `stockSale`'s `first` sells them at their own basis, then the rest at what basis is left, and the card says what that saves against average cost. Picked shares that do not fit in the holding are ignored, with a note. A blue note says the sale covers the down payment only, gives the sale that would also cover closing costs and prepaids (`cashToClose`), and that the tax is not paid at closing. Closing costs stay out of the comparison: they are the same on both paths.
 - Not built: FHA / VA against conventional, a reserves check per row, using the cash to pay off other debts, a refinance or recast later, bad years in the market.
 
+## Origination fee and points: $ or % (Chris 2026-12-11, asked for by Kim)
+- Both take dollars or a percent of the loan, in Settings > Default fees and
+  on the Costs tab, with one switch (`src/components/UnitToggle.jsx`, also
+  Seller Credit's). A percent follows the loan amount.
+- On the scenario: `originatorPct` (null = the dollars in `originatorComp`)
+  and `discountAmt` (null = the percent in `discountPts`). Setting one side
+  clears the other, through the setters. Read `calc.originatorFee` and
+  `calc.pointsCost`, never the raw fields; the math is `feeOnLoan` in
+  `src/lib/feeDefaults.js`, on `calc.feeLoanBasis` (the new loan on a refi).
+- In a default sheet the percent is `pcts[key]`. Discount Points is a
+  built-in row there; a hand-added "Discount Points" fee reads as that row.
+- `originatorComp` was never saved with the scenario before this date. A new
+  fee field goes in `liveState`, `loadState`, the autosave deps and the calc
+  deps, or it is lost on reload.
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;

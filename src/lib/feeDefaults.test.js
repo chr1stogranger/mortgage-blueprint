@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   FEE_META, feeMetaFor, feeSectionsFor, standardSheet, normalizeSheet, parseFeeDefaults,
   readFeeDefaults, writeFeeDefaults, sheetTotal, feesMatchSheet, sheetFromScenario, FEE_DEFAULTS_KEY,
-  canonFeeDefaults, reconcileFeeDefaults, readSyncMarker, writeSyncMarker, fetchAccountFeeDefaults, pushAccountFeeDefaults,
+  sheetPctTotal, feeOnLoan, canonFeeDefaults, reconcileFeeDefaults, readSyncMarker, writeSyncMarker, fetchAccountFeeDefaults, pushAccountFeeDefaults,
 } from "./feeDefaults.js";
 
 const memStore = () => {
@@ -168,5 +168,50 @@ describe("account sync", () => {
     expect(JSON.parse(sent.opts.body)).toEqual({ sheets: { v: 2, purchase: A.purchase, refi: null } });
     expect(sent.opts.headers.Authorization).toBe("Bearer tok");
     expect(await pushAccountFeeDefaults("https://ops.test", "tok", A, async () => ({ ok: false }))).toBe(false);
+  });
+});
+
+describe("percent fees", () => {
+  it("starts points as a percent and the origination fee in dollars, both at zero", () => {
+    expect(standardSheet("purchase").pcts).toEqual({ discountAmt: 0, originatorComp: null });
+    expect(standardSheet("refi").pcts).toEqual({ discountAmt: 0, originatorComp: null });
+  });
+  it("keeps a percent, leaves it out of the dollar total and caps it", () => {
+    const s = normalizeSheet("purchase", { fees: { originatorComp: 900 }, pcts: { originatorComp: 1, discountAmt: 0.5 } });
+    expect(s.pcts).toEqual({ discountAmt: 0.5, originatorComp: 1 });
+    expect(s.fees.originatorComp).toBe(0);
+    expect(sheetTotal(s)).toBe(12812);
+    expect(sheetPctTotal(s)).toBe(1.5);
+    expect(normalizeSheet("purchase", { pcts: { originatorComp: 40 } }).pcts.originatorComp).toBe(10);
+  });
+  it("a sheet saved in dollars stays in dollars", () => {
+    const s = normalizeSheet("purchase", { fees: { originatorComp: 900, discountAmt: 500 } });
+    expect(s.pcts).toEqual({ discountAmt: null, originatorComp: null });
+    expect(sheetTotal(s)).toBe(12812 + 1400);
+  });
+  it("reads a hand-added Discount Points fee as the built-in row", () => {
+    const raw = { customFees: [{ id: 1, section: "A", label: "Discount Points", amount: 2500 }, { id: 2, section: "A", label: "Rush fee", amount: 100 }] };
+    const s = normalizeSheet("refi", raw);
+    expect(s.fees.discountAmt).toBe(2500);
+    expect(s.pcts.discountAmt).toBeNull();
+    expect(s.customFees.map((f) => f.label)).toEqual(["Rush fee"]);
+    expect(normalizeSheet("refi", s)).toEqual(s);
+  });
+  it("a removed origination fee drops its percent", () => {
+    expect(normalizeSheet("purchase", { pcts: { originatorComp: 1 }, hiddenFees: ["originatorComp"] }).pcts.originatorComp).toBeNull();
+  });
+  it("matches and copies a scenario's percents", () => {
+    const raw = { pcts: { originatorComp: 1 } };
+    const sheet = normalizeSheet("purchase", raw);
+    const live = { fees: sheet.fees, pcts: { originatorComp: 1, discountAmt: 0 }, customFees: [], hiddenFees: [] };
+    expect(feesMatchSheet(live, "purchase", raw)).toBe(true);
+    expect(feesMatchSheet({ ...live, pcts: { originatorComp: 1.25, discountAmt: 0 } }, "purchase", raw)).toBe(false);
+    expect(sheetFromScenario("purchase", live).pcts).toEqual({ discountAmt: 0, originatorComp: 1 });
+  });
+  it("works a fee out on the loan", () => {
+    expect(feeOnLoan(1, 0, 800000)).toBe(8000);
+    expect(feeOnLoan(0.875, 0, 817450)).toBe(7152.69);
+    expect(feeOnLoan(null, 995, 800000)).toBe(995);
+    expect(feeOnLoan(0, 995, 800000)).toBe(0);
   });
 });

@@ -1,7 +1,8 @@
 import React from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon";
-import { feeMetaFor, feeSectionsFor, normalizeSheet, sheetTotal } from "../lib/feeDefaults.js";
+import { feeMetaFor, feeSectionsFor, normalizeSheet, sheetTotal, sheetPctTotal, PCT_MAX } from "../lib/feeDefaults.js";
+import UnitToggle from "./UnitToggle.jsx";
 import { commaEdit, restoreCaret } from "../lib/liveComma.js";
 
 // Settings ▸ Default fees (Christo 2026-11-20). Two fee sheets, one for
@@ -13,12 +14,12 @@ import { commaEdit, restoreCaret } from "../lib/liveComma.js";
 const TYPES = [{ id: "purchase", label: "Purchase" }, { id: "refi", label: "Refinance" }];
 const money = (n) => "$" + Math.round(n || 0).toLocaleString("en-US");
 
-function Money({ T, value, onChange, ariaLabel, isDesktop, autoFocus }) {
+function Money({ T, value, onChange, ariaLabel, isDesktop, autoFocus, pct = false }) {
   const [str, setStr] = React.useState(null);
   const justFocused = React.useRef(false);
   return (
     <div style={{ display: "flex", alignItems: "center", width: 112, height: 34, boxSizing: "border-box", padding: "0 10px", borderRadius: 8, background: T.inputBg, border: `1px solid ${T.inputBorder}` }}>
-      <span style={{ fontSize: 13, color: T.textTertiary, fontFamily: FONT }}>$</span>
+      {!pct && <span style={{ fontSize: 13, color: T.textTertiary, fontFamily: FONT }}>$</span>}
       <input
         aria-label={ariaLabel} inputMode="decimal" autoFocus={autoFocus}
         value={str ?? (value ? value.toLocaleString("en-US") : "0")}
@@ -34,11 +35,12 @@ function Money({ T, value, onChange, ariaLabel, isDesktop, autoFocus }) {
           // Thousands commas as the digits go in (2026-12-08), caret kept after the same digit.
           const r = commaEdit(s, el.value.slice(0, el.selectionStart ?? el.value.length).replace(/[^\d.]/g, "").length);
           setStr(r.text); restoreCaret(el, r.caret);
-          onChange(Math.min(Number(s) || 0, 9999999));
+          onChange(Math.min(Number(s) || 0, pct ? PCT_MAX : 9999999));
         }}
         onBlur={() => { setStr(null); justFocused.current = false; }}
         style={{ flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", textAlign: "right", color: T.text, fontFamily: FONT, fontSize: isDesktop ? 14 : 16, fontWeight: 600 }}
       />
+      {pct && <span style={{ fontSize: 13, color: T.textTertiary, fontFamily: FONT, marginLeft: 3 }}>%</span>}
     </div>
   );
 }
@@ -58,6 +60,15 @@ export default function FeeDefaultsEditor({ T, isDesktop, store, onChange, synce
   const pickType = (t) => { setType(t); setAdding(null); setConfirmReset(false); setApplied(false); };
 
   const setFee = (key, v) => save({ fees: { ...sheet.fees, [key]: v } });
+  const setPct = (key, v) => save({ pcts: { ...sheet.pcts, [key]: v } });
+  // No loan here to convert with, so each side keeps what was last typed in it.
+  const other = React.useRef({});
+  const switchUnit = (key, toPct) => {
+    const id = `${type}.${key}`;
+    const back = other.current[id] || 0;
+    other.current[id] = toPct ? sheet.fees[key] : sheet.pcts[key];
+    save(toPct ? { pcts: { ...sheet.pcts, [key]: back } } : { pcts: { ...sheet.pcts, [key]: null }, fees: { ...sheet.fees, [key]: back } });
+  };
   const removeFee = (key) => save({ fees: { ...sheet.fees, [key]: 0 }, hiddenFees: [...sheet.hiddenFees, key] });
   const restoreFee = (m) => save({ fees: { ...sheet.fees, [m.key]: m.def }, hiddenFees: sheet.hiddenFees.filter((k) => k !== m.key) });
   const setCustom = (id, amount) => save({ customFees: sheet.customFees.map((f) => (f.id === id ? { ...f, amount } : f)) });
@@ -76,6 +87,7 @@ export default function FeeDefaultsEditor({ T, isDesktop, store, onChange, synce
   const linkBtn = { background: "none", border: "none", padding: 0, color: T.blue, fontSize: 12, fontWeight: 600, fontFamily: FONT, cursor: "pointer" };
 
   const sections = [...feeSectionsFor(type), ...(sheet.customFees.some((f) => f.section === "CR") ? [{ id: "CR", title: "Credits" }] : [])];
+  const pctTotal = sheetPctTotal(sheet);
   const canApply = scenarioType === type;
 
   return (
@@ -120,8 +132,11 @@ export default function FeeDefaultsEditor({ T, isDesktop, store, onChange, synce
                     <button onClick={() => restoreFee(m)} style={linkBtn}>Restore</button>
                   ) : (
                     <>
-                      <Money T={T} isDesktop={isDesktop} value={sheet.fees[m.key]} onChange={(v) => setFee(m.key, v)} ariaLabel={`${m.label}, ${isRefi ? "refinance" : "purchase"} default`} />
-                      <button onClick={() => removeFee(m.key)} aria-label={`Remove ${m.label}`} title="Remove this fee" style={iconBtn}><Icon name="x" size={14} /></button>
+                      {m.pct && <UnitToggle T={T} lg pct={sheet.pcts[m.key] != null} label={`${m.label}: dollars or percent of the loan`} pctTitle="Enter as a percent of the loan" onChange={(p) => switchUnit(m.key, p)} />}
+                      {sheet.pcts[m.key] != null
+                        ? <Money key="pct" pct T={T} isDesktop={isDesktop} value={sheet.pcts[m.key]} onChange={(v) => setPct(m.key, v)} ariaLabel={`${m.label}, percent of the loan, ${isRefi ? "refinance" : "purchase"} default`} />
+                        : <Money key="usd" T={T} isDesktop={isDesktop} value={sheet.fees[m.key]} onChange={(v) => setFee(m.key, v)} ariaLabel={`${m.label}, ${isRefi ? "refinance" : "purchase"} default`} />}
+                      {m.keep ? <span aria-hidden="true" style={{ width: 30, flexShrink: 0 }} /> : <button onClick={() => removeFee(m.key)} aria-label={`Remove ${m.label}`} title="Remove this fee" style={iconBtn}><Icon name="x" size={14} /></button>}
                     </>
                   )}
                 </div>
@@ -156,12 +171,12 @@ export default function FeeDefaultsEditor({ T, isDesktop, store, onChange, synce
         <span style={{ fontSize: 13, fontWeight: 700, color: T.text, fontFamily: FONT }}>
           {isRefi ? "Flat fees, before title and escrow" : "Flat fees"}
         </span>
-        <span style={{ fontSize: 15, fontWeight: 700, color: T.text, fontFamily: FONT }}>{money(sheetTotal(sheet))}</span>
+        <span style={{ fontSize: 15, fontWeight: 700, color: T.text, fontFamily: FONT }}>{money(sheetTotal(sheet))}{pctTotal > 0 ? ` + ${pctTotal}% of the loan` : ""}</span>
       </div>
       <div style={{ fontSize: 11, color: T.textTertiary, lineHeight: 1.5, marginTop: 4, fontFamily: FONT }}>
         {isRefi
-          ? "Title insurance and escrow come from the refinance schedule for the loan amount. Points, prepaids and reserves are figured per loan."
-          : "Points, transfer tax, prepaids and reserves are figured per loan."}
+          ? "Title insurance and escrow come from the refinance schedule for the loan amount. Percent fees follow the loan; prepaids and reserves are figured per loan."
+          : "Percent fees follow the loan; transfer tax, prepaids and reserves are figured per loan."}
       </div>
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 12 }}>

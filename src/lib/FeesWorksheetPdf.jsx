@@ -155,8 +155,8 @@ export function FeesWorksheetPage(p) {
 
   // ── Section data ──
   const lenderRows = rows([
-    p.discountPts > 0 && { label: `${Number(p.discountPts).toFixed(3)}% of Loan Amount (Points)`, value: c.pointsCost },
-    { label: "Origination Fee", value: p.originatorComp },
+    p.discountAmt != null ? { label: "Discount Points", value: p.discountAmt } : p.discountPts > 0 && { label: `${Number(p.discountPts).toFixed(3)}% of Loan Amount (Points)`, value: c.pointsCost },
+    { label: p.originatorPct > 0 ? `Origination Fee (${p.originatorPct}%)` : "Origination Fee", value: p.originatorComp },
     { label: "Underwriting Fee", value: p.underwritingFee },
     { label: "Admin Fee", value: p.adminFee },
     { label: "Lender Wire Fee", value: p.lenderWireFee },

@@ -7,8 +7,12 @@
 // settings row per person) so every device and the Ops panel share them;
 // localStorage is the instant-paint copy. See reconcileFeeDefaults().
 //
+// Two fees can be a percent of the loan instead of dollars (Chris 2026-12-11,
+// asked for by Kim): Origination Fee and Discount Points. The percent sits in
+// sheet.pcts[key]; null there means the dollar figure in sheet.fees counts.
+//
 // Stored per device under bp_lo_default_fees as { v: 2, purchase, refi }.
-// Each sheet is { savedAt, fees, customFees, hiddenFees } or null (= the
+// Each sheet is { savedAt, fees, pcts, customFees, hiddenFees } or null (= the
 // standard sheet below). The first version of this feature stored one sheet
 // in the bare { savedAt, fees, ... } shape and applied it to every new
 // scenario; readFeeDefaults() carries that over to both sides.
@@ -30,8 +34,12 @@ export const FEE_SECTIONS = [
 // refiDef: the standard refinance amount where it differs from a purchase.
 // refiAuto: on a refinance the figure comes from the tiered title/escrow
 //   schedule (src/data/titleEscrowFees.js) unless the LO pins a number.
+// pct: can be a percent of the loan; pctDef is its standard percent (null =
+//   the row starts in dollars).
+// keep: the Costs tab always shows the row, so it cannot be removed here.
 export const FEE_META = [
-  { key: "originatorComp", label: "Origination Fee", section: "A", def: 0 },
+  { key: "discountAmt", label: "Discount Points", section: "A", def: 0, pct: true, pctDef: 0, keep: true },
+  { key: "originatorComp", label: "Origination Fee", section: "A", def: 0, pct: true, pctDef: null },
   { key: "adminFee", label: "Administration Fee", section: "A", def: 795 },
   { key: "lenderWireFee", label: "Lender Wire Fee", section: "A", def: 295 },
   { key: "underwritingFee", label: "Underwriting Fee", section: "A", def: 1250 },
@@ -53,6 +61,13 @@ export const FEE_META = [
 ];
 
 export const FEE_KEYS = FEE_META.map((m) => m.key);
+export const PCT_KEYS = FEE_META.filter((m) => m.pct).map((m) => m.key);
+export const PCT_MAX = 10;
+
+/** What a fee costs on this loan: its percent when it has one, else dollars. */
+export function feeOnLoan(pct, dollars, loan) {
+  return pct == null ? Number(dollars) || 0 : Math.round((Number(loan) || 0) * (Number(pct) || 0)) / 100;
+}
 
 // Custom fees can also sit under Credits ("CR") on the Costs tab; a sheet
 // keeps those, they just are not part of the fee total.
@@ -75,8 +90,13 @@ export function feeMetaFor(type) {
 export function standardSheet(type) {
   const fees = {};
   feeMetaFor(type).forEach((m) => { fees[m.key] = !isRefiType(type) ? m.def : m.refiAuto ? null : (m.refiDef ?? m.def); });
-  return { savedAt: null, fees, customFees: [], hiddenFees: [] };
+  const pcts = Object.fromEntries(FEE_META.filter((m) => m.pct).map((m) => [m.key, m.pctDef]));
+  return { savedAt: null, fees, pcts, customFees: [], hiddenFees: [] };
 }
+
+// Before Discount Points had its own row, the only way to default it was to
+// add it as a custom fee. Those read as the built-in row now.
+const isPointsRow = (f) => f.section === "A" && /^discount\s+points?$/i.test(f.label);
 
 const cleanCustom = (list) => (Array.isArray(list) ? list : [])
   .filter((f) => f && typeof f.label === "string" && f.label.trim() && CUSTOM_SECTIONS.includes(f.section))
@@ -89,13 +109,26 @@ export function normalizeSheet(type, raw) {
   const keys = feeMetaFor(type).map((m) => m.key);
   const hiddenFees = (Array.isArray(raw.hiddenFees) ? raw.hiddenFees : []).filter((k) => keys.includes(k));
   const fees = { ...base.fees };
+  const pcts = { ...base.pcts };
+  let customFees = cleanCustom(raw.customFees);
+  const rawFees = { ...(raw.fees || {}) };
+  if (rawFees.discountAmt === undefined && raw.pcts?.discountAmt === undefined && customFees.some(isPointsRow)) {
+    rawFees.discountAmt = customFees.filter(isPointsRow).reduce((t, f) => t + f.amount, 0);
+    customFees = customFees.filter((f) => !isPointsRow(f));
+  }
+  PCT_KEYS.forEach((k) => {
+    const p = raw.pcts ? raw.pcts[k] : undefined;
+    if (hiddenFees.includes(k)) pcts[k] = null;
+    else if (num(p) !== null) { pcts[k] = Math.min(p, PCT_MAX); rawFees[k] = 0; }
+    else if (p === null || num(rawFees[k]) !== null) pcts[k] = null;
+  });
   keys.forEach((k) => {
-    const v = raw.fees ? raw.fees[k] : undefined;
+    const v = rawFees[k];
     if (v === null && base.fees[k] === null) fees[k] = null;
     else if (num(v) !== null) fees[k] = v;
     if (hiddenFees.includes(k)) fees[k] = 0;
   });
-  return { savedAt: raw.savedAt || null, fees, customFees: cleanCustom(raw.customFees), hiddenFees };
+  return { savedAt: raw.savedAt || null, fees, pcts, customFees, hiddenFees };
 }
 
 /** Parse what is in storage into { purchase, refi } (each a raw sheet or null). */
@@ -127,7 +160,12 @@ export function writeFeeDefaults(storage, store) {
   } catch { /* private mode */ }
 }
 
-/** Dollar total of a sheet's flat fees (tiered rows count as 0). */
+/** The percents of the loan a sheet adds on top of its flat fees. */
+export function sheetPctTotal(sheet) {
+  return Math.round(PCT_KEYS.reduce((t, k) => t + (sheet.pcts?.[k] || 0), 0) * 1000) / 1000;
+}
+
+/** Dollar total of a sheet's flat fees (tiered and percent rows count as 0). */
 export function sheetTotal(sheet) {
   const built = Object.values(sheet.fees || {}).reduce((t, v) => t + (v || 0), 0);
   return built + (sheet.customFees || []).reduce((t, f) => t + (f.section === "CR" ? 0 : (f.amount || 0)), 0);
@@ -149,8 +187,9 @@ export function feesMatchSheet(current, type, rawSheet) {
   const sheet = normalizeSheet(type, rawSheet);
   const keys = feeMetaFor(type).map((m) => m.key);
   const feesOk = keys.every((k) => sheet.fees[k] === null || (current.fees?.[k] || 0) === sheet.fees[k]);
+  const pctsOk = PCT_KEYS.every((k) => (current.pcts?.[k] || 0) === (sheet.pcts[k] || 0));
   const hidden = (current.hiddenFees || []).filter((k) => keys.includes(k));
-  return feesOk && sameCustom(current.customFees, sheet.customFees) && sameSet(hidden, sheet.hiddenFees);
+  return feesOk && pctsOk && sameCustom(current.customFees, sheet.customFees) && sameSet(hidden, sheet.hiddenFees);
 }
 
 /**
@@ -168,6 +207,7 @@ export function sheetFromScenario(type, current, { keepTitleEscrow = false, now 
   });
   return normalizeSheet(type, {
     savedAt: now.toISOString(), fees,
+    pcts: Object.fromEntries(PCT_KEYS.map((k) => [k, num(current.pcts?.[k])])),
     customFees: current.customFees, hiddenFees: (current.hiddenFees || []).filter((k) => keys.includes(k)),
   });
 }
