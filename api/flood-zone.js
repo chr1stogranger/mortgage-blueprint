@@ -16,6 +16,10 @@ import { rateLimited } from "./_ratelimit.js";
 import { geocode, getJson } from "./_geocode.js";
 import { classifyFlood, NEAR_M } from "../src/lib/floodZone.js";
 
+// Geocode (8 s) plus FEMA's retry window (18 s) can run past the platform
+// default, which would cut the lookup off mid-retry with a 504.
+export const config = { maxDuration: 30 };
+
 const NFHL = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query";
 
 const cache = new Map(); // address -> { at, body }

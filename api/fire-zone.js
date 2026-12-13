@@ -15,6 +15,9 @@ import { applyCors } from "./_cors.js";
 import { rateLimited } from "./_ratelimit.js";
 import { geocode, getJson } from "./_geocode.js";
 
+// Geocode plus two CAL FIRE layers can run past the platform default.
+export const config = { maxDuration: 30 };
+
 const CALFIRE = "https://services1.arcgis.com/jUJYIo9tSA7EHvfZ/ArcGIS/rest/services";
 const LRA = `${CALFIRE}/FHSALRA25_v1_All/FeatureServer/0/query`;
 const SRA = `${CALFIRE}/FHSZSRA25_3/FeatureServer/0/query`;
