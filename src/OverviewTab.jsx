@@ -369,7 +369,7 @@ function OverviewTabInner(props) {
             {isGuided && <Icon name="check" size={12} />}Guided
           </button>
         ) : null) : (
-          <span className="bp-sec-act" onClick={() => toggleSetup(true)}>Edit</span>
+          <button type="button" className="bp-sec-act" onClick={() => toggleSetup(true)}>Edit</button>
         )}>
         {/* Phones, purchase: one card (Christo 2026-12-01, mockup A). The
             sections inside draw hairlines instead of card edges. A refi keeps
