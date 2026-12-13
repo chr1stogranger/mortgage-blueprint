@@ -25,9 +25,14 @@ const NFHL = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServe
 const cache = new Map(); // address -> { at, body }
 const TTL = 24 * 60 * 60 * 1000;
 const CACHE_MAX = 300;
+// Per warm instance, capped the way fire-zone is: past the cap the stale entries go, then the oldest.
 function remember(key, body) {
   cache.set(key, { at: Date.now(), body });
-  while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
+  if (cache.size > CACHE_MAX) {
+    const now = Date.now();
+    for (const [k, v] of cache) if (now - v.at > TTL) cache.delete(k);
+    while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
+  }
 }
 
 async function zones(lng, lat, meters) {
