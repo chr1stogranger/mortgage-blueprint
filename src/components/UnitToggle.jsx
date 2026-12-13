@@ -10,10 +10,10 @@ export default function UnitToggle({ T, pct, onChange, label, dollarTitle = "Ent
       {[["$", false], ["%", true]].map(([lab, isPct]) => {
         const on = !!pct === isPct;
         return (
-          <button key={lab} type="button" aria-pressed={on} title={isPct ? pctTitle : dollarTitle}
+          <button key={lab} type="button" aria-pressed={on} aria-label={isPct ? "Percent" : "Dollars"} title={isPct ? pctTitle : dollarTitle}
             onClick={() => { if (!on) onChange(isPct); }}
             style={{ border: "none", cursor: on ? "default" : "pointer", fontWeight: 700, fontFamily: FONT,
-              ...(lg ? { width: 32, height: 32, padding: 0, fontSize: 13 } : { padding: "1px 9px", fontSize: 11 }),
+              ...(lg ? { width: 32, height: 32, padding: 0, fontSize: 13 } : { minHeight: 26, padding: "0 10px", fontSize: 11 }),
               background: on ? (T.cta || T.blue) : "transparent", color: on ? "#fff" : T.textSecondary }}>
             {lab}
           </button>
