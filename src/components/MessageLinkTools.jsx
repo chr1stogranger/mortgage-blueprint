@@ -24,13 +24,15 @@ export default function MessageLinkTools({ T, boxRef, value, onChange, disabled 
   const kind = form?.kind;
 
   // A box nobody has clicked in still reports a caret, at one end of the text.
+  // The textarea renders beside this component, so the ref is set by the time
+  // the effect runs; subscribe once, not on every keystroke.
   useEffect(() => {
     const el = boxRef.current;
     if (!el) return undefined;
     const on = () => { touched.current = true; };
     el.addEventListener("focus", on);
     return () => el.removeEventListener("focus", on);
-  });
+  }, [boxRef]);
   useEffect(() => { if (kind) urlRef.current?.focus(); }, [kind]);
 
   const open = (want) => {
