@@ -49,7 +49,7 @@ import { TRANSFER_TAX_CITIES } from "../data/transferTax.js";
 
 describe("reoAddressLine", () => {
   it("adds the city and state to the street", () => {
-    expect(reoAddressLine({ address: "188 West Saint James Street", city: "San Jose", state: "CA" })).toBe("188 West Saint James Street, San Jose, CA");
+    expect(reoAddressLine({ address: "123 Sample Way", city: "San Jose", state: "CA" })).toBe("123 Sample Way, San Jose, CA");
   });
   it("leaves a typed-out address and a row with no city alone", () => {
     expect(reoAddressLine({ address: "188 W St James St, San Jose CA", city: "San Jose", state: "CA" })).toBe("188 W St James St, San Jose CA");

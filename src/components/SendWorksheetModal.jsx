@@ -40,7 +40,7 @@ export async function renderWorksheetBlob(worksheetProps, docKind = "fees") {
 // Smart filename: {FeesWorksheet|RefiSummary}-{BorrowerLastName|Scenario}-{MonDD}.pdf
 // so inboxes and Downloads folders sort cleanly (Christo 2026-07-05).
 // withScenario: several scenarios' PDFs in one email need the scenario in the
-// name too, or they all read RefiSummary-Meaney-Dec10.pdf.
+// name too, or they all read RefiSummary-Sample-Dec10.pdf.
 export function worksheetFileName(borrowerName, scenarioName, docKind = "fees", { withScenario = false } = {}) {
   const last = (borrowerName || "").trim().split(/\s+/).pop() || "";
   const clean = (x) => String(x || "").replace(/[^A-Za-z0-9-_ ]/g, "").trim().replace(/\s+/g, "-").replace(/-{2,}/g, "-");

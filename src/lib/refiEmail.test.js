@@ -73,10 +73,10 @@ describe("buildRefiEmailHtml", () => {
   const figures = refiEmailFigures({ calc, rate: 6.125, term: 30, loanType: "Conventional", currentRate: 7.5 });
 
   it("escapes the message and carries the figures and the attachment", () => {
-    const html = buildRefiEmailHtml({ message: "Hi <b>John</b>,\n\nSee attached.", figures, attachmentName: "RefiSummary-Meaney-Dec3.pdf", includeFees: true });
+    const html = buildRefiEmailHtml({ message: "Hi <b>John</b>,\n\nSee attached.", figures, attachmentName: "RefiSummary-Sample-Dec3.pdf", includeFees: true });
     expect(html).toContain("Hi &lt;b&gt;John&lt;/b&gt;,");
     expect(html).toContain("$593/mo");
-    expect(html).toContain("RefiSummary-Meaney-Dec3.pdf");
+    expect(html).toContain("RefiSummary-Sample-Dec3.pdf");
     expect(html).toContain("closing costs on page 2");
     expect(html).toContain("Not a rate lock");
   });

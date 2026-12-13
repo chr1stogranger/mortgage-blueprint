@@ -6341,8 +6341,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  refiPropsFnRef.current = buildRefiSummaryProps;
  const [pdfSwapMsg, setPdfSwapMsg] = useState("");
  // The file's refinance scenarios, in sidebar order, for the send composer's
- // "Attach the summary for" checkboxes (Chris 2026-12-10: John Meaney's 2026
- // and 2027, after his loan adjusts, in one email). Cloud files only.
+ // "Attach the summary for" checkboxes (Chris 2026-12-10: a client's 2026
+ // and 2027, after the loan adjusts, in one email). Cloud files only.
  const refiScenarioChoices = (scenariosAreCloud && isRefi) ? scenarioList.map((name) => {
   if (name === scenarioName) return { key: activeScenarioId || "open", name, current: true };
   const row = cloudRowForName(name);

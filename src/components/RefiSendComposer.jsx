@@ -15,7 +15,7 @@
 // parent draws instead.
 //
 // Several scenarios in one email (Chris 2026-12-10): when the file has more
-// than one refinance scenario (John Meaney's 2026 and 2027, after his loan
+// than one refinance scenario (a client's 2026 and 2027, after the loan
 // adjusts), "Attach the summary for" lists them as checkboxes, the open one
 // ticked. Each ticked scenario adds its own Refi Summary PDF, named with the
 // scenario; the parent draws the others (renderScenarioPdf).

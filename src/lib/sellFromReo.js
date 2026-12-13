@@ -34,7 +34,7 @@ export function sellFillFromReo(reo, debts = []) {
 const clean = (v) => String(v || "").trim();
 
 /**
- * A property's address as one line: "188 West Saint James Street, San Jose, CA".
+ * A property's address as one line: "123 Sample Way, San Jose, CA".
  * City and state are added only when the row has them and the street does not
  * already end with them (an address typed out in full).
  */

@@ -64,7 +64,7 @@ describe("reoDti", () => {
 });
 
 describe("separate tax and insurance switches (reoPayIncludes / reoExtra / reoRow)", () => {
-  // 188 West Saint James St: $7,600 payment, $1,200 tax, $80 insurance, $700 HOA, $3,750 rent.
+  // 123 Sample Way: $7,600 payment, $1,200 tax, $80 insurance, $700 HOA, $3,750 rent.
   const sj = { id: 9, occupancy: "Invest.", propUse: "Investment", payment: 7600, reoTax: 1200, reoIns: 80, reoHoa: 700, rentalIncome: 3750, value: 1050000, mortgageBalance: 1034000 };
 
   it("reads the old single flag as both, until a switch is set", () => {
