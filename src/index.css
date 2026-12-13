@@ -1209,6 +1209,10 @@ html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { displa
 .bp-dpo-rate .bp-dpo-box { height: 24px; padding-right: 8px; }
 .bp-dpo-rate .bp-dpo-box input { width: 44px; font-size: 11.5px; padding-left: 8px; }
 .bp-dpo-link { background: none; border: 0; padding: 4px 2px; color: var(--dpo-blue); font: 600 12.5px/1 inherit; font-family: inherit; cursor: pointer; }
+/* The percent in each row is a button (keyboard can pick a row) that reads as the plain figure it replaced. */
+.bp-dpo-table .bp-dpo-link.dn { padding: 0; color: inherit; line-height: inherit; text-align: left; }
+.bp-dpo-table .bp-dpo-link.dn:disabled { cursor: default; color: inherit; }
+.bp-dpo-table .bp-dpo-link.dn:focus-visible { outline: none; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dpo-blue); }
 .bp-dpo > .bp-note { margin-top: 14px; }
 /* A phone: the ladder is three columns and has to fit without a sideways scroll. */
 .bp-dpo:not(.mid) .bp-dpo-table th, .bp-dpo:not(.mid) .bp-dpo-table td { padding-left: 5px; padding-right: 5px; }

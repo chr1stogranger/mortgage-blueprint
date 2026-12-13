@@ -469,7 +469,8 @@ export default function DownPaymentOptimizer({
               return (
                 <tr key={o.pct} className={`${o.isBase ? "base" : ""}${o.isAlt ? " sel" : ""}`} onClick={pick}>
                   <td>
-                    <span className="dn">{pctTxt(o.pct)}</span>
+                    {/* The percent is a real button so a keyboard can pick the row too; the row click stays as a convenience. */}
+                    <button type="button" className="bp-dpo-link dn" aria-pressed={o.isAlt} disabled={o.isBase} onClick={(e) => { e.stopPropagation(); pick(); }}>{pctTxt(o.pct)}</button>
                     {o.isBase && <span className="bp-dpo-tag">This Blueprint</span>}
                     {o.isAlt && <span className="bp-dpo-tag cmp">Comparing</span>}
                     {o.dtiOver && <span className="bp-dpo-tag warn">DTI {Math.round(o.dti * 100)}%</span>}
