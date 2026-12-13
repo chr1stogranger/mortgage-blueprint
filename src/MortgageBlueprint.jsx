@@ -6026,7 +6026,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const totalInt = pi * n - loan;
   // simplified cash to close
   const closingCosts = costsFor(loan, false);
-  const prepaids = yearlyTax * 0.4 + (s.annualIns || 1500) + (loan * (s.rate || 6.5) / 100 / 365 * 15);
+  // Prepaids: the quick formula, scaled to the on-screen option's real prepaid
+  // total so an option with the same price and loan lands on the same figure
+  // (Dec 13 2026: two identical options read $12,589 vs $9,119 and Compare
+  // named a winner by $4,176 that did not exist). A different price or rate
+  // still moves it in proportion.
+  const quickPrepaids = yearlyTax * 0.4 + (s.annualIns || 1500) + (loan * (s.rate || 6.5) / 100 / 365 * 15);
+  const prepaids = (basis && basis.isRefi === false && basis.prepaids > 0 && basis.quickPrepaids > 0)
+   ? basis.prepaids * quickPrepaids / basis.quickPrepaids : quickPrepaids;
   const cashToClose = dp + closingCosts + prepaids - (s.sellerCredit || 0) - (s.realtorCredit || 0) + (qFlip ? qFlip.cashAdj : 0);
   // simplified DTI (including REO with linked debts)
   // Same income rules as the live engine (was summing a nonexistent
@@ -6124,7 +6131,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // (investment, or a primary with rentable units), so Compare can show net payment.
   const qPropType = s.propType || "Single Family";
   const rent = (qLP === "Purchase Investment" || (qLP === "Purchase Primary" && getRentalUnits(qPropType, s.occupiedUnits) > 0)) ? (Number(s.subjectRentalIncome) || 0) : 0;
-  return { isRefi: false, salesPrice: sp, downPct: s.downPct || 20, downAmt: dp, rate: s.rate || 6.5, term: s.term || 30, loanType: s.loanType || "Conventional", loan, pi, monthlyPayment, cashToClose, closingCosts, dti: dtiFor(monthlyPayment), totalInt, monthlyInc: qualInc, monthlyTax, ins, mi, miMode, hoaM, ltv,
+  return { isRefi: false, salesPrice: sp, downPct: s.downPct || 20, downAmt: dp, rate: s.rate || 6.5, term: s.term || 30, loanType: s.loanType || "Conventional", loan, pi, monthlyPayment, cashToClose, closingCosts, prepaids, quickPrepaids, dti: dtiFor(monthlyPayment), totalInt, monthlyInc: qualInc, monthlyTax, ins, mi, miMode, hoaM, ltv,
    rent, loanPurpose: qLP, propType: qPropType, units: UNIT_COUNT[qPropType] || 1,
    // Estimated APR on the same finance-charge basis as the live engine
    // (lender fees + points + financed upfront MI), for the screenshot disclosure.
@@ -6174,6 +6181,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    // calc values; the rest load from storage (local) or the cloud row (cloud).
    // If scenarioName isn't in the list yet (mid-switch after a delete), it
    // simply isn't shown until things settle.
+   // Fee basis for the estimated columns. `isRefi` is null until someone picks
+   // Purchase or Refinance, and `null === false` sent every new visitor's other
+   // options to the flat 2.5% fallback (Dec 13 2026: $18,000 beside the real
+   // $18,707, and a winner named between two identical options). The live
+   // option's quick-formula prepaid figure anchors the others' estimates.
+   const liveQuick = !isRefi ? (() => { try { return calcQuickMetrics(getState()); } catch (e) { return null; } })() : null;
+   const basis = { isRefi: !!isRefi, closing: calc.totalClosingCosts, points: calc.pointsCost,
+    prepaids: !isRefi ? calc.totalPrepaidExp : 0, quickPrepaids: liveQuick?.quickPrepaids || 0 };
    for (const name of scenarioList) {
     if (name === scenarioName) {
      results.push({ name, metrics: liveMetrics, isCurrent: true, state: getState() });
@@ -6191,7 +6206,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        s = (res && res.value) ? JSON.parse(res.value) : null;
       }
       if (s) {
-       const m = calcQuickMetrics(s, { isRefi, closing: calc.totalClosingCosts, points: calc.pointsCost });
+       const m = calcQuickMetrics(s, basis);
        if (m) results.push({ name, metrics: m, isCurrent: false, state: s });
       }
      } catch(e) { /* skip broken scenarios */ }
