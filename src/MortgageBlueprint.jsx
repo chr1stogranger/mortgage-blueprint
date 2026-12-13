@@ -5682,7 +5682,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   setScenarioName(name);
   setSalesPrice(1000000); setDownPct(20); _setRateRaw(6.5); setRateCustom(false); setRateAdjs({}); setTerm(30);
   setLoanType("Conventional"); userLoanTypeRef.current = "Conventional"; setAutoJumboSwitch(false); setPropType("Single Family"); setLoanPurpose("Purchase Primary");
-  setNonQmRaw(NONQM_DEFAULTS); setFlipRaw(normalizeFlip(null)); setAioRaw(normalizeAio(null)); setSaleAfterRaw(normalizeSaleAfter(null)); setDownOptRaw(normalizeDownOpt(null));
+  setNonQmRaw(NONQM_DEFAULTS); setFlipRaw(normalizeFlip(null)); setAioRaw(normalizeAio(null)); setSaleAfterRaw(normalizeSaleAfter(null)); setDownOptRaw(normalizeDownOpt(null)); setReserveReqRaw(normalizeReserveReq(null));
   setCity("Alameda"); setPropertyState("California"); setHoa(0); setAnnualIns(defaultAnnualIns(1000000, "Single Family")); setAnnualInsAuto(true); setDiscountPts(0);
   setSellerCredit(0); setRealtorCredit(0); setEmd(0); setEmdPct(3); setEmdPaid(false); setDebts([]); setIncomes([]);
   setOtherIncome(0); setOtherIncome2(0); setAssets([]); setCreditScore(0); setCreditReport(null); setExtraPayment(0); setPayExtra(false);
