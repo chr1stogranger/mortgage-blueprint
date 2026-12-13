@@ -24,13 +24,13 @@ describe("guest levels", () => {
   });
 
   it("leaves the qualifying sections and tabs off a realtor's page, and keeps the home and the loan", () => {
-    for (const id of ["overview-assets", "overview-credit", "overview-debts", "overview-reo", "overview-income", "overview-dti", "overview-afford", "overview-tax", "overview-qualification", "overview-setup"]) {
+    for (const id of ["overview-assets", "overview-credit", "overview-debts", "overview-reo", "overview-income", "overview-dti", "overview-afford", "overview-tax", "overview-qualification", "overview-setup", "overview-seller", "overview-prop19"]) {
       expect(realtorHidesSection(id)).toBe(true);
     }
-    for (const id of ["overview-payment", "overview-costs", "overview-seller", "overview-equity", "overview-rentvbuy", "overview-investor"]) {
+    for (const id of ["overview-payment", "overview-costs", "overview-equity", "overview-rentvbuy", "overview-investor"]) {
       expect(realtorHidesSection(id)).toBe(false);
     }
-    for (const k of ["income", "debts", "assets", "qualify", "tax", "reo", "notes", "changes", "pipeline"]) expect(realtorHidesTab(k)).toBe(true);
-    for (const k of ["overview", "compare", "sell", "team", "summary", "settings", "learn"]) expect(realtorHidesTab(k)).toBe(false);
+    for (const k of ["income", "debts", "assets", "qualify", "tax", "reo", "notes", "changes", "pipeline", "sell", "prop19"]) expect(realtorHidesTab(k)).toBe(true);
+    for (const k of ["overview", "compare", "team", "summary", "settings", "learn"]) expect(realtorHidesTab(k)).toBe(false);
   });
 });

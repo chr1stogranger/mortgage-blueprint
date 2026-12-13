@@ -41,18 +41,22 @@ export function guestFlags(level) {
 // Overview sections a realtor's page leaves out: everything that is, or is
 // worked out from, income, assets, debts, credit or other properties.
 // Quick Start goes too (it holds the credit score, and nothing on it can be
-// changed at this level), and so do the add-on switches.
+// changed at this level), and so do the add-on switches. Seller Net and
+// Prop 19 are the home being sold (payoff, cost basis, gain tax, old taxable
+// value): other-property data, so they go too.
 export const REALTOR_HIDDEN_SECTIONS = new Set([
   "overview-setup", "overview-qualification", "overview-modules",
   "overview-assets", "overview-credit", "overview-debts", "overview-reo",
   "overview-income", "overview-varesidual", "overview-vaelig", "overview-dti",
   "overview-afford", "overview-tax", "overview-downopt",
+  "overview-seller", "overview-prop19",
 ]);
 
 // Tabs a realtor's page leaves out, by the same rule.
 export const REALTOR_HIDDEN_TABS = new Set([
   "setup", "income", "debts", "assets", "qualify", "tax", "reo", "notes",
   "flipdeal", "aio", "timeline", "workspace", "changes", "pipeline",
+  "sell", "prop19",
 ]);
 
 export const realtorHidesSection = (id) => REALTOR_HIDDEN_SECTIONS.has(id);
