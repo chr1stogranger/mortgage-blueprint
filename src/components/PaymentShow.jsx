@@ -1,7 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { amortPayment, simulatePayoff, spanText } from "../lib/payoffSim.js";
 import { commaEdit, groupDigits } from "../lib/liveComma.js";
-import { centsText, centsHtml } from "./Pennies.jsx";
 
 /* ═══════════════════════════════════════════════════════════════
    MONTHLY PAYMENT: the card that opens the Overview (Chris 2026-12-04)
@@ -356,7 +355,7 @@ function createShow(root) {
       ch.name.textContent = pc.label; const tg = pc.toggle || null; ch.tag.textContent = pc.separate && !tg ? "you pay" : ""; ch.d.classList.toggle("self", !!pc.separate);
       // a piece with a switch shows it in place of its share bar
       ch.sw.style.display = tg ? "" : "none"; ch.barBox.style.display = tg ? "none" : "";
-      if (tg) { ch.sw.setAttribute("aria-checked", tg.on ? "true" : "false"); ch.sw.classList.toggle("lock", !!tg.locked); ch.swT.textContent = tg.on ? (arcS.chipW < 104 ? "included" : "in payment") : "I pay it"; ch.sw.title = tg.locked || (tg.on ? `In your payment: the lender collects 1/12 of this bill each month and pays it for you (escrow). Switch off to pay it yourself.` : `You pay this bill yourself. Switch on to have the lender collect it with your payment (escrow).`); ch.sw.setAttribute("aria-label", `${pc.label} in the payment (escrow)`); } ch.val.innerHTML = centsHtml(vals[i]);
+      if (tg) { ch.sw.setAttribute("aria-checked", tg.on ? "true" : "false"); ch.sw.classList.toggle("lock", !!tg.locked); ch.swT.textContent = tg.on ? (arcS.chipW < 104 ? "included" : "in payment") : "I pay it"; ch.sw.title = tg.locked || (tg.on ? `In your payment: the lender collects 1/12 of this bill each month and pays it for you (escrow). Switch off to pay it yourself.` : `You pay this bill yourself. Switch on to have the lender collect it with your payment (escrow).`); ch.sw.setAttribute("aria-label", `${pc.label} in the payment (escrow)`); } ch.val.innerHTML = money(vals[i]);
       ch.bar.style.width = (vals[i] / tot * 100 * clamp(ce)).toFixed(1) + "%";
     }
     // chips: one line when they fit (four always do), never more than two
@@ -390,17 +389,17 @@ function createShow(root) {
     R.ctr.style.opacity = c; R.ctr.style.transform = `translate(-50%,-50%) translateZ(44px) scale(${0.9 + 0.1 * back(seg(p, 0.12, 0.5))})`;
     // the total never runs into the arc: a long figure ($12,165 on a phone) steps the type down to fit inside the ring
     const HEAD = P.head != null ? P.head : P.total;
-    const ems = [...money(HEAD)].reduce((x, ch) => x + (ch === "," ? 0.3 : 0.6), 0) + 0.95, fs = Math.round(Math.min(54 * G.k, (2 * (RR - sw / 2) * 0.86 - 6) / ems));
+    const ems = [...money(HEAD)].reduce((x, ch) => x + (ch === "," ? 0.3 : 0.6), 0), fs = Math.round(Math.min(54 * G.k, (2 * (RR - sw / 2) * 0.86 - 6) / ems));
     if (arcS.fs !== fs) { arcS.fs = fs; R.num.style.fontSize = fs + "px"; }
     R.over.textContent = H ? H.label : (P.label || "Monthly payment");
     if (P.empty) { odo.clear(); R.num.textContent = "--"; arcS.rolled = false; }
-    else if (p > 0 && !arcS.rolled) { arcS.rolled = true; odo(centsText(HEAD), "", STILL ? 0 : 60); }
-    else if (arcS.rolled) odo(centsText(H ? H.value : HEAD), H ? H.color : "");
+    else if (p > 0 && !arcS.rolled) { arcS.rolled = true; odo(money(HEAD), "", STILL ? 0 : 60); }
+    else if (arcS.rolled) odo(money(H ? H.value : HEAD), H ? H.color : "");
     R.sub.textContent = H ? (H.separate ? "you pay this yourself" : (H.value / (HEAD || 1) * 100).toFixed(0) + "% of the payment") : P.sub;
     R.sub2.textContent = H ? "" : W < 470 ? (P.sub2 || "").replace(" · ", "\n") : (P.sub2 || ""); // a phone stacks the two, clear of the beads
     const prin = pcs.find((q) => q.k === "prin");
     R.line.style.opacity = eo(seg(p, 0.85, 1)); R.line.style.display = !P.empty && prin && prin.value > 0 ? "" : "none";
-    R.lineN.innerHTML = centsHtml(prin ? prin.value : 0);
+    R.lineN.innerHTML = money(prin ? prin.value : 0);
     if (arcS.note !== (P.note || "")) { arcS.note = P.note || ""; R.lineA.style.display = arcS.note ? "none" : ""; R.lineB.textContent = arcS.note; R.lineB.style.display = arcS.note ? "" : "none"; }
     // tilt
     const idle = tiltS.inside || STILL ? 0 : 1;
@@ -415,7 +414,7 @@ function createShow(root) {
     const e = Math.max(0, An.extra), has = e > 1, loan = An.loan, pi = amortPayment(loan, P.rate, N);
     const mi = P.mi && P.mi.monthly > 0 ? { ...P.mi, monthly: An.mi, value: P.mi.value } : null;
     const tot = Math.max(1, pi + e + An.other + An.mi), sc = H / tot;
-    R.tNum.innerHTML = centsHtml(An.total);
+    R.tNum.innerHTML = money(An.total);
     R.tOver.innerHTML = has ? `${P.label || "Monthly payment"} <b>+ ${money(e)} extra</b>` : (P.label || "Monthly payment");
     R.vTime.toggleAttribute("data-x", has);
     const wipe = eio(seg(p, 0.06, 0.5)), g = back(seg(p, 0.46, 0.86)), g1 = clamp(g), on = eo(seg(p, 0.84, 1));

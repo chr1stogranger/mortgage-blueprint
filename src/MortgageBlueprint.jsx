@@ -18,7 +18,6 @@ import { quickStartEligible, quickStartField, quickStartLadder, quickStartSeen, 
 import { logUiEvent } from "./lib/uiEvent.js";
 import { SIDEBAR_W, clampSidebarW } from "./lib/layout.js";
 import { backgroundById, readBgChoice, BG_CHOICE_KEY } from "./lib/backgrounds.js";
-import RateLadderSummary from "./components/RateLadderSummary.jsx";
 import { buildLadderView, ladderPdfData } from "./lib/rateLadder.js";
 import { computeRentVsBuy } from "./lib/rentVsBuy.js";
 import { STATE_PROPERTY_TAX_RATES, getAutoTaxRate } from "./data/propertyTax.js";
@@ -30,6 +29,7 @@ import React, { useState, useMemo, useRef, useEffect, useCallback, useId, Suspen
 import TabCard, { TabBand } from "./components/TabCard.jsx";
 import { SharedOpenContext, sharedOpenValue } from "./lib/sharedOpen.js";
 import { lazyWithRetry } from "./lib/lazyWithRetry.js";
+import { setShowCents } from "./components/Pennies.jsx";
 import { CA_CITY_TAX_RATES, CA_CITY_NAMES, STATE_CITIES } from "./citiesData.js";
 // THE FINANCIAL ENGINE — all money formulas live in lib/finance.js (audit M-1).
 // Pure, unit-tested (src/lib/finance.test.js). Change formulas THERE, not here.
@@ -1704,6 +1704,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  }, []);
  // ── Security State ──
  const [privacyMode, setPrivacyMode] = useState(false);
+ // Show cents (Chris 2026-12-15): the person's own pick on this device, else
+ // on for a signed-in loan officer and rounded for clients and visitors.
+ const [centsPick, setCentsPick] = useState(() => { try { const v = localStorage.getItem("bp_show_cents"); return v === "1" ? true : v === "0" ? false : null; } catch { return null; } });
+ const showCentsOn = centsPick ?? (isCloud && !isBorrower);
+ setShowCents(showCentsOn);
  // ── Realtor Partner (co-branding via /r/slug URL) ──
  const [realtorPartnerSlug, setRealtorPartnerSlug] = useState(() => {
   try {
@@ -14168,6 +14173,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    </SetRow>
    {bgEffective === "default" && <SetRow title="House sketch" sub={bgSketch ? "On: the blueprint house draws over the graph paper" : "Off: plain graph paper"}
     right={<SetSwitch on={bgSketch} label="House sketch" onClick={() => { const next = !bgSketch; setBgSketch(next); try { localStorage.setItem('bp_bg_sketch', next ? '1' : '0'); } catch {} Haptics.light(); }} />} />}
+   <SetRow title="Show cents" sub={showCentsOn ? "On: Payment Breakdown and income show the cents, in small type" : "Off: figures round to the dollar"}
+    right={<SetSwitch on={showCentsOn} label="Show cents" onClick={() => { const next = !showCentsOn; setCentsPick(next); try { localStorage.setItem("bp_show_cents", next ? "1" : "0"); } catch {} Haptics.light(); }} />} />
    <SetRow last title="Animated background" sub={bgResolved && bgResolved.kind !== "ribbons" ? "Only moves on the Blueprint default background" : `${bgPaused ? 'Paused' : 'On'}: blueprint house here, target in PricePoint, stock line in Markets`}
     right={<SetSwitch on={!bgPaused} label="Animated background" onClick={() => { const next = !bgPaused; setBgPaused(next); try { localStorage.setItem('bp_bg_paused', next ? '1' : '0'); } catch {} Haptics.light(); }} />} />
  </SetShell>

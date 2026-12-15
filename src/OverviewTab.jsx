@@ -256,7 +256,7 @@ function OverviewTabInner(props) {
     costs: !isRefi && salesPrice > 0 && c.cashToClose > 0 ? { v: money(c.cashToClose), u: "to close" } : null,
     debts: c.totalMonthlyDebts > 0 ? { v: money(c.totalMonthlyDebts), u: "/mo" } : null,
     income: c.qualifyingIncome > 0 ? { v: money(c.qualifyingIncome), u: "/mo" } : null,
-    dti: qualTitle.startsWith("Debt") && c.qualifyingIncome > 0 ? { v: ((c.yourDTI || 0) * 100).toFixed(3) + "%", u: "DTI" } : null,
+    dti: qualTitle.startsWith("Debt") && c.qualifyingIncome > 0 ? { v: ((c.yourDTI || 0) * 100).toFixed(2) + "%", u: "DTI" } : null,
     vaelig: !c.vaEnt ? null : c.vaEnt.full ? { v: "Full", u: "no limit" } : c.vaEnt.zeroDownMax != null ? { v: "$0 down to " + money(c.vaEnt.zeroDownMax) } : null,
     // Nothing until there is income; no verdict word without a verdict.
     varesidual: !c.vaRes || !(c.qualifyingIncome > 0) || c.vaRes.verdict.key === "none" ? null

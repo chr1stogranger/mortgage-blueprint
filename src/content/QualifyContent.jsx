@@ -635,7 +635,7 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
     { label: "Down payment", value: fmt(actualDP), sub: `${dpPct.toFixed(1)}% down` },
     { label: "Loan amount", value: fmt(loanAmt), sub: hitsJumbo ? "Jumbo" : finalProg.type },
     { label: "Monthly payment", value: fmt(totalPmt), sub: `max ${fmt(maxPmt)}` },
-    { label: "DTI", value: `${(actualDTI * 100).toFixed(3)}%`, sub: `max ${shownMaxDti}%` },
+    { label: "DTI", value: `${(actualDTI * 100).toFixed(2)}%`, sub: `max ${shownMaxDti}%` },
    ];
    const applyBtn = (
     <button onClick={() => setConfirmAffordApply(!confirmAffordApply)}

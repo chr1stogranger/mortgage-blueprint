@@ -1,4 +1,4 @@
-import Pennies from "../components/Pennies.jsx";
+import Pennies, { showCents } from "../components/Pennies.jsx";
 import { FONT, MONO } from "../lib/fonts.js";
 import { pickVaStatus } from "../lib/vaEntitlement.js";
 import { showSection } from "../lib/showSection.js";
@@ -2024,7 +2024,7 @@ export default function CalculatorContent(props) {
          )}
         </div>
         {row.editable && !(noPrice && row.label === "Insurance")
-         ? <InlineEditValue value={row.value} onChange={row.onChange} T={T} cents />
+         ? <InlineEditValue value={row.value} onChange={row.onChange} T={T} cents={showCents()} />
          : (
           <div style={{ display: "inline-flex", alignItems: "baseline", gap: 3 }}>
            <span style={{ fontSize: 14, fontWeight: 600, color: row.excluded ? T.textTertiary : T.text, fontFamily: FONT }}>{noPrice ? "--" : <Pennies fmt={fmt2} n={row.value} />}</span>
