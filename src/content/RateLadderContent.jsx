@@ -385,8 +385,8 @@ export default function RateLadderContent(props) {
                 );
                 return (
                   <React.Fragment key={r.idx}>
-                  {i === 0 && baseI > 0 && divider(byPar ? "↑ Above par · take a lender credit · each row vs par" : "↑ Above par · lender credits · each row vs the rate above it", "up")}
-                  {i === baseI + 1 && divider(byPar ? "↓ Below par · pay points · each row vs par" : "↓ Below par · points · each row vs the rate above it", "down")}
+                  {i === 0 && baseI > 0 && divider("↑ Above par · lender credits", "up")}
+                  {i === baseI + 1 && divider("↓ Below par · points", "down")}
                   <tr style={{ background: rowBg, opacity: r.dominated ? 0.55 : 1, ...(r.isBase ? { boxShadow: `inset 0 2px 0 ${T.blue}55, inset 0 -2px 0 ${T.blue}55` } : {}) }}>
                     <td style={{ ...cellBase, ...stickyBg(isSpot ? `linear-gradient(${T.blue}14, ${T.blue}14), ${T.card}` : T.card), textAlign: "left", paddingLeft: 18 }}>
                       <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
