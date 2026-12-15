@@ -42,7 +42,7 @@ import { DscrPanel, AssetQualifierInputs, HelocPanel } from "../components/NonQm
 // Inline-editable numeric value for Payment Breakdown rows (Insurance, HOA).
 // Renders as a subtle dashed indigo chip at rest; becomes a focused input on tap.
 // Stores comma-formatted display string while editing, commits the parsed number on blur.
-function InlineEditValue({ value, onChange, T }) {
+function InlineEditValue({ value, onChange, T, cents }) {
   const [focused, setFocused] = useState(false);
   const [editStr, setEditStr] = useState(null);
   const inputRef = useRef(null);
@@ -61,7 +61,7 @@ function InlineEditValue({ value, onChange, T }) {
   const round2 = (n) => (typeof n === "number" && isFinite(n) ? Math.round(n * 100) / 100 : n);
   const display = focused
     ? (editStr !== null ? editStr : (value === 0 ? "" : fmtComma(round2(value))))
-    : `$${fmtComma(round2(value || 0))}`;
+    : `$${fmtComma(cents ? (round2(value || 0)).toFixed(2) : round2(value || 0))}`;
   return (
     <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
       <input
@@ -2023,7 +2023,7 @@ export default function CalculatorContent(props) {
          )}
         </div>
         {row.editable && !(noPrice && row.label === "Insurance")
-         ? <InlineEditValue value={row.value} onChange={row.onChange} T={T} />
+         ? <InlineEditValue value={row.value} onChange={row.onChange} T={T} cents />
          : (
           <div style={{ display: "inline-flex", alignItems: "baseline", gap: 3 }}>
            <span style={{ fontSize: 14, fontWeight: 600, color: row.excluded ? T.textTertiary : T.text, fontFamily: FONT }}>{noPrice ? "--" : fmt2(row.value)}</span>
