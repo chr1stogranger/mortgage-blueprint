@@ -48,7 +48,7 @@ export default function RateLadderSummary({ T, calc, term, isRefi, rateLadder, C
               const isSpot = spot && r.idx === spot.idx;
               const c = r.isBase ? T.textSecondary : T.text;
               const credit = r.cost < 0;
-              const band = r.isBase ? null : credit ? { key: "hold", label: `Credit lasts ${moLabel(r.breakeven)}` } : r.band;
+              const band = r.isBase ? null : credit ? { key: "hold", label: `Credit covers ${moLabel(r.breakeven)}` } : r.band;
               const bc = band ? BAND_COLOR(T, band.key) : T.textTertiary;
               return (
                 <tr key={r.idx} style={{ background: isSpot ? `${T.blue}14` : "transparent" }}>

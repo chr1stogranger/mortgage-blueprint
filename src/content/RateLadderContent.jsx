@@ -161,6 +161,10 @@ export default function RateLadderContent(props) {
   const rungs = L.rungs || [];
   const holdYears = L.holdYears || 5;
   const taxMode = L.taxMode || "auto";
+  // How each row's breakeven is measured (Chris 2026-12-15): against the rate
+  // above it, top to bottom like his sheet (the default), or straight
+  // against par. Saved with the ladder, so a follower sees the same view.
+  const cmpMode = L.compareMode === "par" ? "par" : "above";
   const patch = (p) => setRateLadder({ ...L, ...p });
 
   // Shared view-model (also feeds the Share card and the PDF page) — same
@@ -169,7 +173,7 @@ export default function RateLadderContent(props) {
   const { loan, tax, ladder, ltvNow, ltvDrift, spot, creditPick, nextLower } = view;
   const taxRate = tax.taxRate, deductPct = tax.deductPct, taxLabel = tax.label, taxNote = tax.note;
 
-  const [cmp, setCmp] = useState({ a: 0, b: -1 });
+  const [cmp, setCmp] = useState({ a: -1, b: -1 }); // a: -1 = start at par
 
   // ── Ladder editing (sorted rows index the SAME order finance.js sorts, so
   //    idx maps back to a rung by value, not position) ──
@@ -228,8 +232,9 @@ export default function RateLadderContent(props) {
   }
 
   // ── Matrix helpers (Christo 2026-09-24: "like my spreadsheet") ──
-  // Every row compares to the rate one step above it — the sheet's "Compare
-  // to" column — via finance.js's marginal `step`. ROI at N years is the
+  // "The rate above" mode: every row compares to the rate one step above it,
+  // the sheet's "Compare to" column, via finance.js's marginal `step`.
+  // "Par" mode: every row compares to the starting rate (the row's own figures). ROI at N years is the
   // sheet's (N·monthly savings − net cost) ÷ net cost.
   const termMonths = (term || 30) * 12;
   // The sheet's 5/10/20/30 plus the slider's hold, highlighted.
@@ -240,7 +245,7 @@ export default function RateLadderContent(props) {
   const BAND_BG = (key) => ({ free: `${T.green}40`, nobrainer: `${T.green}40`, sense: `${T.green}1f`, situational: `${T.orange}2e`, hold: `${T.red}24` }[key] || "transparent");
   const rows = ladder.rows;
   const [cmpA, setCmpA] = [cmp.a, (a) => setCmp({ ...cmp, a })];
-  const ai = Math.min(cmpA, rows.length - 1);
+  const ai = cmpA < 0 ? (ladder.base ? ladder.base.idx : 0) : Math.min(cmpA, rows.length - 1);
   const bi = cmp.b < 0 ? (spot ? spot.idx : rows.length - 1) : Math.min(cmp.b, rows.length - 1);
   const multi = rows.length > 1 ? compareRungs(rows[ai], rows[bi], { loan, termYears: term || 30, taxRate, deductPct, pointsDeductible: !isRefi, holdMonths: holdYears * 12 }) : null;
 
@@ -270,7 +275,7 @@ export default function RateLadderContent(props) {
       <td style={{ ...cellBase, color: v ? (v.delta >= 0 ? T.green : T.red) : T.textTertiary }}>{v ? `${v.delta >= 0 ? "−" : "+"}${money2(Math.abs(v.delta))}` : "—"}</td>
       {showTax && <td style={cellBase}>{v ? (credit ? `${money(Math.abs(v.netCost))} back` : money(v.netCost)) : "—"}</td>}
       {showTax && <td style={{ ...cellBase, color: T.textSecondary }}>{v ? `${v.writeOffMonthly >= 0 ? "−" : "+"}${money2(Math.abs(v.writeOffMonthly))}` : "—"}</td>}
-      <td style={{ ...cellBase, fontWeight: 800, fontSize: 14, background: beBg }} title={credit ? "Months until the higher payment uses up the credit" : "Months until the lower payment pays back the cost"}>{v ? (credit ? `lasts ${mo(be)}` : mo(be)) : "—"}</td>
+      <td style={{ ...cellBase, fontWeight: 800, fontSize: 14, background: beBg }} title={credit ? "Months the credit covers the higher payment: take it if they'll sell or refinance before then" : "Months until the lower payment pays back the cost"}>{v ? (credit ? `covers ${mo(be)}` : mo(be)) : "—"}</td>
       <td style={cellBase}>{v ? money(v.netDelta * 12) : "—"}</td>
       <td style={cellBase}>{v && v.netCost > 0 ? pctCell(v.netDelta * 12 / v.netCost) : "—"}</td>
       {ROI_YEARS.map(y => { const r = v ? roiAt(v, y) : null; return (
@@ -328,7 +333,13 @@ export default function RateLadderContent(props) {
         {pricing}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, gap: 8, flexWrap: "wrap" }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: T.text, fontFamily: FONT }}>Breakeven matrix <span style={{ fontWeight: 500, color: T.textTertiary, fontSize: 12 }}>· {money(loan)} loan · par in the middle: credits above, points below</span></div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <span style={{ fontSize: 11.5, color: T.textSecondary, fontFamily: FONT, marginRight: 2 }}>Compare each rate to</span>
+            <span role="group" aria-label="Compare each rate to" style={{ display: "inline-flex", border: `1px solid ${T.inputBorder}`, borderRadius: 9999, padding: 2, marginRight: 6 }}>
+              {[["above", "The rate above"], ["par", "Par"]].map(([k, label]) => (
+                <button key={k} type="button" onClick={() => patch({ compareMode: k })} aria-pressed={cmpMode === k} style={{ border: "none", background: cmpMode === k ? (T.cta || T.blue) : "transparent", color: cmpMode === k ? "#fff" : T.textSecondary, borderRadius: 9999, padding: "4px 11px", fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT, minHeight: 28 }}>{label}</button>
+              ))}
+            </span>
             <Pill T={T} onClick={addCreditRung} title="Add a higher rate with a lender credit">+ Higher rate (credit)</Pill>
             <Pill T={T} onClick={addRung} title="Add a lower rate that costs points">+ Lower rate</Pill>
             <Pill T={T} onClick={scaffold} title="Replace with an estimated ⅛-step ladder around the scenario rate">Fill ⅛ steps</Pill>
@@ -343,7 +354,7 @@ export default function RateLadderContent(props) {
               <tr>
                 <th style={{ ...stickyBg(), borderBottom: `1px solid ${T.blue}40` }} />
                 {grp("Pricing", 2, T.blue)}
-                {grp("Vs the next rate toward par", showTax ? 7 : 5, T.orange)}
+                {grp(cmpMode === "par" ? "Vs par" : "Vs the rate above it", showTax ? 7 : 5, T.orange)}
                 {grp("Return on the step", 2 + ROI_YEARS.length, T.green)}
                 <th />
               </tr>
@@ -362,15 +373,20 @@ export default function RateLadderContent(props) {
               {rows.map((r, i) => {
                 const isSpot = (spot && r.idx === spot.idx) || (creditPick && r.idx === creditPick.idx);
                 const rowBg = isSpot ? `${T.blue}14` : r.isBase ? `${T.blue}08` : "transparent";
-                const prevRate = r.stepFrom ?? null;
                 const baseI = ladder.base ? ladder.base.idx : 0;
+                const byPar = cmpMode === "par";
+                const v = byPar ? (r.isBase ? null : r) : r.step;
+                const prevRate = byPar ? (ladder.base ? ladder.base.rate : null) : (r.stepFrom ?? null);
+                const startRow = byPar ? r.isBase : !r.step;
+                const parChip = (label) => <span style={{ padding: "3px 10px", borderRadius: 9999, background: T.cta || T.blue, color: "#fff", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", fontFamily: FONT }}>{label}</span>;
+                const baseLabel = Math.abs(r.pts) < 1e-9 ? "PAR" : "START";
                 const divider = (label, key) => (
                   <tr key={key}><td colSpan={99} style={{ padding: "8px 18px 6px", fontSize: 10.5, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: T.textTertiary, fontFamily: FONT, background: T.pillBg, borderBottom: `1px solid ${T.separator}` }}>{label}</td></tr>
                 );
                 return (
                   <React.Fragment key={r.idx}>
-                  {i === 0 && baseI > 0 && divider("↑ Buy the rate up · take a lender credit · each row vs the rate below it", "up")}
-                  {i === baseI + 1 && divider("↓ Buy the rate down · pay points · each row vs the rate above it", "down")}
+                  {i === 0 && baseI > 0 && divider(byPar ? "↑ Above par · take a lender credit · each row vs par" : "↑ Above par · lender credits · each row vs the rate above it", "up")}
+                  {i === baseI + 1 && divider(byPar ? "↓ Below par · pay points · each row vs par" : "↓ Below par · points · each row vs the rate above it", "down")}
                   <tr style={{ background: rowBg, opacity: r.dominated ? 0.55 : 1, ...(r.isBase ? { boxShadow: `inset 0 2px 0 ${T.blue}55, inset 0 -2px 0 ${T.blue}55` } : {}) }}>
                     <td style={{ ...cellBase, ...stickyBg(isSpot ? `linear-gradient(${T.blue}14, ${T.blue}14), ${T.card}` : T.card), textAlign: "left", paddingLeft: 18 }}>
                       <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
@@ -381,14 +397,14 @@ export default function RateLadderContent(props) {
                     </td>
                     <td style={cellBase}>{money2(r.pi)}</td>
                     <td style={{ ...cellBase, color: r.pts < 0 ? T.green : T.text }}>{money(loan * r.pts / 100)}</td>
-                    {r.isBase ? (
+                    {startRow ? (
                       <td colSpan={(showTax ? 7 : 5) + 2 + ROI_YEARS.length} style={{ ...cellBase, textAlign: "left" }}>
-                        <span style={{ padding: "3px 10px", borderRadius: 9999, background: T.cta || T.blue, color: "#fff", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.08em", fontFamily: FONT }}>{Math.abs(r.pts) < 1e-9 ? "PAR" : "START"}</span>
-                        <span style={{ marginLeft: 8, color: T.textSecondary, fontSize: 12 }}>Starting rate. Every other row steps out from here, one rate at a time.</span>
+                        {parChip(byPar || r.isBase ? baseLabel : "TOP")}
+                        <span style={{ marginLeft: 8, color: T.textSecondary, fontSize: 12 }}>{byPar ? "Every other row is compared straight to this rate." : "Top rate. Each row below is compared to the rate above it."}</span>
                       </td>
                     ) : r.dominated ? (
                       <td colSpan={(showTax ? 7 : 5) + 2 + ROI_YEARS.length} style={{ ...cellBase, textAlign: "left", color: T.textTertiary }}>Skip: {fmtPct3(r.dominatedBy)} is a lower rate for less money</td>
-                    ) : stepCells(r.step, prevRate)}
+                    ) : stepCells(v, prevRate, r.isBase && !byPar ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>{parChip(baseLabel)}{fmtPct3(prevRate)}</span> : null)}
                     <td style={{ ...cellBase, paddingRight: 12 }}>{!r.dominated && (
                       <button onClick={() => applyRung(r)} title={`Use ${fmtPct3(r.rate)} in this Blueprint`} style={{ border: `1px solid ${T.blue}`, background: isSpot ? T.blue : "transparent", color: isSpot ? "#fff" : T.blue, borderRadius: 9999, padding: "3px 9px", fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Use</button>
                     )}</td>
@@ -423,9 +439,12 @@ export default function RateLadderContent(props) {
           {[["nobrainer", "No-brainer · under 24 mo"], ["sense", "Makes sense · 24–36"], ["situational", "Situational · 36–48"], ["hold", "Long-term hold · 48+"]].map(([k, label]) => (
             <span key={k} style={{ padding: "3px 9px", borderRadius: 9999, background: BAND_BG(k), color: T.text, fontSize: 11, fontWeight: 600, fontFamily: FONT }}>{label}</span>
           ))}
+          {cmpMode === "par" && ladder.base && ladder.base.idx > 0 && (
+            <span style={{ fontSize: 11, color: T.textSecondary, fontFamily: FONT }}>Credit rows run the other way: "covers N mo" is green when the credit lasts past the {holdYears}-year hold.</span>
+          )}
         </div>
         <div style={{ fontSize: 11, color: T.textTertiary, lineHeight: 1.55, marginTop: 10, fontFamily: FONT }}>
-          Type rates and points straight into the first column; negative points are a lender credit. Par sits in the middle. Below it, each row is the step down from the rate above it (pay points, save monthly). Above it, each row is the step up from the rate below it (take a credit, pay more monthly); "lasts" is how long the credit covers the higher payment. {isRefi ? "Points on a refinance deduct over the life of the loan, so no upfront write-off is credited." : "Points paid on a purchase deduct in the year you close; giving up a lender credit pays no points, so it gets no tax savings."} ROI at N years = (N years of savings − net cost) ÷ net cost. Check with your CPA.
+          Type rates and points straight into the first column; negative points are a lender credit. Par sits in the middle. {cmpMode === "par" ? <>Each row is compared straight to par. Below par: the points over par ÷ the monthly savings. Above par: "covers" is how many months the credit pays the higher payment.</> : <>Each row is the step down from the rate above it: what the lower rate costs more (or what credit it gives up) ÷ what it saves a month. The top rate is where the walk starts.</>} {isRefi ? "Points on a refinance deduct over the life of the loan, so no upfront write-off is credited." : "Points paid on a purchase deduct in the year you close; giving up a lender credit pays no points, so it gets no tax savings."} ROI at N years = (N years of savings − net cost) ÷ net cost. Check with your CPA.
         </div>
       </Card>
 

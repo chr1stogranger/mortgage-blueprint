@@ -1290,22 +1290,24 @@ export function computeRateLadder({ loan, termYears = 30, rungs = [], baseIdx = 
       : compareRungs(base, r, opts);
     return { idx: i, rate: r.rate, pts: r.pts, pi: calcPI(loan, r.rate, termYears), isBase: i === bi, dominated: !!dominator, dominatedBy: dominator ? dominator.rate : null, ...v, step: null };
   });
-  // Marginal step, walking OUT from the baseline (Christo 2026-09-24: par in
-  // the middle, buy the rate up or down). Below the base each rung steps from
-  // the previous non-dominated rung above it (pay points for a lower rate);
-  // above the base each rung steps from the next non-dominated rung below it
-  // (take a credit for a higher rate: breakeven = months the credit lasts).
+  // Marginal step, top to bottom like Chris's sheet (Chris 2026-12-15):
+  // every rung compares to the previous non-dominated rung ABOVE it, par or
+  // not. The top rung is where the walk starts and has no step. Above par
+  // that reads as "give up this much credit for this much lower payment",
+  // so every breakeven on the matrix means the same thing: shorter is better.
   let prev = null;
-  for (let i = bi; i < rows.length; i++) {
+  for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     if (prev) { row.step = compareRungs(prev, row, opts); row.stepFrom = prev.rate; row.stepDir = "down"; }
-    if (!row.dominated || i === bi) prev = row;
+    if (!row.dominated || !prev) prev = row;
   }
-  prev = rows[bi];
+  // The credit pick still asks, for each rung above the base, whether the
+  // step up to it from the rung below outlasts the hold (internal only).
+  const upStep = {};
+  let up = rows[bi];
   for (let i = bi - 1; i >= 0; i--) {
-    const row = rows[i];
-    row.step = compareRungs(prev, row, opts); row.stepFrom = prev.rate; row.stepDir = "up";
-    if (!row.dominated) prev = row;
+    upStep[i] = compareRungs(up, rows[i], opts);
+    if (!rows[i].dominated) up = rows[i];
   }
   const below = rows.filter(r => !r.isBase && !r.dominated && r.rate < base.rate);
   const eligible = below.filter(r => r.breakeven !== null && r.breakeven <= holdMonths && (!r.step || r.step.breakeven === null || r.step.breakeven <= holdMonths));
@@ -1314,7 +1316,7 @@ export function computeRateLadder({ loan, termYears = 30, rungs = [], baseIdx = 
   // Best credit: the highest rate above the base whose credit (and every
   // step up to it) outlasts the hold — cash in hand beats the lower payment.
   const above = rows.filter(r => !r.isBase && !r.dominated && r.rate > base.rate && r.cost < 0);
-  const creditOk = above.filter(r => r.breakeven !== null && r.breakeven >= holdMonths && (!r.step || r.step.breakeven === null || r.step.breakeven >= holdMonths));
+  const creditOk = above.filter(r => { const st = upStep[r.idx]; return r.breakeven !== null && r.breakeven >= holdMonths && (!st || st.breakeven === null || st.breakeven >= holdMonths); });
   const creditPick = creditOk.length ? creditOk.reduce((a, b) => (b.rate > a.rate ? b : a)) : null;
   return { rows, base: rows[bi], spot, creditPick, bestAtHold, holdMonths };
 }

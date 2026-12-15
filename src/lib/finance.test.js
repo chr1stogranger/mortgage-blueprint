@@ -571,17 +571,18 @@ describe("rate ladder", () => {
     expect(j.cost).toBeCloseTo(7500, 6);
     expect(j.postTaxCost).toBeCloseTo(7500 - 7500 * 0.5 * 0.24, 6);
   });
-  it("par in the middle: rungs above the base step toward it (credit lasts N months)", () => {
+  it("every rung compares to the rate above it, par or not (Chris's sheet)", () => {
     const rungs2 = [{ rate: 7.125, pts: -0.9 }, { rate: 7.0, pts: -0.5 }, { rate: 6.875, pts: 0 }, { rate: 6.75, pts: 0.5 }];
     const L = computeRateLadder({ loan: 1040000, termYears: 30, rungs: rungs2, baseIdx: 2, holdMonths: 36, taxRate: 0 });
     const [r7125, r7, par, r675] = L.rows;
     expect(par.isBase).toBe(true);
-    expect(par.step).toBeNull();
-    expect(r7.stepDir).toBe("up");
-    expect(r7.stepFrom).toBe(6.875);
-    expect(r7.step.cost).toBeCloseTo(-5200, 6);
-    expect(Math.round(r7.step.breakeven)).toBe(60); // $5,200 ÷ $87.09/mo
-    expect(r7125.stepFrom).toBe(7.0);
+    expect(r7125.step).toBeNull(); // the top rate starts the walk
+    expect(r7.stepFrom).toBe(7.125);
+    expect(r7.stepDir).toBe("down");
+    expect(par.stepFrom).toBe(7.0);
+    // par gives up $5,200 of credit for $87.09 a month less: 60 months
+    expect(par.step.cost).toBeCloseTo(5200, 6);
+    expect(Math.round(par.step.breakeven)).toBe(60);
     expect(r675.stepDir).toBe("down");
     expect(r675.stepFrom).toBe(6.875);
     // 3-yr hold: the credit outlasts it, so the credit is the pick

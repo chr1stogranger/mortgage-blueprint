@@ -164,7 +164,7 @@ export function RateLadderPage(p) {
           const isSpot = spot && r.rate === spot.rate && r.pts === spot.pts;
           const credit = r.cost < 0;
           const ink = r.dominated ? MUTED : r.isBase ? SUB : INK;
-          const verdict = r.isBase ? null : r.dominated ? { color: MUTED, label: `Skip · ${rate(r.dominatedBy)} is cheaper` } : credit ? { color: SUB, label: `Credit lasts ${mo(r.breakeven)}` } : { color: bandColor(r.band?.key), label: isSpot ? "Sweet spot" : (r.band?.label || "") };
+          const verdict = r.isBase ? null : r.dominated ? { color: MUTED, label: `Skip · ${rate(r.dominatedBy)} is cheaper` } : credit ? { color: SUB, label: `Credit covers ${mo(r.breakeven)}` } : { color: bandColor(r.band?.key), label: isSpot ? "Sweet spot" : (r.band?.label || "") };
           const cell = (c, main, sub, color) => (
             <View key={c.key} style={{ width: `${c.w * 100}%` }}>
               <Text style={[s.td, { color: color || ink }, c.left ? { textAlign: "left", fontFamily: "Inter-Bold" } : null, r.dominated && c.left ? { textDecoration: "line-through" } : null]}>{main}</Text>
