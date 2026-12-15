@@ -682,12 +682,14 @@ function ComponentRow({
   // - "" (not set) → amber dashed = not verified yet.
   const isVerbal = inc.verifiedBy === "Verbal" || inc.verifiedBy === "Application";
   const isDocVerified = !!inc.verifiedBy && !isVerbal;
+  const verifiedInk = isDocVerified ? T.green : T.orange;
+  const verifiedBg = isDocVerified ? `${T.green}10` : `${T.orange}08`;
   const verifiedPillStyle = {
     width: "100%", padding: "0 12px", fontSize: 12, height: 38,
     borderRadius: 9999, fontFamily: FONT, fontWeight: 500, boxSizing: "border-box",
     cursor: "pointer", outline: "none",
-    color: isDocVerified ? T.green : T.orange,
-    background: isDocVerified ? `${T.green}10` : `${T.orange}08`,
+    color: verifiedInk,
+    background: verifiedBg,
     border: isDocVerified
       ? `1px solid ${T.green}55`
       : (isVerbal
@@ -894,12 +896,19 @@ function ComponentRow({
               Verified lands on the right edge, under the $/mo figure
               (Christo 2026-09-23) rather than wrapping to its own line. */}
           <div style={{
-            display: "grid", gridTemplateColumns: "1.15fr 1fr 1fr", alignItems: "center",
-            gap: 6, marginTop: 8, paddingLeft: isVar ? 30 : 0,
+            // Verified gets the widest share, no indent and a slim drawn
+            // arrow, so "Work Number" / "Written VOE" read whole at 375px
+            // (Chris 2026-12-15); the native arrow ate a third of the pill.
+            display: "grid", gridTemplateColumns: "1fr 1fr 1.2fr", alignItems: "center",
+            gap: 6, marginTop: 8,
           }}>
             {isVar && !stated ? methodChipEl : amountEl({ padding: "0 10px", minWidth: 0 })}
-            {freqEl({ padding: "0 10px", minWidth: 0 })}
-            {verifiedEl({ padding: "0 10px", minWidth: 0 })}
+            {freqEl({ padding: "0 8px", minWidth: 0 })}
+            {verifiedEl({
+              padding: "0 18px 0 9px", minWidth: 0,
+              WebkitAppearance: "none", appearance: "none",
+              background: `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' fill='none' stroke='${verifiedInk}' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>`)}") no-repeat right 7px center, ${verifiedBg}`,
+            })}
           </div>
         </div>
       )}
