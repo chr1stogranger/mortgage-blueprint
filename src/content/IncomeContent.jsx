@@ -826,7 +826,7 @@ function ComponentRow({
     <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, whiteSpace: "nowrap" }}>
       <span>
         <span style={{ fontFamily: FONT, fontWeight: 600, fontSize: 13, color: mo > 0 ? T.orange : T.textTertiary }}>
-          {fmt(mo)}
+          <Pennies n={mo} size={9} />
         </span>
         <span style={{ fontSize: 10, color: T.textTertiary, fontFamily: FONT, marginLeft: 2 }}>/mo</span>
       </span>
@@ -957,6 +957,7 @@ function EmployerGroup({
   // input, and lose focus — so the user could only type one character
   // at a time. Buffer locally; commit on blur or Enter.
   const [draftSource, setDraftSource] = useState(source || "");
+  const [confirmRemove, setConfirmRemove] = useState(false);
   useEffect(() => { setDraftSource(source || ""); }, [source]);
   const commitSource = () => {
     if (draftSource !== (source || "")) {
@@ -1052,7 +1053,7 @@ function EmployerGroup({
     <div style={{ textAlign: "right", flexShrink: 0 }}>
       <div style={{ whiteSpace: "nowrap" }}>
         <span style={{ fontFamily: FONT, fontWeight: 700, fontSize: totalSize, color: T.text, letterSpacing: "-0.02em" }}>
-          {fmt(totalMo)}
+          <Pennies n={totalMo} size={wide ? 12 : 11} />
         </span>
         <span style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginLeft: 2 }}>/mo</span>
       </div>
@@ -1190,7 +1191,7 @@ function EmployerGroup({
           <div style={{ flex: 1 }} />
           <div style={{ textAlign: "right", flexShrink: 0, whiteSpace: "nowrap" }}>
             <span style={{ fontFamily: FONT, fontWeight: 700, fontSize: totalSize, color: T.text, letterSpacing: "-0.02em" }}>
-              {fmt(totalMo)}
+              <Pennies n={totalMo} size={wide ? 12 : 11} />
             </span>
             <span style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginLeft: 2 }}>/mo</span>
           </div>
@@ -1336,6 +1337,30 @@ function EmployerGroup({
               <Pennies n={totalMo} size={9} />
               <span style={{ color: T.textTertiary, fontWeight: 600, fontSize: 11, marginLeft: 2 }}>/mo</span>
             </span>
+          </div>
+
+          {/* Remove the whole employer (Chris 2026-12-15: there was no way
+              to, short of deleting each pay type). Asks once, since it takes
+              every pay type with it. */}
+          <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "0 16px 12px", fontSize: 12, fontFamily: FONT }}>
+            {!confirmRemove ? (
+              <button onClick={() => setConfirmRemove(true)} style={{
+                background: "none", border: "none", padding: "6px 0", cursor: "pointer",
+                color: T.red, fontSize: 12, fontWeight: 600, fontFamily: FONT,
+              }}>Remove employer</button>
+            ) : (<>
+              <span style={{ color: T.textSecondary }}>
+                Remove {source || "this employer"}{components.length > 1 ? ` and its ${components.length} pay types` : ""}?
+              </span>
+              <button onClick={() => { setConfirmRemove(false); components.forEach(c => removeIncome(c.id)); }} style={{
+                background: T.red, color: "#fff", border: "none", borderRadius: 9999,
+                padding: "6px 14px", fontSize: 12, fontWeight: 600, fontFamily: FONT, cursor: "pointer",
+              }}>Remove</button>
+              <button onClick={() => setConfirmRemove(false)} style={{
+                background: "none", border: `1px solid ${T.separator}`, borderRadius: 9999, color: T.text,
+                padding: "6px 14px", fontSize: 12, fontWeight: 600, fontFamily: FONT, cursor: "pointer",
+              }}>Keep</button>
+            </>)}
           </div>
         </div>
       )}
@@ -1841,7 +1866,7 @@ export default function IncomeContent(props) {
           .slice(0, 2).toUpperCase() || `B${n}`;
         return (
           <TabCard key={n} T={T} title="Monthly Income"
-            figure={groups.length === 0 && otherMo === 0 ? "No income yet" : `${fmt(totalForBorrower)}/mo`}
+            figure={groups.length === 0 && otherMo === 0 ? "No income yet" : <><Pennies n={totalForBorrower} size={10} />/mo</>}
             sub={groups.length ? `${groups.length} ${groups.length === 1 ? "employer" : "employers"}` : null}
             style={{
             border: `1px solid ${T.cardBorder}`, borderRadius: 14,
@@ -2050,7 +2075,7 @@ export default function IncomeContent(props) {
 
       return (
         <SumFrame T={T} size={wideTotal && showMix ? "wide" : "narrow"} innerRef={mixRef}>
-          <SumHero label="Total Monthly Income" num={qualifyingIncome} fmt={fmt} unit="/mo qualifying" sub={parts.join(" · ")} shown={mixShown} fresh={mixFresh}>
+          <SumHero label="Total Monthly Income" num={qualifyingIncome} fmt={(v) => <Pennies n={v} size={20} />} unit="/mo qualifying" sub={parts.join(" · ")} shown={mixShown} fresh={mixFresh}>
             {isFHA && (
               <div style={{ position: "relative", alignSelf: "flex-start", marginTop: 10, background: "rgba(255,255,255,0.16)", border: "1px solid rgba(255,255,255,0.4)", borderRadius: 9999, padding: "4px 10px", fontSize: 10, fontWeight: 700, color: "#fff", fontFamily: MONO, letterSpacing: "0.08em", textTransform: "uppercase" }}>
                 FHA caps: front 47% / back 56.99%

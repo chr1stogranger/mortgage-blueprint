@@ -99,7 +99,7 @@ export default function ReoContent(props) {
   // derived columns (Net, Counts in DTI) colored, details in the chevron.
   // The address gets the room (street, city, state); the four boxes beside it
   // are a little narrower to make it (Chris 2026-12-07).
-  const COLS = "minmax(0,2.5fr) minmax(0,0.85fr) minmax(0,0.85fr) minmax(0,0.85fr) minmax(0,0.8fr) minmax(0,0.9fr) minmax(0,0.95fr) 28px";
+  const COLS = "minmax(0,2.5fr) minmax(0,0.85fr) minmax(0,0.85fr) minmax(0,0.85fr) minmax(0,0.8fr) minmax(0,0.9fr) minmax(0,0.95fr) 28px 36px";
   const totalRent = totals.income;
 
   // Equal-height fields (same fix as Debts): Inp renders taller than Sel.
@@ -235,6 +235,7 @@ export default function ReoContent(props) {
           <span>Total PITIA</span>
           <span>Counts in DTI</span>
           <span></span>
+          <span></span>
         </div>
 
         {reos.map((r) => {
@@ -245,13 +246,6 @@ export default function ReoContent(props) {
             <div key={r.id} style={{ borderBottom: `1px solid ${T.separator}` }}>
               <div className="bp-eqf" style={{ display: "grid", gridTemplateColumns: COLS, gap: 8, padding: "10px 0", alignItems: "start" }}>
                 <div style={{ display: "flex", alignItems: "flex-start", gap: 8, minWidth: 0 }}>
-                  <button onClick={() => setExpandedRowId(isExpanded ? null : r.id)} aria-label={isExpanded ? "Hide property details" : "Show property details"} aria-expanded={isExpanded} style={{
-                    width: 26, height: 42, borderRadius: 6, flexShrink: 0,
-                    background: "none", border: "none", color: isExpanded ? ACCENT : T.textTertiary,
-                    fontSize: 16, lineHeight: 1, cursor: "pointer", padding: 0,
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    transform: isExpanded ? "rotate(90deg)" : "none", transition: "transform 0.2s",
-                  }}>▸</button>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     {addressField(r)}
                   </div>
@@ -269,6 +263,17 @@ export default function ReoContent(props) {
                   background: "none", border: "none", color: T.textTertiary, height: 42,
                   fontSize: 16, lineHeight: 1, cursor: "pointer", padding: 4,
                 }}>×</button>
+                {/* Opens the property: on the right and drawn large, the same
+                    chevron as an Income employer row (Chris 2026-12-15: the
+                    small ▸ by the address was hard to find). */}
+                <button onClick={() => setExpandedRowId(isExpanded ? null : r.id)} aria-label={isExpanded ? "Hide property details" : "Show property details"} aria-expanded={isExpanded} style={{
+                  width: 36, height: 42, flexShrink: 0, padding: 0,
+                  background: "none", border: "none", cursor: "pointer",
+                  color: isExpanded ? ACCENT : T.textSecondary,
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                }}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ transition: "transform 0.2s", transform: `rotate(${isExpanded ? 0 : -90}deg)` }}><path d="M4.5 8.5h15L12 17.5z" /></svg>
+                </button>
               </div>
 
               {/* Expand panel: the payment and how it counts (components/ReoProperty.jsx),
@@ -346,6 +351,7 @@ export default function ReoContent(props) {
           <span>{fmt(totalRent)}</span>
           <span>{fmt(totals.expenses)}</span>
           <span style={{ color: totals.dtiImpact >= 0 ? T.green : T.orange }}>{totals.dtiImpact >= 0 ? "+" : "−"}{fmt(Math.abs(totals.dtiImpact))}</span>
+          <span></span>
           <span></span>
         </div>
         {addButton}
