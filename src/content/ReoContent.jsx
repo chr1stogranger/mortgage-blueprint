@@ -59,6 +59,8 @@ export default function ReoContent(props) {
   const [reoOpenMap, setReoOpenMap] = useSharedOpenMap("reo.row.", useState({}));
   const expandedRowId = Object.keys(reoOpenMap).find((k) => reoOpenMap[k]) ?? null;
   const setExpandedRowId = (id) => setReoOpenMap(id == null ? {} : { [id]: true });
+  // "Remove property" asks once before it goes (the row has no × any more).
+  const [confirmRemoveId, setConfirmRemoveId] = useState(null);
 
   const propTypeOpts = (REO_PROPERTY_TYPES || ["Single Family", "Duplex", "Triplex", "4-plex", "Condo", "Townhouse", "PUD", "Land", "Commercial"]).map(t => ({ value: t, label: t }));
   const occupOpts = (REO_OCCUPANCY_TYPES || ["Primary", "Primary (Subj)", "Departing", "Second", "Second (Subj)", "Invest.", "Invest. (Subj)"]).map(t => ({ value: t, label: t }));
@@ -99,7 +101,7 @@ export default function ReoContent(props) {
   // derived columns (Net, Counts in DTI) colored, details in the chevron.
   // The address gets the room (street, city, state); the four boxes beside it
   // are a little narrower to make it (Chris 2026-12-07).
-  const COLS = "minmax(0,2.5fr) minmax(0,0.85fr) minmax(0,0.85fr) minmax(0,0.85fr) minmax(0,0.8fr) minmax(0,0.9fr) minmax(0,0.95fr) 28px 36px";
+  const COLS = "minmax(0,2.5fr) minmax(0,0.85fr) minmax(0,0.85fr) minmax(0,0.85fr) minmax(0,0.8fr) minmax(0,0.9fr) minmax(0,0.95fr) 36px";
   const totalRent = totals.income;
 
   // Equal-height fields (same fix as Debts): Inp renders taller than Sel.
@@ -235,7 +237,6 @@ export default function ReoContent(props) {
           <span>Total PITIA</span>
           <span>Counts in DTI</span>
           <span></span>
-          <span></span>
         </div>
 
         {reos.map((r) => {
@@ -259,13 +260,11 @@ export default function ReoContent(props) {
                   <span style={{ fontSize: 10.5, color: T.textTertiary }}>{pitiaNote(c)}</span>
                 </div>
                 <div style={{ minHeight: 42, display: "flex", alignItems: "center" }}>{dtiText(c)}</div>
-                <button onClick={() => removeReo(r.id)} aria-label="Remove property" style={{
-                  background: "none", border: "none", color: T.textTertiary, height: 42,
-                  fontSize: 16, lineHeight: 1, cursor: "pointer", padding: 4,
-                }}>×</button>
                 {/* Opens the property: on the right and drawn large, the same
                     chevron as an Income employer row (Chris 2026-12-15: the
-                    small ▸ by the address was hard to find). */}
+                    small ▸ by the address was hard to find). The × that sat beside it
+                    moved to "Remove property" at the foot of the opened
+                    property: it was too close to a button clicked all day. */}
                 <button onClick={() => setExpandedRowId(isExpanded ? null : r.id)} aria-label={isExpanded ? "Hide property details" : "Show property details"} aria-expanded={isExpanded} style={{
                   width: 36, height: 42, flexShrink: 0, padding: 0,
                   background: "none", border: "none", cursor: "pointer",
@@ -333,6 +332,15 @@ export default function ReoContent(props) {
                       })()}
                     </div>
                   </div>
+                  <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 14, paddingTop: 10, borderTop: `1px solid ${T.separator}` }}>
+                    {confirmRemoveId === r.id ? (<>
+                      <span style={{ fontSize: 12.5, color: T.textSecondary, fontFamily: FONT }}>Remove {reoAddressLine(r) || "this property"}?</span>
+                      <button onClick={() => { setConfirmRemoveId(null); setExpandedRowId(null); removeReo(r.id); }} style={{ background: T.red, color: "#fff", border: "none", borderRadius: 9999, padding: "6px 14px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Remove</button>
+                      <button onClick={() => setConfirmRemoveId(null)} style={{ background: "none", color: T.textSecondary, border: `1px solid ${T.separator}`, borderRadius: 9999, padding: "5px 14px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Keep</button>
+                    </>) : (
+                      <button onClick={() => setConfirmRemoveId(r.id)} style={{ background: "none", border: "none", color: T.red, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: FONT, padding: "4px 2px" }}>Remove property</button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -351,7 +359,6 @@ export default function ReoContent(props) {
           <span>{fmt(totalRent)}</span>
           <span>{fmt(totals.expenses)}</span>
           <span style={{ color: totals.dtiImpact >= 0 ? T.green : T.orange }}>{totals.dtiImpact >= 0 ? "+" : "−"}{fmt(Math.abs(totals.dtiImpact))}</span>
-          <span></span>
           <span></span>
         </div>
         {addButton}
