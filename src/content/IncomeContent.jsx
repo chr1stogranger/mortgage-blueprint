@@ -1081,7 +1081,7 @@ function EmployerGroup({
               color: T.textTertiary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
             }}>{payTypeLabel(c.payType).label}</div>
             <div style={{ fontFamily: FONT, fontSize: 15, fontWeight: 600, color: T.text, marginTop: 3, whiteSpace: "nowrap" }}>
-              {fmt(computeMoIncome(c))}<span style={{ fontSize: 11, fontWeight: 400, color: T.textTertiary, marginLeft: 2 }}>/mo</span>
+              <Pennies n={computeMoIncome(c)} size={10} /><span style={{ fontSize: 11, fontWeight: 400, color: T.textTertiary, marginLeft: 2 }}>/mo</span>
             </div>
             <div style={{
               fontFamily: FONT, fontSize: 11, marginTop: 1,
@@ -1866,7 +1866,7 @@ export default function IncomeContent(props) {
           .slice(0, 2).toUpperCase() || `B${n}`;
         return (
           <TabCard key={n} T={T} title="Monthly Income"
-            figure={groups.length === 0 && otherMo === 0 ? "No income yet" : <><Pennies n={totalForBorrower} size={10} />/mo</>}
+            figure={groups.length === 0 && otherMo === 0 ? "No income yet" : <span><Pennies n={totalForBorrower} size={10} />/mo</span>}
             sub={groups.length ? `${groups.length} ${groups.length === 1 ? "employer" : "employers"}` : null}
             style={{
             border: `1px solid ${T.cardBorder}`, borderRadius: 14,
