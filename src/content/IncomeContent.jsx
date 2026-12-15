@@ -19,6 +19,16 @@ import {
 } from "../lib/finance.js";
 import { RSU_VEST_OPTIONS, RSU_GRANT_OPTIONS, RSU_YEARS_LEFT, rsuYearsLabel, rsuTag, rsuCheck } from "../lib/rsuVesting.js";
 
+// Months of income to two decimals: the figure the math really divides by.
+// A paystub through Dec 15 is 11 + 15/31 = 11.48 months, so 2025 + YTD is
+// 23.48, never a rounded 23.5 the division would not match (Chris
+// 2026-12-15). Whole and tenth figures drop their trailing zeros.
+const monthsLabel = (n) => String(Math.round(n * 100) / 100);
+
+// Money to the penny, for the averaging panel's qualifying figure and the
+// math line under it (Chris 2026-12-15: "accurate down to the penny").
+const cents = (n) => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 
 const FREQ_OPTIONS = [
   { value: "Annual",       label: "Annual" },
@@ -411,7 +421,7 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
 
   const emptyNote = (key) => used.includes(key) && !(annualOf[key] > 0) && !stated ? "not entered, counts as $0" : null;
   const ytdCaption = inc.ytdThru
-    ? `thru ${shortDate(inc.ytdThru)}${lump ? "" : ` · ${Math.round(ytdMonths * 10) / 10} mo`}`
+    ? `thru ${shortDate(inc.ytdThru)}${lump ? "" : ` · ${monthsLabel(ytdMonths)} mo`}`
     : `thru ${monthLabel}, no paystub date`;
   const ytdBarText = ytd > 0
     ? (ytdDecline && p1 > 0 ? `down ${Math.round((1 - ytdAnn / p1) * 100)}% from ${py1Year}`
@@ -424,11 +434,10 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
   const dollarsOf = { ytd, p1, p2 };
   const ytdAvgMonths = ytdAverageMonths(ytdMonths, lump);
   const monthsUsed = used.reduce((sum, k) => sum + (k === "ytd" ? ytdAvgMonths : 12), 0);
-  const tenth = (n) => Math.round(n * 10) / 10;
   const mathLine = stated ? null
-    : ytdDecline ? <>{fmt(ytd)} ÷ {tenth(ytdAvgMonths)} months</>
-    : used.length === 1 ? <>{fmt(dollarsOf[used[0]])} ÷ 12 months</>
-    : <>({used.map(k => fmt(dollarsOf[k])).join(" + ")}) ÷ {tenth(monthsUsed)} months = <strong style={{ color: T.text }}>{fmt(monthly)}/mo</strong></>;
+    : ytdDecline ? <>{cents(ytd)} ÷ {monthsLabel(ytdAvgMonths)} months</>
+    : used.length === 1 ? <>{cents(dollarsOf[used[0]])} ÷ 12 months</>
+    : <>({used.map(k => cents(dollarsOf[k])).join(" + ")}) ÷ {monthsLabel(monthsUsed)} months = <strong style={{ color: T.text }}>{cents(monthly)}/mo</strong></>;
 
   const methodCard = (m, { active, dead, onPick, name, sub, amount }) => (
     <button key={m} type="button" onClick={onPick} disabled={dead || !onPick} aria-pressed={!!active}
@@ -472,7 +481,7 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
               ? (paidThisYear
                 ? `The ${ytdYear} bonus is in, so it is the most recent year: the averages use ${ytdYear} and ${py1Year}. Clear it to average ${py1Year} and ${py2Year}.`
                 : `Once the ${ytdYear} bonus is paid, enter it and it becomes the most recent year.`)
-              : `Year-to-date covers ${Math.round(ytdMonths * 10) / 10} months.`)
+              : `Year-to-date covers ${monthsLabel(ytdMonths)} months.`)
             : (lump ? "The pay period end date on the most recent paystub." : "Add the pay period end date so the year-to-date pace is right. Without it, year-to-date is read as running through this month.")}
         </span>
       </div>
@@ -559,7 +568,10 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
           {ytdDecline && methodCard("only", { active: true, name: `${ytdYear} only`, sub: "most recent year, declining", amount: fmt(ytdAnn / 12) })}
           <div style={{ marginTop: 6 }}>
             <span style={{ fontSize: 24, fontWeight: 800, color: T.orange, letterSpacing: "-0.02em", fontFamily: FONT, fontVariantNumeric: "tabular-nums" }}>
-              {fmt(override !== null ? override : stated ? incomeRowMonthly(inc) : monthly)}
+              {(() => {
+                const [whole, pennies] = cents(override !== null ? override : stated ? incomeRowMonthly(inc) : monthly).split(".");
+                return <>{whole}<span style={{ fontSize: 14, fontWeight: 700 }}>.{pennies}</span></>;
+              })()}
             </span>
             <span style={{ fontSize: 12, fontWeight: 600, color: T.textTertiary, fontFamily: FONT }}>/mo qualifying</span>
           </div>
@@ -1242,7 +1254,7 @@ function EmployerGroup({
                 )}
                 {!end && paystubThru && (
                   <span style={{ fontSize: 12, color: T.textSecondary, fontFamily: FONT, fontVariantNumeric: "tabular-nums" }}>
-                    {Math.round(ytdMonthsOf({ ytdThru: paystubThru }) * 10) / 10} mo of year-to-date
+                    {monthsLabel(ytdMonthsOf({ ytdThru: paystubThru }))} mo of year-to-date
                   </span>
                 )}
                 {!end && !paystubThru && hasYtdPay && (
