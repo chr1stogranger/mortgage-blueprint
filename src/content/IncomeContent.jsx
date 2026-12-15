@@ -10,6 +10,7 @@ import { devCheckProps } from "../lib/devPropCheck.js";
 import Icon from "../Icon";
 import { useShown, CountUp } from "../components/Motion.jsx";
 import { SumFrame, SumHero } from "../components/SummaryCard.jsx";
+import Pennies from "../components/Pennies.jsx";
 // The shared income-row engine: what a row counts for is decided there, once,
 // for this tab, the DTI total, Compare and the saved summary.
 import {
@@ -29,14 +30,7 @@ const monthsLabel = (n) => String(Math.round(n * 100) / 100);
 // math line under it (Chris 2026-12-15: "accurate down to the penny").
 const cents = (n) => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-// A figure to the penny with the cents in small type (Chris 2026-12-15:
-// "make the cents a smaller font"): the qualifying figure, the method cards
-// and the employer total. `size` is the cents' own font size in px.
-function Pennies({ n, size }) {
-  const [whole, pennies] = cents(n).split(".");
-  return <>{whole}<span style={{ fontSize: size, fontWeight: 600, letterSpacing: 0 }}>.{pennies}</span></>;
-}
-
+// Cents in small type, lifted off the line: the shared Pennies (components/Pennies.jsx).
 
 const FREQ_OPTIONS = [
   { value: "Annual",       label: "Annual" },
@@ -1040,7 +1034,11 @@ function EmployerGroup({
       <div style={{
         fontSize: nameSize, fontWeight: 700, fontFamily: FONT, lineHeight: 1.15,
         color: source ? T.text : T.textTertiary, letterSpacing: "-0.02em",
-        whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+        // A narrow row wraps the name rather than cut it: the total beside
+        // it carries cents now and is about 22px wider (Chris 2026-12-15).
+        ...(wide
+          ? { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }
+          : { whiteSpace: "normal", overflowWrap: "anywhere" }),
       }}>{source || "Unnamed employer"}</div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
         {statusChip}
