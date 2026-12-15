@@ -29,6 +29,14 @@ const monthsLabel = (n) => String(Math.round(n * 100) / 100);
 // math line under it (Chris 2026-12-15: "accurate down to the penny").
 const cents = (n) => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+// A figure to the penny with the cents in small type (Chris 2026-12-15:
+// "make the cents a smaller font"): the qualifying figure, the method cards
+// and the employer total. `size` is the cents' own font size in px.
+function Pennies({ n, size }) {
+  const [whole, pennies] = cents(n).split(".");
+  return <>{whole}<span style={{ fontSize: size, fontWeight: 600, letterSpacing: 0 }}>.{pennies}</span></>;
+}
+
 
 const FREQ_OPTIONS = [
   { value: "Annual",       label: "Annual" },
@@ -557,21 +565,18 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
           {available.map(m => {
             const meta = SELECTION_METHODS.find(x => x.value === m) || { label: m };
             if (ytdDecline) {
-              return methodCard(m, { dead: true, name: meta.label, sub: "not used: income is declining", amount: fmt((rawAnnual[m] || 0) / 12) });
+              return methodCard(m, { dead: true, name: meta.label, sub: "not used: income is declining", amount: <Pennies n={(rawAnnual[m] || 0) / 12} size={9} /> });
             }
             return methodCard(m, {
               active: !stated && sel === m,
               onPick: () => updateIncome(inc.id, "selection", m),
-              name: meta.label, sub: yearSpan(m), amount: fmt((methods[m] || 0) / 12),
+              name: meta.label, sub: yearSpan(m), amount: <Pennies n={(methods[m] || 0) / 12} size={9} />,
             });
           })}
-          {ytdDecline && methodCard("only", { active: true, name: `${ytdYear} only`, sub: "most recent year, declining", amount: fmt(ytdAnn / 12) })}
+          {ytdDecline && methodCard("only", { active: true, name: `${ytdYear} only`, sub: "most recent year, declining", amount: <Pennies n={ytdAnn / 12} size={9} /> })}
           <div style={{ marginTop: 6 }}>
             <span style={{ fontSize: 24, fontWeight: 800, color: T.orange, letterSpacing: "-0.02em", fontFamily: FONT, fontVariantNumeric: "tabular-nums" }}>
-              {(() => {
-                const [whole, pennies] = cents(override !== null ? override : stated ? incomeRowMonthly(inc) : monthly).split(".");
-                return <>{whole}<span style={{ fontSize: 14, fontWeight: 700 }}>.{pennies}</span></>;
-              })()}
+              <Pennies n={override !== null ? override : stated ? incomeRowMonthly(inc) : monthly} size={11} />
             </span>
             <span style={{ fontSize: 12, fontWeight: 600, color: T.textTertiary, fontFamily: FONT }}>/mo qualifying</span>
           </div>
@@ -1327,8 +1332,8 @@ function EmployerGroup({
             fontSize: 13, fontFamily: FONT, fontWeight: 700,
           }}>
             <span style={{ color: T.textSecondary, fontWeight: 600 }}>{source || "Employer"} total</span>
-            <span style={{ color: isPrevious ? T.textTertiary : T.orange }}>
-              {fmt(totalMo)}
+            <span style={{ color: isPrevious ? T.textTertiary : T.orange, fontVariantNumeric: "tabular-nums" }}>
+              <Pennies n={totalMo} size={9} />
               <span style={{ color: T.textTertiary, fontWeight: 600, fontSize: 11, marginLeft: 2 }}>/mo</span>
             </span>
           </div>
