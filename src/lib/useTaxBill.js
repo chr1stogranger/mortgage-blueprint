@@ -29,7 +29,7 @@ const askReader = () => (readerOn ||= fetch(apiUrl("/api/tax-bill-read")).then((
 const MAX_FILE = 3_000_000;
 const FILE_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 
-const toBase64 = (blob) => new Promise((done, fail) => {
+export const toBase64 = (blob) => new Promise((done, fail) => {
   const fr = new FileReader();
   fr.onload = () => done(String(fr.result).split(",")[1] || "");
   fr.onerror = () => fail(fr.error);
@@ -37,7 +37,7 @@ const toBase64 = (blob) => new Promise((done, fail) => {
 });
 
 // A phone photo is several megabytes: scale it to 2,200px on the long side.
-async function shrinkPhoto(file) {
+export async function shrinkPhoto(file) {
   const img = await createImageBitmap(file);
   const k = Math.min(1, 2200 / Math.max(img.width, img.height));
   const c = document.createElement("canvas");

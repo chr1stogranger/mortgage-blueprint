@@ -13380,6 +13380,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    hideSection: guest.realtor ? realtorHidesSection : null,
    /* Core */
    T, isDesktop, darkMode, calc, fmt, fmt2, pct, paySegs, changedFields, loanNumber,
+   /* Rate & Points: the pasted lender sheet is kept on this device per scenario */
+   pricingSheetId: activeScenarioId || scenarioName,
    onOpenApp: openApp, ppSeen,
    /* The Map button by the Quick Start address: PricePoint's For Sale map of
       the ZIP's market, in the right pane on a desktop, full screen on a

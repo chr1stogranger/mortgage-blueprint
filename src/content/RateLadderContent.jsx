@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { compareRungs, scaffoldRateLadder } from "../lib/finance.js";
 import { buildLadderView, fmtRate as fmtPct3, ptsLabel, moLabel as mo } from "../lib/rateLadder.js";
+import LenderPricingPanel from "../components/LenderPricingPanel.jsx";
 
 /* ═══════════════════════════════════════════════════════════════
    RATE & POINTS BREAKEVEN — Overview section (Option A, table-first;
@@ -149,6 +150,12 @@ function BenefitChart({ T, ladder, holdYears }) {
 export default function RateLadderContent(props) {
   if (import.meta.env.DEV) devCheckProps("RateLadderContent", props, ["T", "isDesktop", "calc", "isRefi", "rate", "setRate", "term", "setDiscountPts", "setLenderCredit", "rateLadder", "setRateLadder", "Card"]);
   const { T, isDesktop, calc, isRefi, rate, setRate, term, setDiscountPts, setLenderCredit, rateLadder, setRateLadder, Card } = props;
+  // The lender's sheet + the loan officer's comp (Chris 2026-12-15): signed-in
+  // loan officers only, never a borrower, flyer or read-only page. Only the
+  // borrower's price at each rate reaches the scenario.
+  const pricing = props.canAdjustRate && props.pricingSheetId ? (
+    <LenderPricingPanel T={T} loan={calc?.loan || 0} term={term} sheetId={props.pricingSheetId} rateLadder={rateLadder} setRateLadder={setRateLadder} />
+  ) : null;
 
   const L = rateLadder || {};
   const rungs = L.rungs || [];
@@ -205,7 +212,8 @@ export default function RateLadderContent(props) {
 
   /* ─────────────── Empty state ─────────────── */
   if (!rungs.length) {
-    return (
+    return (<>
+      {pricing && <Card>{pricing}</Card>}
       <Card>
         <div style={{ fontSize: 15, fontWeight: 700, color: T.text, fontFamily: FONT }}>Price the ladder</div>
         <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.55, marginTop: 6, maxWidth: 560, fontFamily: FONT }}>
@@ -216,7 +224,7 @@ export default function RateLadderContent(props) {
           <Pill T={T} onClick={() => { patch({ rungs: [{ rate: rate || 6.5, pts: 0 }], baseIdx: 0 }); }}>Start from par</Pill>
         </div>
       </Card>
-    );
+    </>);
   }
 
   // ── Matrix helpers (Christo 2026-09-24: "like my spreadsheet") ──
@@ -317,6 +325,7 @@ export default function RateLadderContent(props) {
 
       {/* ═══ The breakeven matrix ═══ */}
       <Card>
+        {pricing}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, gap: 8, flexWrap: "wrap" }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: T.text, fontFamily: FONT }}>Breakeven matrix <span style={{ fontWeight: 500, color: T.textTertiary, fontSize: 12 }}>· {money(loan)} loan · par in the middle: credits above, points below</span></div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
