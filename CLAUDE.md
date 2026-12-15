@@ -1542,7 +1542,7 @@
 
 ## Gotchas
 - **A borrower's DTI always shows three decimals (Chris 2026-12-15)**: "37.625%", in the top bar, its dropdown, the DTI dial, Qualifying Ratios (HTI too), the Debts summary and the pillar. Max DTI keeps its own format. The phone top bar is the one place it shortens (one decimal; Chris: "if it needs to save space, it can shrink down"), and its cells size to their content (`flex: 1 1 auto` in `Stat`).
-- **Payment Breakdown shows cents (Chris 2026-12-15)**: every row, the P&I split and the Total Payment band use `fmt2`, and the Insurance and HOA boxes read $300.00 (`cents` on `InlineEditValue`).
+- **Cents are small and lifted (Chris 2026-12-15)**: money shown to the penny draws its cents in smaller type raised to the top of the digits, through one piece, `src/components/Pennies.jsx` (`Pennies` for JSX, `centsHtml` / `.bp-cents` for HTML strings; pass `fmt={fmt2}` so Privacy mode still masks). Income, Payment Breakdown (every row, the P&I split, the Total Payment band) and the Monthly Payment card (the total, each chip, the "pays down the loan" line and Over time) use it; the card's rolling total puts its cents in `.ps-cents`. Input boxes cannot mix sizes, so Insurance and HOA read $300.00 in one size (`cents` on `InlineEditValue`). Never write a second small-cents helper. Chips were checked at 320 and 375 with six pieces.
 - **Supabase presence is the slow lane (2026-12-01).** Supabase closes the
   channel of any client that updates presence more than a few times in a few
   seconds ("Client presence rate limit exceeded" in the Realtime logs), and
