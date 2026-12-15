@@ -41,8 +41,9 @@ const VERIFIED_BY_OPTIONS = [
   { value: "Award Letter", label: "Award Letter" },
   // Two kinds of VOE (Chris 2026-12-15). The stored value "VOE" stays the
   // written one the employer fills in, so rows saved before keep reading.
-  { value: "VOE", label: "VOE (written)" },
-  { value: "VOE Work Number", label: "VOE (Work Number)" },
+  // Short labels: the closed pill is narrow ("VOE (Work Number)" was cut off).
+  { value: "VOE", label: "Written VOE" },
+  { value: "VOE Work Number", label: "Work Number" },
 ];
 
 // Variable-pay averaging methods. The legacy values "1Y+" and "2Y+" are
@@ -246,7 +247,7 @@ function countedAsBase(inc) {
   const method = incomeMethodOf(inc);
   if (method === "Amount") {
     const by = (VERIFIED_BY_OPTIONS.find(v => v.value && v.value === inc.verifiedBy) || {}).label;
-    if (by) return { text: by === "W-2" || by.startsWith("VOE") ? by : by.toLowerCase() };
+    if (by) return { text: by === "W-2" || inc.verifiedBy.startsWith("VOE") ? by : by.toLowerCase() };
     return { text: isVariablePay(inc.payType) ? "stated amount" : "current pay" };
   }
   if (method === "YTD") return { text: "year to date" };
