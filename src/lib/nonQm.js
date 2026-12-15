@@ -361,7 +361,7 @@ export function evaluateAssetPrograms(p) {
       }
       r.monthlyIncome = monthly; r.income = income; r.dti = dti; r.maxDti = pg.maxDti;
       r.margin = income * pg.maxDti - allPayments;
-      r.headline = isFinite(dti) ? `DTI ${(dti * 100).toFixed(1)}% vs ${Math.round(pg.maxDti * 100)}% max` : "No qualifying income";
+      r.headline = isFinite(dti) ? `DTI ${(dti * 100).toFixed(3)}% vs ${Math.round(pg.maxDti * 100)}% max` : "No qualifying income";
       r.detail = `${fmtK(Math.max(0, pool))} ÷ ${dv.nonRet !== dv.ret ? `${dv.nonRet} (non-retirement) / ${dv.ret} (retirement)` : divisor} = ${fmtK(monthly)}/mo asset income${pg.otherIncome && otherIncome > 0 ? ` + ${fmtK(otherIncome)} other` : ""}.`;
     }
     r.pass = testPass && blockers.length === 0;
@@ -471,9 +471,9 @@ export function repayPillar(calc, { fmt, pct, loanType }) {
   return {
     ok, label: "DTI", fullLabel: "DTI Ratio",
     // A VA loan's residual income can hold the pillar (lib/vaResidual.js vaDtiPillar).
-    sub: calc.vaDtiReason || (hasInc ? `${pct(calc.yourDTI, 1)} / ${pct(calc.maxDTI, 0)}` : "Add income"),
-    value: hasInc ? `DTI ${pct(calc.yourDTI, 1)}` : "DTI",
-    detail: hasInc ? `Max ${pct(calc.maxDTI, 0)} for ${loanType}. Total payment ${fmt(calc.totalPayment)}/mo ÷ income ${fmt(calc.qualifyingIncome)}/mo = ${pct(calc.yourDTI, 1)}.${calc.vaDtiReason ? ` ${calc.vaDtiReason} a month against what VA needs: see VA Residual Income.` : ""}` : "Add income on the Income tab to calculate DTI.",
+    sub: calc.vaDtiReason || (hasInc ? `${pct(calc.yourDTI, 3)} / ${pct(calc.maxDTI, 0)}` : "Add income"),
+    value: hasInc ? `DTI ${pct(calc.yourDTI, 3)}` : "DTI",
+    detail: hasInc ? `Max ${pct(calc.maxDTI, 0)} for ${loanType}. Total payment ${fmt(calc.totalPayment)}/mo ÷ income ${fmt(calc.qualifyingIncome)}/mo = ${pct(calc.yourDTI, 3)}.${calc.vaDtiReason ? ` ${calc.vaDtiReason} a month against what VA needs: see VA Residual Income.` : ""}` : "Add income on the Income tab to calculate DTI.",
     action: hasInc ? "Edit income & debts" : "Go to Income tab",
   };
 }

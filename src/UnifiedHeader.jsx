@@ -301,8 +301,8 @@ export default function UnifiedHeader({
         ["Monthly Income", fmt(income)],
         ["Housing Payment", fmt(housing)],
         ["Other Debts", fmt(otherDebt)],
-        ["Front-End DTI", pct(front, 1)],
-        ["__t", "Back-End DTI", `${pct(calc.yourDTI, 1)} / ${pct(calc.maxDTI, 0)} max`],
+        ["Front-End DTI", pct(front, 3)],
+        ["__t", "Back-End DTI", `${pct(calc.yourDTI, 3)} / ${pct(calc.maxDTI, 0)} max`],
       ] };
     }
     if (key === "qualbadge") {
@@ -553,7 +553,7 @@ export default function UnifiedHeader({
     ) : calc.qualMethod === "assets" ? (
       calc.aqSummary && calc.aqSummary.anyData && <Stat label="Programs" value={`${calc.aqSummary.passCount}/${calc.aqSummary.total}`} color={calc.aqSummary.passCount > 0 ? T.text : T.red} statKey="qualbadge" />
     ) : calc.qualifyingIncome > 0 && (
-      <Stat label="DTI" value={pct(calc.yourDTI, 1)} sub={isDesktop && barW < 760 ? null : `${roomy ? "max" : "/"} ${pct(calc.maxDTI, 0)}`} color={calc.yourDTI <= calc.maxDTI ? T.text : T.red} statKey="dti" />
+      <Stat label="DTI" value={pct(calc.yourDTI, 3)} sub={isDesktop && barW < 760 ? null : `${roomy ? "max" : "/"} ${pct(calc.maxDTI, 0)}`} color={calc.yourDTI <= calc.maxDTI ? T.text : T.red} statKey="dti" />
     )}
   </>);
 

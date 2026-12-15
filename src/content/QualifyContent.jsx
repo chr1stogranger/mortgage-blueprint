@@ -279,11 +279,11 @@ function DebtToIncomeSummary({
         <div style={{ fontSize: 10, fontWeight: 700, color: T.textTertiary, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", textAlign: "right" }}>Max</div>
         {/* HTI row */}
         <div style={{ fontSize: 12, color: T.textSecondary }}>Housing-to-Income (HTI)</div>
-        <div style={{ fontSize: 12, fontWeight: 600, color: T.text, textAlign: "right", fontFamily: FONT }}>{(personalHTI * 100).toFixed(2)}%</div>
+        <div style={{ fontSize: 12, fontWeight: 600, color: T.text, textAlign: "right", fontFamily: FONT }}>{(personalHTI * 100).toFixed(3)}%</div>
         <div style={{ fontSize: 12, fontWeight: 600, color: T.textSecondary, textAlign: "right", fontFamily: FONT }}>{maxHTI ? `${(maxHTI * 100).toFixed(2)}%` : "—"}</div>
         {/* DTI row */}
         <div style={{ fontSize: 12, color: T.textSecondary }}>Total Debt-to-Income (DTI)</div>
-        <div style={{ fontSize: 12, fontWeight: 600, color: personalDTI > maxDTI ? T.red : T.text, textAlign: "right", fontFamily: FONT }}>{(personalDTI * 100).toFixed(2)}%</div>
+        <div style={{ fontSize: 12, fontWeight: 600, color: personalDTI > maxDTI ? T.red : T.text, textAlign: "right", fontFamily: FONT }}>{(personalDTI * 100).toFixed(3)}%</div>
         {maxDtiEditable
           ? <MaxDtiEdit T={T} valuePct={maxDTI * 100} defaultPct={defaultMaxPct} loanType={loanType} onSet={(v) => setMaxDtiOverrides({ ...(maxDtiOverrides || {}), [loanType]: v })} onClear={clearMaxDti} />
           : <div style={{ fontSize: 12, fontWeight: 600, color: T.textSecondary, textAlign: "right", fontFamily: FONT }}>{(maxDTI * 100).toFixed(2)}%</div>}
@@ -451,7 +451,7 @@ function DebtToIncomeSummary({
   const dial = (size) => (
     <div ref={gaugeRef} style={{ padding: "16px 16px 4px", textAlign: "center" }}>
       <DtiGauge T={T} value={personalDTI} max={maxDTI} maxLabel={dialMax} shown={gaugeShown} size={size} label={`Debt-to-income ${(personalDTI * 100).toFixed(1)} percent, against a ${dialMax} percent max`} />
-      <div style={{ fontSize: 34, fontWeight: 800, fontFamily: FONT, letterSpacing: "-0.03em", lineHeight: 1, marginTop: 2, color: dialOver ? T.red : T.green }}>{dtiCount.toFixed(1)}%</div>
+      <div style={{ fontSize: 34, fontWeight: 800, fontFamily: FONT, letterSpacing: "-0.03em", lineHeight: 1, marginTop: 2, color: dialOver ? T.red : T.green }}>{dtiCount.toFixed(3)}%</div>
       <div style={{ fontSize: 13, color: T.textSecondary, marginTop: 4 }}>DTI, against a {dialMax}% max</div>
       {/* VA loans: residual income is the second test (Chris 2026-12-06). */}
       {calc.vaRes && calc.vaRes.verdict.key !== "none" && (
@@ -635,7 +635,7 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
     { label: "Down payment", value: fmt(actualDP), sub: `${dpPct.toFixed(1)}% down` },
     { label: "Loan amount", value: fmt(loanAmt), sub: hitsJumbo ? "Jumbo" : finalProg.type },
     { label: "Monthly payment", value: fmt(totalPmt), sub: `max ${fmt(maxPmt)}` },
-    { label: "DTI", value: `${(actualDTI * 100).toFixed(1)}%`, sub: `max ${shownMaxDti}%` },
+    { label: "DTI", value: `${(actualDTI * 100).toFixed(3)}%`, sub: `max ${shownMaxDti}%` },
    ];
    const applyBtn = (
     <button onClick={() => setConfirmAffordApply(!confirmAffordApply)}

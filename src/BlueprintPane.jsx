@@ -513,7 +513,7 @@ export default function BlueprintPane({ theme, paneId, paneConfig, onCalcUpdate,
           <div style={{ fontSize: 10, fontWeight: 600, fontFamily: FONT, textTransform: "uppercase", letterSpacing: "1.5px", color: T.textTertiary, marginBottom: 6 }}>Loan Details</div>
           <PaneRow label="LTV" value={pct(calc.ltv, 1)} color={calc.ltv > 0.80 ? T.orange : T.green} />
           <PaneRow label="Loan Category" value={calc.loanCategory} />
-          {calc.qualifyingIncome > 0 && <PaneRow label="DTI" value={pct(calc.yourDTI, 1)} color={calc.yourDTI > 0.50 ? T.red : calc.yourDTI > 0.43 ? T.orange : T.green} bold />}
+          {calc.qualifyingIncome > 0 && <PaneRow label="DTI" value={pct(calc.yourDTI, 3)} color={calc.yourDTI > 0.50 ? T.red : calc.yourDTI > 0.43 ? T.orange : T.green} bold />}
           {calc.qualifyingIncome > 0 && <PaneRow label="Income" value={fmt(calc.qualifyingIncome) + "/mo"} sub={fmt(calc.monthlyDebts) + " debts"} />}
           <PaneRow label="Total Interest" value={fmt(calc.totalInt)} sub={`over ${term} years`} />
         </PaneCard>

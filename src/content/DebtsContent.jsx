@@ -565,7 +565,7 @@ export default function DebtsContent(props) {
             rows: [["Housing + debts", `${fmt(totalPayment)}/mo`], [`Max at ${pct(maxDti)} of ${fmt(income)} income`, `${fmt(income * maxDti)}/mo`]],
             total: { key: "Headroom", value: headroom >= 0 ? fmt(headroom) : `−${fmt(Math.abs(headroom))}`, tone: headroom >= 0 ? "good" : "bad" },
             bar: { value: dti, max: maxDti, tone: dtiOk ? "good" : "bad" },
-            foot: { tone: dtiOk ? "good" : "bad", text: dtiOk ? `${(dti * 100).toFixed(1)}% of the ${pct(maxDti)} max` : `${(dti * 100).toFixed(1)}%: above the ${pct(maxDti)} max. Reduce debts or add income` },
+            foot: { tone: dtiOk ? "good" : "bad", text: dtiOk ? `${(dti * 100).toFixed(3)}% of the ${pct(maxDti)} max` : `${(dti * 100).toFixed(3)}%: above the ${pct(maxDti)} max. Reduce debts or add income` },
           }
           : { empty: "Add income on the Income tab to see your back-end DTI." };
       const payoffPanel = paidCount > 0 && !debtFree
