@@ -23,6 +23,29 @@ const keepCaret = (el) => {
  restoreCaret(el, commaEdit(digits, before).caret);
 };
 
+// A dollar box that takes cents (Chris 2026-12-15: the seller's bill is
+// $8,685.98, and the digits-only box turned a typed "8685.98" into 868,598).
+// While focused it keeps what is typed, so "8685." can become "8685.9";
+// otherwise it shows the figure grouped, with cents only when there are cents.
+const centsText = (n) => n === null || n === undefined || !Number.isFinite(Number(n)) ? ""
+ : Number(n).toLocaleString("en-US", { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
+function CentsInput({ value, onValue, ...rest }) {
+ const [draft, setDraft] = useState(null);
+ return (
+  <input type="text" inputMode="decimal" {...rest}
+   value={draft ?? centsText(value)}
+   onFocus={() => setDraft(centsText(value).replace(/,/g, ""))}
+   onBlur={() => setDraft(null)}
+   onChange={(e) => {
+    let t = e.target.value.replace(/[^0-9.]/g, "");
+    const dot = t.indexOf(".");
+    if (dot >= 0) t = t.slice(0, dot + 1) + t.slice(dot + 1).replace(/\./g, "").slice(0, 2);
+    setDraft(t);
+    onValue(t === "" || t === "." ? null : Math.round(Number(t) * 100) / 100);
+   }} />
+ );
+}
+
 // ── Side Notes — the docked right panel (Chris 2026-12-01) ──
 // The old spreadsheet's "Side Notes" column: reference cards that sit beside
 // the Blueprint instead of inside it: Property tax, Escrow account, Mortgage
@@ -415,9 +438,8 @@ export default function SideNotesPanel({
     <Row l="Seller's current yearly taxes">
      {readOnly ? fmt2(notes.sellerTaxes) : (
       <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: T.textTertiary }}>
-       $<input type="text" inputMode="numeric" aria-label="Seller's current yearly taxes" placeholder="From their tax bill"
-        value={notes.sellerTaxes === null ? "" : Math.round(notes.sellerTaxes).toLocaleString("en-US")}
-        onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, ""); keepCaret(e.target); setNote({ sellerTaxes: raw === "" ? null : Number(raw) }); }}
+       $<CentsInput aria-label="Seller's current yearly taxes" placeholder="From their tax bill"
+        value={notes.sellerTaxes} onValue={(v) => setNote({ sellerTaxes: v })}
         style={{ ...fieldStyle, width: 128, textAlign: "right" }} />
       </span>
      )}

@@ -407,7 +407,7 @@ export const taxYearLabel = (year) => (Number.isFinite(Number(year)) && Number(y
  */
 export function billToFields(bill, { cityRatePct } = {}) {
   if (!bill || !(Number(bill.total) > 0)) return null;
-  const sellerTaxes = Math.round(Number(bill.total));
+  const sellerTaxes = round2(Number(bill.total)); // to the cent, as the bill prints it (Chris 2026-12-15)
   if (bill.source === "county" || bill.source === "upload") {
     return {
       sellerTaxes,
