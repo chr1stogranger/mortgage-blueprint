@@ -2026,7 +2026,7 @@ export default function CalculatorContent(props) {
          ? <InlineEditValue value={row.value} onChange={row.onChange} T={T} />
          : (
           <div style={{ display: "inline-flex", alignItems: "baseline", gap: 3 }}>
-           <span style={{ fontSize: 14, fontWeight: 600, color: row.excluded ? T.textTertiary : T.text, fontFamily: FONT }}>{noPrice ? "--" : fmt(row.value)}</span>
+           <span style={{ fontSize: 14, fontWeight: 600, color: row.excluded ? T.textTertiary : T.text, fontFamily: FONT }}>{noPrice ? "--" : fmt2(row.value)}</span>
            <span style={{ fontSize: 11, color: T.textTertiary, fontFamily: FONT }}>/mo</span>
           </div>
          )
@@ -2069,7 +2069,7 @@ export default function CalculatorContent(props) {
            <span style={{ width: 8, height: 8, borderRadius: 4, background: dot, flexShrink: 0 }} />{label}
           </span>
           <div style={{ display: "inline-flex", alignItems: "baseline", gap: 3 }}>
-           <span style={{ fontSize: 12, fontWeight: 600, fontFamily: FONT, color: T.text }}>{fmt(val)}</span>
+           <span style={{ fontSize: 12, fontWeight: 600, fontFamily: FONT, color: T.text }}>{fmt2(val)}</span>
            <span style={{ fontSize: 10, color: T.textTertiary, fontFamily: FONT }}>/mo</span>
           </div>
          </div>
@@ -2641,7 +2641,7 @@ export default function CalculatorContent(props) {
        fontWeight: 800,
        color: T.plaid ? "#fff" : T.blue,
        letterSpacing: "-0.02em",
-     }}>{!isRefi && !(salesPrice > 0) ? "--" : `${fmt(netMode ? (calc.displayPayment || 0) - (subjectRentalIncome || 0) : bandTotal)}/mo`}</div>
+     }}>{!isRefi && !(salesPrice > 0) ? "--" : `${fmt2(netMode ? (calc.displayPayment || 0) - (subjectRentalIncome || 0) : bandTotal)}/mo`}</div>
     </div>
     {/* Advanced — the net-payment ladder, tucked UNDER the Total band. */}
     <div

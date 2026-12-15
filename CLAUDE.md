@@ -1541,7 +1541,8 @@
 - `?client=` for a client in the other book switches to that book by itself.
 
 ## Gotchas
-- **A borrower's DTI always shows three decimals (Chris 2026-12-15)**: "37.625%", in the top bar, its dropdown, the DTI dial, Qualifying Ratios (HTI too), the Debts summary and the pillar. Max DTI keeps its own format. On a phone the top-bar cells size to their content (`flex: 1 1 auto` in `Stat`) so the longer figure fits beside Payment.
+- **A borrower's DTI always shows three decimals (Chris 2026-12-15)**: "37.625%", in the top bar, its dropdown, the DTI dial, Qualifying Ratios (HTI too), the Debts summary and the pillar. Max DTI keeps its own format. The phone top bar is the one place it shortens (one decimal; Chris: "if it needs to save space, it can shrink down"), and its cells size to their content (`flex: 1 1 auto` in `Stat`).
+- **Payment Breakdown shows cents (Chris 2026-12-15)**: every row, the P&I split and the Total Payment band use `fmt2`.
 - **Supabase presence is the slow lane (2026-12-01).** Supabase closes the
   channel of any client that updates presence more than a few times in a few
   seconds ("Client presence rate limit exceeded" in the Realtime logs), and
