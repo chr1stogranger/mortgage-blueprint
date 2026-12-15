@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import { apiUrl } from "../apiBase";
 import UnitToggle from "./UnitToggle.jsx";
+import { useWidth } from "../lib/useWidth.js";
 import { toBase64, shrinkPhoto } from "../lib/useTaxBill.js";
 import {
   parsePricingText, rowsFromReading, checkRows, priceForBorrower, compDollars, compPoints,
@@ -40,6 +41,10 @@ export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder,
   const [text, setText] = useState("");
   const [drag, setDrag] = useState(false);
   const fileRef = useRef(null);
+  // A phone or a narrow card: lender and comp fold into one column so
+  // "Borrower pays" is never pushed off the edge.
+  const [boxRef, boxW] = useWidth();
+  const narrow = boxW > 0 && boxW < 520;
 
   // Another scenario, another sheet.
   useEffect(() => {
@@ -118,7 +123,7 @@ export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder,
 
   /* ── Closed: one line under the matrix header ── */
   if (!open && sheet) {
-    return (
+    return (<div ref={boxRef}>
       <div className="bp-lp-line" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "9px 12px", borderRadius: 12, background: T.pillBg, border: `1px solid ${T.cardBorder}`, marginBottom: 10, fontFamily: FONT }}>
         {tag}
         <span style={{ fontSize: 12.5, color: T.textSecondary, flex: "1 1 240px", minWidth: 0 }}>
@@ -126,10 +131,10 @@ export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder,
         </span>
         {btn("Edit", () => setOpen(true))}
       </div>
-    );
+    </div>);
   }
 
-  return (
+  return (<div ref={boxRef}>
     <div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 14, padding: 14, marginBottom: 12, background: T.card, fontFamily: FONT }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
         <span style={{ fontSize: 14, fontWeight: 700, color: T.text }}>Lender pricing</span>{tag}
@@ -196,9 +201,9 @@ export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder,
 
         {/* Preview: lender · comp · borrower */}
         <div style={{ overflowX: "auto", marginTop: 12 }}>
-          <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 420, fontSize: 12.5 }}>
+          <table style={{ borderCollapse: "collapse", width: "100%", fontSize: narrow ? 12 : 12.5 }}>
             <thead>
-              <tr>{["Rate", "Lender final", "+ Your comp", "Borrower pays", ""].map((h, i) => (
+              <tr>{(narrow ? ["Rate", "Lender + comp", "Borrower pays"] : ["Rate", "Lender final", "+ Your comp", "Borrower pays", ""]).map((h, i) => (
                 <th key={i} style={{ textAlign: i === 0 ? "left" : "right", padding: "5px 8px", fontFamily: MONO, fontSize: 9.5, letterSpacing: "0.1em", textTransform: "uppercase", color: T.textTertiary, borderBottom: `1px solid ${T.separator}`, fontWeight: 600 }}>{h}</th>
               ))}</tr>
             </thead>
@@ -207,15 +212,19 @@ export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder,
                 const par = priced.par && r.rate === priced.par.rate;
                 return (
                   <tr key={r.rate} style={{ background: par ? `${T.blue}10` : "transparent" }}>
-                    <td style={{ padding: "5px 8px", fontWeight: 700, color: T.text, borderBottom: `1px solid ${T.separator}` }}>{r.rate.toFixed(3)}%</td>
-                    <td style={{ padding: "5px 8px", textAlign: "right", color: T.textSecondary, borderBottom: `1px solid ${T.separator}` }}>{pts3(r.final)}</td>
-                    <td style={{ padding: "5px 8px", textAlign: "right", color: T.textSecondary, borderBottom: `1px solid ${T.separator}` }}>{pts3(r.comp)}</td>
+                    <td style={{ padding: narrow ? "5px 6px" : "5px 8px", fontWeight: 700, color: T.text, borderBottom: `1px solid ${T.separator}` }}>{r.rate.toFixed(3)}%</td>
+                    {narrow ? (
+                      <td style={{ padding: "5px 6px", textAlign: "right", color: T.textSecondary, borderBottom: `1px solid ${T.separator}`, whiteSpace: "nowrap" }}>{pts3(r.final)} <span style={{ color: T.textTertiary }}>{pts3(r.comp)}</span></td>
+                    ) : (<>
+                      <td style={{ padding: "5px 8px", textAlign: "right", color: T.textSecondary, borderBottom: `1px solid ${T.separator}` }}>{pts3(r.final)}</td>
+                      <td style={{ padding: "5px 8px", textAlign: "right", color: T.textSecondary, borderBottom: `1px solid ${T.separator}` }}>{pts3(r.comp)}</td>
+                    </>)}
                     <td style={{ padding: "5px 8px", textAlign: "right", fontWeight: 700, color: r.pts < 0 ? T.green : T.text, borderBottom: `1px solid ${T.separator}`, whiteSpace: "nowrap" }}>
-                      {r.pts < 0 ? `${Math.abs(r.pts).toFixed(3)} credit` : `${r.pts.toFixed(3)} pts`} <span style={{ fontWeight: 500, color: T.textTertiary }}>{r.pts < 0 ? `${money(Math.abs(r.pts) * loan / 100)} back` : money(r.pts * loan / 100)}</span>
+                      {r.pts < 0 ? `${Math.abs(r.pts).toFixed(3)} credit` : `${r.pts.toFixed(3)} pts`}{narrow && par ? <span style={{ marginLeft: 5, padding: "1px 6px", borderRadius: 9999, background: T.cta || T.blue, color: "#fff", fontSize: 9, fontWeight: 800, letterSpacing: "0.08em" }}>PAR</span> : null}{narrow ? <br /> : " "}<span style={{ fontWeight: 500, color: T.textTertiary }}>{r.pts < 0 ? `${money(Math.abs(r.pts) * loan / 100)} back` : money(r.pts * loan / 100)}</span>
                     </td>
-                    <td style={{ padding: "5px 8px", textAlign: "right", borderBottom: `1px solid ${T.separator}` }}>
+                    {!narrow && <td style={{ padding: "5px 8px", textAlign: "right", borderBottom: `1px solid ${T.separator}` }}>
                       {par && <span style={{ padding: "2px 8px", borderRadius: 9999, background: T.cta || T.blue, color: "#fff", fontSize: 10, fontWeight: 800, letterSpacing: "0.08em" }}>PAR</span>}
-                    </td>
+                    </td>}
                   </tr>
                 );
               })}
@@ -230,7 +239,7 @@ export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder,
         </div>
       </>)}
     </div>
-  );
+  </div>);
 }
 
 function CompBox({ T, value, decimals, width, prefix, suffix, aria, onCommit }) {
