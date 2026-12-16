@@ -912,6 +912,29 @@
   always typed gross; the 75% is shown, never typed. A primary or second home
   shows the full PITIA as debt and says rent is not counted.
 
+## Schedule E income on an investment property (Chris 2026-12-15)
+- His sheet's calculator, per property: a fold under the two cards of an opened
+  REO row (`src/components/ReoSchedE.jsx`, CSS "Schedule E" in `index.css`).
+  Two tax years side by side, then 1-year | 2-year average. One engine,
+  `src/lib/schedE.js`, pinned in its test to his 2024 sheet (-$11,054, -$921 a
+  month). Stored on the row as `schedE`.
+- Fannie Mae B3-3.8-04, read 2026-12-15: net plus depreciation, interest, HOA,
+  taxes, insurance (and a documented one-time expense), over the months, less
+  the **full PITIA**. Fannie asks for the most recent return only, so 1-year is
+  the default; the 2-year average is Chris's option. **Declining always goes
+  off the most recent year.** A blank second year is never averaged in as $0
+  (his sheet did, and halved the loss).
+- Months are 12 unless "bought, first rented or down for repairs" is ticked on
+  a year with under 360 fair rental days; then it is days ÷ 30.
+- **`reoRentCounted` (`reoDti.js`) is the one answer to what a rental brings
+  in**: Schedule E once a year is worked out, else 75% of rent; the switch in
+  "How it counts in DTI" (`schedE.use`) goes back to 75%. Never write
+  `rentalIncome * 0.75` again. A year with add-backs and no line 20, or more
+  added back than deducted, does not count.
+- Investment properties only: a departing home is not on Schedule E, and the
+  subject property's row adds nothing to DTI. The 12 months of landlord
+  experience behind positive income is a note, not enforced.
+
 ## Departing home on the REO tab (2026-12-02)
 - **Rented, it nets rent like an investment property.** A Departing row with
   rent typed in counts 75% of the rent against its payment in DTI, and its

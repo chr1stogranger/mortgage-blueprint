@@ -327,7 +327,7 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
         dp("OwnedPropertyLienUPBAmount", posMoney(row.liens)),
         dp("OwnedPropertyMaintenanceExpenseAmount", posMoney(reoExtra(r))),
         dp("OwnedPropertyRentalIncomeGrossAmount", posMoney(row.rent)),
-        row.netsRent && row.rent > 0 && !row.isSubject ? dp("OwnedPropertyRentalIncomeNetAmount", money(row.rentCounted - row.expenses)) : "",
+        row.netsRent && (row.rent > 0 || row.schedE.on) && !row.isSubject ? dp("OwnedPropertyRentalIncomeNetAmount", money(row.rentCounted - row.expenses)) : "",
         dp("OwnedPropertySubjectIndicator", tf(row.isSubject)),
       ]),
       box("PROPERTY", [

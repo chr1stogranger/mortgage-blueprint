@@ -16,7 +16,7 @@ import { STATE_PROPERTY_TAX_RATES } from "./data/propertyTax.js";
 import { calcPI, getPMIRate } from "./lib/finance.js"; // shared engine — was a drift-prone local copy
 import Icon from "./Icon";
 import { CONF_BASELINE } from "./data/loanLimits.js";
-import { reoNetsRent } from "./lib/reoDti.js";
+import { reoNetsRent, reoRentCounted } from "./lib/reoDti.js";
 
 
 // ── Theme (passed in as prop, but need a module-level ref for components) ──
@@ -305,7 +305,7 @@ export default function BlueprintPane({ theme, paneId, paneConfig, onCalcUpdate,
       const linked = debtArr.filter(d => d.linkedReoId === String(r.id));
       const linkedPmt = linked.reduce((s, d) => s + (Number(d.monthly || d.payment) || 0), 0);
       const pitia = linked.length > 0 ? linkedPmt : (Number(r.payment) || 0);
-      reoInvNet += ((Number(r.rentalIncome) || 0) * 0.75) - pitia;
+      reoInvNet += reoRentCounted(r) - pitia;
     });
 
     // Primary/Second Home REO debt

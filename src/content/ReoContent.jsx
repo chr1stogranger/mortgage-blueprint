@@ -6,6 +6,7 @@ import PlacesAddressInput from "../components/AddressAutocomplete.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { reoRow } from "../lib/reoDti.js";
 import { ReoPayment, ReoCounts, ReoChips } from "../components/ReoProperty.jsx";
+import ReoSchedE from "../components/ReoSchedE.jsx";
 import { useWidth } from "../lib/useWidth.js";
 import { sellFillFromReo, reoAddressLine } from "../lib/sellFromReo.js";
 import SummaryCard from "../components/SummaryCard.jsx";
@@ -139,7 +140,7 @@ export default function ReoContent(props) {
       <span style={{ fontSize: 13, fontWeight: 600, fontFamily: FONT, color: c.dtiImpact >= 0 ? T.green : T.orange }}>
         {c.dtiImpact >= 0 ? "+" : "−"}{fmt(Math.abs(c.dtiImpact))}{right ? "/mo" : ""}
       </span>
-      <span style={{ fontSize: 10.5, color: T.textTertiary }}>{c.isSubject ? "subject: new payment counts" : c.isInvestment ? (c.dtiImpact >= 0 ? "income (75% rule)" : "debt (75% rule)") : "debt (full PITIA)"}</span>
+      <span style={{ fontSize: 10.5, color: T.textTertiary }}>{c.isSubject ? "subject: new payment counts" : c.isInvestment ? `${c.dtiImpact >= 0 ? "income" : "debt"} (${c.schedE.on ? "Schedule E" : "75% rule"})` : "debt (full PITIA)"}</span>
     </div>
   );
   // Address typeahead — the same geocoder-backed input the refi Property
@@ -185,13 +186,14 @@ export default function ReoContent(props) {
     // side it gets a little over half the section, so under 980px it takes the
     // stacked row (switch, then per month | per year, under the name).
     const payNarrow = secW ? secW < (two ? 980 : 520) : !isDesktop;
-    const scale = Math.max(c.expenses, c.rent, 1);
-    return (
+    const scale = Math.max(c.expenses, c.rent, c.rentCounted, 1);
+    return (<>
       <div className={`bp-reo${two ? " two" : ""}`}>
         <ReoPayment T={T} r={r} c={c} fmt={fmt} Inp={Inp} updateReo={updateReo} setPays={setPays(r, c)} setPayment={paymentSetter(r, c)} scale={scale} narrow={payNarrow} />
-        <ReoCounts T={T} r={r} c={c} fmt={fmt} scale={scale} />
+        <ReoCounts T={T} r={r} c={c} fmt={fmt} scale={scale} updateReo={updateReo} />
       </div>
-    );
+      <ReoSchedE T={T} r={r} c={c} fmt={fmt} updateReo={updateReo} Note={Note} narrow={!two} />
+    </>);
   };
 
   // ─── Empty state — no REOs ───
@@ -474,7 +476,7 @@ export default function ReoContent(props) {
               total: { key: "Net cash flow", value: `${fmt(totals.net)}/mo`, tone: totals.net >= 0 ? "good" : "bad" } },
           ]} />
         <Note label="DTI · rental rule" color={T.blue}>
-          An investment property, or a departing home you are renting out, counts 75% of its gross rent against its total PITIA. A primary or second home counts its full PITIA as debt. HOA dues are always added on top of the mortgage payment.
+          An investment property, or a departing home you are renting out, counts 75% of its gross rent against its total PITIA. An investment property on the tax return can count its Schedule E income instead: open the property to work it out. A primary or second home counts its full PITIA as debt. HOA dues are always added on top of the mortgage payment.
         </Note>
       </>);
     })()}

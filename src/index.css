@@ -1273,6 +1273,37 @@ html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { displa
 .bp-reo-led { display: inline-block; width: 7px; height: 7px; border-radius: 9999px; margin-right: 8px; box-shadow: 0 0 8px currentColor; background: currentColor; }
 .bp-reo-led.good { color: #5EEAD4; }
 .bp-reo-led.debt { color: #FDBA74; }
+/* Schedule E: the calculator under a property's two cards (ReoSchedE.jsx). */
+.bp-se-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 14px 18px; border: 0; background: none; cursor: pointer; font: inherit; }
+.bp-se-head:focus-visible { outline: 2px solid #3B6BF5; outline-offset: -3px; }
+.bp-se { display: grid; gap: 14px; padding: 12px 18px 16px; min-width: 0; }
+.bp-se.two { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 4px 32px; }
+.bp-se-row { display: grid; grid-template-columns: minmax(0, 1fr) 112px 112px; align-items: center; gap: 8px; min-height: 42px; }
+.bp-se-row.fig { border-top: 1px solid; }
+.bp-se-box { display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid; font-size: 12px; font-weight: 600; min-width: 0; box-sizing: border-box; }
+.bp-se-box input { flex: 1; width: 0; min-width: 0; border: 0; outline: 0; background: none; padding: 0; font-size: 13.5px; font-weight: 600; text-align: right; }
+.bp-se-box:focus-within { border-color: #3B6BF5 !important; box-shadow: 0 0 0 3px rgba(59, 107, 245, 0.16); }
+.bp-se-row .bp-se-year { width: 100%; height: 34px !important; border-radius: 10px; border: 1px solid; padding: 0 10px; font-size: 13px; font-weight: 700; text-align: right; text-align-last: right; }
+.bp-se-pick { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 12px; border: 1px solid; border-radius: 12px; cursor: pointer; font: inherit; }
+.bp-se-pick:disabled { cursor: default; }
+.bp-se-pick:focus-visible { outline: 2px solid #3B6BF5; outline-offset: 2px; }
+.bp-se-pick i { width: 16px; height: 16px; border-radius: 9999px; border: 1.5px solid; flex-shrink: 0; box-sizing: border-box; }
+.bp-se-part { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; font-size: 12px; line-height: 1.45; cursor: pointer; }
+.bp-se-part input { width: 18px; height: 18px; margin: 0; flex-shrink: 0; }
+/* Goes by the card's own width: a phone, or a narrow Ops panel. The name and
+   its line number share one line, the two years' boxes split the next. */
+.bp-se-wrap { container-type: inline-size; min-width: 0; }
+@container (max-width: 480px) {
+  .bp-se-head { padding: 12px 14px; }
+  .bp-se { padding: 10px 14px 14px; }
+  .bp-se-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 8px; padding: 5px 0; }
+  .bp-se-name { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .bp-se-row.fig, .bp-se-row.figh { grid-template-columns: minmax(0, 1fr) 76px 76px; padding: 0; }
+  .bp-se-row.fig .bp-se-name { grid-column: auto; display: block; }
+  .bp-se-row.fig > span, .bp-se-row.figh > span { padding-right: 0 !important; }
+  .bp-se-box, .bp-se-row .bp-se-year { height: 42px !important; }
+  .bp-se-box input { font-size: 16px; }
+}
 .bp-reo-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 12px; border-radius: 9999px; font-size: 12px; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .bp-reo-seg, .bp-reo-sw i, .bp-reo-sw i::after { transition: none; } }
 html[data-bp-still] .bp-reo-seg { transition: none; }

@@ -5,7 +5,8 @@
 //                     with its own "in payment" switch (a payment can carry
 //                     both, one or neither), then HOA dues, which are never in
 //                     a mortgage payment. It ends on Total PITIA.
-//   How it counts     gross rent × 75% less Total PITIA, ending on the figure
+//   How it counts     gross rent × 75% (or the Schedule E figure,
+//                     ReoSchedE.jsx) less Total PITIA, ending on the figure
 //                     that goes into DTI. A home with no rent offset says why.
 //
 // Every figure is `reoRow` (lib/reoDti.js): nothing is worked out here. The two
@@ -14,6 +15,7 @@
 import React, { useEffect, useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import { RENT_FACTOR } from "../lib/reoDti.js";
+import { RentSource } from "./ReoSchedE.jsx";
 import { commaEdit, groupDigits, restoreCaret } from "../lib/liveComma.js";
 
 const HOA_COLOR = "#94A3B8";
@@ -216,7 +218,7 @@ const LedgerRow = ({ T, op, name, hint, value, strong, tone }) => (
   </div>
 );
 
-export function ReoCounts({ T, r, c, fmt, scale }) {
+export function ReoCounts({ T, r, c, fmt, scale, updateReo }) {
   const filled = useFilled();
   const pct = Math.round(RENT_FACTOR * 100);
   const occ = String(r.occupancy || "Invest.");
@@ -228,6 +230,21 @@ export function ReoCounts({ T, r, c, fmt, scale }) {
         This is the property on the loan. Its new payment is the housing payment, so this row adds nothing more to DTI.
       </div>
     );
+  } else if (c.netsRent && c.schedE.on) {
+    const e = c.schedE, two = e.method === "2yr";
+    body = (<>
+      <LedgerRow T={T} name="Schedule E income" hint={two ? `${e.year - 1} and ${e.year} average, after add-backs` : `${e.year}, after add-backs, ÷ ${Math.round(e.years[0].months * 10) / 10} months`}
+        value={`${c.rentCounted < 0 ? "−" : ""}${fmt(Math.abs(c.rentCounted))}`} strong tone={c.rentCounted < 0 ? T.orange : RENT_COLOR} />
+      <LedgerRow T={T} op="−" name="Total PITIA" value={fmt(c.expenses)} />
+      <div style={{ padding: "8px 0 12px" }}>
+        <div className="bp-reo-bar" style={{ background: T.inputBg }} aria-hidden>
+          <span className="bp-reo-seg" style={{ background: RENT_COLOR, width: filled ? pctOf(c.rentCounted, scale) : 0 }} />
+        </div>
+        <div style={{ fontSize: 10.5, color: T.textTertiary, marginTop: 5 }}>
+          {c.rentCounted < 0 ? "The property ran at a loss on paper, so the loss is added to the payment." : "Income counted against the payment, on the same scale as the bar beside it."}
+        </div>
+      </div>
+    </>);
   } else if (c.netsRent) {
     body = (<>
       <LedgerRow T={T} name="Gross rent" hint="The full monthly rent" value={fmt(c.rent)} />
@@ -255,7 +272,10 @@ export function ReoCounts({ T, r, c, fmt, scale }) {
   return (
     <div className="bp-reo-card" style={cardStyle(T)}>
       <div style={{ padding: "16px 18px 0" }}>
-        <div className="bp-reo-h" style={{ ...head(T), marginBottom: 4 }}>How it counts in DTI</div>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "6px 10px", marginBottom: 4 }}>
+          <div className="bp-reo-h" style={head(T)}>How it counts in DTI</div>
+          <RentSource T={T} r={r} c={c} updateReo={updateReo} />
+        </div>
         {body}
       </div>
       <div className="bp-reo-plate">
@@ -265,7 +285,7 @@ export function ReoCounts({ T, r, c, fmt, scale }) {
             {c.isSubject ? "Counted with the new loan" : good ? "Adds to income" : "Counts as debt"}
           </div>
           <div style={{ fontSize: 11.5, color: "rgba(255,255,255,0.7)", marginTop: 5 }}>
-            {c.isSubject ? "Nothing added here" : c.netsRent ? `${fmt(c.rentCounted)} rent counted − ${fmt(c.expenses)} PITIA` : "Full PITIA, no rent offset"}
+            {c.isSubject ? "Nothing added here" : c.netsRent ? `${c.rentCounted < 0 ? "−" : ""}${fmt(Math.abs(c.rentCounted))} ${c.schedE.on ? "Schedule E" : "rent counted"} − ${fmt(c.expenses)} PITIA` : "Full PITIA, no rent offset"}
           </div>
         </div>
         <div style={{ whiteSpace: "nowrap", fontFamily: FONT }}>

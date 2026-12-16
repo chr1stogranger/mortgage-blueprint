@@ -1,7 +1,8 @@
 // How a property the borrower already owns counts in DTI.
 //
 // Two treatments:
-//   - A RENTAL nets 75% of its gross rent against its full payment. A positive
+//   - A RENTAL nets 75% of its gross rent (or its Schedule E figure,
+//     lib/schedE.js) against its full payment. A positive
 //     result is qualifying income, a negative one is debt. Its linked mortgage
 //     and HELOC leave the ordinary debt list so the payment isn't counted twice.
 //   - Everything else (a primary, a second home) counts its full payment as
@@ -16,6 +17,7 @@
 // it for the home-sale exclusion.
 
 import { isSubjectReo } from "./subjectLiens.js";
+import { schedEOf } from "./schedE.js";
 
 const num = (v) => Number(v) || 0;
 
@@ -45,6 +47,16 @@ export const reoExtra = (r) => {
 export const RENT_FACTOR = 0.75;
 
 /**
+ * What a rental brings in a month before its PITIA: the Schedule E figure when
+ * the property has one (it can be negative), else 75% of gross rent. Every
+ * place that nets a rental reads this; never multiply rent by 0.75 elsewhere.
+ */
+export const reoRentCounted = (r) => {
+  const e = schedEOf(r);
+  return e.on ? e.monthly : num(r?.rentalIncome) * RENT_FACTOR;
+};
+
+/**
  * One property, worked out for the REO row: the pieces of its payment, the
  * total (PITIA, plus any linked HELOC), the rent that counts and what the row
  * adds to DTI. Liens come from linked Mortgage / HELOC debts when there are
@@ -71,13 +83,14 @@ export function reoRow(r, debts = []) {
   const isSubject = isSubjectReo(r);
   // A row with no propUse yet (just added) is an investment property.
   const netsRent = reoNetsRent(r) || (r.propUse || "Investment") === "Investment" || String(r.occupancy || "").startsWith("Invest");
-  const rentCounted = netsRent ? rent * RENT_FACTOR : 0;
+  const schedE = schedEOf(r);
+  const rentCounted = netsRent ? reoRentCounted(r) : 0;
   const dti = isSubject ? 0 : rentCounted - expenses;
   return {
     linked, mortLinked: mort, helocLinked: heloc, hasLinked,
     liens, value, equity: value - liens, ltv: value > 0 ? (liens / value) * 100 : 0,
     pi, tax, ins, hoa, taxIn: inc.tax, insIn: inc.ins, helocPmt, helocBal,
-    pitia, expenses, rent, rentCounted, netsRent, isSubject,
+    pitia, expenses, rent, rentCounted, netsRent, isSubject, schedE,
     cashFlow: rent - expenses, dti,
   };
 }
@@ -87,7 +100,7 @@ const paidOff = (d) => d.payoff === "Yes - at Escrow" || d.payoff === "Yes - POC
 /**
  * The live engine's REO terms.
  *   reoLinkedDebtIds  liens netted through a rental (drop them from ordinary debts)
- *   reoInvestmentNet  all rentals together: 75% of rent minus payments
+ *   reoInvestmentNet  all rentals together: rent counted (75%, or Schedule E) minus payments
  *   reoPrimaryDebt    payments on the homes that get no rent offset
  * The subject property's own REO row is skipped: its new payment is the
  * housing payment.
@@ -110,7 +123,7 @@ export function reoDti(reos = [], debts = []) {
     const linked = linkedTo(r);
     if (reoNetsRent(r)) {
       const payment = linked.length > 0 ? linked.reduce((s, d) => s + num(d.monthly), 0) : num(r.payment);
-      reoInvestmentNet += num(r.rentalIncome) * 0.75 - (payment + extraTI(r));
+      reoInvestmentNet += reoRentCounted(r) - (payment + extraTI(r));
     } else {
       // Linked debts are already in the ordinary debt list: add only the
       // taxes, insurance and HOA the payment leaves out.

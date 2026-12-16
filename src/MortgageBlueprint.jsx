@@ -133,7 +133,7 @@ import RefiPdfPagesPreview from "./components/RefiPdfPagesPreview";
 import StatementIntake from "./components/StatementIntake.jsx";
 import ArmViewToggle from "./components/ArmViewToggle.jsx";
 import { syncSubjectLiens, isRefiSubjectLien, isSubjectReo } from "./lib/subjectLiens.js";
-import { reoDti, reoNetsRent, reoExtra } from "./lib/reoDti.js";
+import { reoDti, reoNetsRent, reoExtra, reoRentCounted } from "./lib/reoDti.js";
 import { currentHomeForTax } from "./lib/currentHome.js";
 import { refiTaxInputs } from "./lib/refiTax.js";
 import { reoIsSellersHome, sellTTCityFromReo } from "./lib/sellFromReo.js";
@@ -6075,7 +6075,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const linked = debtArr.filter(d => d.linkedReoId === String(r.id));
    const linkedPmt = linked.reduce((sum, d) => sum + (Number(d.monthly || d.payment) || 0), 0);
    const pitia = linked.length > 0 ? linkedPmt + reoExtra(r) : (Number(r.payment) || 0) + reoExtra(r);
-   reoInvNet += ((Number(r.rentalIncome) || 0) * 0.75) - pitia;
+   reoInvNet += reoRentCounted(r) - pitia;
   });
   // Primary/Second Home: full PITIA as debt
   let reoPrimDebt = 0;

@@ -485,7 +485,7 @@ export default function DebtsContent(props) {
           ? `+${fmt(calc.reoPrimaryDebt)}/mo primary/2nd home PITIA + ${fmt(Math.abs(calc.reoInvestmentNet))}/mo rental property shortfall`
           : calc.reoPrimaryDebt > 0
             ? `+${fmt(calc.reoPrimaryDebt)}/mo primary/2nd home PITIA`
-            : `+${fmt(Math.abs(calc.reoInvestmentNet))}/mo rental property shortfall (75% rule)`} added as debt in DTI.
+            : `+${fmt(Math.abs(calc.reoInvestmentNet))}/mo rental property shortfall`} added as debt in DTI.
       </Note>
     )}
 
