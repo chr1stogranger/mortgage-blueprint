@@ -167,7 +167,7 @@ function CollapsibleBox({ title, total, totalColor, defaultOpen = true, headerEx
   // The glass tab is the header (Chris 2026-12-06): the title in the tab,
   // which folds the box, the total and any extra pill beside it.
   return (
-    <TabCard T={T} title={title} figure={liftCents(total)} figColor={totalColor} right={headerExtra}
+    <TabCard T={T} title={title} figure={total == null ? total : <span>{liftCents(total)}</span>} figColor={totalColor} right={headerExtra}
       open={open} onToggle={() => setOpen(!open)}
       style={{
         background: T.card,
