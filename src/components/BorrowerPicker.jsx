@@ -2,7 +2,8 @@ import { FONT, MONO } from "../lib/fonts.js";
 /**
  * BorrowerPicker — type-ahead search to find a client and open a blueprint.
  *
- * Step 1: search across all clients; a row click opens that client's most-recent
+ * Step 1: search across everyone in the book, whatever their status
+ * (lib/clientSearch.js), then Arive files with no Blueprint yet; a row click opens that client's most-recent
  * loan directly. "Import from Arive" is the top action row. (Creating a new
  * client lives in the + button in the app header — this picker is a finder.)
  * Step 2 (legacy fallback): pick one of the client's blueprints.
@@ -12,9 +13,11 @@ import { FONT, MONO } from "../lib/fonts.js";
  * search dropdown. Mobile (isDesktop=false): full-height slide-in drawer.
  */
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from '../Icon';
+import { searchClients, matchesWords, indexPipeline } from '../lib/clientSearch.js';
+import { STAGES } from '../lib/clientStage.js';
 
 
 const STATUS_COLORS = {
@@ -33,6 +36,7 @@ const STATUS_LABELS = {
   in_escrow: 'In Escrow',
   closed: 'Closed',
   dead: 'Dead',
+  archived: 'Archived',
 };
 
 function fmt(v) {
@@ -48,7 +52,10 @@ export default function BorrowerPicker({
   onImportArive,
   onSelectScenario,
   onAutoCreateScenario,
-  onRenameClient,
+  onOpenOtherBook,
+  onOpenSearch,
+  bookState = 'ready', // 'loading' | 'ready' | 'error': the whole book's list
+  pipeline = null, // My Pipeline's answer, for badges and files with no Blueprint
   scenarios = [],
   scenariosLoading = false,
   loading = false,
@@ -77,18 +84,20 @@ export default function BorrowerPicker({
   const hoverBg = T.tabActiveBg || 'rgba(255,255,255,0.04)';
 
   const searching = !!search.trim();
-  const filtered = searching
-    ? borrowers.filter((b) => {
-        const q = search.toLowerCase();
-        return (
-          (b.name || '').toLowerCase().includes(q) ||
-          (b.email || '').toLowerCase().includes(q) ||
-          (b.phone || '').toLowerCase().includes(q)
-        );
-      })
-    : borrowers;
-  // Defensive render cap — the list is ~10-20 clients today, but never let a
-  // huge roster stall the dropdown. Keyboard nav walks the visible rows.
+  const pipe = useMemo(() => indexPipeline(pipeline, borrowers), [pipeline, borrowers]);
+  const filtered = useMemo(
+    () => (searching
+      ? [
+        ...searchClients(borrowers, search),
+        // In Arive, no Blueprint yet: the row opens the import on that name.
+        ...(onImportArive ? pipe.unfiled.filter((r) => matchesWords(search, r.borrower)) : [])
+          .map((r) => ({ id: `arive:${r.guid || r.id}`, name: r.borrower, unfiled: true })),
+      ]
+      : borrowers.filter((b) => !b.bookId)),
+    [searching, search, borrowers, pipe, onImportArive],
+  );
+  // Render cap: a book can hold well over a thousand clients. Keyboard nav
+  // walks the visible rows; the foot of the list says when there are more.
   const visible = filtered.slice(0, 50);
 
   const closePicker = useCallback(() => {
@@ -109,6 +118,9 @@ export default function BorrowerPicker({
     }
     setIsOpen(true);
   };
+
+  // Someone else may have added a client since the page loaded.
+  useEffect(() => { if (isOpen && onOpenSearch) onOpenSearch(); }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { setHighlightIdx(0); }, [search, step]);
 
@@ -171,6 +183,8 @@ export default function BorrowerPicker({
   }, [step, pendingBorrower, scenarios, scenariosLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSelectBorrower = (borrower) => {
+    if (borrower.unfiled) { closePicker(); onImportArive(borrower.name); return; }
+    if (borrower.bookId) { closePicker(); if (onOpenOtherBook) onOpenOtherBook(borrower); return; }
     // Clicking a client opens their most-recent loan directly — no intermediate
     // scenario-picker step. (The client's other scenarios stay reachable from the
     // sidebar's Scenarios list / scenario switcher.)
@@ -305,15 +319,17 @@ export default function BorrowerPicker({
             <span style={{ width: 4, height: 4, borderRadius: '50%', background: accent, display: 'inline-block' }} />
             {searching ? 'SEARCH RESULTS' : 'SELECT CLIENT'}
             <span style={{ marginLeft: 'auto', fontWeight: 400 }}>
-              {filtered.length} result{filtered.length !== 1 ? 's' : ''}
+              {filtered.length.toLocaleString('en-US')} {searching ? 'result' : 'client'}{filtered.length !== 1 ? 's' : ''}
             </span>
           </div>
 
           {visible.map((b, i) => {
             const isHighlighted = i === highlightIdx;
             const isActive = activeBorrower?.id === b.id;
-            const statusColor = STATUS_COLORS[b.status] || textTer;
-            const statusLabel = STATUS_LABELS[b.status] || b.status || '';
+            // The sidebar's badge (the live Arive stage) when there is one.
+            const stage = b.unfiled || b.bookId ? null : STAGES[pipe.stageOf(b)];
+            const statusColor = b.unfiled || b.bookId ? accent : stage?.color || STATUS_COLORS[b.status] || textTer;
+            const statusLabel = b.unfiled ? 'Import' : b.bookId ? b.bookLabel : stage?.label || STATUS_LABELS[b.status] || b.status || '';
             return (
               <div
                 key={b.id}
@@ -334,7 +350,7 @@ export default function BorrowerPicker({
                   <div style={{
                     fontSize: 10.5, color: textTer, fontFamily: FONT,
                     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                  }}>{b.email || b.phone || 'No contact info'}</div>
+                  }}>{b.unfiled ? 'In Arive, no Blueprint yet' : b.email || b.phone || 'No contact info'}</div>
                 </div>
                 {statusLabel && (
                   <span style={{
@@ -348,7 +364,25 @@ export default function BorrowerPicker({
             );
           })}
 
-          {searching && filtered.length === 0 && (
+          {searching && filtered.length > visible.length && (
+            <div style={{ padding: '10px 12px', textAlign: 'center', fontSize: 11, color: textTer, fontFamily: FONT }}>
+              Showing the first {visible.length}. Keep typing to narrow it down.
+            </div>
+          )}
+
+          {searching && bookState === 'error' && (
+            <div style={{ padding: '10px 12px', textAlign: 'center', fontSize: 11, color: T.orange || textSec, fontFamily: FONT }}>
+              Some clients could not be loaded. Close this and open it again to retry.
+            </div>
+          )}
+
+          {searching && filtered.length === 0 && bookState === 'loading' && (
+            <div style={{ padding: '16px 12px', textAlign: 'center', fontSize: 12, color: textTer, fontFamily: FONT }}>
+              Looking through the whole book...
+            </div>
+          )}
+
+          {searching && filtered.length === 0 && bookState !== 'loading' && (
             <div style={{ padding: '16px 12px', textAlign: 'center', fontSize: 12, color: textTer, fontFamily: FONT }}>
               No clients matching "{search}"
               <div style={{ marginTop: 4, fontSize: 11 }}>

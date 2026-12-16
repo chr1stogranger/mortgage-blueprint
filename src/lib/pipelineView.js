@@ -3,6 +3,8 @@
  * Flyers list. No React, no network.
  */
 
+import { matchesClient } from "./clientSearch.js";
+
 export const PIPELINE_SORT_KEY = "bp_pipeline_sort";
 export const PIPELINE_SORTS = ["stage", "recent"];
 
@@ -70,7 +72,7 @@ export function matchClients(clients, query, shownIds = [], off = false) {
   const shown = new Set(shownIds.filter((x) => x != null).map(String));
   return clients
     .filter((c) => c && c.id != null && !shown.has(String(c.id)))
-    .filter((c) => String(c.name || "").toLowerCase().includes(q) || String(c.email || "").toLowerCase().includes(q))
+    .filter((c) => matchesClient(q, c))
     .slice(0, 20);
 }
 

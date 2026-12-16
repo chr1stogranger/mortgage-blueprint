@@ -40,6 +40,7 @@ import {
  computeTaxSavings, computeRentalTaxEffect, computePassiveLossAllowance, buildAmortization, firstYearInterest, computeProp19,
  VA_FUNDING_FEES, FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax, longTermGainFedTax, gainNIIT,
 } from "./lib/finance.js";
+import { mergeBook } from "./lib/clientSearch.js";
 import { bookHeader, bookKey, bookUrl, booksFrom, inOtherBook, loanOfficerOf, pickBook, pickedBook, settleBook } from "./lib/book.js";
 import BookSwitcher, { BookRows } from "./components/BookSwitcher.jsx";
 import SendWorksheetModal, { downloadWorksheetPdf, renderWorksheetBlob, BorrowerSendModal } from "./components/SendWorksheetModal.jsx";
@@ -141,7 +142,7 @@ import { armWorstCase, DEFAULT_ARM_CAPS } from "./lib/armWorstCase.js";
 import { cleanHunterKey, refiPrefillFromHandoff, canMarkOfferSent, estimateCurrentMi } from "./lib/refiHandoff.js";
 import { WorkspaceProvider, useWorkspace, WORKSPACE_MODES } from "./WorkspaceContext";
 import {
-  fetchBorrowers, fetchBorrowerById, findBorrowerInBook, fetchBooks, createBorrower, updateBorrower, deleteBorrower, findBorrowersByEmail,
+  fetchBorrowers, fetchBookClients, fetchBorrowerById, findBorrowerInBook, fetchBooks, createBorrower, updateBorrower, deleteBorrower, findBorrowersByEmail,
   fetchRecentScenarios,
   fetchScenarios as apiFetchScenarios, createScenario as apiCreateScenario,
   updateScenario as apiUpdateScenario, deleteScenarioAPI,
@@ -4318,6 +4319,36 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   return () => { cancelled = true; };
  }, [isCloud]);
 
+ // ── Everyone in the book, for every client search (Chris 2026-12-16) ──
+ // The list above is active clients only, so a lead (William Foster), a closed
+ // or an archived client could not be found by name. These are search rows, read
+ // in the background and again when the search opens; opening one reads the
+ // full record. Someone who works in two books finds the other book's clients
+ // too, marked with the book's name.
+ const [bookClients, setBookClients] = useState([]);
+ const [bookClientsState, setBookClientsState] = useState("loading");
+ const bookClientsAtRef = useRef(0);
+ const otherBooks = manyBooks ? books.filter((b) => !b.active) : [];
+ const otherBooksKey = otherBooks.map((b) => b.id).join(",");
+ const refreshBookClients = async (maxAge = 60000) => {
+  if (!isCloud || isBorrower || Date.now() - bookClientsAtRef.current < maxAge) return;
+  const at = Date.now();
+  bookClientsAtRef.current = at;
+  const answers = await Promise.allSettled([
+   fetchBookClients(),
+   ...otherBooks.map((b) => fetchBookClients(b.id).then((rows) => rows.map((c) => ({ ...c, bookId: b.id, bookLabel: b.label })))),
+  ]);
+  if (bookClientsAtRef.current !== at) return; // a newer read is on its way
+  const failed = answers.some((a) => a.status === "rejected");
+  if (failed) bookClientsAtRef.current = 0; // the next open tries again
+  if (!failed || answers[0].status === "fulfilled") setBookClients(answers.flatMap((a) => (a.status === "fulfilled" ? a.value : [])));
+  setBookClientsState(failed ? "error" : "ready");
+ };
+ useEffect(() => { refreshBookClients(0); }, [isCloud, isBorrower, otherBooksKey]); // eslint-disable-line react-hooks/exhaustive-deps
+ const searchableClients = React.useMemo(() => mergeBook(borrowerList, bookClients), [borrowerList, bookClients]);
+ // My Pipeline and Create New Client work in the open book only.
+ const thisBookClients = React.useMemo(() => searchableClients.filter((c) => !c.bookId), [searchableClients]);
+
  // ── Build calc_summary from the current state (called on save) ──
  // Shared builder (lib/calcSummary.js) so every save path writes the same shape.
  const buildCalcSummary = useCallback(() => buildCalcSummaryFromState({
@@ -4498,7 +4529,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // ── Open another book (lib/book.js) ── Edits in hand are saved first (notes
  // and the local copy go out on the pagehide flush), then the page reloads.
  const [bookBusy, setBookBusy] = useState("");
- const switchBook = async (b) => {
+ const switchBook = async (b, open = {}) => {
   if (!b?.id || b.active || bookBusy) return;
   setBookBusy(b.id);
   try {
@@ -4506,7 +4537,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const dirty = scenariosAreCloud && activeScenarioId && !pdfSwapRef.current && sync.shouldWrite(getState());
    await Promise.all([dirty ? flushActiveScenario() : null, new Promise(r => setTimeout(r, 700))]);
   } catch { /* the save already says when it fails */ }
-  if (pickBook(b.id, { byHand: true })) { window.location.replace(bookUrl()); return; }
+  if (pickBook(b.id, { byHand: true })) { window.location.replace(bookUrl({ client: open.client })); return; }
   setBookBusy("");
  };
  const restoreVersion = async (v) => {
@@ -4740,6 +4771,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    await deleteBorrower(id);
    // Local cleanup: drop from the list + recent shelf, clear the open file.
    setBorrowerList(prev => prev.filter(b => b.id !== id));
+   setBookClients(prev => prev.filter(b => b.id !== id));
    try { removeBlueprintEntry?.(id); } catch(e) {}
    // Don't let the refresh-restore reopen a deleted client.
    try { const saved = JSON.parse(localStorage.getItem(bookKey('bp_last_client')) || 'null'); if (String(saved?.borrowerId) === String(id)) localStorage.removeItem(bookKey('bp_last_client')); } catch { /* ignore */ }
@@ -5153,7 +5185,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const e = String(email || '').trim().toLowerCase();
   const n = String(name || '').trim().toLowerCase();
   try {
-   const found = e ? await fetchBorrowers({ email: e }) : (n ? await fetchBorrowers({ status: 'active' }) : []);
+   const found = e ? await fetchBorrowers({ email: e }) : (n ? await fetchBookClients() : []);
    const b0 = (Array.isArray(found) ? found : []).find(x => e ? String(x.email || '').toLowerCase() === e : String(x.name || '').trim().toLowerCase() === n);
    if (!b0) return false;
    const scens = await apiFetchScenarios(b0.id);
@@ -11954,7 +11986,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
         isPinned={isBlueprintPinned}
         T={T}
         borrowerProps={{
-         borrowers: borrowerList,
+         borrowers: searchableClients,
+         bookState: bookClientsState,
+         onOpenSearch: refreshBookClients,
+         onOpenOtherBook: (c) => switchBook(books.find((b) => b.id === c.bookId), { client: c.id }),
          activeBorrower,
          loading: borrowerLoading,
          scenarios: borrowerScenarios,
@@ -12649,7 +12684,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    onClose={() => setCreateClientOpen(false)}
    onCreate={handleCreateClient}
    initialName={createClientPrefill}
-   clients={borrowerList}
+   clients={thisBookClients}
    onOpenExisting={(b) => openClient({ borrowerId: b.id, borrowerName: b.name, status: b.status })}
    searchArive={searchAriveLoans}
    onImportArive={handleImportAriveLoan}
@@ -13002,7 +13037,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ MY PIPELINE (LO only — per-LO Ops/Arive loans, B5) ═══ */}
 {tab === "pipeline" && isCloud && !isBorrower && (
  <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: T.textTertiary, fontFamily: FONT, fontSize: 13 }}>Loading Pipeline...</div>}>
-  <LoPipelinePanel T={T} FONT={FONT} auth={auth} isDesktop={isDesktop} blueprintTouch={blueprintTouch} clients={borrowerList} onOpenFlyer={openFlyer} onOpenClient={(entry) => { setTab("overview"); openClient(entry); }}
+  <LoPipelinePanel T={T} FONT={FONT} auth={auth} isDesktop={isDesktop} blueprintTouch={blueprintTouch} clients={thisBookClients} onOpenFlyer={openFlyer} onOpenClient={(entry) => { setTab("overview"); openClient(entry); }}
    importCtx={{
     // row.guid (sysGUID) is the Arive detail key; older deployed Ops rows
     // lack it — row.id then degrades to a friendly in-modal error.

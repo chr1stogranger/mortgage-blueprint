@@ -7,6 +7,7 @@
 
 import { getSession } from './lib/supabaseClient';
 import { bookHeader } from './lib/book.js';
+import { nameKey } from './lib/clientSearch.js';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://ops.realstack.app';
 
@@ -60,6 +61,14 @@ export async function fetchBorrowers(filter = {}) {
   if (filter.status) params.set('status', filter.status);
   const qs = params.toString();
   return authFetch(`/api/borrowers${qs ? '?' + qs : ''}`);
+}
+
+// Everyone in the book, every status, as search rows (id, name, email, phone,
+// co-borrower email, status): the list above is active clients only, 500 at
+// most. `bookId` reads another book this person works in.
+export async function fetchBookClients(bookId = '') {
+  const data = await authFetch('/api/borrowers?fields=search', bookId ? { headers: { 'X-Tenant-Id': bookId } } : {});
+  return (Array.isArray(data) ? data : []).map(({ id, name, email, phone, coborrower_email, status }) => ({ id, name, email, phone, coborrower_email, status }));
 }
 
 export async function createBorrower(data) {
@@ -338,12 +347,6 @@ export async function fetchAriveUrlFor(borrower) {
 // Jane"), case, punctuation or a middle name. Two files for one person no
 // longer mean no link: the one furthest along wins (Ops sends live loans
 // first, then leads, each in stage order). '' when nothing matches.
-const nameKey = (raw) => {
-  let s = String(raw || '').trim().toLowerCase();
-  if (s.includes(',')) { const [last, ...rest] = s.split(',').map(x => x.trim()).filter(Boolean); s = `${rest.join(' ')} ${last || ''}`; }
-  const words = s.replace(/[^a-z\s-]/g, ' ').split(/\s+/).filter(Boolean);
-  return words.length > 1 ? `${words[0]} ${words[words.length - 1]}` : (words[0] || '');
-};
 export function pickAriveUrl(res, borrower) {
   return pipelineRowFor(res, borrower, (r) => r?.ariveUrl)?.ariveUrl || '';
 }

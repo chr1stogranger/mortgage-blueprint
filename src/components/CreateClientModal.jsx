@@ -27,6 +27,7 @@ import { FONT, MONO } from "../lib/fonts.js";
 import React, { useState, useEffect, useId, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import Icon from "../Icon";
+import { matchesWords } from "../lib/clientSearch.js";
 
 const low = (s) => String(s || "").trim().toLowerCase();
 const fmtMoney = (v) => (v > 0 ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(v) : "");
@@ -37,7 +38,7 @@ const MAX_ROWS = 6;
 // rows. ops: [{ name, email, detail, kind }].
 export function mergeClientMatches(q, clients = [], arive = [], ops = []) {
   if (!q || q.length < 2) return [];
-  const hit = (...parts) => parts.some((p) => low(p).includes(q));
+  const hit = (...parts) => matchesWords(q, ...parts);
   const seen = new Set();
   const out = [];
   const push = (row) => {

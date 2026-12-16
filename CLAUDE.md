@@ -242,6 +242,16 @@
   header and on the highlighted Recent row. Closing the open client is the
   "Close <name>" row at the top of the search dropdown.
 
+- **The search finds everyone in the book (Chris 2026-12-16).** William Foster,
+  saved as a lead, was on My Pipeline and not in the search: it looked through
+  `borrowerList`, which is active clients only (500 at most). Every client
+  search reads `searchableClients` / `thisBookClients` (that list plus Ops'
+  `borrowers?fields=search`: every status, search fields only) through one
+  rule, `src/lib/clientSearch.js`: every word typed, in any order, in the
+  name, emails or phone. Arive files with no Blueprint are listed with Import;
+  the other book's clients show for someone who works in two. Never search
+  `borrowerList` directly.
+
 ## Side Notes panel (2026-12-01)
 - The old spreadsheet's "Side Notes" column: a docked right panel
   (`src/components/SideNotesPanel.jsx`) with reference cards: Property tax

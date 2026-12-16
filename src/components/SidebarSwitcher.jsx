@@ -128,7 +128,7 @@ export default function SidebarSwitcher({
     <div style={{ paddingTop: 2 }}>
       {/* Find / add client */}
       <div style={{ padding: '0 12px 8px' }}>
-        <BorrowerPicker {...borrowerProps} T={T} />
+        <BorrowerPicker {...borrowerProps} pipeline={pipeline} T={T} />
       </div>
 
       {pinned.length > 0 && (

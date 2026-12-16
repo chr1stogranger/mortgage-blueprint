@@ -35,6 +35,7 @@ import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
 import { fetchMyPipeline, fetchMyFlyers } from "../api.js";
 import { clientStage, STAGES } from "../lib/clientStage.js";
+import { matchesWords } from "../lib/clientSearch.js";
 import { readPipelineSort, writePipelineSort, splitByRecent, flyerKind, filterFlyers, flyerLeadsLabel, flyerScansLabel, matchClients, JOURNEY, journeyStep, daysUntil, runwayItems, runwayLanes, runwaySpan, runwayTicks, readRunwayRange, writeRunwayRange, RUNWAY_MAX } from "../lib/pipelineView.js";
 import { useWidth } from "../lib/useWidth.js";
 import { CountUp, useShown } from "./Motion.jsx";
@@ -200,7 +201,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   const PILL_STAGE = { live: "live", pre: "pre_approved", leads: "lead", funded: "funded" };
 
   const q = query.trim().toLowerCase();
-  const matches = (l) => !q || String(l.borrower || "").toLowerCase().includes(q);
+  const matches = (l) => !q || matchesWords(q, l.borrower);
   // The Flyers pill only exists while the book has flyers; fall back to All.
   // A pill that has gone away (no flyers, no recently funded) falls back to All.
   const view = (filter === "flyers" && flyers.length === 0) || (filter === "funded" && fundedCount === 0) ? "all" : filter;
