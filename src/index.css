@@ -1496,7 +1496,9 @@ html[data-bp-still] .bp-pl-plate.fresh::after { display: none; }
 [data-tight] .bp-sn-label { display: none; }
 
 /* Cents in small type, lifted off the line (Chris 2026-12-15). components/Pennies.jsx sets the same inline; this covers the HTML copies (PaymentShow). */
-.bp-cents { font-size: .6em; font-weight: 600; letter-spacing: 0; vertical-align: text-top; line-height: 1; }
+/* Cents: tops flush with the dollars' tops at any sizes (Pennies.jsx, DIGIT_H). */
+.bp-cents { vertical-align: .739em; line-height: 0; white-space: nowrap; }
+.bp-cents-i { font-size: .6em; font-weight: 600; letter-spacing: 0; vertical-align: -.739em; line-height: 0; }
 
 /* ── Rate shortlist (Chris 2026-12-15; components/RateShortlist.jsx) ─────────
    The starred rates and one slider. The slider's track is the answer: a
@@ -1658,7 +1660,7 @@ span.bp-rl-star { cursor: default; }
 @media (prefers-reduced-motion: reduce) { .bp-rs-seg, .bp-rs-seg::before, .bp-rs-card, .bp-rs-plate, .bp-rl-star { transition: none; } .bp-rs.fresh .bp-rs-card.best .bp-rs-plate::after { display: none; } }
 html[data-bp-still] .bp-rs.fresh .bp-rs-card.best .bp-rs-plate::after { display: none; }
 /* Settings → Appearance → Cents style: Standard puts the cents back full size on the line (Chris 2026-12-15). */
-html[data-cents="standard"] .bp-cents { font-size: inherit !important; font-weight: inherit !important; vertical-align: baseline !important; }
+html[data-cents="standard"] .bp-cents, html[data-cents="standard"] .bp-cents-i { font-size: inherit !important; font-weight: inherit !important; vertical-align: baseline !important; }
 
 
 /* ── Locked rate (components/LockedRateCard.jsx, Chris 2026-12-15) ── */
