@@ -527,6 +527,12 @@
   estimate, not a rate lock". Never hide an adjustment inside the rate.
   Only signed-in loan officers set it (`canAdjustRate`), never on a flyer.
 
+## Rate & Points: the shortlist, then the matrix (Chris 2026-12-15)
+- **A client sees the shortlist, never the matrix** (`components/RateShortlist.jsx`, "Your rate options"): the starred rates side by side and one slider, how long will you keep this loan. The slider's track is colored by whichever rate costs least at each point, and that rate's card wears the glass. The PDF page is the same shortlist with a by-year table. The loan officer gets it on top ("Best-value rates") and the matrix under it. The lender's comp is on neither.
+- **Stars are automatic until tapped** (`src/lib/rateShortlist.js`, pinned in its test to Chris's own three picks): a step from the rate above that breaks even inside 36 months is worth taking, and the last one in a run is starred. `rateLadder.stars` holds only the loan officer's own changes. A rate to skip can't be starred.
+- **Best value and cheapest are two questions.** Which costs least depends only on the hold, after tax. A starred rate may never be the cheapest (par often isn't): its card says "Middle ground", never an invented window. The loan officer is told when an unstarred rate would cost less.
+- **No divider bars in the matrix** (above par / below par: tried twice, "redundant and clunky"). Par is a tag and two blue lines, on a Highlight par switch. Key figures show by default; the tax and return columns are behind Columns. A phone gets stacked rows.
+
 ## Non-QM loan type: today's rate plus 0.75% (Chris 2026-12-09)
 - A loan type after USDA, for the non-QM loan that still qualifies on income
   (bank statement and the like). DSCR and Asset Qualifier keep their own

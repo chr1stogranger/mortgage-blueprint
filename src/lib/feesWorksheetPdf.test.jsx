@@ -74,8 +74,10 @@ describe("FeesWorksheetDoc + RateLadderPage", () => {
       baseIdx: 0, holdYears: 5, taxMode: "auto", asOf: "2026-09-11", ltvBand: "70.01–75%",
     };
     const snap = ladderPdfData(buildLadderView({ calc, term: 30, isRefi: false, rateLadder }));
-    expect(snap.spot.rate).toBe(6.5);
-    expect(snap.rows.find(r => r.rate === 6.75).dominated).toBe(true);
+    // The client page is the shortlist: no matrix rows, and never a rate to skip.
+    expect(snap.rows).toBeUndefined();
+    expect(snap.options.length).toBeGreaterThan(0);
+    expect(snap.options.some(o => o.rate === 6.75)).toBe(false);
     const buf = await renderToBuffer(<FeesWorksheetDoc {...baseProps} calc={calc} rateLadder={snap} />);
     expect(buf.length).toBeGreaterThan(20000);
     expect(buf.subarray(0, 5).toString()).toBe("%PDF-");

@@ -1,12 +1,13 @@
 // src/lib/rateLadder.js
 //
 // One view-model for the Rate & Points Breakeven ladder, shared by the
-// Overview section (content/RateLadderContent.jsx), the Share tab card
-// (components/RateLadderSummary.jsx) and the PDF page (lib/RateLadderPdf.jsx)
+// Overview section (content/RateLadderContent.jsx), the client's shortlist
+// (components/RateShortlist.jsx) and the PDF page (lib/RateLadderPdf.jsx)
 // — so every surface prints the same numbers from the same tax basis.
 // Pure: no React, no DOM. Math lives in finance.js.
 
 import { computeRateLadder } from "./finance.js";
+import { buildShortlist } from "./rateShortlist.js";
 
 export const DEFAULT_RATE_LADDER = Object.freeze({
   rungs: [], baseIdx: 0, holdYears: 5, taxMode: "auto", taxManualPct: 0, asOf: "", ltvBand: "", estimated: false,
@@ -90,7 +91,8 @@ export function buildLadderView({ calc, term, isRefi, rateLadder }) {
   const spot = ladder.spot;
   const creditPick = ladder.creditPick || null;
   const nextLower = spot ? ladder.rows.find(r => !r.dominated && r.rate < spot.rate) : null;
-  return { L, loan, tax, holdYears, ladder, ltvNow, ltvDrift, spot, creditPick, nextLower, isRefi: !!isRefi };
+  const short = buildShortlist({ ladder, loan, termYears: term || 30, tax, holdYears, isRefi, stars: L.stars });
+  return { L, short, loan, tax, holdYears, ladder, ltvNow, ltvDrift, spot, creditPick, nextLower, isRefi: !!isRefi };
 }
 
 /**
@@ -98,19 +100,11 @@ export function buildLadderView({ calc, term, isRefi, rateLadder }) {
  * React.createElement + structured cloning; no functions, no Dates).
  */
 export function ladderPdfData(view) {
-  if (!view || !view.ladder.rows.length) return null;
-  const { L, tax, holdYears, ladder, ltvNow, ltvDrift, spot, nextLower, isRefi } = view;
-  const strip = (r) => r ? {
-    rate: r.rate, pts: r.pts, pi: r.pi, isBase: !!r.isBase, dominated: !!r.dominated, dominatedBy: r.dominatedBy ?? null,
-    delta: r.delta, netDelta: r.netDelta, cost: r.cost, postTaxCost: r.postTaxCost, writeOffLost: r.writeOffLost, writeOffMonthly: r.writeOffMonthly, netCost: r.netCost,
-    breakeven: r.breakeven, cumAtHold: r.cumAtHold, equityAtHold: r.equityAtHold,
-    band: r.band ? { key: r.band.key, label: r.band.label } : null,
-    stepBreakeven: r.step ? r.step.breakeven : null,
-  } : null;
-  return {
-    holdYears, taxLabel: tax.label, taxNote: tax.note, taxRate: tax.taxRate,
+  const { L, short, tax, holdYears, loan, ltvNow, ltvDrift, isRefi } = view || {};
+  if (!short || !short.options.length) return null;
+  return JSON.parse(JSON.stringify({
+    holdYears, loan, taxLabel: tax.label, taxNote: tax.note, taxRate: tax.taxRate,
     asOf: L.asOf || "", ltvBand: L.ltvBand || "", ltvNow, ltvDrift, estimated: !!L.estimated, isRefi,
-    base: strip(ladder.base), spot: strip(spot), nextLower: strip(nextLower),
-    rows: ladder.rows.map(strip),
-  };
+    options: short.options, windows: short.windows, maxMonths: short.maxMonths, years: short.years,
+  }));
 }
