@@ -1020,6 +1020,23 @@ export default function SetupContent(props) {
      />
     </div>
     )}
+    {/* CalHFA down payment assistance: California purchases (Chris
+        2026-12-16). Under the first-home row: a first-time buyer is who it
+        is for. */}
+    {!isRefi && props.setDpaOn && props.dpaOffered && (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", borderTop: `1px solid ${T.separator}`, transition: "background 0.2s" }}>
+     <div>
+      <div style={{ fontSize: 12, fontWeight: 600, color: T.text }}>Down payment help (CalHFA)?</div>
+      <div style={{ fontSize: 10, color: firstTimeBuyer === true && !props.dpaOn ? T.blue : T.textTertiary, marginTop: 1 }}>{firstTimeBuyer === true && !props.dpaOn ? "First-time buyer in California: MyHome, ZIP and MyAccess may fit" : "Adds MyHome, ZIP and MyAccess, with CalHFA's rates of the day"}</div>
+     </div>
+     <YesNoSeg
+      T={T}
+      value={!!props.dpaOn}
+      onYes={() => { props.setDpaOn(true); }}
+      onNo={() => { props.setDpaOn(false); }}
+     />
+    </div>
+    )}
     {/* Own Properties */}
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", borderTop: `1px solid ${T.separator}`, transition: "background 0.2s" }}>
      <div>

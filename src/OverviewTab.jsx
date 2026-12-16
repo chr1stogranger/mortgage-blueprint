@@ -120,7 +120,7 @@ function OverviewTabInner(props) {
     ownsProperties, setOwnsProperties,
     showProp19, prop19,
     showRateLadder, vaResidualOn, vaEligOn,
-    downOptOn, renderDownOptSection,
+    downOptOn, renderDownOptSection, dpaOn, renderDpaSection,
     salesPrice, creditScore, refiCurrentBalance, isTabFieldsComplete,
     blueprintLoaded, activeScenarioId, shareLabel,
   } = props;
@@ -481,6 +481,18 @@ function OverviewTabInner(props) {
           <CostsContent {...props} />
         </CollapsibleSection>
       </>}
+
+      {/* Down Payment Assistance (Chris 2026-12-16): CalHFA on a California
+          purchase, turned on from Add to this Blueprint. After Costs: the
+          help is a credit toward closing. */}
+      {dpaOn && !isRefi && !flipLoan && vis("costs") && renderDpaSection && (
+        <>
+          <SectionDivider T={T} />
+          <CollapsibleSection compact={!isDesktop} title="Down Payment Assistance" T={T} id="overview-dpa" heroStyle={true} subtitle={isDesktop ? "CalHFA's MyHome, ZIP and MyAccess" : null}>
+            {renderDpaSection()}
+          </CollapsibleSection>
+        </>
+      )}
 
       {/* ═══════════════════════════════════════
           RATE & POINTS BREAKEVEN (module, 2026-09-11)

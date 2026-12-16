@@ -48,7 +48,7 @@ export const REALTOR_HIDDEN_SECTIONS = new Set([
   "overview-setup", "overview-qualification", "overview-modules",
   "overview-assets", "overview-credit", "overview-debts", "overview-reo",
   "overview-income", "overview-varesidual", "overview-vaelig", "overview-dti",
-  "overview-afford", "overview-tax", "overview-downopt",
+  "overview-afford", "overview-tax", "overview-downopt", "overview-dpa",
   "overview-seller", "overview-prop19",
 ]);
 
