@@ -1438,6 +1438,11 @@
   `src/lib/feeDefaults.js`, on `calc.feeLoanBasis` (the new loan on a refi).
 - In a default sheet the percent is `pcts[key]`. Discount Points is a
   built-in row there; a hand-added "Discount Points" fee reads as that row.
+- **Every new scenario starts on the loan officer's sheet (2026-12-15):**
+  "New scenario" through `applyFeeSheet`, a new client's first scenario and
+  an Arive import through `sheetState` (same file), laid over the blank state
+  before any prefill. The origination fee is an APR finance charge, like
+  points (`aprFinanceCharges`, and Compare's estimate).
 - `originatorComp` was never saved with the scenario before this date. A new
   fee field goes in `liveState`, `loadState`, the autosave deps and the calc
   deps, or it is lost on reload.

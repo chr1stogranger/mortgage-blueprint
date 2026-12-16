@@ -131,6 +131,27 @@ export function normalizeSheet(type, raw) {
   return { savedAt: raw.savedAt || null, fees, pcts, customFees, hiddenFees };
 }
 
+/**
+ * A sheet as scenario state, for a scenario that is built before it is
+ * loaded (a new client's first scenario, an Arive import). The same result
+ * as applyFeeSheet in MortgageBlueprint.jsx: a null fee (refinance title /
+ * escrow) is left out so the tiered schedule fills it.
+ */
+export function sheetState(type, raw, idBase = Date.now()) {
+  const sheet = normalizeSheet(type, raw);
+  const out = {};
+  Object.entries(sheet.fees).forEach(([k, v]) => { if (typeof v === "number") out[k] = v; });
+  const op = sheet.pcts.originatorComp;
+  out.originatorPct = op ?? null;
+  if (op != null) out.originatorComp = 0;
+  const dp = sheet.pcts.discountAmt;
+  if (dp != null) { out.discountPts = dp; out.discountAmt = null; }
+  else { out.discountPts = 0; out.discountAmt = sheet.fees.discountAmt ?? 0; }
+  out.customFees = sheet.customFees.map((f, i) => ({ ...f, id: idBase + i }));
+  out.hiddenFees = sheet.hiddenFees;
+  return out;
+}
+
 /** Parse what is in storage into { purchase, refi } (each a raw sheet or null). */
 export function parseFeeDefaults(json) {
   let d = null;

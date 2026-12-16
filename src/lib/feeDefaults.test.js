@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
+import { sheetState,
   FEE_META, feeMetaFor, feeSectionsFor, standardSheet, normalizeSheet, parseFeeDefaults,
   readFeeDefaults, writeFeeDefaults, sheetTotal, feesMatchSheet, sheetFromScenario, FEE_DEFAULTS_KEY,
   sheetPctTotal, feeOnLoan, canonFeeDefaults, reconcileFeeDefaults, readSyncMarker, writeSyncMarker, fetchAccountFeeDefaults, pushAccountFeeDefaults,
@@ -213,5 +213,30 @@ describe("percent fees", () => {
     expect(feeOnLoan(0.875, 0, 817450)).toBe(7152.69);
     expect(feeOnLoan(null, 995, 800000)).toBe(995);
     expect(feeOnLoan(0, 995, 800000)).toBe(0);
+  });
+});
+
+describe("sheetState: a sheet as a new scenario's state", () => {
+  it("the standard purchase sheet: origination in dollars, 0% points", () => {
+    const st = sheetState("purchase", null, 100);
+    expect(st.originatorPct).toBe(null);
+    expect(st.discountPts).toBe(0);
+    expect(st.discountAmt).toBe(null);
+    expect(st.customFees).toEqual([]);
+  });
+  it("percent fees become the scenario's percents", () => {
+    const st = sheetState("purchase", { fees: { processingFee: 995 }, pcts: { originatorComp: 1, discountAmt: 0.5 }, customFees: [{ section: "B", label: "HOA cert", amount: 150 }] }, 100);
+    expect(st.processingFee).toBe(995);
+    expect(st.originatorPct).toBe(1);
+    expect(st.originatorComp).toBe(0);
+    expect(st.discountPts).toBe(0.5);
+    expect(st.discountAmt).toBe(null);
+    expect(st.customFees).toEqual([{ id: 100, section: "B", label: "HOA cert", amount: 150 }]);
+  });
+  it("dollar points stay dollars, and a refinance leaves tiered title to the schedule", () => {
+    const st = sheetState("refi", { fees: { discountAmt: 2500 }, pcts: { discountAmt: null } }, 1);
+    expect(st.discountAmt).toBe(2500);
+    expect(st.discountPts).toBe(0);
+    expect("titleInsurance" in st).toBe(false);
   });
 });

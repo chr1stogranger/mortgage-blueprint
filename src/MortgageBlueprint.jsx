@@ -183,7 +183,7 @@ import { getCountyAmi, AMI_YEAR } from "./data/countyAmi.js";
 import { createPortal } from "react-dom";
 import { DOCK_Z, DOCK_LAYER_ID } from "./lib/layers.js";
 import { lookupTitleEscrow } from "./data/titleEscrowFees.js";
-import { FEE_KEYS, PCT_KEYS, feeOnLoan, readFeeDefaults, writeFeeDefaults, normalizeSheet, feesMatchSheet, sheetFromScenario, readSyncMarker, writeSyncMarker, reconcileFeeDefaults, fetchAccountFeeDefaults, pushAccountFeeDefaults } from "./lib/feeDefaults.js";
+import { FEE_KEYS, PCT_KEYS, feeOnLoan, sheetState, readFeeDefaults, writeFeeDefaults, normalizeSheet, feesMatchSheet, sheetFromScenario, readSyncMarker, writeSyncMarker, reconcileFeeDefaults, fetchAccountFeeDefaults, pushAccountFeeDefaults } from "./lib/feeDefaults.js";
 import FeeDefaultsEditor from "./components/FeeDefaultsEditor.jsx";
 import { syncNativeStatusBar } from "./lib/nativeStatusBar.js";
 import useEscape from "./hooks/useEscape.js";
@@ -4627,7 +4627,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     // skipped loadState entirely, so the previous client's numbers stayed on
     // screen and the autosave cloned them into the new file (Christo
     // 2026-08-25: new client opened with Mathias Masem's whole blueprint).
-    const freshState = { ...blankStateRef.current, ...prefillState };
+    // The loan officer's own fee sheet, as "New scenario" gets (Chris
+    // 2026-12-15: a new client's first scenario started on the standard fees).
+    const sheetType = prefillState.isRefi === true ? "refi" : "purchase";
+    const freshState = { ...blankStateRef.current, ...sheetState(sheetType, feeDefaults[sheetType]), ...prefillState };
     // No prefilled rate → leave the key off so the rate lock stays open and
     // live rates can populate the new file (same rule loadState applies).
     if (prefillState.rate === undefined) delete freshState.rate;
@@ -4828,7 +4831,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // back as a default, not as the last client's value. This object is both what
   // loadState receives and what gets persisted as state_data, so reopening the
   // imported scenario later behaves like any other saved one.
-  const prefill = { ...blankStateRef.current, ...(asRefi ? toRefiPrefill(basePrefill, payload.loan || {}) : basePrefill), ...(extraState || {}) };
+  const sheetType = asRefi ? "refi" : "purchase";
+  const prefill = { ...blankStateRef.current, ...sheetState(sheetType, feeDefaults[sheetType]), ...(asRefi ? toRefiPrefill(basePrefill, payload.loan || {}) : basePrefill), ...(extraState || {}) };
 
   // 1. Client record (POST dedupes by email and returns the existing row).
   //    Lead-stage Arive files (Application / Qualification / Pre-Approved)
@@ -6143,7 +6147,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    rent, loanPurpose: qLP, propType: qPropType, units: UNIT_COUNT[qPropType] || 1,
    // Estimated APR on the same finance-charge basis as the live engine
    // (lender fees + points + financed upfront MI), for the screenshot disclosure.
-   apr: calcAPR(loan, s.rate || 6.5, s.term || 30, ["underwritingFee", "adminFee", "lenderWireFee", "processingFee"].reduce((a, k) => a + (Number(s[k] ?? { underwritingFee, adminFee, lenderWireFee, processingFee }[k]) || 0), 0) + feeOnLoan(s.discountAmt == null ? s.discountPts || 0 : null, s.discountAmt, loan) + fhaUp + vaFF),
+   apr: calcAPR(loan, s.rate || 6.5, s.term || 30, ["underwritingFee", "adminFee", "lenderWireFee", "processingFee"].reduce((a, k) => a + (Number(s[k] ?? { underwritingFee, adminFee, lenderWireFee, processingFee }[k]) || 0), 0) + feeOnLoan(s.discountAmt == null ? s.discountPts || 0 : null, s.discountAmt, loan) + feeOnLoan(s.originatorPct ?? null, Number(s.originatorComp) || 0, loan) + fhaUp + vaFF),
    costSeries: borrowCostSeries({ loan, rate: s.rate || 6.5, termYears: s.term || 30, miMonthly: mi, miMode, value: sp, closingCosts }) };
  };
  // Load all scenarios for compare view
@@ -9253,7 +9257,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // ── APR Calculation ──
   // APR includes all finance charges: origination, discount points, MI upfront, prepaid interest
   // Excluded per TILA: appraisal, title, escrow, recording, credit report, flood cert
-  const aprFinanceCharges = (pointsCost || 0) + (fhaUp || 0) + (vaFundingFee || 0) + (usdaFee || 0) + (underwritingFee || 0) + (adminFee || 0) + (lenderWireFee || 0) + (processingFee || 0);
+  const aprFinanceCharges = (pointsCost || 0) + (originatorFee || 0) + (fhaUp || 0) + (vaFundingFee || 0) + (usdaFee || 0) + (underwritingFee || 0) + (adminFee || 0) + (lenderWireFee || 0) + (processingFee || 0);
   // A business-purpose flip loan has no amortizing APR to show: it reads the note rate.
   const apr = flipOn || aioOn ? rate : calcAPR(loan, rate, term, aprFinanceCharges);
   // No toggle (retired 2026-09-23): any positive amount is an extra payment.
@@ -12271,7 +12275,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        try { const r = await fetchBorrowerPrefill(borrower.id); if (r?.prefill) prefillState = r.prefill; } catch {}
        // Blank slate + prefill, same as the main picker's implementation above
        // — a new blueprint must never inherit the open scenario's numbers.
-       const freshState = { ...blankStateRef.current, ...prefillState };
+       // The loan officer's own fee sheet, as "New scenario" gets (Chris
+       // 2026-12-15: a new client's first scenario started on the standard fees).
+       const sheetType = prefillState.isRefi === true ? "refi" : "purchase";
+       const freshState = { ...blankStateRef.current, ...sheetState(sheetType, feeDefaults[sheetType]), ...prefillState };
        if (prefillState.rate === undefined) delete freshState.rate;
        const newScenario = await apiCreateScenario({ borrower_id: borrower.id, name: 'Scenario 1', type: 'purchase', state_data: freshState, calc_summary: {} });
        const s = Array.isArray(newScenario) ? newScenario[0] : newScenario;
