@@ -25,7 +25,7 @@ export const StarIcon = ({ on, size = 16 }) => (
 
 const kindOf = (o) => Math.abs(o.points) < 100 ? "No points" : o.points < 0 ? "Lender credit" : "Pay points";
 
-export default function RateShortlist({ T, short, holdYears, onHold, onUse, onUnstar, onStar, onAuto, client, taxOn, asOf, estimated, currentRate }) {
+export default function RateShortlist({ T, short, holdYears, onHold, onUse, onUnstar, onStar, onAuto, client, taxOn, asOf, estimated, currentRate, locked = "" }) {
   const [wRef, w] = useWidth();
   const [sRef, shown, fresh] = useShown("rate-shortlist", 0.25);
   const { options, best, windows, maxMonths, cheaperOff } = short;
@@ -104,7 +104,7 @@ export default function RateShortlist({ T, short, holdYears, onHold, onUse, onUn
               <button type="button" onClick={() => onStar(cheaperOff.rate)}><StarIcon size={14} /> Star it</button></div>
           )}
           <div className="bp-rs-foot">
-            {client ? "" : "Your client sees this shortlist, not the matrix. "}Cost over time is cash at closing plus the monthly principal and interest{taxOn ? ", after estimated tax savings" : ""}. It leaves out the loan balance, which a lower rate pays down faster.{estimated ? " Pricing is an estimate." : ""}{asOf ? ` Pricing as of ${dayText(asOf)}.` : ""} Not a rate lock{taxOn ? ". Check tax questions with your CPA" : ""}.
+            {client ? "" : "Your client sees this shortlist, not the matrix. "}Cost over time is cash at closing plus the monthly principal and interest{taxOn ? ", after estimated tax savings" : ""}. It leaves out the loan balance, which a lower rate pays down faster.{estimated ? " Pricing is an estimate." : ""}{asOf ? ` Pricing as of ${dayText(asOf)}.` : ""} {locked ? `${locked} is the rate locked with the lender` : "Not a rate lock"}{taxOn ? ". Check tax questions with your CPA" : ""}.
           </div>
         </div>
       </div>

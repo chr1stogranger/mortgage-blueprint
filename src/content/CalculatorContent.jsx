@@ -31,6 +31,7 @@ import { repayPillar, HELOC_RULES } from "../lib/nonQm.js";
 import { FLIP, isFlip } from "../lib/flip.js";
 import { isAio, AIO_RULES } from "../lib/aio.js";
 import PaymentShow from "../components/PaymentShow.jsx";
+import LockedRateCard, { LockElsewhere, RateLockForm } from "../components/LockedRateCard.jsx";
 import { Roll } from "../components/Motion.jsx";
 import { playRateFx, RATE_FX_FLIGHT } from "../lib/rateFx.js";
 import { amortPayment } from "../lib/payoffSim.js";
@@ -334,7 +335,7 @@ export default function CalculatorContent(props) {
   StopLight, handlePillarClick,
   allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck,
   PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon,
-  GuidedNextButton, ClusterContinue,
+  GuidedNextButton, ClusterContinue, rateLockApi = null,
 } = props;
   // The ARM "as of" view (Current period / next adjustment …) reprices the
   // current loan; this card shows the rate of the view, not the typed one.
@@ -984,6 +985,16 @@ export default function CalculatorContent(props) {
     </div>
    );
   };
+  // Locked (Chris 2026-12-15): components/LockedRateCard.jsx takes the card
+  // over while the loan is still the one that was locked. A different loan
+  // type or term gets the ordinary card under a note.
+  const lockOn = !!(rateLockApi && rateLockApi.lock) && !isAio(loanType) && !helocAlone;
+  const lockedCard = lockOn && rateLockApi.status.fits;
+  const [lockFormOpen, setLockFormOpen] = useState(false);
+  const lockLink = rateLockApi && rateLockApi.canLock && !lockOn && rate > 0 && !lockFormOpen
+   ? <button type="button" onClick={() => setLockFormOpen(true)} style={{ ...linkBtn, whiteSpace: "nowrap" }}>Lock this rate</button> : null;
+  const lockForm = lockFormOpen && rateLockApi && rateLockApi.canLock && !lockOn
+   ? <RateLockForm T={T} rate={Number(rate)} api={rateLockApi} onDone={() => setLockFormOpen(false)} /> : null;
   const rateTwoPanel = () => {
    // The tiles keep their own height. With the rate row above them the card
    // is already as tall as the payment card needs, and stretching them to a
@@ -1037,9 +1048,9 @@ export default function CalculatorContent(props) {
         </div>
         {showApr && <div style={{ gridColumn: 2, gridRow: 1, display: "flex", alignItems: "center", minHeight: 18, fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary }}>APR<InfoTip text={`APR (${calc.apr.toFixed(3)}%) reflects the true cost of borrowing including fees. Finance charges: ${fmt(calc.aprFinanceCharges)} (origination ${fmt(underwritingFee + processingFee)}, points ${fmt(calc.pointsCost)}${calc.fhaUp > 0 ? ", UFMIP " + fmt(calc.fhaUp) : ""}${calc.vaFundingFee > 0 ? ", VA FF " + fmt(calc.vaFundingFee) : ""}).`} /></div>}
         {showApr && <div aria-label="APR, calculated" style={{ gridColumn: 2, gridRow: 2, fontSize: 19, fontWeight: 600, color: T.text, fontFamily: FONT, lineHeight: 1.2, whiteSpace: "nowrap" }}>{calc.apr.toFixed(3)}%</div>}
-        {foot && <div style={rowTight
+        {(foot || lockLink) && <div style={rowTight
          ? { gridColumn: "1 / -1", gridRow: 3, display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", gap: "2px 10px", fontSize: 11.5, lineHeight: 1.35, color: T.textTertiary, fontFamily: FONT, minWidth: 0 }
-         : { gridColumn: showApr ? 3 : 2, gridRow: 2, display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "baseline", gap: "2px 12px", textAlign: "right", fontSize: 11.5, lineHeight: 1.35, color: T.textTertiary, fontFamily: FONT, minWidth: 0 }}>{foot}</div>}
+         : { gridColumn: showApr ? 3 : 2, gridRow: 2, display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "baseline", gap: "2px 12px", textAlign: "right", fontSize: 11.5, lineHeight: 1.35, color: T.textTertiary, fontFamily: FONT, minWidth: 0 }}>{foot}{lockLink}</div>}
        </div>
        {adjOn && (
         <div aria-label="How your rate is set" style={{ marginTop: 8 }}>
@@ -2726,7 +2737,8 @@ export default function CalculatorContent(props) {
        card, so it flexes to meet the payment card's bottom edge (Christo
        2026-10-12) and centers its row in the extra height. */}
    <Card style={isDesktop ? (loanStructureInQuickStart ? { marginBottom: 0, flex: 1, ...(rateRow && !isAio(loanType) ? { display: "flex", flexDirection: "column" } : {}) } : { marginBottom: 12 }) : { marginBottom: 8, padding: "10px 14px" }}>
-    {isAio(loanType) ? aioRatePanel() : rateRow ? rateTwoPanel() : (<>
+    {lockOn && !lockedCard && <LockElsewhere T={T} api={rateLockApi} Note={Note} />}
+    {lockedCard ? <LockedRateCard T={T} api={rateLockApi} fmt={fmt} Note={Note} /> : isAio(loanType) ? aioRatePanel() : rateRow ? rateTwoPanel() : (<>
     <div style={{ display: "flex", gap: 12, alignItems: isDesktop ? "flex-start" : "flex-end", marginBottom: isDesktop ? 0 : 6 }}>
      <div style={{ flex: 1 }}>
       <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
@@ -2785,7 +2797,9 @@ export default function CalculatorContent(props) {
     {adjPanel()}
     {liveRates && rateTiles()}
     </>)}
+    {lockLink && <div style={{ marginTop: 10, minHeight: 30, display: "flex", alignItems: "center" }}>{lockLink}</div>}
     </>)}
+    {!lockedCard && lockForm}
    </Card>
 
    {/* Loan structure moved into Quick Start on the Overview (Christo

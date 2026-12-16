@@ -23,7 +23,7 @@ const LABELS = {
   unitRents: "Unit rents", sideNotes: "Side notes", creditReport: "Credit report",
   discountPts: "Discount points %", discountAmt: "Discount points amount", originatorComp: "Origination fee", originatorPct: "Origination fee %",
   buydownType: "Buydown", buydownPaidBy: "Buydown paid by", nonQm: "Non-QM details",
-  vaResidual: "VA residual income", vaElig: "VA entitlement", maxDtiOverrides: "Max DTI", rateLadder: "Rate options",
+  vaResidual: "VA residual income", vaElig: "VA entitlement", maxDtiOverrides: "Max DTI", rateLadder: "Rate options", rateLock: "Rate lock", lenderCredit: "Lender credit",
   sellPrice: "Sale price", sellPayoff: "Sale payoff",
   insEffectiveDate: "Insurance start date", taxBaseRateOverride: "Tax rate",
 };

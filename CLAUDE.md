@@ -533,6 +533,14 @@
 - **Best value and cheapest are two questions.** Which costs least depends only on the hold, after tax. A starred rate may never be the cheapest (par often isn't): its card says "Middle ground", never an invented window. The loan officer is told when an unstarred rate would cost less.
 - **No divider bars in the matrix** (above par / below par: tried twice, "redundant and clunky"). Par is a tag and two blue lines, on a Highlight par switch. Key figures show by default; the tax and return columns are behind Columns. A phone gets stacked rows.
 
+## Locked rate: the Rate card in contract (Chris 2026-12-15)
+- Picked from `.claude/mockups/rate-locked-options.html` (option B), with one change by Chris: **the client can change the rate too**, and its points or credit move with it, "because I want them to play around with it". A tap is real (payment, cash to close, saved, in the Changes tab), never gated on the loan officer. The padlock stays on the rate the lender holds until the loan officer moves it.
+- **Locking** (signed-in loan officers): Lock on a matrix row in Rate & Points, or "Lock this rate" on the Rate card. Stored as `rateLock` (`src/lib/rateLock.js`, pinned in its test): the rate, its points, **a frozen copy of that day's sheet**, the loan type and term. A newer sheet never changes a locked file: the client's shortlist and the PDF read the locked sheet (`shownLadder`) until the loan officer locks on the new one.
+- **The dates are Side Notes' own** (`sideNotes.lockDate` / `lockDays`), one set for both places. Never store a second copy on the lock.
+- **The card** (`src/components/LockedRateCard.jsx`) replaces the rate box and today's tiles on every width, purchase and refinance: the locked rate, days left, a line from lock to last day to closing, then five rates to try (the starred ones, the locked one, then the nearest; one whose star was taken off stays out). Short of closing is an orange Note, expired is red and hides the options. Under 300px (a refinance with the live PDF docked) it is the compact layout.
+- A different loan type or term gets the ordinary card under a "Rate lock · different loan" note. All In One and a standalone HELOC have no lock.
+- Rate and points always move through `rungFields`. A credit is stored in dollars, so `creditForLoan` moves it when the loan changes; one typed by hand is left alone.
+
 ## Non-QM loan type: today's rate plus 0.75% (Chris 2026-12-09)
 - A loan type after USDA, for the non-QM loan that still qualifies on income
   (bank statement and the like). DSCR and Asset Qualifier keep their own
