@@ -87,6 +87,7 @@ export default function LockedRateCard({ T, api, fmt, Note }) {
   const held = options.find((o) => o.locked), cur = options.find((o) => sameRate(o.rate, rate));
   const trying = !sameRate(rate, lock.rate);
   const lo = loFirst || "Your loan officer";
+  const lone = lock.sheet.length < 2; // locked as a typed rate, no sheet behind it
   const over = s.state === "expired";
   const pick = (o) => { if (!canPick || sameRate(o.rate, rate)) return; setTap(o.rate); start(() => api.pick(o)); };
   const cost = (o) => (Math.abs(o.points) < 50 ? (narrow ? "No points" : "No points, no credit") : o.points < 0 ? `${fmt(-o.points)} credit` : `${fmt(o.points)} ${narrow ? "points" : "in points"}`);
@@ -108,7 +109,7 @@ export default function LockedRateCard({ T, api, fmt, Note }) {
       {s.state === "short" && <Note label="Rate lock · short" color={T.orange} title="The lock runs out before closing" style={{ margin: "10px 0 0" }}>{canLock ? "Extend the lock or move closing up." : `${lo} will extend it or go over the dates with you.`}</Note>}
 
       {!over && options.length > 0 && <>
-        <div className="sub"><b>Your options</b>{s.from ? ` · from the ${day(s.from)} rate sheet` : " · from the locked rate sheet"}</div>
+        <div className="sub"><b>{lone ? "Your rate" : "Your options"}</b>{lone ? "" : s.from ? ` · from the ${day(s.from)} rate sheet` : " · from the locked rate sheet"}</div>
         <div className="opts">
           {options.map((o) => {
             const on = sameRate(o.rate, rate);
@@ -133,7 +134,7 @@ export default function LockedRateCard({ T, api, fmt, Note }) {
         ) : null}
         <div className="foot">
           {canPick && options.length > 1 ? `Tap a rate to try it. The payment and cash ${isRefi ? "at" : "to"} close change with it. ` : ""}
-          {canLock ? `Your client can try these too. The lock stays at ${pct(lock.rate)} until you move it.` : `The lock stays at ${pct(lock.rate)} until ${loFirst || "your loan officer"} changes it with the lender.`}
+          {lone && canLock ? "No other rates came with this lock. Put the lender's sheet in Rate & Points and tap Lock there, and your client can try the rest." : canLock ? `Your client can try these too. The lock stays at ${pct(lock.rate)} until you move it.` : `The lock stays at ${pct(lock.rate)} until ${loFirst || "your loan officer"} changes it with the lender.`}
         </div>
         {canLock && api.openSheet && <button type="button" className="lnk" style={{ marginTop: 6 }} onClick={api.openSheet}>{lock.sheet.length > options.length ? `Star more of the ${lock.sheet.length} rates in Rate & Points` : "Open Rate & Points"}</button>}
       </>}
