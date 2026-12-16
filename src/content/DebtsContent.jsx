@@ -8,6 +8,8 @@ import SummaryCard from "../components/SummaryCard.jsx";
 
 
 import { loanPeople, debtOwnerOptions } from "../lib/assetOwners.js";
+import { useSharedOpenMap } from "../lib/sharedOpen.js";
+import { LIEN_POSITIONS } from "../lib/lienPosition.js";
 
 // Plain-English labels over the stored payoff values. The VALUES are what the
 // DTI / cash-to-close math and saved scenarios key on — never change them;
@@ -24,7 +26,7 @@ const isLienType = (d) => d.type === "Mortgage" || d.type === "HELOC";
 
 // Desktop grid — same grammar as the Assets table (hairline rows, no cell
 // gridlines, derived colored column second-to-last, remove × last).
-const COLS = "minmax(0,1.45fr) minmax(0,0.8fr) minmax(0,1fr) minmax(0,1fr) minmax(0,0.9fr) minmax(0,0.85fr) minmax(0,1.2fr) minmax(0,0.95fr) 32px";
+const COLS = "minmax(0,1.45fr) minmax(0,0.8fr) minmax(0,1fr) minmax(0,1fr) minmax(0,0.9fr) minmax(0,0.85fr) minmax(0,1.2fr) minmax(0,0.95fr) 36px";
 
 // Rates as people quote them: 22% card, 4.875% mortgage. Up to 3 decimals,
 // trailing zeros dropped.
@@ -205,6 +207,15 @@ export default function DebtsContent(props) {
   const people = loanPeople({ borrowerNames, numBorrowers, clientName: assetClientName, coBorrowerName: teamCoBorrower });
 
   const [linkOpenId, setLinkOpenId] = useState(null);
+  // A desktop row opens from the large chevron on its right, like REO and
+  // Income employers (Chris 2026-12-15). One open at a time; which one
+  // follows the presenter (lib/sharedOpen.js). Its × moved inside, to
+  // "Remove debt" at the panel's foot, which asks once.
+  const [debtOpenMap, setDebtOpenMap] = useSharedOpenMap("debt.row.", useState({}));
+  const openDebtId = Object.keys(debtOpenMap).find((k) => debtOpenMap[k]) ?? null;
+  const setOpenDebtId = (id) => setDebtOpenMap(id == null ? {} : { [id]: true });
+  const [confirmRemoveId, setConfirmRemoveId] = useState(null);
+  const lienOpts = [{ value: "", label: "Not set" }, ...LIEN_POSITIONS.map((p) => ({ value: p, label: `${p} lien` }))];
   // "Do you own any properties?" counts as answered Yes whenever a property is
   // already listed under REO (an import, a saved file, the Quick Start switch),
   // not only after a click here in this session (Chris 2026-12-01).
@@ -298,11 +309,11 @@ export default function DebtsContent(props) {
     }
     const idx = linked ? reos.indexOf(linked) : -1;
     return (
-      <button onClick={() => setLinkOpenId(linkOpenId === d.id ? null : d.id)} aria-expanded={linkOpenId === d.id}
-        title={wide && linked ? `Linked · ${linked.address || `Property ${idx + 1}`}` : undefined}
+      <button onClick={() => wide ? setOpenDebtId(String(openDebtId) === String(d.id) ? null : d.id) : setLinkOpenId(linkOpenId === d.id ? null : d.id)} aria-expanded={wide ? String(openDebtId) === String(d.id) : linkOpenId === d.id}
+        title={wide && linked ? `${d.lienPos ? `${d.lienPos} lien · ` : "Linked · "}${linked.address || `Property ${idx + 1}`}` : undefined}
         style={{ border: "none", cursor: "pointer", padding: 0, background: "none", alignSelf: "flex-start", ...(wide ? { width: "max-content", maxWidth: 560, position: "relative", zIndex: 1 } : null) }}>
         {linked
-          ? chip(T.blue, `${T.blue}1a`, `Linked · ${linked.address || `Property ${idx + 1}`}`, wide ? oneLine : null)
+          ? chip(T.blue, `${T.blue}1a`, `${d.lienPos ? `${d.lienPos} lien · ` : "Linked · "}${linked.address || `Property ${idx + 1}`}`, wide ? oneLine : null)
           : chip(T.blue, `${T.blue}1a`, "+ Link property", wide ? oneLine : null)}
       </button>
     );
@@ -317,6 +328,53 @@ export default function DebtsContent(props) {
       </div>
     </div>
   );
+
+  // The opened desktop row (UWM's liability panel, Chris 2026-12-15): for a
+  // mortgage or HELOC, the property it is on and which lien it is; for any
+  // debt, the months left (the 3.4 file carries it); then Remove debt.
+  const debtPanel = (d) => {
+    const lien = isLienType(d);
+    const lbl = { fontSize: 11, fontWeight: 700, color: T.textTertiary, fontFamily: FONT, letterSpacing: 1, textTransform: "uppercase", marginBottom: 6 };
+    return (
+      <div className="bp-eqf" style={{ padding: 14, margin: "0 0 12px", background: T.subFoot || `${T.blue}0a`, borderRadius: 18, border: `1px solid ${T.separator}` }}>
+        <div style={{ display: "grid", gridTemplateColumns: lien ? "minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)" : "minmax(0,220px)", gap: 14, alignItems: "start" }}>
+          {lien && (
+            <div style={{ minWidth: 0 }}>
+              <div style={lbl}>Property it is on</div>
+              {reos.length > 0 ? (
+                <Sel value={d.linkedReoId || ""} onChange={v => linkReo(d, v)}
+                  options={[{ value: "", label: "Not linked" }, ...reos.map((r, i) => ({ value: String(r.id), label: r.address || `Property ${i + 1}` }))]} sm />
+              ) : (
+                <div style={{ fontSize: 12, color: T.textTertiary, minHeight: 42, display: "flex", alignItems: "center" }}>{ownsProperties ? "Add the property on the REO tab to link it" : "No properties listed"}</div>
+              )}
+              <div style={{ fontSize: 11, color: T.textSecondary, lineHeight: 1.5 }}>
+                Linking keeps this payment from being counted twice. An investment property, or a departing home you are renting out, nets it against 75% of rent; a primary or second home counts full PITIA.
+              </div>
+            </div>
+          )}
+          {lien && (
+            <div style={{ minWidth: 0 }}>
+              <div style={lbl}>Lien position</div>
+              <Sel value={d.lienPos || ""} onChange={v => calc.updateDebt(d.id, "lienPos", v)} options={lienOpts} sm />
+            </div>
+          )}
+          <div style={{ minWidth: 0 }}>
+            <div style={lbl}>Months left</div>
+            <Inp value={d.months || ""} onChange={v => calc.updateDebt(d.id, "months", v)} prefix="" suffix="mo" sm />
+          </div>
+        </div>
+        <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 10, paddingTop: 10, borderTop: `1px solid ${T.separator}` }}>
+          {confirmRemoveId === d.id ? (<>
+            <span style={{ fontSize: 12.5, color: T.textSecondary, fontFamily: FONT }}>Remove {d.name || "this debt"}?</span>
+            <button onClick={() => { setConfirmRemoveId(null); setOpenDebtId(null); calc.removeDebt(d.id); }} style={{ background: T.red, color: "#fff", border: "none", borderRadius: 9999, padding: "6px 14px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>Remove</button>
+            <button onClick={() => setConfirmRemoveId(null)} style={{ background: "none", color: T.textSecondary, border: `1px solid ${T.separator}`, borderRadius: 9999, padding: "5px 14px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Keep</button>
+          </>) : (
+            <button onClick={() => setConfirmRemoveId(d.id)} style={{ background: "none", border: "none", color: T.red, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: FONT, padding: "4px 2px" }}>Remove debt</button>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   const payoffAmount = (d) => d.payoff === "Yes - at Escrow" ? (
     <Inp value={d.payoffAmount || ""} onChange={v => calc.updateDebt(d.id, "payoffAmount", v)} placeholder={(Number(d.balance) || 0).toLocaleString("en-US")} sm />
@@ -478,9 +536,16 @@ export default function DebtsContent(props) {
                   {payoffAmount(d)}
                 </div>
                 <div style={{ minHeight: 42, display: "flex", alignItems: "center" }}>{dtiCell(d)}</div>
-                <button onClick={() => calc.removeDebt(d.id)} aria-label="Remove debt" style={{ background: "none", border: "none", color: T.textTertiary, fontSize: 16, cursor: "pointer", padding: 4, borderRadius: 4, lineHeight: 1, height: 42 }}>×</button>
+                {(() => { const open = String(openDebtId) === String(d.id); return (
+                  <button onClick={() => setOpenDebtId(open ? null : d.id)} aria-label={open ? "Hide debt details" : "Show debt details"} aria-expanded={open} style={{
+                    width: 36, height: 42, padding: 0, background: "none", border: "none", cursor: "pointer",
+                    color: open ? T.blue : T.textSecondary, display: "flex", alignItems: "center", justifyContent: "center",
+                  }}>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ transition: "transform 0.2s", transform: `rotate(${open ? 0 : -90}deg)` }}><path d="M4.5 8.5h15L12 17.5z" /></svg>
+                  </button>
+                ); })()}
               </div>
-              {linkOpenId === d.id && isLienType(d) && reos.length > 0 && linkPicker(d)}
+              {String(openDebtId) === String(d.id) && debtPanel(d)}
             </div>
           ))}
 
@@ -517,6 +582,7 @@ export default function DebtsContent(props) {
                 <Inp label="Monthly" value={d.monthly} onChange={v => setMonthly(d, v)} sm />
                 <Inp label="Rate" value={d.rate} onChange={v => calc.updateDebt(d.id, "rate", v)} prefix="" suffix="%" step={0.01} sm />
                 <Sel label="Payoff at close" value={d.payoff} onChange={v => calc.updateDebt(d.id, "payoff", v)} options={PAYOFF_LABELED} sm />
+                {isLienType(d) && <Sel label="Lien position" value={d.lienPos || ""} onChange={v => calc.updateDebt(d.id, "lienPos", v)} options={lienOpts} sm />}
               </div>
               {d.payoff === "Yes - at Escrow" && (
                 <Inp label="Payoff Amount" value={d.payoffAmount || ""} onChange={v => calc.updateDebt(d.id, "payoffAmount", v)} placeholder={(Number(d.balance) || 0).toLocaleString("en-US")} sm tip={`Leave 0 to use full balance (${fmt(Number(d.balance) || 0)})`} />

@@ -19,6 +19,7 @@
  * same code runs under vitest's node environment.
  */
 import { safeName } from "./arivePrefill.js";
+import { lienFromMismo } from "./lienPosition.js";
 
 // ── Minimal XML reader ──────────────────────────────────────────────────────
 // MISMO files are plain element/attribute/text XML: no mixed content we care
@@ -322,6 +323,7 @@ export function parseMismo34(xmlText, { seed = Date.now() } = {}) {
       payoff,
       payoffAmount: 0,
       linkedReoId: reoId && isLien ? String(reoId) : "",
+      lienPos: isLien ? lienFromMismo(findAll(d || liab, "LienPriorityType")[0]?.text) : "",
       _includesTI: bool(d, "LiabilityPaymentIncludesTaxesInsuranceIndicator"),
     });
   }

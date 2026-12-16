@@ -37,6 +37,7 @@ import { incomeRowMonthly } from "./finance.js";
 import { reoRow, reoPayIncludes, reoExtra } from "./reoDti.js";
 import { isRefiSubjectLien } from "./subjectLiens.js";
 import { ownerSlot } from "./assetOwners.js";
+import { lienToMismo } from "./lienPosition.js";
 
 const ARC = "urn:fdc:mismo.org:2009:residential/";
 
@@ -284,6 +285,7 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
   // Which lien each mortgage is on its property: the first Mortgage row
   // linked to a property is its first lien, anything else behind it is a
   // second. A lien not linked to a property gets no position: never a guess.
+  // A position picked on the row (`lienPos`) always wins.
   const lienOf = new Map();
   for (const r of reos) {
     const linked = debts.filter((d) => String(d.linkedReoId || "") === String(r.id) && (d.type === "Mortgage" || d.type === "HELOC"));
@@ -298,7 +300,7 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
     liabLabelOfDebt.set(d.id, addLiability({
       name: d.name, type: d.type, balance: d.balance, monthly: d.monthly, months: d.months, payoff: d.payoff, owner: d.borrower,
       includesTI: d.type === "Mortgage" && !!inc && inc.tax && inc.ins,
-      lien: lienOf.get(d.id) || "",
+      lien: lienToMismo(d.lienPos) || lienOf.get(d.id) || "",
     }));
     debtCount += 1;
   }

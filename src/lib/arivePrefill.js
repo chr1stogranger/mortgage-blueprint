@@ -112,6 +112,7 @@ function normDebt(row, i) {
     payoff: oneOf(row.payoff, ["No", "Yes - at Escrow", "Yes - POC", "Omit"], "No"),
     payoffAmount: n(row.payoffAmount),
     linkedReoId: String(row.linkedReoId ?? ""),
+    lienPos: oneOf(row.lienPos, ["", "1st", "2nd", "3rd"], ""),
   };
 }
 

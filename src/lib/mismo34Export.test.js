@@ -157,6 +157,15 @@ describe("buildMismo34", () => {
     expect(find(tree, "RELATIONSHIP").some((r) => /ROLE_IsAssociatedWith_LOAN$/.test(r.attrs.arcrole))).toBe(false);
   });
 
+  it("uses the lien position picked on the row, and reads it back", () => {
+    const heloc = { id: 26, name: "Credit Union", type: "HELOC", borrower: "Joint", balance: 40000, monthly: 250, payoff: "No", linkedReoId: "71", lienPos: "3rd" };
+    const xml = build({ state: { ...STATE, debts: [...STATE.debts, heloc] } }).xml;
+    const cu = find(parseXml(xml), "LIABILITY").find((l) => text(l, "FullName") === "Credit Union");
+    expect(find(cu, "LienPriorityType")[0].text.trim()).toBe("ThirdLien");
+    const back = parseMismo34(xml).debts.find((d) => d.name === "Credit Union");
+    expect(back.lienPos).toBe("3rd");
+  });
+
   it("takes the city from the property's ZIP when the address is the street alone", () => {
     const street = { ...STATE, propertyAddress: "1375 27th Ave", propertyZip: "94122", city: "Alameda" };
     const withZip = parseXml(build({ state: street, zipCity: "San Francisco" }).xml);
