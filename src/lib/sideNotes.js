@@ -16,6 +16,7 @@ export const SIDE_NOTES_DEFAULTS = Object.freeze({
   loanDays: 17,      // loan contingency, days from ratified
   lockDate: "",      // rate locked on, "YYYY-MM-DD"
   lockDays: 30,      // lock period
+  lockOwn: false,    // true = use the typed dates even when Arive has the lock
   sheet: Object.freeze({}), // the Calculator card's cells, { A1: "typed text" } (lib/miniSheet.js)
   insCoverage: null, // dwelling coverage (rebuild cost) typed on the Home insurance card; blank until typed
 });
@@ -88,9 +89,22 @@ export function normalizeSideNotes(v) {
     loanDays: dayCount(s.loanDays, SIDE_NOTES_DEFAULTS.loanDays),
     lockDate: parseYmd(s.lockDate) ? s.lockDate : "",
     lockDays: dayCount(s.lockDays, SIDE_NOTES_DEFAULTS.lockDays),
+    lockOwn: s.lockOwn === true,
     sheet: normalizeSheet(s.sheet),
     insCoverage: Number(s.insCoverage) > 0 ? Math.round(Number(s.insCoverage)) : null,
   };
+}
+
+/**
+ * The lock as Arive has it (Ops keeps it on the client's live loan), or null:
+ * { lockDate, lockDays }. Only for the same kind of loan: a client's purchase
+ * lock says nothing about a refinance scenario.
+ */
+export function ariveLockDates(liveLoan, isRefi) {
+  const from = parseYmd(liveLoan?.key_dates?.lock_date), to = parseYmd(liveLoan?.key_dates?.lock_expiration);
+  if (!from || !to || (liveLoan.purpose === "refinance") !== !!isRefi) return null;
+  const days = daysBetween(from, to);
+  return days > 0 && days <= 365 ? { lockDate: toYmd(from), lockDays: days } : null;
 }
 
 /**

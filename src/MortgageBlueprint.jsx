@@ -85,7 +85,7 @@ import { firstHomeRule } from "./lib/firstHome.js";
 import { useHomeInsurance } from "./lib/useHomeInsurance.js";
 import { useTaxBill } from "./lib/useTaxBill.js";
 import { billNoteText, upsertBillNote, revertBillNote } from "./lib/taxBill.js";
-import { SIDE_NOTES_DEFAULTS, normalizeSideNotes, escrowSchedule, supplementalEstimate, keyDates, pmiByDown, pmiDropOff } from "./lib/sideNotes.js";
+import { SIDE_NOTES_DEFAULTS, normalizeSideNotes, ariveLockDates, escrowSchedule, supplementalEstimate, keyDates, pmiByDown, pmiDropOff } from "./lib/sideNotes.js";
 import MobileTabBar, { MOBILE_TAB_BAR_HEIGHT, useKeyboardOpen } from "./components/MobileTabBar.jsx";
 import { logTeamTap, setTeamTapContext } from "./lib/teamTap.js";
 import { teamPeople, TeamSidebarBlock, TeamRail, TeamStrip, TeamSheetBody, TEAM_STRIP_HEIGHT } from "./components/TeamContact.jsx";
@@ -2660,12 +2660,17 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [showRateLadder, setShowRateLadder] = useState(false);
  const [rateLadder, setRateLadder] = useState({ rungs: [], baseIdx: 0, holdYears: 5, taxMode: "auto", taxManualPct: 0, asOf: "", ltvBand: "", estimated: false });
  // The locked rate sheet, every rate on it (lib/rateLock.js, Chris
- // 2026-12-15). Its dates are sideNotes.lockDate / lockDays. null = not locked.
+ // 2026-12-15). null = not locked. The dates come from Arive when the client's
+ // loan is locked there (Chris 2026-12-15), else from sideNotes.lockDate /
+ // lockDays; `lockNotes` is the one to read.
  const [rateLock, setRateLock] = useState(null);
+ const ariveLock = ariveLockDates(liveLoan, isRefi);
+ const lockFromArive = !!ariveLock && !sideNotes.lockOwn;
+ const lockNotes = lockFromArive ? { ...sideNotes, ...ariveLock } : sideNotes;
  // What a client and the PDF are shown: the locked sheet, once there is one.
- const shownLadder = lockedLadder(rateLadder, rateLock, sideNotes.lockDate);
+ const shownLadder = lockedLadder(rateLadder, rateLock, lockNotes.lockDate);
  // "Rate sheet locked Dec 12, good through Jan 11", only while it is.
- const rateLockText = lockText(rateLock, sideNotes, loanType, term);
+ const rateLockText = lockText(rateLock, lockNotes, loanType, term);
  // VA residual income (2026-09-13): the Form 26-6393 "balance available for
  // family support" test against the VA regional table. On by default for
  // every VA loan (null = auto); the Modules toggle can hide it (false).
@@ -9426,7 +9431,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // read and do. Picking moves the rate with its points or credit and is open
  // to anyone who can edit; the lock itself is the loan officer's.
  const lockClosing = calc.closeDate || null;
- const lockState = rateLock ? lockStatus({ lock: rateLock, notes: sideNotes, closing: lockClosing, loanType, term }) : null;
+ const lockState = rateLock ? lockStatus({ lock: rateLock, notes: lockNotes, closing: lockClosing, loanType, term }) : null;
  const lockLoan = calc.feeLoanBasis || calc.loan || 0;
  const pickLockedRate = (row) => {
   if (scenarioReadOnly) return;
@@ -9437,7 +9442,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const rateLockApi = {
   lock: rateLock, status: lockState, rate, apr: calc.apr, isRefi, closing: lockClosing,
   options: rateLock ? lockOptions({ lock: rateLock, rateLadder, calc, term, isRefi, rate }) : [],
-  dates: { lockDate: sideNotes.lockDate, lockDays: sideNotes.lockDays },
+  dates: { lockDate: lockNotes.lockDate, lockDays: lockNotes.lockDays }, arive: ariveLock, fromArive: lockFromArive,
+  useArive: (on) => setSideNotes(prev => normalizeSideNotes({ ...prev, ...(ariveLock || {}), lockOwn: !on })),
   canLock: canLockRate && lockLoan > 0 && !isAio(loanType) && !calc.heloc?.standalone, canPick: !scenarioReadOnly,
   // The sheet on screen in Rate & Points, if it is a real one that could be locked.
   sheetCount: rateLadder?.estimated ? 0 : (rateLadder?.rungs || []).length, sheetDate: rateLadder?.asOf || "",
@@ -11358,7 +11364,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      insMonth: calc.insRenewalMonth || closingMonth,
     }),
    },
-   dates: keyDates({ closing: calc.closeDate, notes: sideNotes, isRefi, california }),
+   dates: keyDates({ closing: calc.closeDate, notes: lockNotes, isRefi, california }),
    mi: sideMi,
    assets: {
     rows: assets.map(a => ({ id: a.id, name: String(a.bank || "").trim() || a.type || "Account", type: a.type || "", value: a.value || 0, forClosing: a.forClosing || 0 })),
@@ -11416,7 +11422,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     flipCalc: calc.flip, flip, setFlip: sideReadOnly ? null : setFlip, readOnly: sideReadOnly,
     price: salesPrice, rate, cashToClose: calc.cashToClose || 0, assetsOnFile: calc.totalAssetValue || 0, propertyState,
    } : null,
-   notes: sideNotes,
+   notes: lockNotes, ariveLock: { on: lockFromArive, has: !!ariveLock, use: rateLockApi.useArive },
    setNote: (partial) => setSideNotes(prev => normalizeSideNotes({ ...prev, ...partial })),
    // The Calculator's cells save with the scenario like the dates do. Someone
    // who can only read gets the card once there is something on it.

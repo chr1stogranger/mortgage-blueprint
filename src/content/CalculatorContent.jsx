@@ -992,7 +992,7 @@ export default function CalculatorContent(props) {
   const lockedCard = lockOn && rateLockApi.status.fits;
   const [lockFormOpen, setLockFormOpen] = useState(false);
   const lockLink = rateLockApi && rateLockApi.canLock && !lockOn && !lockFormOpen
-   ? <button type="button" onClick={() => (rateLockApi.sheetCount ? setLockFormOpen(true) : rateLockApi.openSheet())} style={{ ...linkBtn, whiteSpace: "nowrap" }}>{rateLockApi.sheetCount ? "Lock the rate sheet" : "Add a rate sheet to lock"}</button> : null;
+   ? <button type="button" onClick={() => (rateLockApi.sheetCount ? setLockFormOpen(true) : rateLockApi.openSheet())} style={{ ...linkBtn, whiteSpace: "nowrap" }}>{rateLockApi.sheetCount ? (rateLockApi.fromArive ? "Locked in Arive: lock this rate sheet" : "Lock the rate sheet") : rateLockApi.fromArive ? "Locked in Arive: add the rate sheet" : "Add a rate sheet to lock"}</button> : null;
   const lockForm = lockFormOpen && rateLockApi && rateLockApi.canLock && !lockOn
    ? <RateLockForm T={T} api={rateLockApi} onDone={() => setLockFormOpen(false)} /> : null;
   const rateTwoPanel = () => {

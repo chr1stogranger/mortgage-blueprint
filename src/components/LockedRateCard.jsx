@@ -27,25 +27,28 @@ const vars = (T) => ({ fontFamily: FONT, "--lk-ink": T.text, "--lk-sub": T.textS
 /** Lock date, length and the last day. `relock` puts the sheet on screen in
  *  place of the one that was locked; without it an existing lock only changes dates. */
 export function RateLockForm({ T, api, onDone, relock = false }) {
-  const { lock, dates } = api;
+  const { lock, dates, fromArive } = api;
   const fresh = !lock || relock;
-  const [date, setDate] = useState(fresh && api.sheetDate ? api.sheetDate : dates.lockDate || toYmd(new Date()));
+  const [date, setDate] = useState(fresh && api.sheetDate && !fromArive ? api.sheetDate : dates.lockDate || toYmd(new Date()));
   const [days, setDays] = useState(dates.lockDays || 30);
+  // Back to Arive's dates, or off them: the boxes follow.
+  useEffect(() => { if (fromArive) { setDate(dates.lockDate); setDays(dates.lockDays); } }, [fromArive, dates.lockDate, dates.lockDays]);
   const from = parseYmd(date), end = from && days > 0 ? addDays(from, days) : null;
   const short = end && api.closing ? daysBetween(end, api.closing) : 0;
   return (
     <div className="bp-lk bp-lk-form" style={vars(T)} role="group" aria-label="Lock the rate sheet">
-      <label className="f"><span>{fresh ? "Sheet locked on" : "Locked on"}</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-      <div className="f"><span>For how many days</span>
-        <div className="dys">
+      <label className="f"><span>{fresh ? "Sheet locked on" : "Locked on"}</span>{fromArive ? <b>{day(from)}</b> : <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />}</label>
+      <div className="f"><span>{fromArive ? "Days" : "For how many days"}</span>
+        {fromArive ? <b>{days}</b> : <div className="dys">
           {[15, 30, 45, 60].map((n) => <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(n)}>{n}</button>)}
           <input type="text" inputMode="numeric" aria-label="Lock length in days" value={days || ""} onChange={(e) => setDays(Math.min(365, parseInt(e.target.value.replace(/\D/g, ""), 10) || 0))} />
-        </div>
+        </div>}
       </div>
       <div className="f"><span>Good through</span><b>{end ? day(end) : "--"}</b>{short > 0 && <em>{daysText(short)} before closing</em>}</div>
+      {api.arive && <div className="f"><span>{fromArive ? "Dates from Arive" : "Arive has this lock"}</span><button type="button" className="lnk" onClick={() => api.useArive(!fromArive)}>{fromArive ? "Type them instead" : "Use Arive's dates"}</button></div>}
       <div className="go">
-        <button type="button" className="pri" disabled={!end} onClick={() => { api.save({ lockDate: date, lockDays: days, sheet: fresh }); onDone(); }}>{fresh ? `Lock all ${api.sheetCount} rates` : "Save"}</button>
-        <button type="button" className="lnk q" onClick={onDone}>Cancel</button>
+        {(fresh || !fromArive) && <button type="button" className="pri" disabled={!end} onClick={() => { api.save({ lockDate: date, lockDays: days, sheet: fresh }); onDone(); }}>{fresh ? `Lock all ${api.sheetCount} rates` : "Save"}</button>}
+        <button type="button" className="lnk q" onClick={onDone}>{fresh || !fromArive ? "Cancel" : "Done"}</button>
         {!fresh && <button type="button" className="lnk bad" onClick={() => { api.clear(); onDone(); }}>Unlock</button>}
       </div>
     </div>
@@ -73,7 +76,7 @@ function Timeline({ s, narrow }) {
 }
 
 export default function LockedRateCard({ T, api, fmt, Note }) {
-  const { lock, status: s, options, apr, canLock, canPick, loFirst, isRefi } = api;
+  const { lock, status: s, fromArive, options, apr, canLock, canPick, loFirst, isRefi } = api;
   const [ref, w] = useWidth();
   const narrow = w > 0 && w < 470;
   // The live PDF docked beside a refinance leaves this card about 160px.
@@ -96,13 +99,13 @@ export default function LockedRateCard({ T, api, fmt, Note }) {
       <div className="bp-lk-top">
         <div className="hd">
           <span className="big"><LockIcon size={18} open={over} />{over ? "Rate sheet lock" : "Rate sheet locked"}</span>
-          <span className="rt">{pill}{canLock && !form && <button type="button" className="lnk" onClick={() => setForm(true)}>{over ? "Extend" : "Edit lock"}</button>}</span>
+          <span className="rt">{pill}{canLock && !form && <button type="button" className="lnk" onClick={() => setForm(true)}>{over && !fromArive ? "Extend" : "Edit lock"}</button>}</span>
         </div>
         {s.expires && tiny ? <div className="dates"><span>Locked <b>{day(s.from)}</b></span><span>Good through <b>{day(s.expires)}</b></span>{s.closing && <span>Closing <b>{day(s.closing)}</b></span>}</div> : s.expires ? <Timeline s={s} narrow={narrow} /> : <div className="foot" style={{ marginTop: 4 }}>{canLock ? "No lock date yet. Edit the lock to add one." : "Locked"}</div>}
         <div className="use">Using <b>{pct(rate)}</b>{apr > 0 ? <> · APR {apr.toFixed(3)}%</> : null}</div>
       </div>
       {form && <RateLockForm T={T} api={api} onDone={() => setForm(false)} />}
-      {over && <Note label="Rate lock · expired" color={T.red} title={`The lock ran out ${day(s.expires)}`} style={{ margin: "10px 0 0" }}>{canLock ? "Extend it, or unlock and price it again. The rates on that sheet are no longer held." : `${lo} will confirm your rates.`}</Note>}
+      {over && <Note label="Rate lock · expired" color={T.red} title={`The lock ran out ${day(s.expires)}`} style={{ margin: "10px 0 0" }}>{canLock ? `${fromArive ? "These dates come from Arive: extend it there and this follows. Otherwise" : "Extend it, or"} unlock and price it again. The rates on that sheet are no longer held.` : `${lo} will confirm your rates.`}</Note>}
       {s.state === "short" && <Note label="Rate lock · short" color={T.orange} title="The lock runs out before closing" style={{ margin: "10px 0 0" }}>{canLock ? "Extend the lock or move closing up." : `${lo} will extend it or go over the dates with you.`}</Note>}
 
       {!over && options.length > 0 && <>

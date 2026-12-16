@@ -282,7 +282,7 @@ export default function SideNotesPanel({
  isRefi = false, california = false,
  readOnly = false,       // a borrower reads; the loan officer (or the owner) edits
  showShared = false,     // the loan officer sees which cards the client sees
- fmt2, tax, escrow, dates, notes, setNote, setClosing,
+ fmt2, tax, escrow, dates, notes, ariveLock, setNote, setClosing,
  mi, assets, income, ami,
  seller = null,          // the home being sold, or null when there isn't one
  loanNotes = null,       // the Notes tab's page, or null when this person has none to see
@@ -600,12 +600,18 @@ export default function SideNotesPanel({
    </>)}
    <Group>Rate lock</Group>
    <Row l="Locked">
-    {readOnly ? shown(byId(dates.lock, "locked")) : <DateField aria="Rate locked date" value={notes.lockDate} onChange={(v) => setNote({ lockDate: v })} />}
+    {readOnly || ariveLock?.on ? shown(byId(dates.lock, "locked")) : <DateField aria="Rate locked date" value={notes.lockDate} onChange={(v) => setNote({ lockDate: v })} />}
    </Row>
-   <Row l="Lock expires" sub={readOnly ? `${notes.lockDays} days` : null} strong>
-    {!readOnly && <DaysField aria="Lock period in days" value={notes.lockDays} onChange={(n) => setNote({ lockDays: n })} />}
+   <Row l="Lock expires" sub={readOnly || ariveLock?.on ? `${notes.lockDays} days` : null} strong>
+    {!readOnly && !ariveLock?.on && <DaysField aria="Lock period in days" value={notes.lockDays} onChange={(n) => setNote({ lockDays: n })} />}
     {shown(byId(dates.lock, "expires"))}
    </Row>
+   {!readOnly && ariveLock?.has && (
+    <div style={{ padding: "2px 14px 8px", fontSize: 12, color: T.textTertiary }}>
+     {ariveLock.on ? "From Arive. " : "Arive has this lock too. "}
+     <button type="button" onClick={() => ariveLock.use(!ariveLock.on)} style={{ background: "none", border: "none", padding: "4px 0", cursor: "pointer", color: T.blue, fontWeight: 600, fontSize: 12, fontFamily: FONT }}>{ariveLock.on ? "Type them instead" : "Use Arive's dates"}</button>
+    </div>
+   )}
    {dates.lockShort > 0 && Note && (
     <div style={{ padding: "8px 12px 2px" }}>
      <Note label="Rate lock · short" color={T.orange} title="The lock runs out before closing" style={{ marginBottom: 0 }}>
