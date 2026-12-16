@@ -22,6 +22,22 @@ export default function Pennies({ n, size, fmt }) {
   return <>{whole}<span className="bp-cents" style={{ ...CENTS_STYLE, fontSize: size ?? "0.6em" }}>.{pennies}</span></>;
 }
 
+// An already-formatted figure ("$3,000.00", "−$1,250.50") with its cents
+// lifted. Masked (Privacy mode) or cent-less text comes back as it is.
+export function liftCents(s) {
+  if (typeof s !== "string" || s.includes("•")) return s;
+  const m = s.match(/^(.*\d)\.(\d{2})(\D*)$/);
+  if (!m) return s;
+  return <>{m[1]}<span className="bp-cents">.{m[2]}</span>{m[3]}</>;
+}
+
+// The style is Settings → Appearance → Cents (Chris 2026-12-15): Lifted (small,
+// raised) or Standard (full size on the line). It is a data attribute on
+// <html>, read by one rule in index.css, so it reaches every .bp-cents.
+export const CENTS_STYLE_KEY = "bp_cents_style";
+export function readCentsStyle() { try { return localStorage.getItem(CENTS_STYLE_KEY) === "standard" ? "standard" : "lifted"; } catch { return "lifted"; } }
+export function applyCentsStyle(v) { try { document.documentElement.dataset.cents = v; } catch { /* no document */ } }
+
 // The same, as HTML text for the imperative cards (PaymentShow).
 export const centsHtml = (n) => {
   if (!SHOW) return centsText(n);

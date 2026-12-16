@@ -29,7 +29,7 @@ import React, { useState, useMemo, useRef, useEffect, useCallback, useId, Suspen
 import TabCard, { TabBand } from "./components/TabCard.jsx";
 import { SharedOpenContext, sharedOpenValue } from "./lib/sharedOpen.js";
 import { lazyWithRetry } from "./lib/lazyWithRetry.js";
-import { setShowCents } from "./components/Pennies.jsx";
+import { setShowCents, readCentsStyle, applyCentsStyle, CENTS_STYLE_KEY } from "./components/Pennies.jsx";
 import { CA_CITY_TAX_RATES, CA_CITY_NAMES, STATE_CITIES } from "./citiesData.js";
 // THE FINANCIAL ENGINE — all money formulas live in lib/finance.js (audit M-1).
 // Pure, unit-tested (src/lib/finance.test.js). Change formulas THERE, not here.
@@ -1709,6 +1709,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [centsPick, setCentsPick] = useState(() => { try { const v = localStorage.getItem("bp_show_cents"); return v === "1" ? true : v === "0" ? false : null; } catch { return null; } });
  const showCentsOn = centsPick ?? (isCloud && !isBorrower);
  setShowCents(showCentsOn);
+ // Cents style (Chris 2026-12-15): Lifted (small, raised) or Standard (full size).
+ const [centsStyle, setCentsStyle] = useState(readCentsStyle);
+ useEffect(() => { applyCentsStyle(centsStyle); }, [centsStyle]);
  // ── Realtor Partner (co-branding via /r/slug URL) ──
  const [realtorPartnerSlug, setRealtorPartnerSlug] = useState(() => {
   try {
@@ -14175,6 +14178,17 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     right={<SetSwitch on={bgSketch} label="House sketch" onClick={() => { const next = !bgSketch; setBgSketch(next); try { localStorage.setItem('bp_bg_sketch', next ? '1' : '0'); } catch {} Haptics.light(); }} />} />}
    <SetRow title="Show cents" sub={showCentsOn ? "On: Payment Breakdown and income show the cents, in small type" : "Off: figures round to the dollar"}
     right={<SetSwitch on={showCentsOn} label="Show cents" onClick={() => { const next = !showCentsOn; setCentsPick(next); try { localStorage.setItem("bp_show_cents", next ? "1" : "0"); } catch {} Haptics.light(); }} />} />
+   {showCentsOn && isCloud && !isBorrower && <SetRow title="Cents style" sub={centsStyle === "lifted" ? "Lifted: the cents in small type, raised off the line" : "Standard: the cents full size, on the line"}
+    right={
+     <div style={{ display: "flex", gap: 4, background: T.pillBg, borderRadius: 9999, padding: 3 }}>
+      {[["lifted", "Lifted"], ["standard", "Standard"]].map(([k, lbl]) => (
+       <button key={k} type="button" aria-pressed={centsStyle === k} onClick={() => { setCentsStyle(k); try { localStorage.setItem(CENTS_STYLE_KEY, k); } catch {} Haptics.light(); }}
+        style={{ padding: "6px 14px", borderRadius: 9999, border: "none", cursor: "pointer", fontFamily: FONT, fontSize: 12, fontWeight: 600,
+         background: centsStyle === k ? T.card : "transparent", color: centsStyle === k ? T.text : T.textTertiary,
+         boxShadow: centsStyle === k ? T.cardShadow : "none" }}>{lbl}</button>
+      ))}
+     </div>
+    } />}
    <SetRow last title="Animated background" sub={bgResolved && bgResolved.kind !== "ribbons" ? "Only moves on the Blueprint default background" : `${bgPaused ? 'Paused' : 'On'}: blueprint house here, target in PricePoint, stock line in Markets`}
     right={<SetSwitch on={!bgPaused} label="Animated background" onClick={() => { const next = !bgPaused; setBgPaused(next); try { localStorage.setItem('bp_bg_paused', next ? '1' : '0'); } catch {} Haptics.light(); }} />} />
  </SetShell>

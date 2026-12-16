@@ -1625,3 +1625,5 @@ span.bp-rl-star { cursor: default; }
 }
 @media (prefers-reduced-motion: reduce) { .bp-rs-seg, .bp-rs-seg::before, .bp-rs-card, .bp-rs-plate, .bp-rl-star { transition: none; } .bp-rs.fresh .bp-rs-card.best .bp-rs-plate::after { display: none; } }
 html[data-bp-still] .bp-rs.fresh .bp-rs-card.best .bp-rs-plate::after { display: none; }
+/* Settings → Appearance → Cents style: Standard puts the cents back full size on the line (Chris 2026-12-15). */
+html[data-cents="standard"] .bp-cents { font-size: inherit !important; font-weight: inherit !important; vertical-align: baseline !important; }

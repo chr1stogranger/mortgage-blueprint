@@ -8,6 +8,7 @@ import { commaEdit, groupDigits, restoreCaret } from "../lib/liveComma.js";
 import UnitToggle from "../components/UnitToggle.jsx";
 import Icon from "../Icon";
 import CashToCloseSummary from "../components/CashToCloseSummary";
+import { liftCents } from "../components/Pennies.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { escrowSchedule } from "../lib/sideNotes.js";
 import { openSite } from "../components/TaxSitePanel.jsx";
@@ -166,7 +167,7 @@ function CollapsibleBox({ title, total, totalColor, defaultOpen = true, headerEx
   // The glass tab is the header (Chris 2026-12-06): the title in the tab,
   // which folds the box, the total and any extra pill beside it.
   return (
-    <TabCard T={T} title={title} figure={total} figColor={totalColor} right={headerExtra}
+    <TabCard T={T} title={title} figure={liftCents(total)} figColor={totalColor} right={headerExtra}
       open={open} onToggle={() => setOpen(!open)}
       style={{
         background: T.card,
@@ -229,7 +230,7 @@ function LetterSection({ letter, title, total, totalColor, children, lockable = 
           )}
           {total !== undefined && (
             <div className="bp-ls-fig" style={{ color: totalColor || ACCENT, background: `color-mix(in srgb, ${totalColor || ACCENT} 11%, transparent)` }}>
-              {total}
+              {liftCents(total)}
             </div>
           )}
         </div>
@@ -272,7 +273,7 @@ function TotalBand({ letter, title, total }) {
         <span style={{ marginRight: 8 }}>{letter}.</span>
         {title}
       </div>
-      <div style={{ fontSize: 14, fontWeight: 800, fontFamily: FONT, color: ACCENT }}>{total}</div>
+      <div style={{ fontSize: 14, fontWeight: 800, fontFamily: FONT, color: ACCENT }}>{liftCents(total)}</div>
     </div>
   );
 }
@@ -596,7 +597,8 @@ function FeeRow({
   const showInlineEditor = (alwaysEdit || sectionUnlocked) && !!inlineEditor;
   const showInlineNumberInput = editable && !inlineEditor;
 
-  const displayVal = isDollar ? (value === 0 || value === "" || value == null ? "$0.00" : fmt2(value)) : value;
+  // Fee amounts carry their cents small and lifted (Chris 2026-12-15); a typing box can't.
+  const displayVal = isDollar ? liftCents(value === 0 || value === "" || value == null ? "$0.00" : fmt2(value)) : value;
 
   return (
     <div style={{ borderBottom: `1px dashed ${T.separator}` }}>

@@ -1,6 +1,7 @@
 import { FONT } from "../lib/fonts.js";
 import React from "react";
 import TabCard from "./TabCard.jsx";
+import { liftCents } from "./Pennies.jsx";
 import { useShown, useCount } from "./Motion.jsx";
 
 
@@ -42,9 +43,7 @@ export default function CashToCloseSummary({
 }) {
   const money = (v) => {
     const s = fmt(v);
-    if (!cents || s.includes("•") || !s.includes(".")) return s;
-    const [whole, pennies] = s.split(".");
-    return <>{whole}<span className="bp-cents">.{pennies}</span></>;
+    return cents ? liftCents(s) : s;
   };
   const total = isRefi
     ? newLoan - oldLoanPayoff - closingCosts - prepaids - payoffs + credits
