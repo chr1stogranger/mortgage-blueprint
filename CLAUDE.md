@@ -1583,6 +1583,11 @@
   their own, so emails are sent, copied and signed as them (`mailLo`): a new
   email composer takes `mailLo`, not `loanOfficer` / `loEmail`.
 - `?client=` for a client in the other book switches to that book by itself.
+- **Row security follows the book too** (migration 033, `my_tenant_ids()`): a
+  team member reads scenarios, changes, versions and locks only in books that
+  list their email in `tenant_members` (any role, `manager` included), and
+  counts as full on a share link only for that book's clients. Never write a
+  team policy as bare `is_team_member()` again: it opened every book to every team.
 
 ## Gotchas
 - **DTI decimals (Chris 2026-12-15, second pass)**: the Debt-to-Income section shows three ("37.681%": the Qualifying Ratios dial, HTI and DTI rows). Everywhere else shows two: the top bar on desktop and phone, its dropdown, the closed section bar, the pillar, the Debts summary, What Can I Qualify For?, the split pane. Max DTI keeps its own format. Phone top-bar cells size to their content (`flex: 1 1 auto` in `Stat`).
