@@ -1709,7 +1709,8 @@ export default function CostsContent(props) {
         empty={!isRefi && !(salesPrice > 0)}
         T={T}
         ACCENT={T.blue}
-        fmt={fmt}
+        fmt={fmt2}
+        cents
         downPayment={calc.dp || 0}
         closingCosts={calc.totalClosingCosts || 0}
         prepaids={calc.totalPrepaidExp || 0}

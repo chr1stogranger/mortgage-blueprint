@@ -34,7 +34,18 @@ export default function CashToCloseSummary({
   // No purchase price yet: the total reads "--" (QA 2026-10-27), and so do
   // closing costs and prepaids, which would be figured on a $0 house.
   empty = false,
+  // Costs tab (Chris 2026-12-15): every fee above the card shows its cents, so
+  // the card does too: `fmt` is then fmt2, and the cents are drawn small and
+  // lifted like Payment Breakdown's. The Monthly Payment section's copy stays
+  // rounded to the dollar.
+  cents = false,
 }) {
+  const money = (v) => {
+    const s = fmt(v);
+    if (!cents || s.includes("•") || !s.includes(".")) return s;
+    const [whole, pennies] = s.split(".");
+    return <>{whole}<span className="bp-cents">.{pennies}</span></>;
+  };
   const total = isRefi
     ? newLoan - oldLoanPayoff - closingCosts - prepaids - payoffs + credits
     : downPayment + closingCosts + prepaids + payoffs - credits;
@@ -120,7 +131,7 @@ export default function CashToCloseSummary({
                 fontWeight: 600,
                 color: T.text,
                 textAlign: "right",
-              }}>{empty && (r.label === "Closing Costs" || r.label === "Prepaid Expenses") ? "--" : fmt(r.value)}</span>
+              }}>{empty && (r.label === "Closing Costs" || r.label === "Prepaid Expenses") ? "--" : money(r.value)}</span>
             </div>
           </div>
         ))}
@@ -151,7 +162,7 @@ export default function CashToCloseSummary({
           fontWeight: 800,
           color: !T.plaid ? totalColor : totalColor === ACCENT ? "#fff" : "#B4FBE2",
           letterSpacing: "-0.02em",
-        }}>{empty ? "--" : isRefi && total < 0 ? `−${fmt(Math.abs(shownTotal))}` : fmt(shownTotal)}</div>
+        }}>{empty ? "--" : isRefi && total < 0 ? <>−{money(Math.abs(shownTotal))}</> : money(shownTotal)}</div>
       </div>
       {/* Reserve matching Payment Breakdown's Advanced expander so the total
           bands align at rest. Transparent — nothing to show here. */}
