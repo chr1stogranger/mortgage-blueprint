@@ -253,9 +253,13 @@ export default function DebtsContent(props) {
     }, 100);
   };
 
-  const chip = (color, bg, children) => (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, alignSelf: "flex-start", fontSize: 10.5, fontWeight: 600, padding: "2px 8px", borderRadius: 9999, maxWidth: "100%", color, background: bg, fontFamily: FONT, lineHeight: 1.35 }}>{children}</span>
+  const chip = (color, bg, children, extra) => (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, alignSelf: "flex-start", fontSize: 10.5, fontWeight: 600, padding: "2px 8px", borderRadius: 9999, maxWidth: "100%", color, background: bg, fontFamily: FONT, lineHeight: 1.35, ...extra }}>{children}</span>
   );
+  // The desktop table's linked-property chip stays on one line (Chris
+  // 2026-12-15: the address wrapped to two). It may run on under the Owner
+  // and Type boxes, where the row is empty; a very long address ends in "…".
+  const oneLine = { display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 560 };
 
   // What this debt adds to back-end DTI — the Debts analog of Assets' "For Reserves".
   // `right` — the mobile card: stacks right-align under their right-hand
@@ -286,7 +290,7 @@ export default function DebtsContent(props) {
 
   // Linked-property chip under the creditor for Mortgage/HELOC rows. Tapping
   // it opens the link picker (replaces the old +/− row expander).
-  const linkChip = (d) => {
+  const linkChip = (d, wide = false) => {
     if (!isLienType(d)) return null;
     const linked = reos.find(r => String(r.id) === d.linkedReoId);
     if (reos.length === 0) {
@@ -295,10 +299,11 @@ export default function DebtsContent(props) {
     const idx = linked ? reos.indexOf(linked) : -1;
     return (
       <button onClick={() => setLinkOpenId(linkOpenId === d.id ? null : d.id)} aria-expanded={linkOpenId === d.id}
-        style={{ border: "none", cursor: "pointer", padding: 0, background: "none", alignSelf: "flex-start" }}>
+        title={wide && linked ? `Linked · ${linked.address || `Property ${idx + 1}`}` : undefined}
+        style={{ border: "none", cursor: "pointer", padding: 0, background: "none", alignSelf: "flex-start", ...(wide ? { width: "max-content", maxWidth: 560, position: "relative", zIndex: 1 } : null) }}>
         {linked
-          ? chip(T.blue, `${T.blue}1a`, `Linked · ${linked.address || `Property ${idx + 1}`}`)
-          : chip(T.blue, `${T.blue}1a`, "+ Link property")}
+          ? chip(T.blue, `${T.blue}1a`, `Linked · ${linked.address || `Property ${idx + 1}`}`, wide ? oneLine : null)
+          : chip(T.blue, `${T.blue}1a`, "+ Link property", wide ? oneLine : null)}
       </button>
     );
   };
@@ -461,7 +466,7 @@ export default function DebtsContent(props) {
               <div className="bp-eqf" style={{ display: "grid", gridTemplateColumns: COLS, gap: 8, padding: "10px 0", alignItems: "start" }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 0, minWidth: 0 }}>
                   <TextInp value={d.name || ""} onChange={v => calc.updateDebt(d.id, "name", v)} sm placeholder="e.g. Chase Sapphire" />
-                  {linkChip(d)}
+                  {linkChip(d, true)}
                 </div>
                 <div style={{ minWidth: 0 }}><Sel value={d.borrower || "Joint"} onChange={v => calc.updateDebt(d.id, "borrower", v)} options={debtOwnerOptions(people, d.borrower || "Joint")} sm /></div>
                 <div style={{ minWidth: 0 }}><Sel value={d.type} onChange={v => setType(d, v)} options={DEBT_TYPES} sm /></div>
