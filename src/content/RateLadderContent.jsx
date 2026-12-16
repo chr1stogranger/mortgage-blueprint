@@ -10,7 +10,7 @@ import LenderPricingPanel from "../components/LenderPricingPanel.jsx";
 import RateShortlist, { StarIcon } from "../components/RateShortlist.jsx";
 import TabCard from "../components/TabCard.jsx";
 import { LockIcon, RateLockForm } from "../components/LockedRateCard.jsx";
-import { sameRate, rungFields } from "../lib/rateLock.js";
+import { sheetMoved, rungFields } from "../lib/rateLock.js";
 
 /* ═══════════════════════════════════════════════════════════════
    RATE & POINTS BREAKEVEN — Overview section (Option A, table-first;
@@ -179,12 +179,11 @@ export default function RateLadderContent(props) {
   const { loan, tax, ladder, short, ltvNow, ltvDrift } = view;
   const taxRate = tax.taxRate, deductPct = tax.deductPct, taxLabel = tax.label, taxNote = tax.note;
 
-  // Locking a rate (Chris 2026-12-15, lib/rateLock.js): the loan officer's
-  // Lock link on each row. The sheet on screen is kept with the lock.
+  // Locking (Chris 2026-12-15, lib/rateLock.js): one lock for the whole
+  // sheet, the loan officer's. Every rate on it stays usable.
   const lockApi = props.rateLockApi, lock = lockApi?.lock || null, canLock = !!lockApi?.canLock;
-  const [locking, setLocking] = useState(null);
-  const sheetKey = (list) => (list || []).map((r) => `${+r.rate}:${+r.pts}`).sort().join("|");
-  const newerSheet = !!lock && sheetKey(lock.sheet) !== sheetKey(rungs);
+  const [locking, setLocking] = useState(false);
+  const newerSheet = sheetMoved(lock, rungs);
 
   const [cmp, setCmp] = useState({ a: -1, b: -1 }); // -1 = par → the shortlist's pick
   const [wRef, width] = useWidth();
@@ -249,7 +248,7 @@ export default function RateLadderContent(props) {
 
   const shortlist = short && (
     <RateShortlist T={T} short={short} holdYears={holdYears} onHold={(y) => patch({ holdYears: y })} onUse={applyRung} currentRate={+rate || 0}
-      client={client} locked={lock ? fmtPct3(lock.rate) : ""} taxOn={taxRate > 0} asOf={L.asOf} estimated={!!L.estimated}
+      client={client} locked={client || !newerSheet ? props.rateLockText : ""} taxOn={taxRate > 0} asOf={L.asOf} estimated={!!L.estimated}
       {...(client ? {} : { onUnstar: (r) => setStar(r, false), onStar: (r) => setStar(r, true), onAuto: () => patch({ stars: {} }) })} />
   );
   // A client gets the shortlist, never the matrix it came from.
@@ -306,10 +305,6 @@ export default function RateLadderContent(props) {
     const on = Math.abs((+rate || 0) - r.rate) < 0.0005;
     return r.dominated ? null : <button type="button" className="bp-rl-use" style={{ color: on ? T.textTertiary : T.blue }} disabled={on} onClick={() => applyRung(r)} title={on ? "The rate in this Blueprint" : `Use ${fmtPct3(r.rate)} in this Blueprint`}>{on ? "In use" : "Use"}</button>;
   };
-  const isLocked = (r) => !!lock && sameRate(r.rate, lock.rate) && !r.dominated;
-  const lockBtn = (r) => r.dominated || !canLock ? null : isLocked(r) && !newerSheet
-    ? <span className="bp-rl-use" style={{ color: T.blue, display: "inline-flex", alignItems: "center", gap: 4 }}><LockIcon size={13} />Locked</span>
-    : <button type="button" className="bp-rl-use" style={{ color: T.blue }} onClick={() => setLocking(r.rate)} title={`Lock ${fmtPct3(r.rate)} and keep this sheet with it`}>Lock</button>;
   const parTag = (r) => parOn && r.isBase && <span className="bp-rl-par" style={{ color: T.blue, borderColor: `${T.blue}66` }}>{baseName}</span>;
   const rowClass = (r) => `bp-rl-row${r.dominated ? " skip" : ""}${isStarred(r) ? " star" : ""}${parOn && r.isBase ? " par" : ""}`;
   const skipText = (r) => `Skip: ${fmtPct3(r.dominatedBy)} is lower and costs less`;
@@ -368,7 +363,7 @@ export default function RateLadderContent(props) {
                   {full && td(v.netCost > 0 ? pctCell(v.netDelta * 12 / v.netCost) : "—")}
                   {full && ROI_YEARS.map((y) => { const x = roiAt(v, y); return td(pctCell(x), { color: x === null ? T.textTertiary : x >= 0 ? T.green : T.red, fontWeight: y === holdYears ? 700 : 500 }, undefined, y); })}
                 </>)}
-                <td className="end"><span>{use(r)}{lockBtn(r)}{drop(r)}</span></td>
+                <td className="end"><span>{use(r)}{drop(r)}</span></td>
               </tr>
             );
           })}
@@ -387,7 +382,7 @@ export default function RateLadderContent(props) {
             <div className="l1"><span className="bp-rl-cells">{star(r)}{cells(r)}</span><span className="r">{!r.dominated && monthsPill(v)}{drop(r)}</span></div>
             <div className="l2">
               <span>{parTag(r)}{r.dominated ? skipText(r) : <><b>{money2(r.pi)}</b> · {r.pts < 0 ? <em style={{ color: T.green }}>{closing(r)}</em> : closing(r)}{v ? <><br />{cost(v)}{isCredit(v) ? "" : " more"}, {v.delta >= 0 ? "saves" : "adds"} {money2(Math.abs(v.delta))}/mo</> : <><br />{startText}</>}</>}</span>
-              <span style={{ display: "inline-flex", gap: 14 }}>{use(r)}{lockBtn(r)}</span>
+              {use(r)}
             </div>
           </div>
         );
@@ -409,10 +404,12 @@ export default function RateLadderContent(props) {
             <button type="button" className="bp-rl-toggle" role="switch" aria-checked={parOn} onClick={() => patch({ hidePar: parOn })} style={{ color: T.textSecondary }}>
               <i style={{ background: parOn ? T.blue : T.inputBorder }} aria-hidden /> Highlight {baseName.toLowerCase()}
             </button>
+            {lock && !newerSheet ? <span className="bp-rl-lock" style={{ color: T.blue }}><LockIcon size={14} />{props.rateLockText || "Rate sheet locked"}</span>
+              : canLock && !locking && lockApi.sheetCount > 0 ? <button type="button" className="bp-rl-lock" style={{ color: T.blue }} onClick={() => setLocking(true)}><LockIcon size={14} open />Lock this sheet</button> : null}
           </div>
           {L.estimated && <div className="bp-rl-pad" style={{ fontSize: 12, fontWeight: 600, color: T.orange }}>Estimated pricing: type the rate sheet over it</div>}
-          {canLock && locking != null && <div className="bp-rl-pad"><RateLockForm key={locking} T={T} rate={locking} title="Lock" api={{ ...lockApi, save: (o) => lockApi.save({ ...o, rungs }) }} onDone={() => setLocking(null)} /></div>}
-          {lock && newerSheet && <div className="bp-rl-pad" style={{ fontSize: 12.5, lineHeight: 1.45, color: T.textSecondary }}><b style={{ color: T.text }}>{fmtPct3(lock.rate)} is locked on an earlier sheet.</b> Your client still sees that one. Lock a rate here to move the lock to this sheet.</div>}
+          {canLock && locking && <div className="bp-rl-pad"><RateLockForm T={T} relock api={lockApi} onDone={() => setLocking(false)} /></div>}
+          {lock && newerSheet && <div className="bp-rl-pad" style={{ fontSize: 12.5, lineHeight: 1.45, color: T.textSecondary }}><b style={{ color: T.text }}>These rates are not the locked sheet.</b> {props.rateLockText || "An earlier sheet is locked"}. Your client still sees that one.{canLock && !locking && lockApi.sheetCount ? " Lock this sheet to replace it." : ""}</div>}
           {narrow && !full ? list : table}
           <div className="bp-rl-add">
             <button type="button" onClick={addCreditRung}>+ Higher rate</button>

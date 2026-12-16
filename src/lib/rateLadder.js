@@ -99,12 +99,12 @@ export function buildLadderView({ calc, term, isRefi, rateLadder }) {
  * Plain-data snapshot for the PDF (react-pdf props must survive
  * React.createElement + structured cloning; no functions, no Dates).
  */
-export function ladderPdfData(view) {
+export function ladderPdfData(view, locked = "") {
   const { L, short, tax, holdYears, loan, ltvNow, ltvDrift, isRefi } = view || {};
   if (!short || !short.options.length) return null;
   return JSON.parse(JSON.stringify({
     holdYears, loan, taxLabel: tax.label, taxNote: tax.note, taxRate: tax.taxRate,
-    asOf: L.asOf || "", ltvBand: L.ltvBand || "", ltvNow, ltvDrift, estimated: !!L.estimated, isRefi,
+    locked, asOf: L.asOf || "", ltvBand: L.ltvBand || "", ltvNow, ltvDrift, estimated: !!L.estimated, isRefi,
     options: short.options, windows: short.windows, maxMonths: short.maxMonths, years: short.years,
   }));
 }

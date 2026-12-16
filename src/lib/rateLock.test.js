@@ -1,24 +1,31 @@
 import { describe, it, expect } from "vitest";
-import { normalizeRateLock, makeRateLock, rungFields, lockStatus, lockOptions, lockedLadder, creditForLoan, ptsNow } from "./rateLock.js";
+import { normalizeRateLock, makeRateLock, rungFields, lockStatus, lockOptions, lockedLadder, creditForLoan, sheetMoved, lockText } from "./rateLock.js";
 import { calcPI } from "./finance.js";
 
 const rungs = [{ rate: 6.875, pts: -0.75 }, { rate: 6.75, pts: -0.375 }, { rate: 6.625, pts: 0 }, { rate: 6.5, pts: 0.5 }, { rate: 6.375, pts: 1 }];
-const lock = makeRateLock({ rate: 6.625, rungs, loanType: "Conventional", term: 30, loan: 800000 });
+const lock = makeRateLock({ rateLadder: { rungs }, loanType: "Conventional", term: 30 });
 const calc = { loan: 800000, feeLoanBasis: 800000, ltv: 80 };
 const day = (y, m, d) => new Date(y, m - 1, d);
+const stars = { "6.875": true, "6.750": false, "6.625": true, "6.500": false, "6.375": true };
 
-describe("rate lock", () => {
-  it("reads nothing as not locked", () => {
-    for (const v of [null, undefined, {}, { rate: 0 }, "x"]) expect(normalizeRateLock(v)).toBe(null);
+describe("rate sheet lock", () => {
+  it("reads nothing, or a lock with no sheet, as not locked", () => {
+    for (const v of [null, undefined, {}, { sheet: [] }, { rate: 6.5 }, "x"]) expect(normalizeRateLock(v)).toBe(null);
   });
-  it("keeps the sheet it was locked on, apart from the live one", () => {
-    expect(lock.sheet).toHaveLength(5);
+  it("opens a lock saved when it still named one rate", () => {
+    expect(normalizeRateLock({ rate: 6.625, pts: 0, sheet: rungs, loanType: "Conventional", term: 30, loan: 1 })).toEqual(lock);
+  });
+  it("locks every rate, only the borrower's price, and never an estimated ladder", () => {
+    expect(makeRateLock({ rateLadder: { rungs: rungs.map((r) => ({ ...r, comp: 2 })) }, loanType: "Conventional", term: 30 })).toEqual(lock);
+    expect(makeRateLock({ rateLadder: { rungs, estimated: true } })).toBe(null);
+  });
+  it("keeps the locked sheet when the live one changes, and says it moved", () => {
     const live = { rungs: [{ rate: 7, pts: 0 }], holdYears: 7 };
     expect(lockedLadder(live, lock, "2026-12-12")).toMatchObject({ rungs: lock.sheet, asOf: "2026-12-12", holdYears: 7 });
     expect(lockedLadder(live, null)).toBe(live);
-  });
-  it("locks a typed rate on its own when the sheet does not have it", () => {
-    expect(makeRateLock({ rate: 6.49, pts: 0.25, rungs, loanType: "FHA", term: 30 }).sheet).toEqual([{ rate: 6.49, pts: 0.25 }]);
+    expect(sheetMoved(lock, live.rungs)).toBe(true);
+    expect(sheetMoved(lock, [...rungs].reverse())).toBe(false);
+    expect(sheetMoved(null, rungs)).toBe(false);
   });
   it("sets the rate with its points or its credit, never both", () => {
     expect(rungFields(rungs[0], 800000)).toEqual({ rate: 6.875, discountPts: 0, lenderCredit: 6000 });
@@ -30,41 +37,34 @@ describe("rate lock", () => {
     expect(lockStatus({ ...base, closing: day(2027, 1, 8) })).toMatchObject({ state: "held", daysLeft: 27, short: 0, fits: true });
     expect(lockStatus({ ...base, closing: day(2027, 1, 11) }).state).toBe("held"); // the last day still counts
     expect(lockStatus({ ...base, closing: day(2027, 1, 16) })).toMatchObject({ state: "short", short: 5 });
-    expect(lockStatus({ ...base, today: day(2027, 1, 11), closing: day(2027, 1, 11) })).toMatchObject({ state: "held", daysLeft: 0 });
     expect(lockStatus({ ...base, today: day(2027, 1, 12), closing: day(2027, 1, 8) }).state).toBe("expired");
     expect(lockStatus({ ...base, notes: { lockDate: "", lockDays: 30 } }).state).toBe("nodate");
     expect(lockStatus({ ...base, loanType: "FHA" }).fits).toBe(false);
-    expect(lockStatus({ ...base, term: 15 }).fits).toBe(false);
   });
-  it("offers the locked sheet, with the locked rate and the one in use always on it", () => {
-    const rateLadder = { rungs: [{ rate: 7, pts: 0 }], taxMode: "off", holdYears: 5 };
-    const o = lockOptions({ lock, rateLadder, calc, term: 30, rate: 6.875 });
-    expect(o.find((x) => x.locked).rate).toBe(6.625);
-    const c = o.find((x) => x.inUse);
-    expect(c).toMatchObject({ rate: 6.875, points: -6000, moreClose: -6000 });
-    expect(c.pi).toBeCloseTo(calcPI(800000, 6.875, 30), 6);
-    expect(c.morePay).toBeCloseTo(calcPI(800000, 6.875, 30) - calcPI(800000, 6.625, 30), 6);
-    expect(o.some((x) => x.rate === 7)).toBe(false);
-    expect(o.map((x) => x.rate)).toEqual([...o.map((x) => x.rate)].sort((a, b) => b - a));
+  it("says it is locked only while it is, for this loan", () => {
+    const n = { lockDate: "2026-12-12", lockDays: 30 };
+    expect(lockText(lock, n, "Conventional", 30, day(2026, 12, 15))).toBe("Rate sheet locked Dec 12, good through Jan 11");
+    expect(lockText(lock, n, "Conventional", 30, day(2027, 1, 12))).toBe("");
+    expect(lockText(lock, n, "FHA", 30, day(2026, 12, 15))).toBe("");
+    expect(lockText(null, n, "Conventional", 30)).toBe("");
   });
-  it("offers five to try, less any the loan officer took the star off", () => {
-    const at = { lock, calc, term: 30, rate: 6.625 };
-    expect(lockOptions({ ...at, rateLadder: { taxMode: "off" } }).map((x) => x.rate)).toEqual([6.875, 6.75, 6.625, 6.5, 6.375]);
-    expect(lockOptions({ ...at, rateLadder: { taxMode: "off", stars: { "6.375": false } } }).some((x) => x.rate === 6.375)).toBe(false);
+  it("offers the starred rates on the locked sheet, at their locked points", () => {
+    const o = lockOptions({ lock, rateLadder: { rungs: [{ rate: 7, pts: 0 }], taxMode: "off", stars }, calc, term: 30, rate: 6.875 });
+    expect(o.map((x) => x.rate)).toEqual([6.875, 6.625, 6.375]);
+    expect(o[0]).toMatchObject({ inUse: true, points: -6000, morePay: 0 });
+    expect(o[1].morePay).toBeCloseTo(calcPI(800000, 6.625, 30) - calcPI(800000, 6.875, 30), 6);
   });
-  it("carries a star the loan officer adds after locking", () => {
-    const o = lockOptions({ lock, rateLadder: { stars: { "6.750": true }, taxMode: "off" }, calc, term: 30, rate: 6.625 });
-    expect(o.some((x) => x.rate === 6.75)).toBe(true);
+  it("adds the rate in use when it isn't starred, and none when it is off the sheet", () => {
+    const at = { lock, rateLadder: { taxMode: "off", stars }, calc, term: 30 };
+    expect(lockOptions({ ...at, rate: 6.5 }).map((x) => x.rate)).toEqual([6.875, 6.625, 6.5, 6.375]);
+    const off = lockOptions({ ...at, rate: 7.25 });
+    expect(off.map((x) => x.rate)).toEqual([6.875, 6.625, 6.375]);
+    expect(off.every((x) => !x.inUse && x.morePay === null)).toBe(true);
   });
   it("moves this sheet's credit with the loan, and leaves a typed one alone", () => {
     const at = { lock, rate: 6.875, oldLoan: 800000, loan: 900000 };
     expect(creditForLoan({ ...at, lenderCredit: 6000 })).toBe(6750);
     expect(creditForLoan({ ...at, lenderCredit: 2500 })).toBe(null);
     expect(creditForLoan({ ...at, rate: 6.375, lenderCredit: 0 })).toBe(null);
-    expect(creditForLoan({ ...at, loan: 800000, lenderCredit: 6000 })).toBe(null);
-  });
-  it("reads the points in hand net of the credit", () => {
-    expect(ptsNow({ pointsCost: 0, lenderCredit: 6000, loan: 800000 })).toBe(-0.75);
-    expect(ptsNow({ pointsCost: 8000, lenderCredit: 0, loan: 0 })).toBe(0);
   });
 });

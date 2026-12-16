@@ -991,10 +991,10 @@ export default function CalculatorContent(props) {
   const lockOn = !!(rateLockApi && rateLockApi.lock) && !isAio(loanType) && !helocAlone;
   const lockedCard = lockOn && rateLockApi.status.fits;
   const [lockFormOpen, setLockFormOpen] = useState(false);
-  const lockLink = rateLockApi && rateLockApi.canLock && !lockOn && rate > 0 && !lockFormOpen
-   ? <button type="button" onClick={() => setLockFormOpen(true)} style={{ ...linkBtn, whiteSpace: "nowrap" }}>Lock this rate</button> : null;
+  const lockLink = rateLockApi && rateLockApi.canLock && !lockOn && !lockFormOpen
+   ? <button type="button" onClick={() => (rateLockApi.sheetCount ? setLockFormOpen(true) : rateLockApi.openSheet())} style={{ ...linkBtn, whiteSpace: "nowrap" }}>{rateLockApi.sheetCount ? "Lock the rate sheet" : "Add a rate sheet to lock"}</button> : null;
   const lockForm = lockFormOpen && rateLockApi && rateLockApi.canLock && !lockOn
-   ? <RateLockForm T={T} rate={Number(rate)} api={rateLockApi} onDone={() => setLockFormOpen(false)} /> : null;
+   ? <RateLockForm T={T} api={rateLockApi} onDone={() => setLockFormOpen(false)} /> : null;
   const rateTwoPanel = () => {
    // The tiles keep their own height. With the rate row above them the card
    // is already as tall as the payment card needs, and stretching them to a

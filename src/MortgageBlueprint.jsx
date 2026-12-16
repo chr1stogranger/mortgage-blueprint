@@ -19,7 +19,7 @@ import { logUiEvent } from "./lib/uiEvent.js";
 import { SIDEBAR_W, clampSidebarW } from "./lib/layout.js";
 import { backgroundById, readBgChoice, BG_CHOICE_KEY } from "./lib/backgrounds.js";
 import { buildLadderView, ladderPdfData } from "./lib/rateLadder.js";
-import { normalizeRateLock, makeRateLock, rungFields, ptsNow, lockStatus, lockedLadder, lockOptions, creditForLoan, sameRate } from "./lib/rateLock.js";
+import { normalizeRateLock, makeRateLock, rungFields, lockStatus, lockedLadder, lockOptions, creditForLoan, sameRate, lockText } from "./lib/rateLock.js";
 import { computeRentVsBuy } from "./lib/rentVsBuy.js";
 import { STATE_PROPERTY_TAX_RATES, getAutoTaxRate } from "./data/propertyTax.js";
 import { fixedAssessmentEstimate, CA_FIXED_ASSESSMENT_DEFAULT } from "./data/caFixedAssessments.js";
@@ -2659,11 +2659,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // default and switched on per client from Quick Start ▸ Modules.
  const [showRateLadder, setShowRateLadder] = useState(false);
  const [rateLadder, setRateLadder] = useState({ rungs: [], baseIdx: 0, holdYears: 5, taxMode: "auto", taxManualPct: 0, asOf: "", ltvBand: "", estimated: false });
- // The locked rate and the sheet it was locked on (lib/rateLock.js, Chris
+ // The locked rate sheet, every rate on it (lib/rateLock.js, Chris
  // 2026-12-15). Its dates are sideNotes.lockDate / lockDays. null = not locked.
  const [rateLock, setRateLock] = useState(null);
  // What a client and the PDF are shown: the locked sheet, once there is one.
  const shownLadder = lockedLadder(rateLadder, rateLock, sideNotes.lockDate);
+ // "Rate sheet locked Dec 12, good through Jan 11", only while it is.
+ const rateLockText = lockText(rateLock, sideNotes, loanType, term);
  // VA residual income (2026-09-13): the Form 26-6393 "balance available for
  // family support" test against the VA regional table. On by default for
  // every VA loan (null = auto); the Modules toggle can hide it (false).
@@ -6631,7 +6633,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   sellerCredit, lenderCredit, realtorCredit, customFees,
   // Rate & Points Breakeven page (module on + at least one rung) — plain-data
   // snapshot so the PDF prints exactly what the screen showed.
-  rateLadder: (showRateLadder && (shownLadder?.rungs || []).length) ? ladderPdfData(buildLadderView({ calc, term, isRefi, rateLadder: shownLadder })) : null,
+  rateLadder: (showRateLadder && (shownLadder?.rungs || []).length) ? ladderPdfData(buildLadderView({ calc, term, isRefi, rateLadder: shownLadder }), rateLockText) : null,
   // VA Residual Income page (VA loan + module on) — same snapshot pattern.
   vaResidual: vaResidualOn ? vaResidualPdfData(buildVaResidualView({ calc, isRefi, propertyState, married, taxState, vaResidual })) : null,
  });
@@ -9420,7 +9422,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Down card's field in step, so every place that reads downPct agrees.
  // The Flip Deal tab exists only while the loan type is Fix & Flip.
  useEffect(() => { if (tab === "flipdeal" && !(isFlip(loanType) && !isRefi)) setTab("overview"); }, [tab, loanType, isRefi]);
- // ── The locked rate (lib/rateLock.js): what the Rate card and Rate & Points
+ // ── The locked rate sheet (lib/rateLock.js): what the Rate card and Rate & Points
  // read and do. Picking moves the rate with its points or credit and is open
  // to anyone who can edit; the lock itself is the loan officer's.
  const lockClosing = calc.closeDate || null;
@@ -9437,17 +9439,17 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   options: rateLock ? lockOptions({ lock: rateLock, rateLadder, calc, term, isRefi, rate }) : [],
   dates: { lockDate: sideNotes.lockDate, lockDays: sideNotes.lockDays },
   canLock: canLockRate && lockLoan > 0 && !isAio(loanType) && !calc.heloc?.standalone, canPick: !scenarioReadOnly,
+  // The sheet on screen in Rate & Points, if it is a real one that could be locked.
+  sheetCount: rateLadder?.estimated ? 0 : (rateLadder?.rungs || []).length, sheetDate: rateLadder?.asOf || "",
   loFirst: (loanOfficer || "").trim().split(/\s+/)[0] || "",
   pick: pickLockedRate,
-  // `rungs` comes with it when the lock is set from Rate & Points: that sheet
-  // becomes the locked one. Changing only the dates leaves the numbers alone.
-  save: ({ rate: r, lockDate, lockDays, rungs }) => {
-   const datesOnly = rateLock && !rungs && sameRate(rateLock.rate, r);
-   if (!datesOnly) {
-    const next = makeRateLock({ rate: r, pts: ptsNow({ pointsCost: calc.pointsCost, lenderCredit, loan: lockLoan }), rungs: rungs || rateLock?.sheet || rateLadder?.rungs, loanType, term, loan: lockLoan });
+  // `sheet`: lock the sheet on screen. Without it only the dates change.
+  save: ({ lockDate, lockDays, sheet }) => {
+   const next = sheet ? makeRateLock({ rateLadder, loanType, term }) : null;
+   if (next) {
     setRateLock(next);
-    const row = next.sheet.length > 1 && next.sheet.find(x => sameRate(x.rate, r));
-    if (row) pickLockedRate(row); else setRateCustom(true);
+    const row = next.sheet.find(x => sameRate(x.rate, rate));
+    if (row) pickLockedRate(row); // the rate in use goes to its locked price
    }
    setSideNotes(prev => normalizeSideNotes({ ...prev, lockDate, lockDays }));
   },
@@ -13532,7 +13534,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    /* Modules */
    showInvestor, setShowInvestor, showRentVsBuy, setShowRentVsBuy,
    showProp19, setShowProp19: pickProp19,
-   showRateLadder, setShowRateLadder, rateLockApi,
+   showRateLadder, setShowRateLadder, rateLockApi, rateLockText,
    // A client's shortlist is the sheet that was locked; their hold slider must
    // never write those rates over the loan officer's working sheet.
    rateLadder: isBorrower ? shownLadder : rateLadder,
