@@ -1368,6 +1368,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // drift or single-row clobbering. Signed-out and borrower-share modes are left
  // on their existing localStorage behavior. (2026-07-08)
  const scenariosAreCloud = isCloud && !isBorrower && !!activeBorrower;
+ // Which client is on screen right now, for code that has been waiting on the
+ // network: what it brings back belongs to the client it was asked for.
+ const openClientIdRef = useRef(null);
+ openClientIdRef.current = activeBorrower?.id ?? null;
+ // One number per "open this client": a slow answer for an earlier click is
+ // dropped instead of landing on the client opened after it.
+ const openClientSeqRef = useRef(0);
  // Deterministic display-name ↔ cloud-id index for the open client's rows.
  // Legacy duplicate names (e.g. several "Conv - 5%") get a "(2)", "(3)" DISPLAY
  // suffix so every sidebar row is uniquely addressable; the stored cloud name
@@ -4453,7 +4460,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  undoKeyRef.current = activeScenarioId || `local:${scenarioName}`;
  const [undoToast, setUndoToast] = useState(null);
  const undoToastTimer = useRef(null);
- const flashUndoToast = (msg) => { setUndoToast(msg); clearTimeout(undoToastTimer.current); undoToastTimer.current = setTimeout(() => setUndoToast(null), 2800); };
+ const flashUndoToast = (msg, ms = 2800) => { setUndoToast(msg); clearTimeout(undoToastTimer.current); undoToastTimer.current = setTimeout(() => setUndoToast(null), ms); };
  const commitUndoPoint = () => {
   const u = undoRef.current;
   clearTimeout(u.timer); u.timer = null;
@@ -4572,7 +4579,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   try {
    const created = await apiCreateScenario({ borrower_id: activeBorrower.id, name, type: v.type || 'purchase', status: 'draft', created_by: 'lo', state_data: v.state_data, calc_summary: {}, ...nextSortOrderField() });
    const row = Array.isArray(created) ? created[0] : created;
-   if (!row?.id) return;
+   if (!row?.id || openClientIdRef.current !== activeBorrower.id) return;
    setBorrowerScenarios(prev => [...prev, row]);
    loadState(v.state_data); setActiveScenarioId(row.id); setScenarioName(name); sync.initSync(v.state_data, null);
    flashUndoToast(`Opened a copy: ${name}`);
@@ -4586,7 +4593,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   try {
    const created = await apiCreateScenario({ borrower_id: activeBorrower.id, name, type: v.type || 'purchase', status: 'draft', created_by: 'lo', state_data: v.state_data, calc_summary: {}, ...nextSortOrderField() });
    const row = Array.isArray(created) ? created[0] : created;
-   if (row?.id) { setBorrowerScenarios(prev => [...prev, row]); flashUndoToast(`Brought back ${name}`); }
+   if (row?.id) { if (openClientIdRef.current === activeBorrower.id) setBorrowerScenarios(prev => [...prev, row]); flashUndoToast(`Brought back ${name}`); }
   } catch (e) { console.warn('[Blueprint] Recover deleted scenario failed:', e.message); setCloudSyncStatus('error'); setTimeout(() => setCloudSyncStatus(''), 3000); }
  };
 
@@ -4660,6 +4667,21 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   showRateLadder, rateLadder, rateLock,
   darkMode, loaded, scenarioName]);
 
+ // An edit from the last second or two still belongs to the client being left:
+ // send it straight to their row and drop the queued save. Letting that fire
+ // later would tell live sync that the old client's numbers are the new one's.
+ const buildCalcSummaryRef = useRef(null);
+ buildCalcSummaryRef.current = buildCalcSummary;
+ const saveBeforeLeaving = () => {
+  if (saveTimer.current) clearTimeout(saveTimer.current);
+  if (supabaseSaveTimer.current) clearTimeout(supabaseSaveTimer.current);
+  pendingSaveRef.current = null;
+  const id = borrowerActiveIdRef.current;
+  const outgoing = id && openClientIdRef.current ? getStateRef.current?.() : null;
+  if (!outgoing || !sync.shouldWrite(outgoing)) return;
+  apiUpdateScenario({ id, state_data: outgoing, calc_summary: buildCalcSummaryRef.current() })
+   .catch((e) => console.warn('[Blueprint] save before opening another client failed:', e.message));
+ };
  // ── Blueprint switcher (left panel): client callbacks + open helper ──
  const borrowerPickerCallbacks = {
   onSelect: async (b) => {
@@ -4676,7 +4698,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    sync.initSync(scenario.state_data, scenario.locked_fields);
    if (activeBorrower) recordRecentBlueprint(makeClientEntry(activeBorrower));
   },
-  onAutoCreateScenario: async (borrower) => {
+  // True once the client and their new scenario are on screen, together.
+  onAutoCreateScenario: async (borrower, seq = ++openClientSeqRef.current) => {
    try {
     let prefillState = {};
     try { const r = await fetchBorrowerPrefill(borrower.id); if (r?.prefill) prefillState = r.prefill; } catch {}
@@ -4694,8 +4717,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     if (prefillState.rate === undefined) delete freshState.rate;
     const newScenario = await apiCreateScenario({ borrower_id: borrower.id, name: 'Scenario 1', type: 'purchase', state_data: freshState, calc_summary: {} });
     const s = Array.isArray(newScenario) ? newScenario[0] : newScenario;
-    if (s?.id) { loadState(freshState); setActiveScenarioId(s.id); setScenarioName(s.name || 'Scenario 1'); sync.initSync(freshState, null); setBorrowerScenarios([s]); recordRecentBlueprint(makeClientEntry(borrower)); }
-   } catch (err) { console.warn('[Blueprint] Failed to auto-create scenario:', err.message); }
+    if (openClientSeqRef.current !== seq) return true; // another client was opened meanwhile
+    if (!s?.id) return false;
+    saveBeforeLeaving();
+    setActiveBorrower(borrower); loadState(freshState); setActiveScenarioId(s.id); setScenarioName(s.name || 'Scenario 1'); sync.initSync(freshState, null); setBorrowerScenarios([s]); recordRecentBlueprint(makeClientEntry(borrower));
+    return true;
+   } catch (err) { console.warn('[Blueprint] Failed to auto-create scenario:', err.message); return false; }
   },
   onImportArive: (prefillQuery) => {
    setImportArivePrefill(prefillQuery || "");
@@ -4963,6 +4990,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const handleImportAriveLoan = async (searchRow) => {
   const payload = await fetchAriveImport(searchRow.id);
   const { borrower: b, scenario: s, label, prefill } = await createClientFromArivePayload(payload);
+  openClientSeqRef.current++;
   setActiveBorrower(b);
   setBorrowerScenarios(prev => (s?.id ? [s, ...(b._deduplicated ? prev : [])] : prev));
   if (s?.id) {
@@ -5026,11 +5054,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    return;
   }
   setBorrowerList(prev => [...prev, newB]);
-  setActiveBorrower(newB);
-  setActiveScenarioId(null);
-  setBorrowerScenarios([]);
   // Start them with Scenario 1 right away so the LO lands in a working file.
-  try { await borrowerPickerCallbacks.onAutoCreateScenario(newB); } catch { /* non-fatal */ }
+  if (!(await borrowerPickerCallbacks.onAutoCreateScenario(newB))) flashUndoToast(`${name} was added, but didn't open. Try again from the search.`, 6000);
  };
 
  // Open a client from the sidebar switcher → load their FIRST blueprint (auto-create if none).
@@ -5040,34 +5065,56 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (!entry || entry.borrowerId == null || isBorrower) return;
   if (!isDesktop) setMobileMenuOpen(false); // a phone lands on the file, not the menu
   const b = borrowerList.find(x => x.id === entry.borrowerId) || { id: entry.borrowerId, name: entry.borrowerName, status: entry.status };
-  setActiveBorrower(b);
-  setActiveScenarioId(null);
-  setBorrowerScenariosLoading(true);
+  // The name, the scenario list and the numbers change together, once the new
+  // client's scenarios are in hand. The name used to change on the click, so a
+  // load that failed (or came back late) left one client's numbers under
+  // another's name (Chris 2026-12-17: William Morthel over a test file).
+  const seq = ++openClientSeqRef.current;
+  const stale = () => openClientSeqRef.current !== seq;
+  const who = entry.borrowerName || b.name || 'That client';
   // A client created outside this session (Ops, referral intake) isn't in
   // borrowerList yet, so `b` is a bare stub with no share_token — and the
   // header Share Link pill + Share tab Copy Link both hide. Fill it in.
-  if (!b.share_token) {
-   fetchBorrowerById(b.id).then(fresh => {
-    if (!fresh) return;
-    setActiveBorrower(prev => (prev?.id === fresh.id ? { ...prev, ...fresh } : prev));
-    setBorrowerList(prev => (prev.some(x => x.id === fresh.id) ? prev : [...prev, fresh]));
-   }).catch(() => { /* non-fatal — share controls stay hidden */ });
-  }
+  const freshP = b.share_token ? null : fetchBorrowerById(b.id).catch(() => null);
+  const slow = setTimeout(() => { if (!stale()) flashUndoToast(`Opening ${who}…`, 15000); }, 600);
+  setBorrowerScenariosLoading(true);
+  let opened = false;
   try {
    const scens = await apiFetchScenarios(entry.borrowerId);
-   setBorrowerScenarios(scens || []);
-   if (scens && scens.length > 0) {
+   if (stale()) return;
+   if (!Array.isArray(scens)) throw new Error('No answer');
+   if (scens.length > 0) {
     const s = (opts.preferScenarioId && scens.find(x => x.id === opts.preferScenarioId)) || scens[0];
-    if (s.state_data) loadState(s.state_data);
+    saveBeforeLeaving();
+    setActiveBorrower(b);
+    setBorrowerScenarios(scens);
+    loadState(s.state_data || { ...blankStateRef.current });
     setActiveScenarioId(s.id);
     setScenarioName(s.name || 'Scenario 1');
     sync.initSync(s.state_data, s.locked_fields);
     recordRecentBlueprint(makeClientEntry(b));
+    opened = true;
    } else {
-    await borrowerPickerCallbacks.onAutoCreateScenario(b);
+    opened = await borrowerPickerCallbacks.onAutoCreateScenario(b, seq);
+    if (stale()) return;
+    if (!opened) throw new Error('Could not start a scenario');
    }
-  } catch (err) { console.warn('[Blueprint] openClient failed:', err.message); }
-  setBorrowerScenariosLoading(false);
+   setUndoToast(null);
+  } catch (err) {
+   if (stale()) return;
+   console.warn('[Blueprint] openClient failed:', err.message);
+   skipClientTopRef.current = false;
+   const signedOut = /Session expired|Not authenticated/.test(err.message || '');
+   flashUndoToast(signedOut ? `${who} didn't open. Reload to sign in again.` : `${who} didn't open. Try again.`, 8000);
+  } finally {
+   clearTimeout(slow);
+   if (!stale()) setBorrowerScenariosLoading(false);
+  }
+  if (opened) freshP?.then(fresh => {
+   if (!fresh) return;
+   setActiveBorrower(prev => (prev?.id === fresh.id ? { ...prev, ...fresh } : prev));
+   setBorrowerList(prev => (prev.some(x => x.id === fresh.id) ? prev : [...prev, fresh]));
+  });
  };
 
  // ── Refresh keeps the open client (Christo 2026-08-04) ──
@@ -5208,6 +5255,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   } catch { return false; /* lookup failed: fall through to a fresh import */ }
  };
  const openNewRefiScenario = (b, s, label, prefill) => {
+  openClientSeqRef.current++;
   setActiveBorrower(b);
   setBorrowerScenarios(prev => (s?.id ? [s, ...(b._deduplicated ? prev : [])] : prev));
   if (s?.id) {
@@ -5389,6 +5437,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    if (supabaseSaveTimer.current) clearTimeout(supabaseSaveTimer.current);
    // ── One synchronous batch from here: detach + load land in one render ──
    if (detach) {
+    openClientSeqRef.current++;
     setActiveBorrower(null);
     setActiveScenarioId(null);
     setBorrowerScenarios([]);
@@ -5628,6 +5677,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     setBorrowerScenarios(prev => prev.map(s => s.id === activeScenarioId ? { ...s, state_data: outgoing, calc_summary: outgoingSummary } : s));
     try { await apiUpdateScenario({ id: activeScenarioId, state_data: outgoing, calc_summary: outgoingSummary }); }
     catch (e) { console.warn('[Blueprint] save-on-switch failed:', e.message); }
+    if (openClientIdRef.current !== activeBorrower?.id) return; // another client was opened while it saved
    }
    if (row.state_data) loadState(row.state_data);
    setActiveScenarioId(row.id);
@@ -5741,6 +5791,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     const outgoing = getState(); const outSummary = buildCalcSummary();
     setBorrowerScenarios(prev => prev.map(s => s.id === activeScenarioId ? { ...s, state_data: outgoing, calc_summary: outSummary } : s));
     try { await apiUpdateScenario({ id: activeScenarioId, state_data: outgoing, calc_summary: outSummary }); } catch(e) { console.warn('[Blueprint] save-outgoing-before-create failed:', e.message); }
+    if (openClientIdRef.current !== activeBorrower?.id) return; // another client was opened while it saved
    }
    if (saveTimer.current) clearTimeout(saveTimer.current); pendingSaveRef.current = null;
    if (supabaseSaveTimer.current) clearTimeout(supabaseSaveTimer.current);
@@ -5777,7 +5828,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    try {
     const created = await apiCreateScenario({ borrower_id: activeBorrower.id, name, type: 'purchase', status: 'draft', created_by: 'lo', state_data: defaults, calc_summary: {}, ...nextSortOrderField() });
     const s = Array.isArray(created) ? created[0] : created;
-    if (s?.id) {
+    if (s?.id && openClientIdRef.current === activeBorrower.id) {
      const newId = s.id;
      setBorrowerScenarios(prev => [...prev, s]);
      setActiveScenarioId(newId);
@@ -5847,7 +5898,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   try {
    const created = await apiCreateScenario({ borrower_id: activeBorrower.id, name: newName, type: srcType || 'purchase', status: 'draft', created_by: 'lo', state_data: stateData || {}, calc_summary: {}, ...nextSortOrderField() });
    const s = Array.isArray(created) ? created[0] : created;
-   if (s?.id) setBorrowerScenarios(prev => [...prev, s]);
+   if (s?.id && openClientIdRef.current === activeBorrower.id) setBorrowerScenarios(prev => [...prev, s]);
   } catch (e) { console.warn('[Blueprint] Cloud duplicate scenario failed:', e.message); setCloudSyncStatus('error'); setTimeout(() => setCloudSyncStatus(''), 3000); }
  };
  const duplicateScenario = async () => {

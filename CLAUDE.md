@@ -1636,6 +1636,18 @@
   counts as full on a share link only for that book's clients. Never write a
   team policy as bare `is_team_member()` again: it opened every book to every team.
 
+## Opening a client: name and numbers together (2026-12-17)
+- Chris saw William Morthel's name over a test client's 11 scenarios: his
+  12-hour sign-in had run out, the scenarios were refused, and the name had
+  already changed on the click. Nothing was lost; the page was wrong.
+- `openClient` changes the name, the scenario list and the numbers in one step,
+  after the new client's scenarios arrive. A failed load leaves the open client
+  as they were and says so. A late answer is dropped (`openClientSeqRef`).
+  Never set `activeBorrower` ahead of a fetch. Code that waits on the network
+  checks `openClientIdRef` before it touches the page.
+- `authFetch` renews a session that ran out (Supabase session → `lo-session`)
+  and asks again, only for the address that was signed in, never after a sign-out.
+
 ## Gotchas
 - **Mortgage insurance is decided once, in `src/lib/miRate.js` (Chris 2026-12-17).** The live engine (purchase and refinance) and Compare's estimate of a scenario that isn't open (`calcQuickMetrics`) both read it: credit score, rate card, the loan officer's own bands, a typed rate, FHA and USDA schedules. Compare used a flat 0.5% and named savings that were not there. The same file holds the financed FHA / VA / USDA fees for an estimate. An estimate's payment must equal the opened scenario's, and 0% down is 0%, never 20%.
 - **DTI decimals (Chris 2026-12-15, second pass)**: the Debt-to-Income section shows three ("37.681%": the Qualifying Ratios dial, HTI and DTI rows). Everywhere else shows two: the top bar on desktop and phone, its dropdown, the closed section bar, the pillar, the Debts summary, What Can I Qualify For?, the split pane. Max DTI keeps its own format. Phone top-bar cells size to their content (`flex: 1 1 auto` in `Stat`).

@@ -183,6 +183,14 @@ export default function BlueprintAuth({ children }) {
     document.head.appendChild(script);
   }, [localMode, user]);
 
+  // api.js renewed a session that ran out: hand the new token to everyone who
+  // reads it from here.
+  useEffect(() => {
+    const onRenewed = (e) => { if (e.detail) setToken(e.detail); };
+    window.addEventListener("bp-session-renewed", onRenewed);
+    return () => window.removeEventListener("bp-session-renewed", onRenewed);
+  }, []);
+
   const handleCredentialResponse = useCallback(async (response) => {
     try {
       const payload = decodeJwtPayload(response.credential);

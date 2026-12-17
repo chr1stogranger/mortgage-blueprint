@@ -17,8 +17,42 @@ function getToken() {
   return localStorage.getItem('bp_token');
 }
 
-async function authFetch(path, options = {}) {
-  const token = getToken();
+// ── A loan officer session lasts 12 hours and used to run out mid-day: every
+//    call after that was refused until a reload (Chris 2026-12-17: William
+//    Morthel's scenarios would not load). The person's account session is still
+//    good, so trade it for a new one, once for everyone waiting. Only ever for
+//    the address that was signed in, and never after a deliberate sign-out. ──
+let renewing = null;
+async function renewSession() {
+  let email = '';
+  try {
+    if (localStorage.getItem('bp_signed_out') === '1') return null;
+    email = String(JSON.parse(localStorage.getItem('bp_user') || 'null')?.email || '').trim().toLowerCase();
+  } catch { return null; }
+  if (!email) return null;
+  const s = await getSession();
+  if (String(s?.user?.email || '').trim().toLowerCase() !== email) return null;
+  const res = await fetch(`${API_BASE}/api/collab?resource=lo-session`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${s.access_token}` },
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (!data?.token || String(data.user?.email || '').trim().toLowerCase() !== email) return null;
+  if (localStorage.getItem('bp_signed_out') === '1') return null; // signed out meanwhile
+  localStorage.setItem('bp_token', data.token);
+  if (typeof window !== 'undefined') window.dispatchEvent?.(new CustomEvent('bp-session-renewed', { detail: data.token }));
+  return data.token;
+}
+let renewFailedAt = 0; // a session that can't be renewed isn't asked about on every call
+function renewOnce() {
+  if (!renewing && Date.now() - renewFailedAt < 15000) return Promise.resolve(null);
+  if (!renewing) renewing = renewSession().catch(() => null).then((t) => { if (!t) renewFailedAt = Date.now(); return t; }).finally(() => { renewing = null; });
+  return renewing;
+}
+
+export async function authFetch(path, options = {}, retried = false) {
+  const token = getToken() || (retried ? null : await renewOnce());
   if (!token) throw new Error('Not authenticated');
 
   const res = await fetch(`${API_BASE}${path}`, {
@@ -39,8 +73,13 @@ async function authFetch(path, options = {}) {
   });
 
   if (res.status === 401) {
+    // Refused before anything was done, so asking again is safe. Another call
+    // or tab may already have a newer token; else get one.
+    const now = getToken();
+    const fresh = now && now !== token ? now : await renewOnce();
+    if (fresh && !retried) return authFetch(path, options, true);
     // Token expired — clear and signal re-auth needed
-    localStorage.removeItem('bp_token');
+    if (getToken() === token) localStorage.removeItem('bp_token');
     throw new Error('Session expired. Please sign in again');
   }
 
