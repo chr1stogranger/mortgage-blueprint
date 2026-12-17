@@ -65,8 +65,9 @@ export default function SendBlueprintModal({
   const messageRef = useRef(null);
   const [buttonLabel, setButtonLabel] = useState(seed.buttonLabel);
   const [usingSaved, setUsingSaved] = useState(seed.saved);
-  // Which wording is in the fields: "new" (the first invite) or "past" (the
-  // past-client "your spreadsheet is now an app" email). Never remembered:
+  // Which wording is in the fields: "new" (the first invite), "past" (the
+  // past-client "your spreadsheet is now an app" email), "preapp" (the same
+  // news for someone pre-approved and house hunting) or "next" (next steps). Never remembered:
   // the wrong one in front of a new lead would read badly.
   const [wording, setWording] = useState("new");
   const [savedNote, setSavedNote] = useState("");
@@ -151,7 +152,7 @@ export default function SendBlueprintModal({
           ccRealtor: realtorOn,
           // Ops stamps the client's row so the Leads tab shows it was sent.
           borrowerId: borrowerId || undefined,
-          kind: wording === "past" ? "past_client" : "invite",
+          kind: wording === "past" || wording === "preapp" ? "past_client" : "invite",
         },
       });
       setPhase("sent");
@@ -234,7 +235,7 @@ export default function SendBlueprintModal({
 
         <div style={{ marginBottom: 14 }}>
           <span style={label} id="bp-send-wording">Wording</span>
-          <div role="group" aria-labelledby="bp-send-wording" style={{ display: "inline-flex", gap: 4, padding: 3, borderRadius: 9999, background: T.pillBg }}>
+          <div role="group" aria-labelledby="bp-send-wording" style={{ display: "inline-flex", flexWrap: "wrap", maxWidth: "100%", gap: 4, padding: 3, borderRadius: 20, background: T.pillBg }}>
             {EMAIL_WORDINGS.map((w) => {
               const on = wording === w.key;
               return (
@@ -248,6 +249,11 @@ export default function SendBlueprintModal({
           {wording === "next" && (
             <div style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginTop: 8, lineHeight: 1.5 }}>
               For a new client: what the Blueprint is, then application, Blueprint, call.
+            </div>
+          )}
+          {wording === "preapp" && (
+            <div style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginTop: 8, lineHeight: 1.5 }}>
+              For pre-approved clients who are house hunting with a Google Sheets Blueprint. It says their numbers are in the app, so check this Blueprint before you send.
             </div>
           )}
           {wording === "past" && (

@@ -122,16 +122,42 @@ export function nextStepsMessage({ firstName = "", applyUrl = "" } = {}) {
   ].join("\n");
 }
 
+// ── Pre-approved and house hunting (Chris 2026-12-17) ──────────────────────
+// The same "your spreadsheet is now an app" news as the past-client email,
+// for someone who is pre-approved and looking at homes right now: what the
+// app does for a home search, and call before writing an offer. The loan
+// officer reviews the Blueprint first, so "your numbers are already in it"
+// is true by the time it goes. No loan numbers.
+export function preApprovedSubject({ firstName = "" } = {}) {
+  return firstName ? `${firstName}, your Blueprint is now an app for your home search` : "Your Blueprint is now an app for your home search";
+}
+
+export function preApprovedMessage({ firstName = "" } = {}) {
+  return [
+    firstName ? `Hi ${firstName},` : "Hi there,",
+    "",
+    "I have something new for your home search. The Blueprint spreadsheet I built for you is now a real app, and your pre-approval numbers are already in it.",
+    "",
+    `It works on your phone (get [Mortgage Blueprint on the App Store](${APP_STORE_URL})), so you can pull it up at an open house. Type in the price of any home you're looking at and you'll see your monthly payment and cash to close in a few taps. It follows today's rates, and we both see the same file, so when a home catches your eye, send me the address and I'll dial in the numbers.`,
+    "",
+    "Your Google Sheet isn't going anywhere. If you like it, keep using it.",
+    "",
+    "I'm really excited about this one and I hope you are too. Take a look and tell me what you think. And when you find a home you want to write an offer on, call me first so we can get your numbers and your pre-approval letter ready.",
+  ].join("\n");
+}
+
 /** The wordings the composer offers. */
 export const EMAIL_WORDINGS = [
   { key: "new", label: "New client" },
   { key: "past", label: "Past client" },
+  { key: "preapp", label: "Pre-approved" },
   { key: "next", label: "Next steps" },
 ];
 
 /** Subject and built-in message for a wording. */
 export function wordingDefaults(kind, { firstName = "", isRefi = false, applyUrl = "" } = {}) {
   if (kind === "past") return { subject: pastClientSubject({ firstName }), message: pastClientMessage({ firstName }) };
+  if (kind === "preapp") return { subject: preApprovedSubject({ firstName }), message: preApprovedMessage({ firstName }) };
   if (kind === "next") return { subject: nextStepsSubject({ firstName }), message: nextStepsMessage({ firstName, applyUrl }) };
   return { subject: defaultBlueprintSubject({ firstName, isRefi }), message: defaultBlueprintMessage({ firstName }) };
 }

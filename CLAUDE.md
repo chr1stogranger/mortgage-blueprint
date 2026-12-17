@@ -1526,6 +1526,16 @@
   `[words](https://…)` and `linkify` / `unlinkify` draw it (https only). It
   logs as `invite`. No Gina, realtor or Calendly in the built-in text: every
   loan officer gets it.
+- **Fourth wording, Pre-approved (Chris 2026-12-17):** the past-client
+  announcement read like a closed loan (a move, a refinance, a friend who is
+  buying). Pre-approved (`preApprovedMessage`, key `preapp`, between Past
+  client and Next steps) is the same "your spreadsheet is now an app" news
+  for someone pre-approved and house hunting: use it at an open house, type
+  in any home's price, send the address, call before writing an offer. The
+  sheet is still theirs, the App Store link is in it, no loan numbers. It
+  logs as `past_client` (it is the same announcement), so the Leads tab's
+  Invite column shows it. The switch wraps to a second line when four pills
+  don't fit.
 - **LO identity + email signature flow from Ops on every load** (marketing
   profile → roster → Signature Studio via `?_route=signatures`). Settings →
   Your profile shows them read-only with Edit in Ops; only the 1003 link,

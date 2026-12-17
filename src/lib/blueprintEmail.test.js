@@ -105,6 +105,28 @@ describe("past-client wording", () => {
   });
 });
 
+describe("pre-approved wording", () => {
+  it("talks about the home search, keeps the spreadsheet and links the App Store", async () => {
+    const m = await import("./blueprintEmail.js");
+    const { subject, message } = m.wordingDefaults("preapp", { firstName: "Dana" });
+    expect(subject).toBe("Dana, your Blueprint is now an app for your home search");
+    expect(m.preApprovedSubject()).toBe("Your Blueprint is now an app for your home search");
+    expect(message.startsWith("Hi Dana,")).toBe(true);
+    expect(message).toContain("Your Google Sheet isn't going anywhere");
+    expect(message).toContain("write an offer");
+    expect(message).not.toMatch(/refinance/i);
+    expect(message).toContain(`[Mortgage Blueprint on the App Store](${m.APP_STORE_URL})`);
+    expect(m.EMAIL_WORDINGS.map((w) => w.key)).toEqual(["new", "past", "preapp", "next"]);
+  });
+
+  it("carries no loan numbers and no long dashes", async () => {
+    const m = await import("./blueprintEmail.js");
+    const msg = m.preApprovedMessage({ firstName: "Dana" }).replace(m.APP_STORE_URL, "");
+    expect(/[$%]|\d{3}/.test(msg)).toBe(false);
+    expect(/[–—]/.test(msg)).toBe(false);
+  });
+});
+
 describe("next steps wording", () => {
   it("links the App Store and the loan officer's application", async () => {
     const m = await import("./blueprintEmail.js");
