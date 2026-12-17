@@ -77,7 +77,7 @@ import { SIDE_PANEL_MIN_W, SIDE_PANEL_MAX_W, SIDE_PANEL_W_KEY } from "./lib/side
 import { isAio, normalizeAio, aioRate, aioCompare, aioMaxLtv, AIO_RULES } from "./lib/aio.js";
 import { normalizeSaleAfter, afterSale, oldHomePayment, saleAfterApplies } from "./lib/afterSale.js";
 import { normalizeDownOpt, downOptApplies, downOptView } from "./lib/downPayment.js";
-import { normalizeDpa, dpaPaths, dpaCredit, calhfaChecks } from "./lib/calhfa.js";
+import { normalizeDpa, dpaPaths, dpaCredit, calhfaChecks, DPA_LOAN_TYPES } from "./lib/calhfa.js";
 import { useCalhfaRates } from "./lib/useCalhfaRates.js";
 import DpaSection from "./components/DpaSection.jsx";
 import DownPaymentOptimizer from "./components/DownPaymentOptimizer.jsx";
@@ -8900,8 +8900,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // CalHFA assistance applied to the loan (lib/calhfa.js, Chris 2026-12-16):
   // MyHome and ZIP / MyAccess come in at closing as a credit, sized on this
   // Blueprint's own loan, down payment and costs, never past what is owed.
-  const dpaApplied = (!isRefi && propertyState === "California" && (loanType === "Conventional" || loanType === "FHA"))
-   ? dpaCredit(dpa, { loanType, price: salesPrice, otherCosts: totalClosingCosts + totalPrepaidExp, compPct: null, compAmt: 0, credits: otherCredits, loanActual: loan, downActual: dp })
+  const dpaApplied = (!isRefi && propertyState === "California" && DPA_LOAN_TYPES.includes(loanType))
+   ? dpaCredit(dpa, { loanType, price: salesPrice, otherCosts: totalClosingCosts + totalPrepaidExp, compPct: null, compAmt: 0, credits: otherCredits, loanActual: loan, downActual: dp, vaFfRate: vaFFRate })
    : null;
   const totalCredits = otherCredits + (dpaApplied ? dpaApplied.total : 0);
   // Fix & Flip: the interest reserve the lender holds comes in at closing, and a
@@ -10659,7 +10659,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    unavailable={downOptOk ? (salesPrice > 0 ? null : "Add a purchase price to compare down payments.") : `The comparison works on a conventional or jumbo purchase with one loan. This Blueprint is ${loanType}${calc.heloc?.split ? " with a HELOC" : ""}.`} />
  );
  // ═══ Down Payment Assistance: CalHFA (Chris 2026-12-16) ═══
- // California purchases on a Conventional or FHA first. Every figure is
+ // California purchases on a Conventional, FHA or VA first (VA: MyHome only). Every figure is
  // lib/calhfa.js; the rates are CalHFA's posted rates of the day. One view for
  // everyone; only the loan officer gets the comp note and Apply.
  const dpaOk = !isRefi && propertyState === "California" && calc.qualMethod !== "flip";
@@ -10667,20 +10667,26 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const calhfaRates = useCalhfaRates(dpaOn);
  const dpaIsLo = isCloud && !isBorrower && !showListingBanner;
  const dpaView = useMemo(() => {
-  if (!dpaOn || !(salesPrice > 0) || !(loanType === "Conventional" || loanType === "FHA")) return null;
+  if (!dpaOn || !(salesPrice > 0) || !DPA_LOAN_TYPES.includes(loanType)) return null;
+  // VA: CalHFA VA is 100% of price, so the funding fee is the $0-down one for
+  // this veteran's usage (First Use / Used before / Exempt).
+  const vaFfRate = loanType === "VA" ? vaFundingFeeRate(vaUsage, 0) : 0;
+  const vaEnt = loanType === "VA" ? calc.vaEnt : null;
   const compFee = calc.originatorFee || 0;
   const li = calc.homeReadyLimit > 0 && calc.qualifyingAnnual > 0 && calc.qualifyingAnnual <= calc.homeReadyLimit;
   return {
    paths: dpaPaths({ loanType, price: salesPrice, otherCosts: (calc.totalClosingCosts || 0) + (calc.totalPrepaidExp || 0) - compFee,
-    compPct: originatorPct, compAmt: originatorPct == null ? compFee : 0, credits: calc.otherCredits || 0, rates: calhfaRates.ok ? calhfaRates : null, li }),
+    compPct: originatorPct, compAmt: originatorPct == null ? compFee : 0, credits: calc.otherCredits || 0, rates: calhfaRates.ok ? calhfaRates : null, li, vaFfRate }),
    checks: calhfaChecks({ state: propertyState, county: propertyCounty, purpose: loanPurpose, firstTime: firstTimeBuyer, loanType, propType,
-    incomeAnnual: calc.qualifyingAnnual, liLimit: calc.homeReadyLimit, score: creditScore, dti: calc.yourDTI != null ? calc.yourDTI * 100 : null }),
+    incomeAnnual: calc.qualifyingAnnual, liLimit: calc.homeReadyLimit, score: creditScore, dti: calc.yourDTI != null ? calc.yourDTI * 100 : null,
+    price: salesPrice, loanLimit: loanType === "VA" && String(propertyCounty || "").trim() ? (getCountyLimits(propertyState, propertyCounty, 1)?.highBalance || null) : null,
+    vaDownNeeded: vaEnt && !vaEnt.full ? vaEnt.downNeeded : null }),
   };
- }, [dpaOn, salesPrice, loanType, calc, originatorPct, calhfaRates, propertyState, propertyCounty, loanPurpose, firstTimeBuyer, propType, creditScore]);
+ }, [dpaOn, salesPrice, loanType, vaUsage, calc, originatorPct, calhfaRates, propertyState, propertyCounty, loanPurpose, firstTimeBuyer, propType, creditScore]);
  // Apply: the first loan CalHFA sizes (97%, or 96.5% with FHA), its posted
  // rate, and the help as a credit toward closing (calc.dpaApplied).
  const applyDpa = (path) => {
-  setLoanLock(null); setDownMode("pct"); setDownPct(loanType === "FHA" ? 3.5 : 3);
+  setLoanLock(null); setDownMode("pct"); setDownPct(loanType === "FHA" ? 3.5 : loanType === "VA" ? 0 : 3);
   if (path.rate > 0) setRate(path.rate);
   setDpa({ applied: path.key, pick: path.key });
   jumpToSection("overview-payment");
@@ -10691,7 +10697,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       dpa={dpa} setDpa={roEnforced ? null : setDpa} readOnly={roEnforced} isLo={dpaIsLo} loanType={loanType}
       onApply={dpaIsLo ? applyDpa : null} onRemove={() => setDpa({ applied: null })}
       onSetComp={dpaIsLo ? (v) => setOriginatorPct(v) : null} compPct={originatorPct} />
-   : <Note label="CalHFA · not this loan" title={!(salesPrice > 0) ? "Add a purchase price to see CalHFA's help" : `CalHFA's help in Blueprint works with a Conventional or FHA first loan. This Blueprint is ${loanType}.`} />
+   : <Note label="CalHFA · not this loan" title={!(salesPrice > 0) ? "Add a purchase price to see CalHFA's help" : `CalHFA's help in Blueprint works with a Conventional, FHA or VA first loan. This Blueprint is ${loanType}.`} />
  );
  const renderRefi3Section = () => (<>
  <div style={{ marginTop: 20, textAlign: "center" }}>

@@ -151,3 +151,47 @@ describe("fee cap and the applied credit", () => {
   });
   it("payment math", () => { near(pmt(100000, 6), 599.55, 0.01); });
 });
+
+describe("VA first (Government handbook 2025-05-05)", () => {
+  it("reads CalHFA VA off the rate page: 6.625% on 2026-12-11", () => {
+    expect(rates.rates["CalHFA VA"].std).toBe(6.625);
+  });
+  it("100% of price plus the funding fee; MyHome 3% only, same first-loan rate", () => {
+    const ps = dpaPaths({ loanType: "VA", price: 600000, otherCosts: 15000, compAmt: 0, rates, vaFfRate: 0.0215 });
+    expect(ps.map((p) => p.key)).toEqual(["none", "mh"]);
+    const [none, mh] = ps;
+    expect(mh.base).toBe(600000);
+    expect(mh.loan).toBe(612900);
+    expect(mh.down).toBe(0);
+    expect(mh.myHome.amount).toBe(18000);
+    // $0 down: MyHome covers the $15,000 of costs, no more (no cash back).
+    expect(mh.myHome.used).toBe(15000);
+    expect(mh.cash).toBe(0);
+    expect(none.cash).toBe(15000);
+    expect(mh.rate).toBe(6.625);
+    expect(none.rate).toBe(6.625);
+    // CLTV leaves out the financed funding fee: 100% + 3%.
+    near(mh.cltv, 1.03, 0.0001);
+  });
+  it("an exempt veteran has no funding fee", () => {
+    expect(dpaPaths({ loanType: "VA", price: 500000, otherCosts: 10000, compAmt: 0, vaFfRate: 0 })[1].loan).toBe(500000);
+  });
+  it("applied: the Blueprint's own loan, base worked back out of it", () => {
+    const c = dpaCredit({ on: true, applied: "mh" }, { loanType: "VA", price: 600000, otherCosts: 12000, compAmt: 0, loanActual: 612900, downActual: 0, vaFfRate: 0.0215 });
+    expect(c.total).toBe(12000);
+    expect(c.extra).toBe(0);
+  });
+  it("checks: 640 score, the FHFA limit on the base loan, part-used entitlement", () => {
+    const chk = (o) => calhfaChecks({ state: "California", county: "Alameda", purpose: "Purchase Primary", firstTime: true, loanType: "VA", propType: "Single Family", incomeAnnual: 150000, liLimit: 100000, score: 650, dti: 40, price: 900000, loanLimit: 1249125, ...o });
+    const get = (o, k) => chk(o).find((c) => c.key === k);
+    expect(get({}, "loan").ok).toBe(true);
+    expect(get({}, "score").ok).toBe(true);
+    expect(get({ score: 630 }, "score").ok).toBe(false);
+    expect(get({}, "limit").ok).toBe(true);
+    expect(get({ price: 1300000 }, "limit").ok).toBe(false);
+    expect(get({ loanLimit: null }, "limit").ok).toBe(null);
+    expect(get({}, "ent")).toBe(undefined);
+    expect(get({ vaDownNeeded: 25000 }, "ent").ok).toBe(false);
+    expect(chk({ loanType: "Conventional" }).find((c) => c.key === "limit")).toBe(undefined);
+  });
+});

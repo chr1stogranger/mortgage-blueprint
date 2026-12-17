@@ -488,7 +488,7 @@ function OverviewTabInner(props) {
       {dpaOn && !isRefi && !flipLoan && vis("costs") && renderDpaSection && (
         <>
           <SectionDivider T={T} />
-          <CollapsibleSection compact={!isDesktop} title="Down Payment Assistance" T={T} id="overview-dpa" heroStyle={true} subtitle={isDesktop ? "CalHFA's MyHome, ZIP and MyAccess" : null}>
+          <CollapsibleSection compact={!isDesktop} title="Down Payment Assistance" T={T} id="overview-dpa" heroStyle={true} subtitle={isDesktop ? (props.loanType === "VA" ? "CalHFA's MyHome on a VA loan" : "CalHFA's MyHome, ZIP and MyAccess") : null}>
             {renderDpaSection()}
           </CollapsibleSection>
         </>

@@ -22,7 +22,14 @@
 //   is the point of the section. Rates come from CalHFA's rate page
 //   (parseCalhfaRates, read by api/calhfa-rates.js). Never a remembered rate.
 //
-// Not built: VA / USDA firsts, Dream For All (closed: vouchers by drawing),
+// - VA (Chris 2026-12-16, Government handbook 2025-05-05 and its matrix):
+//   CalHFA VA, 100% LTV / 105% CLTV, MyHome 3% only (ZIP and MyAccess ride on
+//   CalPLUS Conventional / FHA firsts). Score 640, DTI 45% (50% at 700), DU or
+//   LPA only, no manufactured homes, loan no more than the FHFA high-cost
+//   limit (excluding the financed funding fee). Lender fees: 3% or $3,000, or
+//   VA's own maximum fee requirements.
+//
+// Not built: USDA firsts, Dream For All (closed: vouchers by drawing),
 // UC Shared Appreciation, the high balance fee, sales of manufactured homes.
 
 import { CALHFA_INCOME_LIMITS } from "../data/calhfaIncomeLimits.js";
@@ -31,6 +38,7 @@ export const CALHFA_RULES = {
   read: "2026-12-11",
   conv: { ltv: 0.97, myHomePct: 0.03, minScore: 680, minScoreLi: 660 },
   fha: { ltv: 0.965, myHomePct: 0.035, minScore: 640, ufmip: 0.0175 },
+  va: { ltv: 1, myHomePct: 0.03, minScore: 640 },
   dti: { base: 45, high: 50, highScore: 700 },
   zipPcts: [0.02, 0.03],
   accessPct: 0.025,
@@ -58,7 +66,14 @@ export const DPA_PATHS = {
     { key: "z2", name: "MyHome + ZIP 2%", first: "CalPLUS FHA with 2% Zero Interest Program", myHome: true, extra: { kind: "zip", pct: 0.02 } },
     { key: "z3", name: "MyHome + ZIP 3%", first: "CalPLUS FHA with 3% Zero Interest Program", myHome: true, extra: { kind: "zip", pct: 0.03 } },
   ],
+  VA: [
+    { key: "none", name: "No help", first: "CalHFA VA", myHome: false, extra: null },
+    { key: "mh", name: "MyHome", first: "CalHFA VA", myHome: true, extra: null },
+  ],
 };
+export const DPA_LOAN_TYPES = ["Conventional", "FHA", "VA"];
+export const dpaKind = (loanType) => (DPA_LOAN_TYPES.includes(loanType) ? loanType : "Conventional");
+export const myHomePctFor = (loanType) => CALHFA_RULES[loanType === "FHA" ? "fha" : loanType === "VA" ? "va" : "conv"].myHomePct;
 export const DPA_KEYS = ["none", "mh", "acc", "z2", "z3"];
 
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -80,7 +95,7 @@ export function parseCalhfaRates(html) {
   const eff = lines.findIndex((x) => /effective as of/i.test(x));
   const asOf = eff >= 0 ? (lines[eff].replace(/.*effective as of/i, "").trim() || lines[eff + 1] || "") : "";
   const rates = {};
-  const names = new Set([...DPA_PATHS.Conventional, ...DPA_PATHS.FHA].map((p) => p.first));
+  const names = new Set([...DPA_PATHS.Conventional, ...DPA_PATHS.FHA, ...DPA_PATHS.VA].map((p) => p.first));
   const subs = ["MyHome Assistance Program", "MyAccess Assistance Program"];
   for (let i = 0; i < lines.length; i++) {
     const name = lines[i];
@@ -112,20 +127,31 @@ export function calhfaIncomeLimit(county) {
 }
 
 // Each check: { key, label, ok: true | false | null (needs an answer), value }.
-export function calhfaChecks({ state, county, purpose, firstTime, loanType, propType, incomeAnnual, liLimit, score, dti }) {
+// loanLimit: the county's one-unit FHFA limit with high balance (VA: CalHFA's
+// cap on the base loan). vaDownNeeded: what part-used entitlement asks for at
+// $0 down (lib/vaEntitlement.js), null when it cannot be worked out.
+export function calhfaChecks({ state, county, purpose, firstTime, loanType, propType, incomeAnnual, liLimit, score, dti, price, loanLimit, vaDownNeeded }) {
   const conv = loanType === "Conventional";
   const limit = calhfaIncomeLimit(county);
   const li = liLimit > 0 && incomeAnnual > 0 && incomeAnnual <= liLimit;
-  const minScore = conv ? (li ? CALHFA_RULES.conv.minScoreLi : CALHFA_RULES.conv.minScore) : CALHFA_RULES.fha.minScore;
+  const minScore = conv ? (li ? CALHFA_RULES.conv.minScoreLi : CALHFA_RULES.conv.minScore) : loanType === "VA" ? CALHFA_RULES.va.minScore : CALHFA_RULES.fha.minScore;
   const maxDti = num(score) >= CALHFA_RULES.dti.highScore ? CALHFA_RULES.dti.high : CALHFA_RULES.dti.base;
   // One unit; an ADU is allowed (CalHFA handbooks).
   const oneUnit = !/^\d-Unit$/.test(String(propType || ""));
+  const va = loanType === "VA";
+  const base = va ? num(price) * CALHFA_RULES.va.ltv : 0;
+  const fmtD = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+  const vaRows = !va ? [] : [
+    { key: "limit", label: "VA loan limit", ok: !(loanLimit > 0) || !(base > 0) ? null : base <= loanLimit, value: !(loanLimit > 0) ? "county not set" : base > 0 ? `${fmtD(base)} of ${fmtD(loanLimit)}` : "add a price", limit: loanLimit },
+    ...(vaDownNeeded > 0 ? [{ key: "ent", label: "Entitlement", ok: false, value: `needs ${fmtD(vaDownNeeded)} down` }] : []),
+  ];
   return [
     { key: "ca", label: "California home", ok: state === "California" },
     { key: "use", label: "Purchase, lives in it", ok: purpose === "Purchase Primary" },
     { key: "fthb", label: "First-time buyer", ok: firstTime === true ? true : firstTime === false ? false : null, value: firstTime === true ? "Yes" : firstTime === false ? "No" : "Not answered" },
-    { key: "loan", label: "Loan type", ok: loanType === "Conventional" || loanType === "FHA", value: loanType },
+    { key: "loan", label: "Loan type", ok: DPA_LOAN_TYPES.includes(loanType), value: loanType },
     { key: "unit", label: "One unit", ok: oneUnit, value: propType },
+    ...vaRows,
     { key: "income", label: "Income", ok: limit == null || !(incomeAnnual > 0) ? null : incomeAnnual <= limit, value: limit == null ? "county not set" : incomeAnnual > 0 ? `$${Math.round(incomeAnnual).toLocaleString("en-US")} of $${limit.toLocaleString("en-US")}` : "add income", limit },
     { key: "score", label: "Score", ok: num(score) > 0 ? num(score) >= minScore : null, value: num(score) > 0 ? `${score} (${minScore} needed)` : "add a score", min: minScore },
     { key: "dti", label: "DTI", ok: num(dti) > 0 ? num(dti) <= maxDti : null, value: num(dti) > 0 ? `${round2(num(dti)).toFixed(1)}% of ${maxDti}%` : "add income and debts", max: maxDti },
@@ -137,8 +163,11 @@ export function calhfaChecks({ state, county, purpose, firstTime, loanType, prop
 // comp is worked out on each path's own first loan). compPct (percent of the
 // loan) wins over compAmt (dollars). credits: seller, realtor and other
 // credits already counted toward closing.
-export function firstLoanFor(loanType, price) {
+// vaFfRate: the VA funding fee as a fraction (0.0215 first use at $0 down; 0
+// when exempt), financed on top of the base loan.
+export function firstLoanFor(loanType, price, vaFfRate = 0) {
   const p = num(price);
+  if (loanType === "VA") { const base = round2(p * CALHFA_RULES.va.ltv); return { base, loan: round2(base * (1 + num(vaFfRate))) }; }
   if (loanType === "FHA") { const base = round2(p * CALHFA_RULES.fha.ltv); return { base, loan: round2(base * (1 + CALHFA_RULES.fha.ufmip)) }; }
   const base = round2(p * CALHFA_RULES.conv.ltv);
   return { base, loan: base };
@@ -150,20 +179,20 @@ export function pmt(loan, ratePct, months = 360) {
   return i ? loan * i / (1 - (1 + i) ** -months) : loan / months;
 }
 
-export function dpaPaths({ loanType, price, otherCosts, compPct, compAmt, credits = 0, rates, li = false, loanActual, downActual }) {
-  const kind = loanType === "FHA" ? "FHA" : "Conventional";
+export function dpaPaths({ loanType, price, otherCosts, compPct, compAmt, credits = 0, rates, li = false, loanActual, downActual, vaFfRate = 0 }) {
+  const kind = dpaKind(loanType);
   const p = num(price);
   if (!(p > 0)) return [];
   // loanActual / downActual: the Blueprint's own loan and down payment, once
   // a path is applied (the live engine's credit). Otherwise CalHFA's maximum.
-  const fl = firstLoanFor(kind, p);
+  const fl = firstLoanFor(kind, p, vaFfRate);
   const loan = loanActual > 0 ? round2(loanActual) : fl.loan;
-  const base = loanActual > 0 ? round2(loanActual) : fl.base;
+  const base = loanActual > 0 ? round2(kind === "VA" ? loanActual / (1 + num(vaFfRate)) : loanActual) : fl.base;
   const down = downActual != null && downActual >= 0 ? round2(downActual) : round2(p - fl.base);
   const comp = compPct != null && compPct !== "" ? round2(loan * num(compPct) / 100) : num(compAmt);
   const costs = num(otherCosts) + comp;
   const need = Math.max(0, down + costs - num(credits));
-  const mhPct = kind === "FHA" ? CALHFA_RULES.fha.myHomePct : CALHFA_RULES.conv.myHomePct;
+  const mhPct = myHomePctFor(kind);
   const subRate = (n) => rates?.rates?.[n]?.std;
   const mhRate = subRate("MyHome Assistance Program");
   const accRate = subRate("MyAccess Assistance Program");
@@ -192,7 +221,8 @@ export function dpaPaths({ loanType, price, otherCosts, compPct, compAmt, credit
       extraLoan: path.extra ? { kind: path.extra.kind, pct: path.extra.pct, amount: xAmt, used: xUsed, unused: xAmt - xUsed, rate: path.extra.kind === "zip" ? 0 : (accRate ?? null) } : null,
       help: mhUsed + xUsed,
       cash: Math.max(0, left),
-      cltv: (loan + mhAmt + xAmt) / p,
+      // VA: CalHFA's limits leave out the financed funding fee.
+      cltv: ((kind === "VA" ? base : loan) + mhAmt + xAmt) / p,
     };
   });
 }
