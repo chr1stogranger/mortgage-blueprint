@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import { apiUrl } from "../apiBase";
+import Icon from "../Icon.jsx";
 import UnitToggle from "./UnitToggle.jsx";
 import { useWidth } from "../lib/useWidth.js";
 import { toBase64, shrinkPhoto } from "../lib/useTaxBill.js";
@@ -31,7 +32,7 @@ const READ_WHY = {
   off: "The screenshot reader isn't switched on. Copy the table as text instead.", error: "The reader didn't answer. Try again, or copy the table as text.",
 };
 
-export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder, setRateLadder, startOpen = false }) {
+export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder, setRateLadder, startOpen = false, onHide }) {
   const [sheet, setSheet] = useState(() => loadSheet(sheetId));
   const [comp, setComp] = useState(() => sheet?.comp || loadComp());
   const [keep, setKeep] = useState(() => sheet?.keep ?? 6);
@@ -119,6 +120,10 @@ export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder,
     <button type="button" onClick={onClick} disabled={disabled} style={{ border: `1px solid ${T.blue}`, background: primary ? (T.cta || T.blue) : "transparent", color: primary ? "#fff" : T.blue, borderRadius: 9999, padding: "6px 14px", fontSize: 12, fontWeight: 700, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.5 : 1, fontFamily: FONT, whiteSpace: "nowrap" }}>{label}</button>
   );
   const tag = <span style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: "0.14em", fontWeight: 700, color: T.orange, border: `1px solid ${T.orange}66`, borderRadius: 9999, padding: "2px 8px", whiteSpace: "nowrap" }}>ONLY YOU</span>;
+  // Off the screen before a screenshot or a screen share (Chris 2026-12-16).
+  const hideBtn = onHide && (
+    <button type="button" onClick={onHide} title="Take this off the screen before a screenshot or a screen share" style={{ display: "inline-flex", alignItems: "center", gap: 6, border: `1px solid ${T.inputBorder}`, background: "transparent", color: T.textSecondary, borderRadius: 9999, padding: "6px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: FONT, whiteSpace: "nowrap" }}><Icon name="eye-off" size={14} />Hide</button>
+  );
   const sheetLine = sheet ? [sheet.lender, sheet.product, sheet.asOf ? `effective ${usDate(sheet.asOf)}` : "", sheetLoan ? `${money(sheetLoan)} loan` : ""].filter(Boolean).join(" · ") : "";
 
   /* ── Closed: one line under the matrix header ── */
@@ -129,7 +134,7 @@ export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder,
         <span style={{ fontSize: 12.5, color: T.textSecondary, flex: "1 1 240px", minWidth: 0 }}>
           <b style={{ color: T.text }}>Lender pricing</b> {sheetLine ? `· ${sheetLine}` : ""} · your comp <b style={{ color: T.text }}>{cp.toFixed(3)} pts ({money(cd)})</b>{inMatrix ? "" : <span style={{ color: T.orange }}> · matrix not updated</span>}
         </span>
-        {btn("Edit", () => setOpen(true))}
+        <span style={{ display: "inline-flex", gap: 8 }}>{hideBtn}{btn("Edit", () => setOpen(true))}</span>
       </div>
     </div>);
   }
@@ -139,7 +144,7 @@ export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder,
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
         <span style={{ fontSize: 14, fontWeight: 700, color: T.text }}>Lender pricing</span>{tag}
         <span style={{ flex: 1 }} />
-        {sheet && btn("Close", () => setOpen(false))}
+        {hideBtn}{sheet && btn("Close", () => setOpen(false))}
       </div>
       <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.5, marginBottom: 10 }}>
         The lender's Final Price plus your comp is what the borrower pays at each rate. Only that goes into the matrix: the sheet and your comp stay on this device, and the client never sees them.

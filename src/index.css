@@ -1587,7 +1587,10 @@ html[data-bp-still] .bp-pl-plate.fresh::after { display: none; }
 .bp-rl-bar label { display: inline-flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--rl-sub); }
 .bp-rl-seg { display: inline-flex; padding: 3px; border-radius: 9999px; }
 .bp-rl-seg button { min-height: 30px; padding: 0 13px; border: 0; border-radius: 9999px; font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background 0.2s; }
-.bp-rl-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; margin-left: auto; padding: 0; border: 0; background: none; font: inherit; font-size: 12.5px; cursor: pointer; }
+.bp-rl-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0; border: 0; background: none; font: inherit; font-size: 12.5px; cursor: pointer; }
+.bp-rl-tail { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.bp-rl-eye { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 9999px; background: none; cursor: pointer; }
+@media (pointer: coarse) { .bp-rl-eye { width: 44px; height: 44px; } }
 .bp-rl-toggle i { position: relative; width: 32px; height: 19px; border-radius: 9999px; transition: background 0.2s; }
 .bp-rl-toggle i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.2s; }
 .bp-rl-toggle[aria-checked="true"] i::after { transform: translateX(13px); }
@@ -1650,7 +1653,7 @@ span.bp-rl-star { cursor: default; }
 @media (max-width: 480px) {
   .bp-rl-bar, .bp-rl-pad, .bp-rl-add, .bp-rl-foot { padding-left: 14px; padding-right: 14px; }
   .bp-rl-bar label { width: 100%; justify-content: space-between; }
-  .bp-rl-toggle { margin-left: 0; }
+  .bp-rl-tail { margin-left: 0; }
   .bp-rl-add .key { margin-left: 0; }
   .bp-rl-two { margin: 0 14px; padding: 12px; }
   .bp-rl-two .pick { gap: 6px; flex-wrap: nowrap; }

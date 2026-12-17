@@ -214,6 +214,15 @@ export function saveComp(comp, storage) {
   try { store(storage)?.setItem(bookKey(COMP_KEY), JSON.stringify(comp)); } catch { /* full or blocked */ }
 }
 
+/** The whole panel off the screen, for a screenshot or a screen share. On the
+ *  device and for every scenario: it stays off until the eye brings it back. */
+const HIDE_KEY = "bp_lender_pricing_hidden";
+export function loadPricingHidden(storage) {
+  try { return store(storage)?.getItem(HIDE_KEY) === "1"; } catch { return false; }
+}
+export function savePricingHidden(on, storage) {
+  try { if (on) store(storage)?.setItem(HIDE_KEY, "1"); else store(storage)?.removeItem(HIDE_KEY); } catch { /* storage off */ }
+}
 /** The sheet pasted for one scenario, with the comp used on it. */
 export function loadSheet(id, storage) {
   if (!id) return null;

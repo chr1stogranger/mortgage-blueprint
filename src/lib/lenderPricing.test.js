@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseNum, parsePricingText, checkRows, priceForBorrower, compPoints, compDollars, rowsFromReading, offGrid, saveSheet, loadSheet } from "./lenderPricing.js";
+import { parseNum, parsePricingText, checkRows, priceForBorrower, compPoints, compDollars, rowsFromReading, offGrid, saveSheet, loadSheet, loadPricingHidden, savePricingHidden } from "./lenderPricing.js";
 
 // Copied off UWM's pricing page, 12/15/2026, $800,000 Conventional Elite 30.
 const UWM = `NOTE: Selected rate matches the current rate. Please select a new rate.
@@ -124,5 +124,16 @@ describe("device storage", () => {
     expect(loadSheet("a", s).rows).toEqual([1]);
     saveSheet("a", null, s);
     expect(loadSheet("a", s)).toBe(null);
+  });
+});
+
+describe("hiding the panel", () => {
+  it("is on screen until hidden, and stays hidden until shown", () => {
+    const m = new Map(), s = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+    expect(loadPricingHidden(s)).toBe(false);
+    savePricingHidden(true, s);
+    expect(loadPricingHidden(s)).toBe(true);
+    savePricingHidden(false, s);
+    expect(loadPricingHidden(s)).toBe(false);
   });
 });
