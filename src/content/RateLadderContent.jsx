@@ -6,8 +6,7 @@ import { compareRungs, scaffoldRateLadder } from "../lib/finance.js";
 import { buildLadderView, fmtRate as fmtPct3, ptsLabel, moLabel as mo } from "../lib/rateLadder.js";
 import { starKey } from "../lib/rateShortlist.js";
 import { useWidth } from "../lib/useWidth.js";
-import { loadPricingHidden, savePricingHidden } from "../lib/lenderPricing.js";
-import Icon from "../Icon.jsx";
+import { CompEye, useCompHidden } from "../components/CompHide.jsx";
 import LenderPricingPanel from "../components/LenderPricingPanel.jsx";
 import RateShortlist, { StarIcon } from "../components/RateShortlist.jsx";
 import TabCard from "../components/TabCard.jsx";
@@ -161,16 +160,13 @@ export default function RateLadderContent(props) {
   // The lender's sheet + the loan officer's comp (Chris 2026-12-15): signed-in
   // loan officers only, never a borrower, flyer or read-only page. Only the
   // borrower's price at each rate reaches the scenario.
-  // Hidden, the way back is an eye with no words on it: the client may be
-  // looking at this screen, so it never says comp or lender pricing.
+  // Hidden (one switch with Down Payment Assistance, CompHide.jsx), an eye
+  // with no words on it brings it back.
   const hasPricing = !!(props.canAdjustRate && props.pricingSheetId);
-  const [pricingHidden, setPricingHidden] = useState(() => loadPricingHidden());
-  const hidePricing = (on) => { setPricingHidden(on); savePricingHidden(on); };
-  const pricingEye = hasPricing && pricingHidden && (
-    <button type="button" className="bp-rl-eye" style={{ color: T.textTertiary }} onClick={() => hidePricing(false)} aria-label="Show the hidden row" title="Show the hidden row"><Icon name="eye" size={16} /></button>
-  );
+  const pricingHidden = useCompHidden();
+  const pricingEye = hasPricing && pricingHidden && <CompEye T={T} />;
   const pricing = hasPricing && !pricingHidden ? (
-    <LenderPricingPanel T={T} loan={calc?.loan || 0} term={term} sheetId={props.pricingSheetId} rateLadder={rateLadder} setRateLadder={setRateLadder} onHide={() => hidePricing(true)} />
+    <LenderPricingPanel T={T} loan={calc?.loan || 0} term={term} sheetId={props.pricingSheetId} rateLadder={rateLadder} setRateLadder={setRateLadder} />
   ) : null;
 
   const L = rateLadder || {};

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import { apiUrl } from "../apiBase";
-import Icon from "../Icon.jsx";
+import { CompHideButton } from "./CompHide.jsx";
 import UnitToggle from "./UnitToggle.jsx";
 import { useWidth } from "../lib/useWidth.js";
 import { toBase64, shrinkPhoto } from "../lib/useTaxBill.js";
@@ -32,7 +32,7 @@ const READ_WHY = {
   off: "The screenshot reader isn't switched on. Copy the table as text instead.", error: "The reader didn't answer. Try again, or copy the table as text.",
 };
 
-export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder, setRateLadder, startOpen = false, onHide }) {
+export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder, setRateLadder, startOpen = false }) {
   const [sheet, setSheet] = useState(() => loadSheet(sheetId));
   const [comp, setComp] = useState(() => sheet?.comp || loadComp());
   const [keep, setKeep] = useState(() => sheet?.keep ?? 6);
@@ -120,10 +120,7 @@ export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder,
     <button type="button" onClick={onClick} disabled={disabled} style={{ border: `1px solid ${T.blue}`, background: primary ? (T.cta || T.blue) : "transparent", color: primary ? "#fff" : T.blue, borderRadius: 9999, padding: "6px 14px", fontSize: 12, fontWeight: 700, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.5 : 1, fontFamily: FONT, whiteSpace: "nowrap" }}>{label}</button>
   );
   const tag = <span style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: "0.14em", fontWeight: 700, color: T.orange, border: `1px solid ${T.orange}66`, borderRadius: 9999, padding: "2px 8px", whiteSpace: "nowrap" }}>ONLY YOU</span>;
-  // Off the screen before a screenshot or a screen share (Chris 2026-12-16).
-  const hideBtn = onHide && (
-    <button type="button" onClick={onHide} title="Take this off the screen before a screenshot or a screen share" style={{ display: "inline-flex", alignItems: "center", gap: 6, border: `1px solid ${T.inputBorder}`, background: "transparent", color: T.textSecondary, borderRadius: 9999, padding: "6px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: FONT, whiteSpace: "nowrap" }}><Icon name="eye-off" size={14} />Hide</button>
-  );
+  const hideBtn = <CompHideButton T={T} />;
   const sheetLine = sheet ? [sheet.lender, sheet.product, sheet.asOf ? `effective ${usDate(sheet.asOf)}` : "", sheetLoan ? `${money(sheetLoan)} loan` : ""].filter(Boolean).join(" · ") : "";
 
   /* ── Closed: one line under the matrix header ── */

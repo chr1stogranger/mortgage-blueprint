@@ -14,6 +14,7 @@
 // CSS: "Down Payment Assistance" in index.css.
 import React, { useState } from "react";
 import TabCard from "./TabCard.jsx";
+import { CompEye, CompHideButton, useCompHidden } from "./CompHide.jsx";
 import { useWidth } from "../lib/useWidth.js";
 import { useSharedOpen } from "../lib/sharedOpen.js";
 import { dpaOwedAt, calhfaFeeCap, myHomePctFor, CALHFA_RULES } from "../lib/calhfa.js";
@@ -35,6 +36,7 @@ export default function DpaSection({ T, fmt, Note, paths, checks, ratesState, dp
   const [wRef, w] = useWidth();
   const narrow = w > 0 && w < 640;
   const [localPick, setLocalPick] = useState(null);
+  const compHidden = useCompHidden();
   const [howOpen, setHowOpen] = useSharedOpen("dpa.how", true);
   const canEdit = !!setDpa && !readOnly;
   const asked = (canEdit ? dpa.pick : localPick || dpa.pick) || dpa.applied;
@@ -175,7 +177,7 @@ export default function DpaSection({ T, fmt, Note, paths, checks, ratesState, dp
       {p.extraLoan?.unused > 0 && (
         <Note color={T.orange} label="ZIP · more than the costs" title={`${fmt(p.extraLoan.unused)} of the ZIP can't be used`}
           fact={{ value: fmt(p.extraLoan.used), label: "usable" }}>
-          {`ZIP pays closing costs and prepaids only, and they come to ${fmt(Math.max(0, p.costs - p.credits))} after credits on this file.${isLo ? " The borrower-paid comp is a closing cost ZIP can pay." : ""}`}
+          {`ZIP pays closing costs and prepaids only, and they come to ${fmt(Math.max(0, p.costs - p.credits))} after credits on this file.${isLo && !compHidden ? " The borrower-paid comp is a closing cost ZIP can pay." : ""}`}
         </Note>
       )}
       {p.myHome.amount - p.myHome.used >= 1 && (
@@ -190,11 +192,15 @@ export default function DpaSection({ T, fmt, Note, paths, checks, ratesState, dp
           {`${fmt(extraVsMh)} more a month than MyHome alone. The higher payment has cost more than the ${fmt(p.extraLoan.used)} it brings after ${extraVsMh > 0 ? Math.ceil(p.extraLoan.used / extraVsMh) : "--"} months.`}
         </Note>
       )}
-      {isLo && (
+      {isLo && compHidden && <div style={{ display: "flex", justifyContent: "flex-end" }}><CompEye T={T} style={{ background: T.card }} /></div>}
+      {isLo && !compHidden && (
         <Note color={cap.over ? T.red : T.blue} label="Comp · CalHFA's fee cap · only you see this"
           title={p.comp > 0 ? `${compPct != null ? `${Number(compPct).toFixed(3)} points` : "Your comp"} is ${fmt(p.comp)}, ${cap.over ? "over" : "inside"} CalHFA's cap on lender fees of 3% of the loan (${fmt(cap.cap)})` : `No borrower-paid comp on this file. CalHFA allows lender fees up to ${fmt(cap.cap)}`}
           fact={{ value: fmt(Math.max(0, cap.left)), label: "left under the cap" }}
-          action={!readOnly && onSetComp && !va && Number(compPct) !== 2.25 ? <button type="button" className="bp-dpa-pill" onClick={() => onSetComp(2.25)}>Set comp to 2.25%</button> : undefined}>
+          action={<span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            {!readOnly && onSetComp && !va && Number(compPct) !== 2.25 && <button type="button" className="bp-dpa-pill" onClick={() => onSetComp(2.25)}>Set comp to 2.25%</button>}
+            <CompHideButton T={T} />
+          </span>}>
           {va
             ? "On CalHFA VA the cap is the greater of 3% of the loan or $3,000, or VA's own maximum fee requirements. VA limits what a veteran can be charged, so check with the wholesale lender what borrower-paid comp VA allows on this file before setting it."
             : "The cap is the greater of 3% of the loan or $3,000, for the lender's fees together. The same 3% is the Qualified Mortgage limit on points and fees. Check with the wholesale lender how it counts borrower-paid comp."}
