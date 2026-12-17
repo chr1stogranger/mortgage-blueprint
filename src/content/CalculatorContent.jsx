@@ -31,6 +31,8 @@ import { repayPillar, HELOC_RULES } from "../lib/nonQm.js";
 import { FLIP, isFlip } from "../lib/flip.js";
 import { isAio, AIO_RULES } from "../lib/aio.js";
 import PaymentShow from "../components/PaymentShow.jsx";
+import CalhfaOptions from "../components/CalhfaOptions.jsx";
+import { calhfaTypeName, calhfaBaseType, DPA_LOAN_TYPES } from "../lib/calhfa.js";
 import LockedRateCard, { LockElsewhere, RateLockForm } from "../components/LockedRateCard.jsx";
 import { Roll } from "../components/Motion.jsx";
 import { playRateFx, RATE_FX_FLIGHT } from "../lib/rateFx.js";
@@ -297,7 +299,7 @@ export default function CalculatorContent(props) {
   refiPurpose, refiCashOut,
   refiNewLoanAmtOverride, setRefiNewLoanAmtOverride,
   isPulse, markTouched,
-  fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, rateCustom, applyMarketRate,
+  fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, rateCustom, applyMarketRate, calhfaApi = null,
   rateAdj = 0, rateAdjReason = "", rateAdjSetAt = "", rateAdjs = null, setRateAdjustment, canAdjustRate = false, rateAdjLo = null,
   userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch,
   LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, vaElig, setVaElig,
@@ -703,7 +705,7 @@ export default function CalculatorContent(props) {
     : loanType === "USDA" ? { monthly: dispMI, mode: "life" }
     : showValue > 0 ? { monthly: dispMI, mode: "ltv", value: showValue } : { monthly: dispMI, mode: "life" };
   const showTotal = (calc.displayPayment || 0) + outsideTotal;
-  const showProduct = helocAlone ? `HELOC · variable${calc.heloc.rateEstimated ? " · est." : ""}` : isFlip(loanType) && flip ? `${flip.months}-mo interest-only · ${loanType}` : isAio(loanType) ? "30-yr line · interest-only · variable" : `${term}-yr · ${loanType === "Conventional" ? "Conv." : loanType}`;
+  const showProduct = helocAlone ? `HELOC · variable${calc.heloc.rateEstimated ? " · est." : ""}` : isFlip(loanType) && flip ? `${flip.months}-mo interest-only · ${loanType}` : isAio(loanType) ? "30-yr line · interest-only · variable" : `${term}-yr · ${calc.calhfaKey ? "CalHFA " : ""}${loanType === "Conventional" ? "Conv." : loanType}`;
   // Escrow is a switch on the Tax and Insurance chips of the payment card
   // (Chris 2026-12-05, after the pill and a separate escrow card were both
   // tried). A purchase has three states (both, tax only, neither): insurance
@@ -784,6 +786,23 @@ export default function CalculatorContent(props) {
     onPick && onPick();
    });
   };
+  // A CalHFA loan (Chris 2026-12-16, lib/calhfa.js): the card lists CalHFA's
+  // options at CalHFA's posted rates in place of the market's six.
+  const calhfaOn = !!(calhfaApi && calhfaApi.option);
+  const pickCalhfaRow = (o, e) => {
+   const flying = !!(e && e.currentTarget) && playRateFx(e.currentTarget, e.clientX, e.clientY);
+   setRatePick({ label: `cal-${o.key}`, from: rate, n: Date.now(), wait: flying ? RATE_FX_FLIGHT : 0, pick: true });
+   React.startTransition(() => { calhfaApi.pick(loanType, o.key); markTouched && markTouched("get-rates"); });
+  };
+  const calhfaList = () => <CalhfaOptions T={T} Note={Note} fmt={fmt} api={calhfaApi} calc={calc} rate={rate} rateCustom={rateCustom} sweepOf={sweepOf} onPick={pickCalhfaRow}
+   picked={ratePick && ratePick.pick && String(ratePick.label).startsWith("cal-") ? ratePick.label : null} marketRate={liveRates ? liveRateFor(liveRates, loanType, 30) : null} />;
+  const calhfaStatus = (btn) => {
+   const posted = calhfaApi.posted;
+   const same = posted > 0 && Math.abs(posted - Number(rate)) < 0.0005;
+   if (same && !rateCustom) return <span style={{ fontWeight: 500, color: T.green }}>✓ CalHFA's posted rate</span>;
+   if (posted > 0 && rateCustom) return <><span>Custom rate</span>{calhfaApi.canPick && <button type="button" onClick={calhfaApi.followPosted} style={btn}>Use CalHFA's {posted.toFixed(3)}%</button>}</>;
+   return null;
+  };
   // The six products, with the one matching the scenario marked active.
   const rateTileData = () => !liveRates ? [] : [["30yr", "30yr_fixed"], ["15yr", "15yr_fixed"], ["FHA", "30yr_fha"],
    ["VA", "30yr_va"], ["Jumbo", "30yr_jumbo"], ["5/1 ARM", "5yr_arm"]
@@ -807,7 +826,7 @@ export default function CalculatorContent(props) {
   });
   // The product changed some other way (Loan Type or Term in Quick Start):
   // its tile gets the same ring of light, and the rate rolls.
-  const activeTile = liveRates ? (rateTileData().find((t) => t.matchesType) || {}).label || "" : "";
+  const activeTile = liveRates && !calhfaOn ? (rateTileData().find((t) => t.matchesType) || {}).label || "" : "";
   const tileSeen = useRef({ label: activeTile, rate });
   React.useEffect(() => {
    const was = tileSeen.current; tileSeen.current = { label: activeTile, rate };
@@ -1015,7 +1034,7 @@ export default function CalculatorContent(props) {
    const link = { ...linkBtn, whiteSpace: "nowrap" };
    const showApr = calc.apr > 0 && calc.apr !== rate;
    // The foot of the left panel: following the market, adjusted, or custom.
-   const foot = !liveRates ? null
+   const foot = calhfaOn ? calhfaStatus(link) : !liveRates ? null
     : borrowerAdj
      ? <span style={{ fontSize: 11, lineHeight: 1.4 }}>{[rateAdjLo && rateAdjLo.name, rateAdjLo && rateAdjLo.nmls ? `NMLS #${rateAdjLo.nmls}` : ""].filter(Boolean).join(" · ")}{rateAdjLo && rateAdjLo.name ? " · " : ""}An estimate, not a rate lock.{rateAdjSetAt ? ` Set ${new Date(rateAdjSetAt + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}.` : ""}</span>
      : applied && !rateCustom
@@ -1063,6 +1082,7 @@ export default function CalculatorContent(props) {
        {/* A wide tile reads "30yr fixed ... 7.45%" on one line; a narrow one
            stacks the short name over the rate, as the old chips did. */}
        <style>{`.bp-rate-grid { display: grid; gap: 7px; grid-auto-rows: minmax(48px, auto); grid-template-columns: repeat(2, minmax(0, 1fr)); } .bp-rate-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 5px 4px; } .bp-rate-tile .bp-rate-long { display: none; } .bp-rate-tile .bp-rate-name { font-size: 11px; } @container (min-width: 300px) { .bp-rate-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } } @container (min-width: 480px) { .bp-rate-tile { flex-direction: row; justify-content: space-between; gap: 8px; padding: 0 14px; } .bp-rate-tile .bp-rate-long { display: inline; } .bp-rate-tile .bp-rate-short { display: none; } .bp-rate-tile .bp-rate-name { font-size: 12.5px; } } .bp-rate-fillbox { flex: 1 1 auto; min-height: 103px; display: flex; flex-direction: column; container-type: size; } .bp-rate-grid.fill { flex: 1; min-height: 0; grid-auto-rows: minmax(48px, 1fr); } @container (min-height: 160px) { .bp-rate-grid.fill { gap: 9px; } .bp-rate-grid.fill .bp-rate-tile { flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px; padding: 6px 16px; border-radius: 14px; } .bp-rate-grid.fill .bp-rate-tile .bp-rate-name { font-size: 13px; } .bp-rate-grid.fill .bp-rate-tile .bp-rate-fig { font-size: 23px !important; letter-spacing: -0.01em; } }`}</style>
+       {calhfaOn ? calhfaList() : (<>
        {ratesHeader(8, false)}
        {/* The tiles stretch inside their own box, which is never shorter than
            two 48px rows. The panel itself is sized by its content, so the
@@ -1084,6 +1104,7 @@ export default function CalculatorContent(props) {
         </div>
        ))}
        {liveRates?.source && <div style={{ fontSize: 10.5, color: T.textTertiary, marginTop: 8, fontFamily: FONT }}>Source: {rateSource()} · national averages, not priced to your credit or down payment</div>}
+       </>)}
       </div>
      </div>
      {adjPanel() && <div style={{ marginTop: 10 }}>{adjPanel()}</div>}
@@ -1434,7 +1455,12 @@ export default function CalculatorContent(props) {
      <Sel label="Property Type" value={propType} onChange={setPropType} options={PROP_TYPES} req sm={!isDesktop} />
     </div>
     <div data-field="calc-loantype" className={isPulse && isPulse("calc-loantype")} onChange={() => markTouched && markTouched("calc-loantype-done")}>
-    <Sel label="Loan Type" value={loanType} onChange={v => {
+    <Sel label="Loan Type" value={calhfaOn ? calhfaApi.typeName : loanType} onChange={v => {
+     // CalHFA Conventional / FHA / VA (Chris 2026-12-16): that first loan on
+     // MyHome, at CalHFA's rate. The Rate card has the other options.
+     const cal = calhfaBaseType(v);
+     if (cal) { calhfaApi.pick(cal, calhfaOn ? calhfaApi.option : "mh"); return; }
+     if (calhfaApi) calhfaApi.leave();
      setLoanType(v); userLoanTypeRef.current = v; setAutoJumboSwitch(false);
      // DSCR is investment-only. Same +1% bump as picking Investment by hand,
      // so switching back to Primary later takes off exactly what went on.
@@ -1456,7 +1482,8 @@ export default function CalculatorContent(props) {
       const m = liveRates ? liveRateFor(liveRates, v, term) : null;
       applyMarketRate(m || 0); // 0: back on the market; the auto-apply lands it once rates load
      }
-    }} options={isRefi ? LOAN_TYPES.filter(t => (t !== "DSCR" || loanType === "DSCR") && (t !== FLIP || loanType === FLIP)) : LOAN_TYPES} req sm={!isDesktop} />
+    }} options={isRefi ? LOAN_TYPES.filter(t => (t !== "DSCR" || loanType === "DSCR") && (t !== FLIP || loanType === FLIP))
+     : calhfaApi && calhfaApi.offered ? LOAN_TYPES.flatMap(t => (t === "USDA" ? [t, ...DPA_LOAN_TYPES.map(calhfaTypeName)] : [t])) : LOAN_TYPES} req sm={!isDesktop} />
     </div>
     <div data-field="calc-term" className={isPulse && isPulse("calc-term")} onChange={() => markTouched && markTouched("calc-term-done")}>
      {isFlip(loanType) && flip && setFlip ? (
@@ -1465,6 +1492,9 @@ export default function CalculatorContent(props) {
      ) : isAio(loanType) ? (
       // All In One is one product: a 30-year line (lib/aio.js).
       <Sel label="Term" value={30} onChange={() => {}} options={[{ value: 30, label: "30-Year Line" }]} req sm={!isDesktop} />
+     ) : calhfaOn ? (
+      // CalHFA's first loans run 30 years.
+      <Sel label="Term" value={30} onChange={() => {}} options={[{ value: 30, label: "30 Years" }]} req sm={!isDesktop} />
      ) : <Sel label="Term" value={term} onChange={v => setTerm(parseInt(v))} options={[30, 25, 20, 15, 10, ...Array.from({length: 26}, (_, i) => 30 - i).filter(y => ![30, 25, 20, 15, 10].includes(y))].map(y => ({value: y, label: `${y} Year${y === 1 ? "" : "s"}`}))} req sm={!isDesktop} />}
     </div>
     {/* VA funding fee (Chris 2026-12-06: the old "VA Usage" dropdown was a bare
@@ -1543,14 +1573,14 @@ export default function CalculatorContent(props) {
   // own swipeable card. A swiped card comes back once its condition clears
   // and returns (escrow on → off, down payment fixed then short again…).
   const shortUsd = (v) => v >= 1e6 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`;
-  const minDownSuffix = loanType === "Conventional" && calc.threePctPath === "fthb" ? " (FTHB)" : loanType === "Conventional" && calc.threePctPath === "homeready" ? " (HomeReady)" : loanType === "VA" && calc.vaEnt && !calc.vaEnt.full ? " with part of the entitlement in use" : "";
+  const minDownSuffix = calhfaOn ? "" : loanType === "Conventional" && calc.threePctPath === "fthb" ? " (FTHB)" : loanType === "Conventional" && calc.threePctPath === "homeready" ? " (HomeReady)" : loanType === "VA" && calc.vaEnt && !calc.vaEnt.full ? " with part of the entitlement in use" : "";
   // An alert's button: the primary pill (the ink pill under Plaid).
   const alertBtn = { flexShrink: 0, background: T.cta || T.blue, border: "none", borderRadius: 9999, padding: "7px 13px", color: "#fff", fontSize: 12, fontWeight: 650, cursor: "pointer", fontFamily: FONT, whiteSpace: "nowrap" };
   const alerts = [
    // Held until there's a price: a red "needs 5% down" on a blank form read
    // as an error before the user had typed anything (QA 2026-10-27).
    { key: "down-min", label: "Down payment · short", fact: { value: `+${(calc.minDPpct - downPct).toFixed(1)}%`, label: "To qualify" }, show: !isRefi && salesPrice > 0 && calc.dpWarning === "fail", color: T.red,
-     title: `${loanType} needs ${calc.minDPpct}% down${minDownSuffix}`,
+     title: `${calc.loanTypeName || loanType} needs ${calc.minDPpct}% down${minDownSuffix}`,
      body: `You're at ${downPct}% down` },
    { key: "jumbo", show: !!autoJumboSwitch, color: T.orange,
      // One line (Christo 2026-12-01: "way too big"): says the APP made the
@@ -1608,7 +1638,7 @@ export default function CalculatorContent(props) {
    { key: "investment", label: "Rate · investment", fact: { value: "+1.000", unit: "%", label: "Added to the rate" }, show: loanPurpose === "Purchase Investment" && !isFlip(loanType), color: T.orange,
      title: "Investment property",
      body: "Typical range 0.750–1.250%. Change the rate if your lender quotes differently." },
-   { key: "three-pct", label: "Down payment · 3%", show: !isRefi && loanType === "Conventional" && !calc.threePctPath && downPct >= 3 && downPct < 5, color: T.orange,
+   { key: "three-pct", label: "Down payment · 3%", show: !isRefi && !calhfaOn && loanType === "Conventional" && !calc.threePctPath && downPct >= 3 && downPct < 5, color: T.orange,
      title: "3% down needs HomeReady or a first-time buyer",
      body: `Conforming primary purchase, plus FTHB or income ≤ 80% of area median${calc.homeReadyLimit > 0 ? ` (${fmt(calc.homeReadyLimit)}/yr here)` : ""}. Or go to 5%.` },
    // Only Fix & Flip keeps this note (Chris 2026-12-05): everywhere else the
@@ -2779,7 +2809,13 @@ export default function CalculatorContent(props) {
     {isDesktop && desktopRates}
 
     {/* Live Rates fetch button — full-width pill */}
-    {!isDesktop && (<>
+    {!isDesktop && calhfaOn && (
+     <div data-field="get-rates" className={isPulse && isPulse("get-rates")} style={{ borderRadius: 12 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "2px 10px", fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginBottom: 10 }}>{calhfaStatus(linkBtn)}</div>
+      {calhfaList()}
+     </div>
+    )}
+    {!isDesktop && !calhfaOn && (<>
     <div data-field="get-rates" className={isPulse && isPulse("get-rates")} style={{ borderRadius: 12, transition: "all 0.3s" }}>
     <button onClick={() => { markTouched && markTouched("get-rates"); setRatePick({ label: "__get", from: rate, n: Date.now(), wait: 0 }); fetchRates(); }} disabled={ratesLoading} className={sweepOf("__get").trim() || undefined} style={{ width: "100%", background: `${T.blue}${liveRates ? '18' : '10'}`, border: `1px solid ${T.blue}33`, borderRadius: 12, padding: isDesktop ? "10px 14px" : "7px 12px", cursor: ratesLoading ? "wait" : "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isDesktop ? 10 : 6 }}>
      <span style={{ fontSize: 13, fontWeight: 600, color: T.blue, fontFamily: FONT }}>

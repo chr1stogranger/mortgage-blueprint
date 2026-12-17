@@ -226,8 +226,8 @@ export default function SetupContent(props) {
   const ficoCheck = creditScore > 0 && (
    <span style={{ fontSize: 12, color: ficoMeets ? T.green : T.red, fontWeight: 600, whiteSpace: "nowrap" }}>
     {qsOne
-     ? (ficoMeets ? `✓ ${loanType} min ${calc.ficoMin}+` : `${calc.ficoMin - creditScore} pts below ${loanType} min`)
-     : (ficoMeets ? `✓ Meets ${loanType} min (${calc.ficoMin}+)` : `Below ${loanType} min (${calc.ficoMin}+): need ${calc.ficoMin - creditScore} more pts`)}
+     ? (ficoMeets ? `✓ ${calc.loanTypeName || loanType} min ${calc.ficoMin}+` : `${calc.ficoMin - creditScore} pts below ${calc.loanTypeName || loanType} min`)
+     : (ficoMeets ? `✓ Meets ${calc.loanTypeName || loanType} min (${calc.ficoMin}+)` : `Below ${calc.loanTypeName || loanType} min (${calc.ficoMin}+): need ${calc.ficoMin - creditScore} more pts`)}
    </span>
   );
   const ficoBlock = (
@@ -1258,7 +1258,7 @@ export default function SetupContent(props) {
      {tip("Your credit score (FICO is the most common kind, 300–850). Not sure? Use the score from your bank or card app.\n\nLenders pull all three credit bureaus (Equifax, Experian, TransUnion), take the middle of your three scores, and use the lowest middle score if there's more than one borrower.")}
      {creditScore > 0 && (
       <span style={{ marginLeft: "auto", paddingLeft: 8, fontFamily: FONT, letterSpacing: 0, textTransform: "none", fontSize: 11, fontWeight: 600, color: ficoMeets ? T.green : T.red }}>
-       {ficoMeets ? (compact ? `✓ ${calc.ficoMin}+` : `✓ ${loanType} ${calc.ficoMin}+`) : (compact ? `${calc.ficoMin - creditScore} short` : `${calc.ficoMin - creditScore} pts short of ${calc.ficoMin}+`)}
+       {ficoMeets ? (compact ? `✓ ${calc.ficoMin}+` : `✓ ${calc.loanTypeName || loanType} ${calc.ficoMin}+`) : (compact ? `${calc.ficoMin - creditScore} short` : `${calc.ficoMin - creditScore} pts short of ${calc.ficoMin}+`)}
       </span>
      )}
     </div>

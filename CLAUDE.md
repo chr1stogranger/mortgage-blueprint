@@ -571,6 +571,31 @@
   Qualifier. The down payment and DTI figures are placeholders Chris has not
   confirmed: ask before treating them as a lender's rule.
 
+## CalHFA is a loan type, and the Rate card lists its options (Chris 2026-12-16)
+- "CalHFA Conventional / FHA / VA" sit after USDA in the Loan Type menu, on a
+  California primary purchase. `loanType` stays the first loan's own type
+  (its mortgage insurance, limits and funding fee are that loan's);
+  **`dpa.applied` is what makes it CalHFA**: `none` (the CalHFA loan with no
+  help), `mh`, `acc`, `z2`, `z3`; null is an ordinary loan. Ask
+  `calhfaOption()` / `calc.calhfaKey`, never `dpa.applied` alone (a refinance,
+  another state or a Jumbo is not CalHFA), and show `calc.loanTypeName`,
+  never `loanType`, where the product is named.
+- **The rate follows CalHFA's posted rate for the option in use**, never the
+  market average, until someone types one ("Use CalHFA's 7.125%" goes back).
+  No loan officer adjustment and no rate-sheet lock on it. CalHFA's page
+  unreadable, or N/A for that option: the card says so and the rate stays put.
+- **The Rate card lists every option** (`components/CalhfaOptions.jsx`): rate,
+  whole monthly payment and cash to close, in place of the market tiles, at
+  every width. A tap makes it the loan. The figures are sized on this
+  Blueprint's own loan and prepay interest at each option's own rate, so a
+  row reads exactly what the top bar will after the tap: keep it that way.
+- `pickCalhfa` / `leaveCalhfa` in `MortgageBlueprint.jsx` are the only ways in
+  and out (the menu, the rows, Apply in the section). The down payment is
+  kept unless it is under CalHFA's minimum: 3%, 5% on a high balance loan,
+  3.5% FHA, 0% VA (`calhfaMinDown`). Term is 30 years.
+- The FICO, Down and DTI pillars use CalHFA's own limits on it. Its high
+  balance fee is not modeled; the card says so on those loans.
+
 ## Rate card: two panels on a desktop purchase (Chris 2026-12-02)
 - **Superseded 2026-12-06 (Chris: "APR should be in line with your rate"):** the left panel is gone. `rateTwoPanel` is now one tinted row at every width: YOUR RATE and APR labels on one line, the 128px rate box with the APR figure level with it, the status / Adjust on the right (under them when the card is under 470px), then the tiles at their own height (no more `fill`: stretched tiles spilled out of the card on a wide screen). The notes below about the panel's contents still say what goes in the row.
 - Picked from side-by-side mockups (`.claude/mockups/rate-card-options.html`).

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
-import { parseCalhfaRates, dpaPaths, dpaOwedAt, calhfaChecks, calhfaIncomeLimit, calhfaFeeCap, dpaCredit, normalizeDpa, pmt } from "./calhfa.js";
+import { calhfaBaseType, calhfaChecks, calhfaFeeCap, calhfaIncomeLimit, calhfaMinDown, calhfaOption, calhfaRateFor, dpaCredit, dpaOwedAt, dpaPaths, loanTypeLabel, normalizeDpa, parseCalhfaRates, pmt } from "./calhfa.js";
 
 const html = fs.readFileSync(path.join(__dirname, "fixtures/calhfa-rates-2026-12-11.html"), "utf8");
 const rates = parseCalhfaRates(html);
@@ -147,7 +147,7 @@ describe("fee cap and the applied credit", () => {
   });
   it("normalizes a saved value", () => {
     expect(normalizeDpa(null)).toEqual({ on: false, pick: null, applied: null, years: 7 });
-    expect(normalizeDpa({ on: 1, pick: "z9", applied: "none", years: 99 })).toEqual({ on: true, pick: null, applied: null, years: 7 });
+    expect(normalizeDpa({ on: 1, pick: "z9", applied: "none", years: 99 })).toEqual({ on: true, pick: null, applied: "none", years: 7 });
   });
   it("payment math", () => { near(pmt(100000, 6), 599.55, 0.01); });
 });
@@ -193,5 +193,42 @@ describe("VA first (Government handbook 2025-05-05)", () => {
     expect(get({}, "ent")).toBe(undefined);
     expect(get({ vaDownNeeded: 25000 }, "ent").ok).toBe(false);
     expect(chk({ loanType: "Conventional" }).find((c) => c.key === "limit")).toBe(undefined);
+  });
+});
+
+describe("CalHFA as a loan type", () => {
+  const on = (applied) => ({ dpa: { on: true, applied }, isRefi: false, state: "California" });
+  const rates = { ok: true, rates: { "CalHFA Conventional (No CalHFA DPA)": { std: 7, li: 6.875 }, "CalHFA Conventional (with CalHFA DPA)": { std: 7.25, li: 7 }, "CalPLUS FHA with 3% Zero Interest Program": { std: null, li: null } } };
+  it("names the loan and reads the name back", () => {
+    expect(loanTypeLabel({ ...on("mh"), loanType: "FHA" })).toBe("CalHFA FHA");
+    expect(loanTypeLabel({ ...on(null), loanType: "FHA" })).toBe("FHA");
+    expect(calhfaBaseType("CalHFA Conventional")).toBe("Conventional");
+    expect(calhfaBaseType("Conventional")).toBe(null);
+    expect(calhfaBaseType("CalHFA Jumbo")).toBe(null);
+  });
+  it("is only a California purchase on a Conventional, FHA or VA first", () => {
+    expect(calhfaOption({ ...on("none"), loanType: "Conventional" })).toBe("none");
+    expect(calhfaOption({ ...on("mh"), loanType: "Jumbo" })).toBe(null);
+    expect(calhfaOption({ ...on("mh"), loanType: "FHA", isRefi: true })).toBe(null);
+    expect(calhfaOption({ ...on("mh"), loanType: "FHA", state: "Oregon" })).toBe(null);
+    expect(calhfaOption({ ...on("z3"), loanType: "VA" })).toBe("mh");
+  });
+  it("each option has its own posted rate; N/A or not loaded is null", () => {
+    expect(calhfaRateFor(rates, "Conventional", "none")).toBe(7);
+    expect(calhfaRateFor(rates, "Conventional", "mh")).toBe(7.25);
+    expect(calhfaRateFor(rates, "Conventional", "mh", true)).toBe(7);
+    expect(calhfaRateFor(rates, "FHA", "z3")).toBe(null);
+    expect(calhfaRateFor({ ok: false }, "Conventional", "mh")).toBe(null);
+  });
+  it("3% down to the conforming limit, 5% on a high balance loan", () => {
+    expect(calhfaMinDown("Conventional", 600000, 832750)).toBe(3);
+    expect(calhfaMinDown("Conventional", 900000, 832750)).toBe(5);
+    expect(calhfaMinDown("FHA", 900000, 832750)).toBe(3.5);
+    expect(dpaPaths({ loanType: "Conventional", price: 900000, otherCosts: 0, confLimit: 832750 })[0].loan).toBe(855000);
+  });
+  it("prepaid interest follows each option's own rate", () => {
+    const [none, mh] = dpaPaths({ loanType: "Conventional", price: 600000, otherCosts: 20000, rates, prepaidInt: 1450, prepaidRate: 7.25 });
+    expect(mh.costs).toBe(20000);
+    expect(none.costs).toBeCloseTo(19950, 6);
   });
 });

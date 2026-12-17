@@ -25,7 +25,7 @@ export function streetLine(address) {
 }
 
 // Short forms in a name (Chris 2026-12-04: "Conv." for Conventional).
-const SHORT = { Conventional: "Conv." };
+const SHORT = { Conventional: "Conv.", "CalHFA Conventional": "CalHFA Conv." };
 
 export function autoScenarioName({ loanType, downPct, isRefi, ltvPct, address } = {}) {
   const full = String(loanType || "Conventional").trim() || "Conventional";
@@ -39,7 +39,7 @@ export function autoScenarioName({ loanType, downPct, isRefi, ltvPct, address } 
 
 // Only real loan types count, so a typed "Option A - 5%" stays the person's.
 // "Conventional" stays on the list for names made before "Conv.".
-const TYPES = ["Conv.", "Conventional", "FHA", "VA", "Jumbo", "USDA", "Non-QM", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC", "All In One"]
+const TYPES = ["CalHFA Conv.", "CalHFA FHA", "CalHFA VA", "Conv.", "Conventional", "FHA", "VA", "Jumbo", "USDA", "Non-QM", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC", "All In One"]
   .map((t) => t.replace(/[.&]/g, "\\$&")).join("|");
 const SUFFIX = String.raw`(?: Copy(?: \d+)?)*(?: \(\d+\))?`;
 const AUTO_RE = [

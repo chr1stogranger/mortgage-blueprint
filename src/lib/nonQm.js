@@ -473,7 +473,7 @@ export function repayPillar(calc, { fmt, pct, loanType }) {
     // A VA loan's residual income can hold the pillar (lib/vaResidual.js vaDtiPillar).
     sub: calc.vaDtiReason || (hasInc ? `${pct(calc.yourDTI, 2)} / ${pct(calc.maxDTI, 0)}` : "Add income"),
     value: hasInc ? `DTI ${pct(calc.yourDTI, 2)}` : "DTI",
-    detail: hasInc ? `Max ${pct(calc.maxDTI, 0)} for ${loanType}. Total payment ${fmt(calc.totalPayment)}/mo ÷ income ${fmt(calc.qualifyingIncome)}/mo = ${pct(calc.yourDTI, 2)}.${calc.vaDtiReason ? ` ${calc.vaDtiReason} a month against what VA needs: see VA Residual Income.` : ""}` : "Add income on the Income tab to calculate DTI.",
+    detail: hasInc ? `Max ${pct(calc.maxDTI, 0)} for ${calc.loanTypeName || loanType}. Total payment ${fmt(calc.totalPayment)}/mo ÷ income ${fmt(calc.qualifyingIncome)}/mo = ${pct(calc.yourDTI, 2)}.${calc.vaDtiReason ? ` ${calc.vaDtiReason} a month against what VA needs: see VA Residual Income.` : ""}` : "Add income on the Income tab to calculate DTI.",
     action: hasInc ? "Edit income & debts" : "Go to Income tab",
   };
 }

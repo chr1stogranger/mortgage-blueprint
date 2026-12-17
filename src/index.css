@@ -1799,3 +1799,33 @@ html[data-cents="standard"] .bp-cents, html[data-cents="standard"] .bp-cents-i {
 .bp-dpa-how.narrow { grid-template-columns: 1fr; }
 .bp-dpa-how.narrow .l { border-bottom: 0; padding-top: 14px; color: var(--dpa-ink); }
 .bp-dpa-how.narrow .v { padding: 6px 10px; }
+
+/* ── CalHFA options: the Rate card on a CalHFA loan (components/CalhfaOptions.jsx) ── */
+.bp-cal { container-type: inline-size; font-family: inherit; color: var(--cal-ink); }
+.bp-cal button { font-family: inherit; }
+.bp-cal-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 12px; color: var(--cal-ink3); margin-bottom: 6px; }
+.bp-cal-top b { font-weight: 600; color: var(--cal-ink2); }
+.bp-cal-top button { border: 0; background: none; padding: 6px 0; margin: -6px 0; color: var(--cal-blue); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.bp-cal-head, .bp-cal-row { display: grid; grid-template-columns: minmax(0, 1.5fr) 70px 84px 98px; gap: 8px; align-items: center; padding: 0 14px; }
+.bp-cal-head { font-size: 11px; color: var(--cal-ink3); margin-bottom: 4px; }
+.bp-cal-head span + span { text-align: right; }
+.bp-cal-list { display: grid; gap: 6px; }
+.bp-cal-row { position: relative; width: 100%; box-sizing: border-box; min-height: 46px; padding-top: 5px; padding-bottom: 5px; border: 1px solid var(--cal-line); border-radius: 11px; background: var(--cal-box); color: var(--cal-ink); text-align: right; cursor: pointer; font-size: 13.5px; }
+.bp-cal-row:disabled { cursor: default; }
+.bp-cal-row.na { opacity: .55; }
+.bp-cal-row:focus-visible { outline: 2px solid var(--cal-blue); outline-offset: 2px; }
+.bp-cal-row.on { border-color: color-mix(in srgb, var(--cal-blue) 45%, transparent); background: color-mix(in srgb, var(--cal-blue) 9%, transparent); }
+.bp-cal-row .nm { text-align: left; font-weight: 600; min-width: 0; line-height: 1.25; }
+.bp-cal-row .nm small { display: block; font-size: 11px; font-weight: 500; color: var(--cal-ink3); }
+.bp-cal-row .rt { font-size: 15px; font-weight: 700; }
+.bp-cal-row.on .nm, .bp-cal-row.on .rt { color: var(--cal-blue); }
+.bp-cal-row .py, .bp-cal-row .cs { font-weight: 600; }
+.bp-cal-src { margin-top: 8px; font-size: 10.5px; line-height: 1.45; color: var(--cal-ink3); }
+.bp-cal-src a { color: var(--cal-blue); font-weight: 600; text-decoration: none; }
+@container (max-width: 419px) {
+  .bp-cal-head { display: none; }
+  .bp-cal-row { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; padding: 9px 12px; }
+  .bp-cal-row .py, .bp-cal-row .cs { font-size: 12px; }
+  .bp-cal-row .py { text-align: left; }
+  .bp-cal-row .py::before, .bp-cal-row .cs::before { content: attr(data-l) " "; font-weight: 500; color: var(--cal-ink3); }
+}

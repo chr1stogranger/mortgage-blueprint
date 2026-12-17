@@ -290,7 +290,7 @@ function DebtToIncomeSummary({
       </div>
       {maxDtiEditable && calc?.maxDTIOverridden && (
         <div style={{ padding: "0 16px 10px", fontSize: 11, color: T.textTertiary, textAlign: "right" }}>
-          Set for this scenario. {loanType} default is {defaultMaxPct.toFixed(defaultMaxPct % 1 ? 2 : 0)}%.{" "}
+          Set for this scenario. {calc?.loanTypeName || loanType} default is {defaultMaxPct.toFixed(defaultMaxPct % 1 ? 2 : 0)}%.{" "}
           <button type="button" onClick={clearMaxDti} style={{ background: "none", border: "none", padding: 0, color: T.blue, fontSize: 11, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}>Reset</button>
         </div>
       )}

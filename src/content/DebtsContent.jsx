@@ -436,7 +436,7 @@ export default function DebtsContent(props) {
     `}</style>
     {/* Bureau-by-bureau scores + pull dates. First in Credit & Debts: scores, then
         the debts off the same credit report. Saving sets the scenario credit score. */}
-    {part !== "debts" && <CreditReportCard T={T} isDesktop={isDesktop} Sec={Sec} Card={Card} creditReport={creditReport} setCreditReport={setCreditReport} canEdit={canEditCredit} creditScore={creditScore} setCreditScore={setCreditScore} creditScoreFrom={creditScoreFrom} ficoMin={calc.ficoMin} loanType={loanType} borrowerNames={{ ...borrowerNames, ...(people[0]?.named ? { 1: people[0].name } : {}), ...(people[1]?.named ? { 2: people[1].name } : {}) }} />}
+    {part !== "debts" && <CreditReportCard T={T} isDesktop={isDesktop} Sec={Sec} Card={Card} creditReport={creditReport} setCreditReport={setCreditReport} canEdit={canEditCredit} creditScore={creditScore} setCreditScore={setCreditScore} creditScoreFrom={creditScoreFrom} ficoMin={calc.ficoMin} loanType={calc.loanTypeName || loanType} borrowerNames={{ ...borrowerNames, ...(people[0]?.named ? { 1: people[0].name } : {}), ...(people[1]?.named ? { 2: people[1].name } : {}) }} />}
     {part !== "credit" && <>
 
     {/* ─── Own Properties toggle — full width, structural (gates REO tab).

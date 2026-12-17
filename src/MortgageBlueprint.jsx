@@ -77,7 +77,7 @@ import { SIDE_PANEL_MIN_W, SIDE_PANEL_MAX_W, SIDE_PANEL_W_KEY } from "./lib/side
 import { isAio, normalizeAio, aioRate, aioCompare, aioMaxLtv, AIO_RULES } from "./lib/aio.js";
 import { normalizeSaleAfter, afterSale, oldHomePayment, saleAfterApplies } from "./lib/afterSale.js";
 import { normalizeDownOpt, downOptApplies, downOptView } from "./lib/downPayment.js";
-import { normalizeDpa, dpaPaths, dpaCredit, calhfaChecks, DPA_LOAN_TYPES } from "./lib/calhfa.js";
+import { normalizeDpa, dpaPaths, dpaCredit, calhfaChecks, DPA_LOAN_TYPES, DPA_PATHS, calhfaOption, calhfaRateFor, calhfaMinDown, calhfaMinScore, calhfaMaxDti, calhfaTypeName, loanTypeLabel } from "./lib/calhfa.js";
 import { useCalhfaRates } from "./lib/useCalhfaRates.js";
 import DpaSection from "./components/DpaSection.jsx";
 import DownPaymentOptimizer from "./components/DownPaymentOptimizer.jsx";
@@ -2678,7 +2678,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // What a client and the PDF are shown: the locked sheet, once there is one.
  const shownLadder = lockedLadder(rateLadder, rateLock, lockNotes.lockDate);
  // "Rate sheet locked Dec 12, good through Jan 11", only while it is.
- const rateLockText = lockText(rateLock, lockNotes, loanType, term);
+ const rateLockText = lockText(rateLock, lockNotes, loanTypeLabel({ dpa, loanType, isRefi, state: propertyState }), term);
  // VA residual income (2026-09-13): the Form 26-6393 "balance available for
  // family support" test against the VA regional table. On by default for
  // every VA loan (null = auto); the Modules toggle can hide it (false).
@@ -6098,6 +6098,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const totalInt = pi * n - loan;
   // simplified cash to close
   const closingCosts = costsFor(loan, false);
+  const qCalhfa = calhfaOption({ dpa: s.dpa, loanType: s.loanType, isRefi: s.isRefi, state: s.propertyState || propertyState });
   // Prepaids: the quick formula, scaled to the on-screen option's real prepaid
   // total so an option with the same price and loan lands on the same figure
   // (Dec 13 2026: two identical options read $12,589 vs $9,119 and Compare
@@ -6106,7 +6107,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const quickPrepaids = yearlyTax * 0.4 + (s.annualIns || 1500) + (loan * (s.rate || 6.5) / 100 / 365 * 15);
   const prepaids = (basis && basis.isRefi === false && basis.prepaids > 0 && basis.quickPrepaids > 0)
    ? basis.prepaids * quickPrepaids / basis.quickPrepaids : quickPrepaids;
-  const cashToClose = dp + closingCosts + prepaids - (s.sellerCredit || 0) - (s.realtorCredit || 0) + (qFlip ? qFlip.cashAdj : 0);
+  const cashToClose = dp + closingCosts + prepaids - (s.sellerCredit || 0) - (s.realtorCredit || 0) + (qFlip ? qFlip.cashAdj : 0)
+   - (qCalhfa ? dpaCredit(s.dpa, { loanType: s.loanType, price: sp, otherCosts: closingCosts + prepaids, compAmt: 0, credits: (s.sellerCredit || 0) + (s.realtorCredit || 0), loanActual: loan, downActual: dp, vaFfRate: baseLoan > 0 ? vaFF / baseLoan : 0 })?.total || 0 : 0);
   // simplified DTI (including REO with linked debts)
   // Same income rules as the live engine (was summing a nonexistent
   // `inc.monthly`, so every non-active option's DTI read 0 — fixed 2026-09-23).
@@ -6203,7 +6205,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // (investment, or a primary with rentable units), so Compare can show net payment.
   const qPropType = s.propType || "Single Family";
   const rent = (qLP === "Purchase Investment" || (qLP === "Purchase Primary" && getRentalUnits(qPropType, s.occupiedUnits) > 0)) ? (Number(s.subjectRentalIncome) || 0) : 0;
-  return { isRefi: false, salesPrice: sp, downPct: s.downPct || 20, downAmt: dp, rate: s.rate || 6.5, term: s.term || 30, loanType: s.loanType || "Conventional", loan, pi, monthlyPayment, cashToClose, closingCosts, prepaids, quickPrepaids, dti: dtiFor(monthlyPayment), totalInt, monthlyInc: qualInc, monthlyTax, ins, mi, miMode, hoaM, ltv,
+  return { isRefi: false, salesPrice: sp, downPct: s.downPct || 20, downAmt: dp, rate: s.rate || 6.5, term: s.term || 30, loanType: qCalhfa ? calhfaTypeName(s.loanType) : s.loanType || "Conventional", loan, pi, monthlyPayment, cashToClose, closingCosts, prepaids, quickPrepaids, dti: dtiFor(monthlyPayment), totalInt, monthlyInc: qualInc, monthlyTax, ins, mi, miMode, hoaM, ltv,
    rent, loanPurpose: qLP, propType: qPropType, units: UNIT_COUNT[qPropType] || 1,
    // Estimated APR on the same finance-charge basis as the live engine
    // (lender fees + points + financed upfront MI), for the screenshot disclosure.
@@ -6239,7 +6241,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     rateDrop: calc.refiRateDrop, intSaved: calc.refiIntSavings, dti: calc.yourDTI, monthlyInc: calc.qualifyingIncome,
     netSeries: refiNetSavingsSeries({ savings: calc.refiPiMiSavings, closingCosts: calc.totalClosingCosts, years: 10 }),
    } : {
-    isRefi: false, salesPrice, downPct, downAmt: calc.dp, rate, term, loanType, loan: calc.loan, pi: calc.pi,
+    isRefi: false, salesPrice, downPct, downAmt: calc.dp, rate, term, loanType: calc.loanTypeName, loan: calc.loan, pi: calc.pi,
     // Full PITI + HOA, same basis as the estimated columns (displayPayment
     // drops tax/ins when escrow is off, which would skew the comparison).
     monthlyPayment: calc.housingPayment, cashToClose: calc.cashToClose, closingCosts: calc.totalClosingCosts,
@@ -6381,7 +6383,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ln("  Loan Amount", fmt(c.loan));
    if (c.fhaUp > 0) ln("  FHA UFMIP (financed)", fmt(c.fhaUp));
    if (c.vaFundingFee > 0) ln("  VA Funding Fee (financed)", fmt(c.vaFundingFee));
-   ln("  Loan Type", `${loanType} · ${term}yr`);
+   ln("  Loan Type", `${c.loanTypeName} · ${term}yr`);
    ln("  Interest Rate", rate + "%");
    ln("  Category", c.loanCategory);
    sep();
@@ -6669,7 +6671,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   calc, scenarioName, loanOfficer, companyName, companyNmls, borrowerName,
   propertyTBD, propertyAddress, city, propertyState, propertyZip,
   loNmls, loPhone, loEmail, isRefi, refiSkipMonths, refiPurpose, refiHomeValue, refiCashOut,
-  salesPrice, downPct, loanType, term, rate, hoa, creditScore, includeEscrow, escrowInsWaived: includeEscrow && escrowInsWaived,
+  salesPrice, downPct, loanType: calc.loanTypeName, term, rate, hoa, creditScore, includeEscrow, escrowInsWaived: includeEscrow && escrowInsWaived,
   closingMonth, closingDay, closingYear,
   discountPts, discountAmt, originatorComp: calc.originatorFee, originatorPct, underwritingFee, adminFee, lenderWireFee,
   appraisalFee, creditReportFee, processingFee, floodCertFee, mersFee, taxServiceFee,
@@ -6723,7 +6725,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     ? `• Monthly savings (P&I + MI): ${fmt(calc.refiPiMiSavings)}`
     : `• Estimated cash to close: ${fmt(calc.cashToClose)}`,
    ...(isRefi ? [`• Net cash in hand after closing: ${fmt(calc.refiNetCashInHand)}`] : []),
-   `• Rate: ${rate}% (${loanType}, ${term}-year)`,
+   `• Rate: ${rate}% (${calc.loanTypeName}, ${term}-year)`,
    "",
    // Refi emails follow Christo's working template (doc 7.23): next steps +
    // the lock-to-close timeline, so the borrower knows what happens when.
@@ -6915,6 +6917,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [ratesError, setRatesError] = useState(null);
  // `apply: false` just loads the reference grid (the desktop Rate card shows
  // it inline, Christo 2026-10-12) without touching the scenario's rate.
+ // CalHFA as a loan type (lib/calhfa.js): the option in use, or null.
+ const calhfaKey = calhfaOption({ dpa, loanType, isRefi, state: propertyState });
  const fetchRates = async ({ apply = true } = {}) => {
   setRatesLoading(true);
   setRatesError(null);
@@ -6924,6 +6928,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    if (!apply) return;
    // Published series only — an estimated (spread-filled) rate never becomes
    // the scenario rate; the grid shows it as "est." for reference.
+   // A CalHFA loan follows CalHFA's own posted rate, never the market average.
+   if (calhfaKey) { setRateCustom(false); return; }
    const matched = liveRateFor(parsed, loanType, term);
    // Explicit "Get Today's Rates" — clear the manual lock so the fetched rate
    // wins and the auto-apply effect can track loan-type/term until the next edit.
@@ -6998,10 +7004,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // runs while the rate is "live-tracking". This is what stopped a hand-typed
   // rate from reverting on loan-type/term changes, Compare-tab visits, and
   // scenario reloads. Clear the lock with "Get Today's Rates". (2026-07-08)
-  if (rateIsManualRef.current) return;
+  if (rateIsManualRef.current || calhfaKey) return;
   const matched = liveRateFor(liveRates, loanType, term);
   if (matched) _setRateRaw(withAdj(matched, rateAdj));
- }, [loanType, liveRates, term, rateCustom, rateAdj]);
+ }, [loanType, liveRates, term, rateCustom, rateAdj, calhfaKey]);
  // addIncome accepts an optional `source` so the "+ Add component"
  // button inside an employer group can pre-fill the employer name. New
  // entries default to Salary / "Amount"; the user types the actual
@@ -8274,7 +8280,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // NEW loan, not the purchase-shaped baseLoan. Same root cause as the
   // auto-Jumbo bug: baseLoan is homeValue×(1−downPct) on a refi, which is
   // meaningless (Christo 2026-07-22).
-  const maxDTIDefault = MAX_DTI[loanType] || 0.50;
+  // A CalHFA loan is held to CalHFA's own score, DTI and down payment.
+  const calhfaKey = calhfaOption({ dpa, loanType, isRefi, state: propertyState });
+  const loanTypeName = calhfaKey ? calhfaTypeName(loanType) : loanType;
+  const maxDTIDefault = calhfaKey ? calhfaMaxDti(creditScore) / 100 : MAX_DTI[loanType] || 0.50;
   const maxDtiOverride = maxDtiOverrideFor(maxDtiOverrides, loanType);
   const maxDTI = maxDtiOverride != null ? maxDtiOverride / 100 : maxDTIDefault;
   const yourDTI = computeDTI(totalPayment, qualifyingIncome); // fraction (0.43 = 43%) or null
@@ -8907,9 +8916,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // Fix & Flip: the interest reserve the lender holds comes in at closing, and a
   // flip refinance's cash out goes back to the investor (lib/flip.js cashAdj).
   const cashToClose = (isRefi ? 0 : dp) + totalClosingCosts + totalPrepaidExp + payoffAtClosing - totalCredits + (flipSize ? flipSize.cashAdj : 0);
-  const ficoMin = loanType === "FHA" ? 580 : loanType === "Jumbo" ? 700 : loanType === "VA" ? 580
-   : loanType === "DSCR" ? DSCR_RULES.minFico : aioOn ? AIO_RULES.minFico : flipOn ? FLIP_MIN_FICO : loanType === "Asset Qualifier" ? AQ_MIN_FICO : loanType === "HELOC" ? HELOC_RULES.minFico : 620;
-  const ficoCheck = creditScore > 0 ? (creditScore >= ficoMin ? "Good!" : "Too Low") : "—";
   // 3% down conventional — two Fannie Mae paths, both 1-unit primary purchase
   // on a conforming (NOT high-balance) loan (Christo 2026-09-24):
   //   • Standard 97% LTV: a first-time buyer. No income limit.
@@ -8925,6 +8931,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // qualify counts toward the AMI limit too.
   const qualifyingAnnual = qualifyingIncome * 12;
   const homeReadyIncomeOk = homeReadyLimit > 0 && qualifyingAnnual > 0 && qualifyingAnnual <= homeReadyLimit;
+  const ficoMin = calhfaKey ? calhfaMinScore(loanType, homeReadyIncomeOk) : loanType === "FHA" ? 580 : loanType === "Jumbo" ? 700 : loanType === "VA" ? 580
+   : loanType === "DSCR" ? DSCR_RULES.minFico : aioOn ? AIO_RULES.minFico : flipOn ? FLIP_MIN_FICO : loanType === "Asset Qualifier" ? AQ_MIN_FICO : loanType === "HELOC" ? HELOC_RULES.minFico : 620;
+  const ficoCheck = creditScore > 0 ? (creditScore >= ficoMin ? "Good!" : "Too Low") : "—";
   // A second income line, for first-time buyers only (Chris 2026-12-02):
   // Fannie and Freddie waive their upfront pricing fees (LLPAs) when
   // qualifying income is at or under 100% of the median, or 120% in a
@@ -8944,7 +8953,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const minDPpct = flipOn ? 0 : aioOn ? 100 - aioMaxLtv(loanPurpose === "Purchase Investment", creditScore) : loanType === "VA" ? 0 : loanType === "FHA" ? 3.5 : loanType === "Jumbo" ? 20
    : loanType === "DSCR" ? Math.round((1 - DSCR_RULES.maxLtvPurchase) * 100)
    : loanType === "Asset Qualifier" || loanType === "HELOC" || loanType === "Non-QM" ? 10
-   : threePctPath ? 3 : 5;
+   : calhfaKey ? calhfaMinDown(loanType, salesPrice, confLimit) : threePctPath ? 3 : 5;
   const recDPpct = minDPpct;
   const dpWarning = downPct < minDPpct ? "fail" : null;
   const dtiCheck = qualifyingIncome > 0 && yourDTI !== null ? (yourDTI <= maxDTI ? "Good!" : "Too High") : "—";
@@ -9353,6 +9362,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    housingPayment, displayPayment: finalDisplayPayment, escrowAmount, purchEscTax, purchEscIns, monthlyIncome, employmentMonthlyIncome: totalIncomeFromEntries, incomeRows, qualifyingIncome, reoPositiveIncome, reoNegativeDebt, reoPrimaryDebt, reoInvestmentNet, annualIncome, totalAssetValue: totalAssetValueAll, totalForClosing: totalForClosingAll, totalReserves, saleProceedsAsset, saleAfterOk, sellsAfterClosing, afterSale: afterSaleView,
    subjectRent75, investRentalOffset, multiUnitRentalIncome, effectiveHousingForDTI, isInvestment, isMultiUnitPrimary, isRentalPrimary, rentalUnits,
    qualifyingDebts, totalMonthlyDebts, reoLinkedDebtIds, payoffAtClosing, totalPayment: finalTotalPayment, addDebt, updateDebt, removeDebt,
+   calhfaKey, loanTypeName,
    confLimit, highBalLimit, countyLimit, limitYear: LIMIT_YEAR, loanCategory, maxDTI, maxDTIDefault, maxDTIOverridden: maxDtiOverride != null, yourDTI: finalYourDTI,
    qualMethod, dscr, aqResults, aqSummary, piggyHelocPmt, flip: flipView,
    heloc: { piggy: helocPiggy, standalone: helocStandalone, split: piggy, piggyPmts: piggyHeloc, rate: helocRate, rateEstimated: helocRateEstimated,
@@ -9479,7 +9489,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // read and do. Picking moves the rate with its points or credit and is open
  // to anyone who can edit; the lock itself is the loan officer's.
  const lockClosing = calc.closeDate || null;
- const lockState = rateLock ? lockStatus({ lock: rateLock, notes: lockNotes, closing: lockClosing, loanType, term }) : null;
+ const lockState = rateLock ? lockStatus({ lock: rateLock, notes: lockNotes, closing: lockClosing, loanType: calc.loanTypeName, term }) : null;
  const lockLoan = calc.feeLoanBasis || calc.loan || 0;
  const pickLockedRate = (row) => {
   if (scenarioReadOnly) return;
@@ -9492,14 +9502,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   options: rateLock ? lockOptions({ lock: rateLock, rateLadder, calc, term, isRefi, rate }) : [],
   dates: { lockDate: lockNotes.lockDate, lockDays: lockNotes.lockDays }, arive: ariveLock, fromArive: lockFromArive,
   useArive: (on) => setSideNotes(prev => normalizeSideNotes({ ...prev, ...(ariveLock || {}), lockOwn: !on })),
-  canLock: canLockRate && lockLoan > 0 && !isAio(loanType) && !calc.heloc?.standalone, canPick: !scenarioReadOnly,
+  canLock: canLockRate && lockLoan > 0 && !isAio(loanType) && !calhfaKey && !calc.heloc?.standalone, canPick: !scenarioReadOnly,
   // The sheet on screen in Rate & Points, if it is a real one that could be locked.
   sheetCount: rateLadder?.estimated ? 0 : (rateLadder?.rungs || []).length, sheetDate: rateLadder?.asOf || "",
   loFirst: (loanOfficer || "").trim().split(/\s+/)[0] || "",
   pick: pickLockedRate,
   // `sheet`: lock the sheet on screen. Without it only the dates change.
   save: ({ lockDate, lockDays, sheet }) => {
-   const next = sheet ? makeRateLock({ rateLadder, loanType, term }) : null;
+   const next = sheet ? makeRateLock({ rateLadder, loanType: calc.loanTypeName, term }) : null;
    if (next) {
     setRateLock(next);
     const row = next.sheet.find(x => sameRate(x.rate, rate));
@@ -9987,7 +9997,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Debounced so typing 2 then 20 renames once. Two people on the same file
  // both rename to the same name, which is harmless. Not on a flyer scenario,
  // and not for someone who cannot rename this one.
- const autoNameTarget = autoScenarioName({ loanType, downPct, isRefi: !!isRefi, ltvPct: (calc.ltv || 0) * 100, address: propertyTBD ? "" : propertyAddress });
+ const autoNameTarget = autoScenarioName({ loanType: calc.loanTypeName, downPct, isRefi: !!isRefi, ltvPct: (calc.ltv || 0) * 100, address: propertyTBD ? "" : propertyAddress });
  const pendingAutoNameRef = useRef(null);
  const canRenameActive = !isBorrower || (borrowerCanCreate && borrowerCanManageRow(cloudRowForName(scenarioName)));
  useEffect(() => {
@@ -10675,27 +10685,59 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const compFee = calc.originatorFee || 0;
   const li = calc.homeReadyLimit > 0 && calc.qualifyingAnnual > 0 && calc.qualifyingAnnual <= calc.homeReadyLimit;
   return {
-   paths: dpaPaths({ loanType, price: salesPrice, otherCosts: (calc.totalClosingCosts || 0) + (calc.totalPrepaidExp || 0) - compFee,
-    compPct: originatorPct, compAmt: originatorPct == null ? compFee : 0, credits: calc.otherCredits || 0, rates: calhfaRates.ok ? calhfaRates : null, li, vaFfRate }),
+   // On a CalHFA loan the options are sized on this Blueprint's own loan and
+   // down payment, so they agree with the top bar; before that, on CalHFA's maximum.
+   paths: dpaPaths({ loanType, price: salesPrice, confLimit: calc.confLimit, prepaidInt: calc.prepaidInt, prepaidRate: rate,
+    ...(calc.calhfaKey ? { loanActual: calc.loan, downActual: calc.dp } : {}), otherCosts: (calc.totalClosingCosts || 0) + (calc.totalPrepaidExp || 0) - compFee,
+    compPct: originatorPct, compAmt: originatorPct == null ? compFee : 0, credits: calc.otherCredits || 0, rates: calhfaRates.ok ? calhfaRates : null, li, vaFfRate: calc.calhfaKey && loanType === "VA" ? calc.vaFFRate : vaFfRate }),
+   li,
    checks: calhfaChecks({ state: propertyState, county: propertyCounty, purpose: loanPurpose, firstTime: firstTimeBuyer, loanType, propType,
     incomeAnnual: calc.qualifyingAnnual, liLimit: calc.homeReadyLimit, score: creditScore, dti: calc.yourDTI != null ? calc.yourDTI * 100 : null,
     price: salesPrice, loanLimit: loanType === "VA" && String(propertyCounty || "").trim() ? (getCountyLimits(propertyState, propertyCounty, 1)?.highBalance || null) : null,
     vaDownNeeded: vaEnt && !vaEnt.full ? vaEnt.downNeeded : null }),
   };
- }, [dpaOn, salesPrice, loanType, vaUsage, calc, originatorPct, calhfaRates, propertyState, propertyCounty, loanPurpose, firstTimeBuyer, propType, creditScore]);
- // Apply: the first loan CalHFA sizes (97%, or 96.5% with FHA), its posted
- // rate, and the help as a credit toward closing (calc.dpaApplied).
- const applyDpa = (path) => {
-  setLoanLock(null); setDownMode("pct"); setDownPct(loanType === "FHA" ? 3.5 : loanType === "VA" ? 0 : 3);
-  if (path.rate > 0) setRate(path.rate);
-  setDpa({ applied: path.key, pick: path.key });
-  jumpToSection("overview-payment");
+ }, [dpaOn, salesPrice, loanType, vaUsage, calc, rate, originatorPct, calhfaRates, propertyState, propertyCounty, loanPurpose, firstTimeBuyer, propType, creditScore]);
+ // The rate on a CalHFA loan is CalHFA's posted one for the option in use
+ // until someone types their own, the way an ordinary loan follows the market.
+ const calhfaLi = calc.homeReadyLimit > 0 && calc.qualifyingAnnual > 0 && calc.qualifyingAnnual <= calc.homeReadyLimit;
+ const calhfaPosted = calhfaKey ? calhfaRateFor(calhfaRates, loanType, calhfaKey, calhfaLi) : null;
+ useEffect(() => {
+  if (!rateIsManualRef.current && calhfaPosted > 0) _setRateRaw(calhfaPosted);
+ }, [calhfaPosted, rateCustom]);
+ // Make this a CalHFA loan on one of its options. The down payment stays
+ // unless it is under what CalHFA asks; `least` (Apply in the section) goes to
+ // CalHFA's minimum whatever it was. CalHFA firsts run 30 years.
+ const pickCalhfa = (base, key, { least = false } = {}) => {
+  const opt = DPA_PATHS[base].some(p => p.key === key) ? key : "mh";
+  const min = calhfaMinDown(base, salesPrice, calc.confLimit);
+  // At the minimum of one CalHFA type, a switch goes to the next one's minimum.
+  const atMin = !!calhfaKey && loanType !== base && downPct === calhfaMinDown(loanType, salesPrice, calc.confLimit);
+  if (least || atMin || !(downPct >= min)) { setLoanLock(null); setDownMode("pct"); setDownPct(min); }
+  if (loanType !== base) setLoanType(base);
+  userLoanTypeRef.current = base; setAutoJumboSwitch(false);
+  if (term !== 30) setTerm(30);
+  setDpa({ on: true, applied: opt, ...(opt !== "none" ? { pick: opt } : {}) });
+  setRateCustom(false);
+  const posted = calhfaRateFor(calhfaRates, base, opt, calhfaLi);
+  if (posted > 0) _setRateRaw(posted);
  };
+ // Back to an ordinary loan: the rate returns to today's market.
+ const leaveCalhfa = (patch = {}) => { if (dpa.applied) setRateCustom(false); setDpa({ ...patch, applied: null }); };
+ const calhfaApi = {
+  offered: (dpaOk && loanPurpose === "Purchase Primary") || !!calhfaKey,
+  option: calhfaKey, typeName: calc.loanTypeName, ratesState: calhfaRates, posted: calhfaPosted, li: calhfaLi,
+  options: calhfaKey ? DPA_PATHS[loanType].map(o => ({ ...o, rate: calhfaRateFor(calhfaRates, loanType, o.key, calhfaLi), path: dpaView?.paths.find(p => p.key === o.key) || null })) : [],
+  // A first-time buyer is only asked for when there is help on the loan.
+  missing: (dpaView?.checks || []).filter(c => c.ok === false && !(c.key === "fthb" && calhfaKey === "none")),
+  canPick: !roEnforced, pick: pickCalhfa, leave: leaveCalhfa, followPosted: () => { setRateCustom(false); if (calhfaPosted > 0) _setRateRaw(calhfaPosted); },
+  openSection: () => jumpToSection("overview-dpa"),
+ };
+ const applyDpa = (path) => { pickCalhfa(loanType, path.key, { least: !calhfaKey }); jumpToSection("overview-payment"); };
  const renderDpaSection = () => (
   dpaView
    ? <DpaSection T={T} fmt={fmt} Note={Note} paths={dpaView.paths} checks={dpaView.checks} ratesState={calhfaRates}
       dpa={dpa} setDpa={roEnforced ? null : setDpa} readOnly={roEnforced} isLo={dpaIsLo} loanType={loanType}
-      onApply={dpaIsLo ? applyDpa : null} onRemove={() => setDpa({ applied: null })}
+      onApply={dpaIsLo ? applyDpa : null} onRemove={() => leaveCalhfa()}
       onSetComp={dpaIsLo ? (v) => setOriginatorPct(v) : null} compPct={originatorPct} />
    : <Note label="CalHFA · not this loan" title={!(salesPrice > 0) ? "Add a purchase price to see CalHFA's help" : `CalHFA's help in Blueprint works with a Conventional, FHA or VA first loan. This Blueprint is ${loanType}.`} />
  );
@@ -13062,7 +13104,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 <TabIntro id={tab} />
 <Suspense fallback={null}>
 {/* ═══ CALCULATOR ═══ */}
-{tab === "calc" && <CalculatorContent {...{rateLockApi, T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, flip, setFlip, aio, setAio, aioView, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, vaElig, setVaElig, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), taxBill, taxBillNudge: !!ppTaxNudge && ppTaxNudge === propertyAddress, CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, pmiSource, setPmiSource, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
+{tab === "calc" && <CalculatorContent {...{rateLockApi, calhfaApi, T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, flip, setFlip, aio, setAio, aioView, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, vaElig, setVaElig, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), taxBill, taxBillNudge: !!ppTaxNudge && ppTaxNudge === propertyAddress, CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, pmiSource, setPmiSource, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
 {tab === "amort" && <AmortContent {...{T, isDesktop, calc, fmt, payExtra, setPayExtra, extraPayment, setExtraPayment: setExtraPaymentByUser, amortView, setAmortView, term, rate, salesPrice, appreciationRate, setAppreciationRate, isPulse, markTouched, Hero, Card, Inp, Tab, MRow, GuidedNextButton}} />}
 {/* ═══ COSTS ═══ */}
 {tab === "costs" && <CostsContent {...{T, isDesktop, calc, fmt, fmt2, isRefi, downPct, underwritingFee, setUnderwritingFee, processingFee, setProcessingFee, adminFee, setAdminFee, lenderWireFee, setLenderWireFee, discountPts, setDiscountPts, discountAmt, setDiscountAmt, originatorComp, setOriginatorComp, originatorPct, setOriginatorPct, appraisalFee, setAppraisalFee, creditReportFee, setCreditReportFee, floodCertFee, setFloodCertFee, mersFee, setMersFee, taxServiceFee, setTaxServiceFee, escrowFee, setEscrowFee: setEscrowFeeManual, courierFee, setCourierFee, loanTieInFee, setLoanTieInFee, notaryFee, setNotaryFee, envProtectionLien, setEnvProtectionLien, titleInsurance, setTitleInsurance: setTitleInsuranceManual, titleSearch, setTitleSearch, settlementFee, setSettlementFee, transferTaxCity, setTransferTaxCity, transferTaxSplit, setTransferTaxSplit, transferTaxCountySplit, setTransferTaxCountySplit, city, propertyState, propertyCounty, salesPrice, getTTCitiesForState, getTTForCity, recordingFee, setRecordingFee, ownersTitleIns, setOwnersTitleIns, homeWarranty, setHomeWarranty, hoa, hoaTransferFee, setHoaTransferFee, buyerPaysComm, setBuyerPaysComm, buyerCommPct, setBuyerCommPct, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, propertyTaxesInstallment, setPropertyTaxesInstallment, sellersProratedTaxCredit, setSellersProratedTaxCredit, annualIns, setAnnualIns: setAnnualInsManual, includeEscrow, setIncludeEscrow, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, setRefiNewEscrowIns: setRefiNewEscrowInsManual, lenderCredit, setLenderCredit, sellerCredit, setSellerCredit, sellerCreditPct, setSellerCreditPct, realtorCredit, setRealtorCredit, emd, setEmd, emdPct, setEmdPct, emdPaid, setEmdPaid, emdLocked, setEmdLocked, emdFlat, setEmdFlat, customFees, setCustomFees, hiddenFees, setHiddenFees, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton, skillLevel, isPulse, markTouched, ClusterContinue}} />}
@@ -13274,7 +13316,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      defaultTo={toEmail || borrowerEmail}
      figures={isRefi
       ? refiEmailFigures({ calc, rate, term, loanType, breakeven: refiPdfBreakeven, currentRate: calc.refiCurTotalDebt > calc.refiEffBalance && calc.refiBlendedRate > 0 ? calc.refiBlendedRate : calc.refiCurRateEff })
-      : purchaseEmailFigures({ calc, rate, term, loanType, salesPrice })}
+      : purchaseEmailFigures({ calc, rate, term, loanType: calc.loanTypeName, salesPrice })}
      loInfo={mailLo}
      signature={loSignature}
      borrowerId={activeBorrower?.id || null} authEmail={auth?.user?.email || ""} realtorPartner={realtorPartner}
@@ -13589,7 +13631,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    SKILL_PRESETS, showCompareHint, setShowCompareHint,
    /* Setup / core loan */
    salesPrice, setSalesPrice, downPct, setDownPct, downMode, setDownMode, loanLock, setLoanLock,
-   rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, loanType, setLoanType, nonQm, setNonQm, flip, setFlip, aio, setAio, aioView, flipInSide: sideAllowed && isDesktop, flipReadOnly: isBorrower || scenarioReadOnly, openSideNotes: () => openSideNotes(), openFlipDeal: () => setTab("flipdeal"),
+   calhfaApi, rate, setRate, rateCustom, applyMarketRate, rateAdj: calhfaKey ? 0 : rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: !calhfaKey && isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, loanType, setLoanType, nonQm, setNonQm, flip, setFlip, aio, setAio, aioView, flipInSide: sideAllowed && isDesktop, flipReadOnly: isBorrower || scenarioReadOnly, openSideNotes: () => openSideNotes(), openFlipDeal: () => setTab("flipdeal"),
    insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null,
    propType, setPropType, propTypes: PROP_TYPES, PROP_TYPES, UNIT_COUNT,
    loanPurpose, setLoanPurpose, loanTypes: LOAN_TYPES, LOAN_TYPES,
@@ -13639,7 +13681,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    rateLadder: isBorrower ? shownLadder : rateLadder,
    setRateLadder: isBorrower ? (v) => setRateLadder(prev => ({ ...v, rungs: prev.rungs, asOf: prev.asOf, estimated: prev.estimated })) : setRateLadder,
    downOptOn: downOpt.on, setDownOptOn: (v) => setDownOpt({ on: !!v }), renderDownOptSection,
-   dpaOn, dpaOffered: dpaOk, setDpaOn: (v) => setDpa({ on: !!v }), renderDpaSection,
+   dpaOn, dpaOffered: dpaOk, setDpaOn: (v) => (v ? setDpa({ on: true }) : leaveCalhfa({ on: false })), renderDpaSection,
    showVaResidual, setShowVaResidual, vaResidualOn, vaResidual, setVaResidual, vaElig, setVaElig, vaEligOn,
    /* Refi fold-in sections (Christo 7.24) */
    renderRefiSummarySection: loanType === "HELOC" ? null : renderRefiSummarySection,
@@ -13817,7 +13859,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  </BottomSheet>
 </Suspense>
 {/* ═══ SETUP (Redesigned) ═══ */}
-{tab === "setup" && <SetupContent {...{T, isRefi, setIsRefi: pickTransactionType, salesPrice, setSalesPrice, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, propType, setPropType, loanPurpose, setLoanPurpose, propertyState, setPropertyState, propertyCounty, setPropertyCounty, city, setCity, propertyZip, setPropertyZip, propertyAddress, setPropertyAddress, propertyTBD, setPropertyTBD, addressInput, setAddressInput, AddressAutocomplete, annualIns, setAnnualIns: setAnnualInsManual, hoa, setHoa, rate, setRate, term, setTerm, creditScore, setCreditScore: setCreditScoreUi, married, setMarried, firstTimeBuyer, setFirstTimeBuyer: pickFirstTimeBuyer, refiPurpose, setRefiPurpose, taxState, scenarioName, ownsProperties, setOwnsProperties: pickOwnsProperties, hasSellProperty, setHasSellProperty: pickSellProperty, showInvestor, setShowInvestor, showRentVsBuy, setShowRentVsBuy, showProp19, setShowProp19: pickProp19, showRateLadder, setShowRateLadder, downOptOn: downOpt.on, setDownOptOn: (v) => setDownOpt({ on: !!v }), dpaOn, dpaOffered: dpaOk, setDpaOn: (v) => setDpa({ on: !!v }), showVaResidual, setShowVaResidual, skillLevel, onToggleSkillLevel: (level) => saveSkillLevel(typeof level === 'string' ? level : (skillLevel === 'guided' ? 'standard' : 'guided')), Inp, Sel, SearchSelect, Note, Hero, Card, InfoTip, gameMode, TAB_PROGRESSION, completedTabs, isTabFieldsComplete, markTouched, isPulse, calc, fmt, CITY_NAMES, STATE_NAMES_PROP, STATE_CITIES, SKILL_PRESETS, FILING_STATUSES, showCompareHint, setShowCompareHint, setTab, scenarioList, isDesktop, darkMode, propTaxMode, getTTCitiesForState, getTTForCity, lookupZip, Icon, TextInp, FieldLabel, Sec, GuidedNextButton, refiCurrentLoanType, setRefiCurrentLoanType, refiCurrentRateType, setRefiCurrentRateType, refiArmStartRate, setRefiArmStartRate, refiArmAdjustedDate, setRefiArmAdjustedDate, refiArmCaps, setRefiArmCaps, refiArmView, setRefiArmView, refiArmBalToday, setRefiArmBalToday, refiLastPaymentDate, setRefiLastPaymentDate, refiClosingPmtOverride, setRefiClosingPmtOverride, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, refiOriginalAmount, setRefiOriginalAmount, refiOriginalTerm, setRefiOriginalTerm, refiCurrentRate, setRefiCurrentRate, refiClosedDate, setRefiClosedDate, refiCurrentBalance, setRefiCurrentBalance, refiRemainingMonths, setRefiRemainingMonths, refiCurrentPayment, setRefiCurrentPayment, refiCurPrinOverride, setRefiCurPrinOverride, refiCurIntOverride, setRefiCurIntOverride, refiHasStatement, setRefiHasStatement, refiEscrowMode, setRefiEscrowMode, refiEscrowCombined, setRefiEscrowCombined, refiEscrowCombinedPeriod, setRefiEscrowCombinedPeriod, refiSecondLien, setRefiSecondLien, refiSecondKind, setRefiSecondKind, refiSecondBalance, setRefiSecondBalance, refiSecondRate, setRefiSecondRate, refiSecondPlan, setRefiSecondPlan, refiSecondPmtOverride, setRefiSecondPmtOverride, refiThirdLien, setRefiThirdLien, refiThirdKind, setRefiThirdKind, refiThirdBalance, setRefiThirdBalance, refiThirdRate, setRefiThirdRate, refiThirdPlan, setRefiThirdPlan, refiThirdPmtOverride, setRefiThirdPmtOverride, refiModified, setRefiModified, refiPrepayPenalty, setRefiPrepayPenalty, refiExtraCadence, setRefiExtraCadence, refiExtraOnceDate, setRefiExtraOnceDate, refiEscrowUnsure, setRefiEscrowUnsure, refiHasMaturity, setRefiHasMaturity, refiMaturityDate, setRefiMaturityDate, refiAnnualTax, setRefiAnnualTax, refiAnnualIns, setRefiAnnualIns, insEffectiveDate, setInsEffectiveDate: setInsEffectiveDateManual, refiCurrentEscrow, setRefiCurrentEscrow, refiCurEscrowTax, setRefiCurEscrowTax, refiCurEscrowIns, setRefiCurEscrowIns, refiEscrowBalance, setRefiEscrowBalance, refiSkipMonths, setRefiSkipMonths, refiCurrentMI, setRefiCurrentMI, refiCurrentMIEstimated, setRefiCurrentMIEstimated, refiCashOut, setRefiCashOut, refiExtraPaid, setRefiExtraPaid, refiHomeValue, setRefiHomeValue, refiPayoffFees, setRefiPayoffFees, showRefi3, setShowRefi3, ClusterContinue, refiPreviewOpen, setRefiPreviewOpen, refiStatementNode, refiPayoffDebts, setRefiPayoffDebts, debts, debtFree}} />}
+{tab === "setup" && <SetupContent {...{T, isRefi, setIsRefi: pickTransactionType, salesPrice, setSalesPrice, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, propType, setPropType, loanPurpose, setLoanPurpose, propertyState, setPropertyState, propertyCounty, setPropertyCounty, city, setCity, propertyZip, setPropertyZip, propertyAddress, setPropertyAddress, propertyTBD, setPropertyTBD, addressInput, setAddressInput, AddressAutocomplete, annualIns, setAnnualIns: setAnnualInsManual, hoa, setHoa, rate, setRate, term, setTerm, creditScore, setCreditScore: setCreditScoreUi, married, setMarried, firstTimeBuyer, setFirstTimeBuyer: pickFirstTimeBuyer, refiPurpose, setRefiPurpose, taxState, scenarioName, ownsProperties, setOwnsProperties: pickOwnsProperties, hasSellProperty, setHasSellProperty: pickSellProperty, showInvestor, setShowInvestor, showRentVsBuy, setShowRentVsBuy, showProp19, setShowProp19: pickProp19, showRateLadder, setShowRateLadder, downOptOn: downOpt.on, setDownOptOn: (v) => setDownOpt({ on: !!v }), dpaOn, dpaOffered: dpaOk, setDpaOn: (v) => (v ? setDpa({ on: true }) : leaveCalhfa({ on: false })), showVaResidual, setShowVaResidual, skillLevel, onToggleSkillLevel: (level) => saveSkillLevel(typeof level === 'string' ? level : (skillLevel === 'guided' ? 'standard' : 'guided')), Inp, Sel, SearchSelect, Note, Hero, Card, InfoTip, gameMode, TAB_PROGRESSION, completedTabs, isTabFieldsComplete, markTouched, isPulse, calc, fmt, CITY_NAMES, STATE_NAMES_PROP, STATE_CITIES, SKILL_PRESETS, FILING_STATUSES, showCompareHint, setShowCompareHint, setTab, scenarioList, isDesktop, darkMode, propTaxMode, getTTCitiesForState, getTTForCity, lookupZip, Icon, TextInp, FieldLabel, Sec, GuidedNextButton, refiCurrentLoanType, setRefiCurrentLoanType, refiCurrentRateType, setRefiCurrentRateType, refiArmStartRate, setRefiArmStartRate, refiArmAdjustedDate, setRefiArmAdjustedDate, refiArmCaps, setRefiArmCaps, refiArmView, setRefiArmView, refiArmBalToday, setRefiArmBalToday, refiLastPaymentDate, setRefiLastPaymentDate, refiClosingPmtOverride, setRefiClosingPmtOverride, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, refiOriginalAmount, setRefiOriginalAmount, refiOriginalTerm, setRefiOriginalTerm, refiCurrentRate, setRefiCurrentRate, refiClosedDate, setRefiClosedDate, refiCurrentBalance, setRefiCurrentBalance, refiRemainingMonths, setRefiRemainingMonths, refiCurrentPayment, setRefiCurrentPayment, refiCurPrinOverride, setRefiCurPrinOverride, refiCurIntOverride, setRefiCurIntOverride, refiHasStatement, setRefiHasStatement, refiEscrowMode, setRefiEscrowMode, refiEscrowCombined, setRefiEscrowCombined, refiEscrowCombinedPeriod, setRefiEscrowCombinedPeriod, refiSecondLien, setRefiSecondLien, refiSecondKind, setRefiSecondKind, refiSecondBalance, setRefiSecondBalance, refiSecondRate, setRefiSecondRate, refiSecondPlan, setRefiSecondPlan, refiSecondPmtOverride, setRefiSecondPmtOverride, refiThirdLien, setRefiThirdLien, refiThirdKind, setRefiThirdKind, refiThirdBalance, setRefiThirdBalance, refiThirdRate, setRefiThirdRate, refiThirdPlan, setRefiThirdPlan, refiThirdPmtOverride, setRefiThirdPmtOverride, refiModified, setRefiModified, refiPrepayPenalty, setRefiPrepayPenalty, refiExtraCadence, setRefiExtraCadence, refiExtraOnceDate, setRefiExtraOnceDate, refiEscrowUnsure, setRefiEscrowUnsure, refiHasMaturity, setRefiHasMaturity, refiMaturityDate, setRefiMaturityDate, refiAnnualTax, setRefiAnnualTax, refiAnnualIns, setRefiAnnualIns, insEffectiveDate, setInsEffectiveDate: setInsEffectiveDateManual, refiCurrentEscrow, setRefiCurrentEscrow, refiCurEscrowTax, setRefiCurEscrowTax, refiCurEscrowIns, setRefiCurEscrowIns, refiEscrowBalance, setRefiEscrowBalance, refiSkipMonths, setRefiSkipMonths, refiCurrentMI, setRefiCurrentMI, refiCurrentMIEstimated, setRefiCurrentMIEstimated, refiCashOut, setRefiCashOut, refiExtraPaid, setRefiExtraPaid, refiHomeValue, setRefiHomeValue, refiPayoffFees, setRefiPayoffFees, showRefi3, setShowRefi3, ClusterContinue, refiPreviewOpen, setRefiPreviewOpen, refiStatementNode, refiPayoffDebts, setRefiPayoffDebts, debts, debtFree}} />}
 {/* ═══ REFI SUMMARY ═══ */}
 {tab === "refi" && renderRefiSummarySection()}
 {/* ═══ 3-POINT REFI TEST ═══ */}
@@ -14302,8 +14344,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 
   <Card style={{ marginTop: 12, border: `1px solid ${T.blue}33`, background: `${T.blue}06` }}>
    <div style={{ fontSize: 14, fontWeight: 700, fontFamily: FONT, color: T.blue, marginBottom: 10 }}>Your Current Thresholds</div>
-   <div style={{ fontSize: 12, color: T.textTertiary, marginBottom: 10 }}>Based on your {loanType} loan setup</div>
-   {[["Loan Type", loanType], ["Min Down %", calc.minDPpct + "%" + (loanType === "Conventional" && calc.threePctPath === "fthb" ? " (FTHB)" : loanType === "Conventional" && calc.threePctPath === "homeready" ? " (HomeReady)" : "")], ["Max DTI", pct(calc.maxDTI, 0)], ["Min FICO", calc.ficoMin.toString()],
+   <div style={{ fontSize: 12, color: T.textTertiary, marginBottom: 10 }}>Based on your {calc.loanTypeName} loan setup</div>
+   {[["Loan Type", calc.loanTypeName], ["Min Down %", calc.minDPpct + "%" + (calc.calhfaKey ? "" : loanType === "Conventional" && calc.threePctPath === "fthb" ? " (FTHB)" : loanType === "Conventional" && calc.threePctPath === "homeready" ? " (HomeReady)" : "")], ["Max DTI", pct(calc.maxDTI, 0)], ["Min FICO", calc.ficoMin.toString()],
     ["Reserve Months", calc.reserveMonths.toString()], ["Conforming Limit", fmt(calc.confLimit)], ["High Balance", fmt(calc.highBalLimit)]
    ].map(([l, v], i) => (
     <MRow key={i} label={l} value={v} />

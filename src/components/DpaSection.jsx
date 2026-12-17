@@ -37,7 +37,9 @@ export default function DpaSection({ T, fmt, Note, paths, checks, ratesState, dp
   const [localPick, setLocalPick] = useState(null);
   const [howOpen, setHowOpen] = useSharedOpen("dpa.how", true);
   const canEdit = !!setDpa && !readOnly;
-  const pickKey = (canEdit ? dpa.pick : localPick || dpa.pick) || dpa.applied || "mh";
+  const asked = (canEdit ? dpa.pick : localPick || dpa.pick) || dpa.applied;
+  // "No help" is a loan of its own in the Rate card; this section is about the help.
+  const pickKey = asked && asked !== "none" ? asked : "mh";
   const setPick = (k) => (canEdit ? setDpa({ pick: k }) : setLocalPick(k));
   const years = dpa.years || 7;
 
@@ -140,7 +142,7 @@ export default function DpaSection({ T, fmt, Note, paths, checks, ratesState, dp
           <div>
             <div className="bp-dpa-lien">
               <span className="pos a">1st</span>
-              <div><b>{p.first.replace(/ \((with|No) CalHFA DPA\)/, "")}</b><small>{`30 years · ${haveRates ? pct3(p.rate) : "rate --"} · ${p.kind === "FHA" ? "96.5% of price plus the FHA upfront premium" : va ? (p.loan > p.base ? "100% of price plus the VA funding fee" : "100% of price, no funding fee") : "97% of price"}`}</small></div>
+              <div><b>{p.first.replace(/ \((with|No) CalHFA DPA\)/, "")}</b><small>{`30 years · ${haveRates ? pct3(p.rate) : "rate --"} · ${`${pctOf(p.base / p.price)} of price${p.kind === "FHA" ? " plus the FHA upfront premium" : va ? (p.loan > p.base ? " plus the VA funding fee" : ", no funding fee") : ""}`}`}</small></div>
               <div className="v">{fmt(p.loan)}<small>{p.payment != null ? `${fmt(p.payment)}/mo P&I` : "--"}</small></div>
             </div>
             <div className="bp-dpa-lien">
