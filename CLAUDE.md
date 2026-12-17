@@ -1532,7 +1532,8 @@
   client and Next steps) is the same "your spreadsheet is now an app" news
   for someone pre-approved and house hunting: use it at an open house, type
   in any home's price, send the address, call before writing an offer. The
-  sheet is still theirs, the App Store link is in it, no loan numbers. It
+  sheet is still theirs, no loan numbers. Both this and Past client say it
+  works on the web and as an iPhone app, with the App Store link. It
   logs as `past_client` (it is the same announcement), so the Leads tab's
   Invite column shows it. The switch wraps to a second line when four pills
   don't fit.
