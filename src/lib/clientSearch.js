@@ -74,7 +74,7 @@ export function indexPipeline(pipeline, clients) {
   }
   const named = new Set((clients || []).map((c) => nameKey(c.name)));
   return {
-    stageOf: (c) => clientStage(byId.get(String(c.id)) || byName.get(nameKey(c.name)) || null, c.status),
+    stageOf: (c) => clientStage(byId.get(String(c.id)) || byName.get(nameKey(c.name)) || null, c.status, { answered: !!pipeline }),
     unfiled: [...byName].filter(([key]) => !named.has(key)).map(([, r]) => r),
   };
 }

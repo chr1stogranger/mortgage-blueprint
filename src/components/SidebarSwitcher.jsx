@@ -20,7 +20,7 @@ import { FONT, MONO } from "../lib/fonts.js";
 import React from 'react';
 import Icon from '../Icon';
 import BorrowerPicker from './BorrowerPicker';
-import { fetchMyPipelineShared, pipelineRowFor } from '../api';
+import { watchMyPipeline, pipelineRowFor } from '../api';
 import { clientStage, STAGES } from '../lib/clientStage';
 
 
@@ -36,14 +36,10 @@ export default function SidebarSwitcher({
 }) {
   const [recentsOpen, setRecentsOpen] = React.useState(true);
   // Badges follow the live Arive stage (lib/clientStage.js). Until the
-  // pipeline answers there is no badge, so a stale label never flashes; if it
-  // can't be read, the saved label is the fallback.
-  const [pipeline, setPipeline] = React.useState(undefined);
-  React.useEffect(() => {
-    let off = false;
-    fetchMyPipelineShared().then((r) => { if (!off) setPipeline(r || null); }, () => { if (!off) setPipeline(null); });
-    return () => { off = true; };
-  }, []);
+  // pipeline answers there is no badge, so a stale label never flashes; a
+  // refused read is asked again (watchMyPipeline).
+  const [pipeline, setPipeline] = React.useState(null);
+  React.useEffect(() => watchMyPipeline(setPipeline), []);
   // Two steps (Christo 2026-09-24): 5 at rest, "Show more" opens up to 10.
   const [recentsMore, setRecentsMore] = React.useState(false);
   const accent = '#3B6BF5';
@@ -66,9 +62,11 @@ export default function SidebarSwitcher({
 
   const row = (entry) => {
     const active = entry.borrowerId === activeBorrowerId;
-    const stage = pipeline === undefined ? ''
-      : pipeline === null ? (entry.status === 'lead' ? 'lead' : '')
-      : clientStage(pipelineRowFor(pipeline, { id: entry.borrowerId, name: entry.borrowerName }), entry.status);
+    const stage = clientStage(
+      pipelineRowFor(pipeline, { id: entry.borrowerId, name: entry.borrowerName }),
+      entry.status,
+      { snapshot: active ? borrowerProps.activeBorrower?.live_loan : null, answered: !!pipeline },
+    );
     const statusColor = STAGES[stage]?.color || textTer;
     const statusLabel = STAGES[stage]?.short || STAGES[stage]?.label || '';
     const statusTitle = STAGES[stage]?.label || '';

@@ -12,6 +12,11 @@
 //                 yet still reads Lead.
 //
 // `row` is the client's My Pipeline row (pipelineRowFor in api.js) or null.
+// `snapshot` is the client's live loan (`live_loan`, what the "Conditionally
+// approved" banner reads) when the client is open. It wins over a missing or
+// lead row, so the badge and the banner never disagree (Chris 2026-12-16).
+// `answered` is false while My Pipeline could not be read: the saved label is
+// not trusted then. William Morthel, conditionally approved, read Lead.
 
 // `short` is the sidebar badge, where a row has little room (Pre-Approved
 // took a third of it, Chris 2026-12-03); `label` everywhere else.
@@ -22,11 +27,14 @@ export const STAGES = {
   funded: { label: 'Funded', color: '#12a150' },
 };
 
-export function clientStage(row, savedStatus = '') {
+const FUNDED = new Set(['LOAN_FUNDED', 'BROKER_CHECK_RECEIVED', 'COMMISSION_PAID']);
+
+export function clientStage(row, savedStatus = '', { snapshot = null, answered = true } = {}) {
+  if (snapshot?.stage && (!row || row.class === 'lead')) return FUNDED.has(snapshot.stage) ? 'funded' : 'live';
   if (row) {
     if (row.class === 'funded') return 'funded';
     if (row.class === 'lead') return row.status === 'PREAPPROVED' ? 'pre_approved' : 'lead';
     return 'live';
   }
-  return savedStatus === 'lead' ? 'lead' : '';
+  return answered && savedStatus === 'lead' ? 'lead' : '';
 }

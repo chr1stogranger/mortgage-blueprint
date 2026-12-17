@@ -312,7 +312,10 @@ export async function computeActivityDigest(date = null) {
 export async function fetchMyPipeline(loEmail = null) {
   const qs = loEmail ? `&lo=${encodeURIComponent(loEmail)}` : '';
   const res = await authFetch(`/api/pipeline-data?_route=my-pipeline${qs}`);
-  if (!loEmail) _myPipelineCache = { at: Date.now(), promise: Promise.resolve(res) };
+  if (!loEmail) {
+    _myPipelineCache = { at: Date.now(), promise: Promise.resolve(res) };
+    tellPipelineWatchers(res);
+  }
   return res;
 }
 
@@ -331,9 +334,37 @@ export function fetchMyPipelineShared() {
   if (!_myPipelineCache || Date.now() - _myPipelineCache.at > MY_PIPELINE_TTL) {
     const promise = authFetch('/api/pipeline-data?_route=my-pipeline');
     _myPipelineCache = { at: Date.now(), promise };
-    promise.catch(() => { if (_myPipelineCache?.promise === promise) _myPipelineCache = null; });
+    promise.then(tellPipelineWatchers, () => { if (_myPipelineCache?.promise === promise) _myPipelineCache = null; });
   }
   return _myPipelineCache.promise;
+}
+// Keep a screen on the pipeline: `onData` gets every answer, whoever asked for
+// it. Arive's gateway now and then refuses for a minute (2026-12-16: the
+// sidebar asked once, was refused, and showed old saved labels until a
+// reload), so a miss is asked again, and coming back to the tab refreshes a
+// copy older than the 10 minutes. Returns the function that stops it.
+const _pipelineWatchers = new Set();
+function tellPipelineWatchers(res) { for (const fn of _pipelineWatchers) fn(res); }
+const PIPELINE_RETRY_MS = [5000, 35000, 60000, 120000];
+export function watchMyPipeline(onData) {
+  let timer = null;
+  let misses = 0;
+  let off = false;
+  const heard = (res) => { misses = 0; clearTimeout(timer); if (res) onData(res); };
+  const ask = () => {
+    clearTimeout(timer);
+    fetchMyPipelineShared().then((res) => { if (!off) heard(res); }, () => {
+      if (off) return;
+      clearTimeout(timer);
+      timer = setTimeout(ask, PIPELINE_RETRY_MS[Math.min(misses, PIPELINE_RETRY_MS.length - 1)]);
+      misses += 1;
+    });
+  };
+  const onShow = () => { if (document.visibilityState !== 'hidden') ask(); };
+  _pipelineWatchers.add(heard);
+  document.addEventListener('visibilitychange', onShow);
+  ask();
+  return () => { off = true; clearTimeout(timer); _pipelineWatchers.delete(heard); document.removeEventListener('visibilitychange', onShow); };
 }
 export async function fetchAriveUrlFor(borrower) {
   if (!borrower?.id) return '';
