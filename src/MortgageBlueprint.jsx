@@ -1,4 +1,4 @@
-import { getUwmPmiRate } from "./lib/uwmPmi.js";
+import { miRateFor, miInputsOf, financedFeesOf, autoPmiRateFor, pmiCardRateFor } from "./lib/miRate.js";
 import { FONT, MONO } from "./lib/fonts.js";
 import { useWidth } from "./lib/useWidth.js";
 import RefiSteps from "./components/RefiSteps.jsx";
@@ -6069,17 +6069,18 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const sp = s.salesPrice || 1000000;
   // Fix & Flip: the same sizing as the live engine (lib/flip.js).
   const qFlip = isFlip(s.loanType) && !s.isRefi ? flipSizing({ price: sp, flip: s.flip, state: s.propertyState || propertyState, rate: s.rate || 0 }) : null;
-  const dp = qFlip ? qFlip.down : sp * (s.downPct || 20) / 100;
+  // 0% down (VA, USDA) is 0%; only a scenario with no down payment saved reads 20%.
+  const qDown = s.downPct == null || s.downPct === "" ? 20 : Number(s.downPct) || 0;
+  const dp = qFlip ? qFlip.down : sp * qDown / 100;
   // 1st + HELOC: same split and estimated-rate rule as the live engine.
   const qNonQm = { ...NONQM_DEFAULTS, ...(s.nonQm || {}) };
   const qHelocRate = Number(qNonQm.helocRate) > 0 ? Number(qNonQm.helocRate) : (s.rate || 6.5) + HELOC_RATE_EST_SPREAD;
-  const qPiggy = s.loanType === "HELOC" && !s.isRefi ? computePiggyback({ price: sp, downPct: s.downPct || 20, firstLtv: Math.min(80, Number(qNonQm.helocFirstLtv) || 80) / 100 }) : null;
+  const qPiggy = s.loanType === "HELOC" && !s.isRefi ? computePiggyback({ price: sp, downPct: qDown, firstLtv: Math.min(80, Number(qNonQm.helocFirstLtv) || 80) / 100 }) : null;
   const helocPmt = qPiggy ? qPiggy.heloc * qHelocRate / 100 / 12 : 0;
   const baseLoan = qPiggy ? qPiggy.first : qFlip ? qFlip.base : sp - dp;
   const ltv = sp > 0 ? baseLoan / sp : 0;
-  const fhaUp = s.loanType === "FHA" ? baseLoan * 0.0175 : 0;
-  const vaFF = s.loanType === "VA" ? baseLoan * 0.023 : 0;
-  const loan = baseLoan + fhaUp + vaFF + (qFlip ? qFlip.holdback : 0);
+  const { fhaUp, vaFF, usdaFee: qUsdaFee } = financedFeesOf(s, baseLoan, qDown);
+  const loan = baseLoan + fhaUp + vaFF + qUsdaFee + (qFlip ? qFlip.holdback : 0);
   const n = (s.term || 30) * 12;
   const pi = (isFlip(s.loanType) && !s.isRefi) || isAio(s.loanType) ? loan * (s.rate || 6.5) / 1200 : calcPI(loan, s.rate || 6.5, s.term || 30); // shared engine (re-audit L-1, was inline dup)
   const qAutoRate = getAutoTaxRate(s.propertyState || propertyState, s.city || city);
@@ -6090,9 +6091,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const yearlyTax = Math.max(0, sp - qExempt) * qTaxRate + (fixedAssessments || 0);
   const monthlyTax = yearlyTax / 12;
   const ins = (s.annualIns || 1500) / 12;
-  let mi = 0;
-  if (s.loanType === "FHA") mi = loan * 0.0055 / 12;
-  else if (!["VA", "Non-QM", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC", "All In One"].includes(s.loanType) && ltv > 0.8) mi = loan * 0.005 / 12;
+  // The live engine's own mortgage insurance (lib/miRate.js): this scenario's
+  // credit score, rate card, down payment and typed rate, never a flat percent.
+  const mi = baseLoan * miRateFor({ ...miInputsOf(s), loanPurpose: s.loanPurpose || loanPurpose, ltv, baseLoan }) / 12;
   const hoaM = s.hoa || 0;
   const monthlyPayment = pi + monthlyTax + ins + mi + hoaM + helocPmt;
   const totalInt = pi * n - loan;
@@ -6183,7 +6184,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const rLtv = value > 0 ? newLoan / value : 0;
    const rRate = s.rate || 6.5, rTerm = s.term || 30, rType = s.loanType || "Conventional";
    const newPI = calcPI(newLoan, rRate, rTerm);
-   const newMI = rType === "FHA" ? newLoan * 0.0055 / 12 : ((rType === "Conventional" && rLtv > 0.8) ? newLoan * 0.005 / 12 : 0);
+   const newMI = newLoan * miRateFor({ ...miInputsOf(s), loanPurpose: s.loanPurpose || loanPurpose, ltv: rLtv, baseLoan: newLoan }) / 12;
    const rTax = (Number(s.refiAnnualTax) || 0) / 12, rIns = (Number(s.refiAnnualIns) || 0) / 12;
    const closing = costsFor(newLoan, true);
    const savings = (curPI + curMI) - (newPI + newMI);
@@ -6200,16 +6201,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     netSeries: refiNetSavingsSeries({ savings, closingCosts: closing, years: 10 }),
    };
   }
-  const miMode = miModeFor(s.loanType || "Conventional", ltv, s.downPct || 20);
+  const miMode = miModeFor(s.loanType || "Conventional", ltv, qDown);
   // Rent the borrower collects — same rule as the live engine's ladderRentCredit
   // (investment, or a primary with rentable units), so Compare can show net payment.
   const qPropType = s.propType || "Single Family";
   const rent = (qLP === "Purchase Investment" || (qLP === "Purchase Primary" && getRentalUnits(qPropType, s.occupiedUnits) > 0)) ? (Number(s.subjectRentalIncome) || 0) : 0;
-  return { isRefi: false, salesPrice: sp, downPct: s.downPct || 20, downAmt: dp, rate: s.rate || 6.5, term: s.term || 30, loanType: qCalhfa ? calhfaTypeName(s.loanType) : s.loanType || "Conventional", loan, pi, monthlyPayment, cashToClose, closingCosts, prepaids, quickPrepaids, dti: dtiFor(monthlyPayment), totalInt, monthlyInc: qualInc, monthlyTax, ins, mi, miMode, hoaM, ltv,
+  return { isRefi: false, salesPrice: sp, downPct: qDown, downAmt: dp, rate: s.rate || 6.5, term: s.term || 30, loanType: qCalhfa ? calhfaTypeName(s.loanType) : s.loanType || "Conventional", loan, pi, monthlyPayment, cashToClose, closingCosts, prepaids, quickPrepaids, dti: dtiFor(monthlyPayment), totalInt, monthlyInc: qualInc, monthlyTax, ins, mi, miMode, hoaM, ltv,
    rent, loanPurpose: qLP, propType: qPropType, units: UNIT_COUNT[qPropType] || 1,
    // Estimated APR on the same finance-charge basis as the live engine
    // (lender fees + points + financed upfront MI), for the screenshot disclosure.
-   apr: calcAPR(loan, s.rate || 6.5, s.term || 30, ["underwritingFee", "adminFee", "lenderWireFee", "processingFee"].reduce((a, k) => a + (Number(s[k] ?? { underwritingFee, adminFee, lenderWireFee, processingFee }[k]) || 0), 0) + feeOnLoan(s.discountAmt == null ? s.discountPts || 0 : null, s.discountAmt, loan) + feeOnLoan(s.originatorPct ?? null, Number(s.originatorComp) || 0, loan) + fhaUp + vaFF),
+   apr: calcAPR(loan, s.rate || 6.5, s.term || 30, ["underwritingFee", "adminFee", "lenderWireFee", "processingFee"].reduce((a, k) => a + (Number(s[k] ?? { underwritingFee, adminFee, lenderWireFee, processingFee }[k]) || 0), 0) + feeOnLoan(s.discountAmt == null ? s.discountPts || 0 : null, s.discountAmt, loan) + feeOnLoan(s.originatorPct ?? null, Number(s.originatorComp) || 0, loan) + fhaUp + vaFF + qUsdaFee),
    costSeries: borrowCostSeries({ loan, rate: s.rate || 6.5, termYears: s.term || 30, miMonthly: mi, miMode, value: sp, closingCosts }) };
  };
  // Load all scenarios for compare view
@@ -8139,14 +8140,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // PMI chart overrides (LO-edited Radian matrix) take precedence over the
   // built-in matrix for the current LTV bucket; the per-scenario rate
   // override (pmiRateOverride) still wins over everything when unlocked.
-  const pmiLtvPct = ltv * 100;
-  const pmiBucket = pmiLtvPct > 95 ? 97 : pmiLtvPct > 90 ? 95 : pmiLtvPct > 85 ? 90 : 85;
-  const pmiChartRate = pmiChartOverrides && pmiChartOverrides[pmiBucket] > 0 ? pmiChartOverrides[pmiBucket] / 100 : 0;
+  // Compare's estimate of a closed scenario reads the same rules (lib/miRate.js).
+  const miInputs = { loanType, creditScore, borrowers: numBorrowers, term, loanPurpose, source: pmiSource, chart: pmiChartOverrides, locked: pmiRateLocked, override: pmiRateOverride };
   // The card behind the auto rate: Radian's (default) or UWM's, per scenario.
-  const pmiCardRate = (l) => pmiSource === "uwm"
-   ? getUwmPmiRate({ ltv: l, fico: creditScore, borrowers: numBorrowers, termYears: term, occupancy: loanPurpose === "Purchase Investment" ? "investment" : "primary" })
-   : getPMIRate(l, creditScore);
-  const autoPmiRate = ltv > 0.80 ? (pmiChartRate || pmiCardRate(ltv)) : 0;
+  const pmiCardRate = (l) => pmiCardRateFor(l, miInputs);
+  const autoPmiRate = autoPmiRateFor(ltv, miInputs);
   // No PMI at or under 80% LTV, custom rate or not: a rate typed at 5% down
   // kept charging after the down payment went to 20% (Chris 2026-12-06).
   const pmiRate = conventionalPmiRate({ ltv, autoRate: autoPmiRate, locked: pmiRateLocked, override: pmiRateOverride });
@@ -9138,17 +9136,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const refiMiRate = (() => {
    if (refiHomeValue <= 0 || refiNewLoanAmt <= 0) return 0;
    const rLtv = refiNewLoanAmt / refiHomeValue;
-   if (loanType === "Conventional") {
-    if (rLtv <= 0.80) return 0;
-    const bktPct = rLtv * 100;
-    const bkt = bktPct > 95 ? 97 : bktPct > 90 ? 95 : bktPct > 85 ? 90 : 85;
-    const chart = pmiChartOverrides && pmiChartOverrides[bkt] > 0 ? pmiChartOverrides[bkt] / 100 : 0;
-    const auto = chart || pmiCardRate(rLtv);
-    return (!pmiRateLocked && pmiRateOverride > 0) ? pmiRateOverride / 100 : auto;
-   }
-   if (loanType === "FHA") return getFHAMipRate(refiNewLoanAmt, rLtv);
-   if (loanType === "USDA") return 0.0035;
-   return 0; // VA / Jumbo carry no monthly MI
+   return miRateFor({ ...miInputs, ltv: rLtv, baseLoan: refiNewLoanAmt });
   })();
   const refiNewMI = refiHomeValue <= 0 ? monthlyMI : (refiNewLoanAmt * refiMiRate) / 12;
   const refiNewEscrowPortion = (refiNewEscrowTax ? refiNewMonthlyTax : 0) + (refiNewEscrowIns ? refiNewMonthlyIns : 0);
