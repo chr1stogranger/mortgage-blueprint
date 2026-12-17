@@ -161,7 +161,11 @@ if [[ "$MODE" == "sim" ]]; then
   xcrun simctl bootstatus "$SIM" -b >/dev/null 2>&1 || true
   xcrun simctl status_bar "$SIM" override --time "9:41" --batteryState charged --batteryLevel 100 >/dev/null 2>&1 || true
   xcrun simctl location "$SIM" set 37.7599,-122.4889 >/dev/null 2>&1 || true
-  open -a Simulator --args -CurrentDeviceUDID "$SIM"
+  # The window is only for watching: Xcode 27.3 ships no Simulator.app (it has
+  # DeviceHub instead), and a missing window must never stop the install/launch.
+  open -a Simulator --args -CurrentDeviceUDID "$SIM" 2>/dev/null \
+    || open -a DeviceHub 2>/dev/null \
+    || echo "  (no Simulator window app; the simulator runs headless: use xcrun simctl io $SIM screenshot)"
   run "simulator install" xcrun simctl install "$SIM" "$SIM_APP"
   run "simulator launch" xcrun simctl launch "$SIM" "$BUNDLE_ID"
   echo "RESULT: sim-ready $NEW_VERSION build $NEW_BUILD device=$SIM app=$SIM_APP"
