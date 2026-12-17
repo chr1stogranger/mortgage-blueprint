@@ -98,8 +98,11 @@ describe("past-client wording", () => {
   });
 
   it("carries no loan numbers and no long dashes", async () => {
-    const { pastClientMessage } = await import("./blueprintEmail.js");
-    const msg = pastClientMessage({ firstName: "Dana" });
+    const { pastClientMessage, APP_STORE_URL } = await import("./blueprintEmail.js");
+    const full = pastClientMessage({ firstName: "Dana" });
+    expect(full).toContain("It works on the web");
+    expect(full).toContain(`[Mortgage Blueprint on the App Store](${APP_STORE_URL})`);
+    const msg = full.replace(APP_STORE_URL, "");
     expect(/[$%]|\d{3}/.test(msg)).toBe(false);
     expect(/[–—]/.test(msg)).toBe(false);
   });
@@ -114,6 +117,7 @@ describe("pre-approved wording", () => {
     expect(message.startsWith("Hi Dana,")).toBe(true);
     expect(message).toContain("Your Google Sheet isn't going anywhere");
     expect(message).toContain("write an offer");
+    expect(message).toContain("It works on the web, on any computer or phone, and there's an iPhone app too");
     expect(message).not.toMatch(/refinance/i);
     expect(message).toContain(`[Mortgage Blueprint on the App Store](${m.APP_STORE_URL})`);
     expect(m.EMAIL_WORDINGS.map((w) => w.key)).toEqual(["new", "past", "preapp", "next"]);
