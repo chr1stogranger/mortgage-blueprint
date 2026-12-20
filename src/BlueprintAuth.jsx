@@ -400,6 +400,10 @@ export default function BlueprintAuth({ children }) {
     }
     localStorage.removeItem("bp_user");
     localStorage.removeItem("bp_token");
+    // The lender rate sheets and the comp are the loan officer's own: never
+    // leave them for the next person on this computer (bp_lo_comp is book-suffixed).
+    localStorage.removeItem("bp_lender_pricing");
+    for (const k of Object.keys(localStorage)) if (k.startsWith("bp_lo_comp")) localStorage.removeItem(k);
     pickBook(""); // the next person here starts in their own book
     // Explicit sign-out must stick: blocks the silent One Tap re-auth AND
     // Google's auto_select until the next deliberate sign-in.
