@@ -1002,7 +1002,10 @@ async function discoverSoldViaRedfin(city, zip, apiKey, marketId, ingestCutoff, 
       );
       const j = await r.json().catch(() => null);
       if (!r.ok) {
-        console.error(`[SoldComps] redfin search-sold ${marketId} within=${soldWithin} p${page}: HTTP ${r.status} quota-left=${r.headers.get('x-ratelimit-requests-remaining') ?? '?'} body=${JSON.stringify(j?.message || j || '').slice(0, 120)}`);
+        // A 400 on a volume page (wider than 14 days) is a warning, not an error:
+        // the fresh sales are already in. Keep the error feed for real failures.
+        const log = r.status === 400 && soldWithin > 14 ? console.warn : console.error;
+        log(`[SoldComps] redfin search-sold ${marketId} within=${soldWithin} p${page}: HTTP ${r.status} quota-left=${r.headers.get('x-ratelimit-requests-remaining') ?? '?'} body=${JSON.stringify(j?.message || j || '').slice(0, 120)}`);
         return { items: [], more: false, err: `search-sold HTTP ${r.status}` };
       }
       return { items: Array.isArray(j?.data) ? j.data : [], more: !!j?.meta?.moreData, err: null };
@@ -1019,8 +1022,13 @@ async function discoverSoldViaRedfin(city, zip, apiKey, marketId, ingestCutoff, 
     items.push(...got);
     if (!more) break;
   }
-  const wide = await fetchSold(90, 1);
-  if (wide.err) firstErr = firstErr || wide.err;
+  // The 90-day page is volume, not freshness. Redfin's host now and then
+  // answers 400 "Errors" for a big region's 90-day window (San Diego, since
+  // mid-November). Try 45 days before giving up, and a volume page that
+  // fails never fails the run when the 14-day pages came back.
+  let wide = await fetchSold(90, 1);
+  if (wide.err && /HTTP 400/.test(wide.err)) wide = await fetchSold(45, 1);
+  if (wide.err && items.length === 0) firstErr = firstErr || wide.err;
   items.push(...wide.items);
   if (items.length === 0 && firstErr) return { rows: [], diag: firstErr };
   const poolZpids = new Set(poolRows.map(r => String(r.zpid)));
