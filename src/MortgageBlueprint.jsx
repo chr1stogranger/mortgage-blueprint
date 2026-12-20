@@ -19,7 +19,7 @@ import { logUiEvent } from "./lib/uiEvent.js";
 import { SIDEBAR_W, clampSidebarW } from "./lib/layout.js";
 import { backgroundById, readBgChoice, BG_CHOICE_KEY } from "./lib/backgrounds.js";
 import { buildLadderView, ladderPdfData } from "./lib/rateLadder.js";
-import { normalizeRateLock, makeRateLock, rungFields, lockStatus, lockedLadder, lockOptions, creditForLoan, sameRate, lockText } from "./lib/rateLock.js";
+import { normalizeRateLock, shortKey, makeRateLock, rungFields, lockStatus, lockedLadder, lockOptions, creditForLoan, sameRate, lockText } from "./lib/rateLock.js";
 import { computeRentVsBuy } from "./lib/rentVsBuy.js";
 import { STATE_PROPERTY_TAX_RATES, getAutoTaxRate } from "./data/propertyTax.js";
 import { fixedAssessmentEstimate, CA_FIXED_ASSESSMENT_DEFAULT } from "./data/caFixedAssessments.js";
@@ -9557,6 +9557,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    setSideNotes(prev => normalizeSideNotes({ ...prev, lockDate, lockDays }));
   },
   clear: () => { setRateLock(null); setSideNotes(prev => normalizeSideNotes({ ...prev, lockDate: "" })); },
+  // The "runs out before closing" alert, off for these two dates, for everyone on the file.
+  clearShort: () => setRateLock(prev => prev ? { ...prev, shortOk: shortKey(lockState) } : prev),
   openSheet: () => { setShowRateLadder(true); jumpToSection("overview-rateladder"); },
  };
  // A credit off the locked sheet is a percent of the loan: when the loan
@@ -13634,7 +13636,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    hideSection: guest.realtor ? realtorHidesSection : null,
    /* Core */
    T, isDesktop, darkMode, calc, fmt, fmt2, pct, paySegs, changedFields, loanNumber,
-   /* Rate & Points: the pasted lender sheet is kept on this device per scenario */
+   /* Rate & Points: the lender sheet is saved per scenario, loan officers only (lib/useLenderSheet.js) */
    pricingSheetId: activeScenarioId || scenarioName,
    onOpenApp: openApp, ppSeen,
    /* The Map button by the Quick Start address: PricePoint's For Sale map of

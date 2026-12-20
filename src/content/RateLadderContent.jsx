@@ -6,7 +6,7 @@ import { compareRungs, scaffoldRateLadder } from "../lib/finance.js";
 import { buildLadderView, fmtRate as fmtPct3, ptsLabel, moLabel as mo } from "../lib/rateLadder.js";
 import { starKey } from "../lib/rateShortlist.js";
 import { useWidth } from "../lib/useWidth.js";
-import { CompEye, useCompHidden } from "../components/CompHide.jsx";
+import { CompEye, setCompHidden, useCompHidden } from "../components/CompHide.jsx";
 import LenderPricingPanel from "../components/LenderPricingPanel.jsx";
 import RateShortlist, { StarIcon } from "../components/RateShortlist.jsx";
 import TabCard from "../components/TabCard.jsx";
@@ -165,8 +165,15 @@ export default function RateLadderContent(props) {
   const hasPricing = !!(props.canAdjustRate && props.pricingSheetId);
   const pricingHidden = useCompHidden();
   const pricingEye = hasPricing && pricingHidden && <CompEye T={T} />;
+  // Hiding the row also hid the only way to add a sheet (Chris 2026-12-17: "i
+  // dont see where i can put a screenshot"). A plain Rate sheet button stays,
+  // with no word about comp on it.
+  const [sheetTick, setSheetTick] = useState(0);
+  const sheetBtn = hasPricing && pricingHidden && (
+    <Pill T={T} onClick={() => { setSheetTick((n) => n + 1); setCompHidden(false); }} title="Add or change the lender's rate sheet: a screenshot or the copied table">Rate sheet</Pill>
+  );
   const pricing = hasPricing && !pricingHidden ? (
-    <LenderPricingPanel T={T} loan={calc?.loan || 0} term={term} sheetId={props.pricingSheetId} rateLadder={rateLadder} setRateLadder={setRateLadder} />
+    <LenderPricingPanel T={T} loan={calc?.loan || 0} term={term} sheetId={props.pricingSheetId} rateLadder={rateLadder} setRateLadder={setRateLadder} openTick={sheetTick} />
   ) : null;
 
   const L = rateLadder || {};
@@ -247,7 +254,7 @@ export default function RateLadderContent(props) {
         <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
           <Pill T={T} primary onClick={scaffold}>Scaffold around {fmtPct3(rate || 6.5)}</Pill>
           <Pill T={T} onClick={() => { patch({ rungs: [{ rate: rate || 6.5, pts: 0 }], baseIdx: 0 }); }}>Start from par</Pill>
-          {pricingEye}
+          {sheetBtn}{pricingEye}
         </div>
       </Card>
     </>);
@@ -410,11 +417,11 @@ export default function RateLadderContent(props) {
             <label><span>Columns</span><Seg T={T} label="Columns" value={full ? "all" : "key"} onChange={(k) => patch({ columns: k })} options={[["key", "Key figures"], ["all", "Tax and return"]]} /></label>
             <span className="bp-rl-tail"><button type="button" className="bp-rl-toggle" role="switch" aria-checked={parOn} onClick={() => patch({ hidePar: parOn })} style={{ color: T.textSecondary }}>
               <i style={{ background: parOn ? T.blue : T.inputBorder }} aria-hidden /> Highlight {baseName.toLowerCase()}
-            </button>{pricingEye}</span>
+            </button>{sheetBtn}{pricingEye}</span>
             {lock && !newerSheet ? <span className="bp-rl-lock" style={{ color: T.blue }}><LockIcon size={14} />{props.rateLockText || "Rate sheet locked"}</span>
               : canLock && !locking && lockApi.sheetCount > 0 ? <button type="button" className="bp-rl-lock" style={{ color: T.blue }} onClick={() => setLocking(true)}><LockIcon size={14} open />Lock this sheet</button> : null}
           </div>
-          {L.estimated && <div className="bp-rl-pad" style={{ fontSize: 12, fontWeight: 600, color: T.orange }}>Estimated pricing: type the rate sheet over it</div>}
+          {L.estimated && <div className="bp-rl-pad" style={{ fontSize: 12, fontWeight: 600, color: T.orange }}>Estimated pricing. {hasPricing ? pricingHidden ? "Tap Rate sheet to add a screenshot of the lender's pricing, or type over it." : "Add the lender's rate sheet above, or type over it." : "Type the rate sheet over it."}</div>}
           {canLock && locking && <div className="bp-rl-pad"><RateLockForm T={T} relock api={lockApi} onDone={() => setLocking(false)} /></div>}
           {lock && newerSheet && <div className="bp-rl-pad" style={{ fontSize: 12.5, lineHeight: 1.45, color: T.textSecondary }}><b style={{ color: T.text }}>These rates are not the locked sheet.</b> {props.rateLockText || "An earlier sheet is locked"}. Your client still sees that one.{canLock && !locking && lockApi.sheetCount ? " Lock this sheet to replace it." : ""}</div>}
           {narrow && !full ? list : table}

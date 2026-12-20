@@ -6,9 +6,14 @@
 // borrower pays at each rate, and that is all the Rate & Points matrix gets.
 //
 // The sheet and the comp never go on the scenario: the borrower's link can read
-// the scenario, so the comp would leave with it. They stay on the loan
-// officer's device (`saveSheet` / `loadSheet`, `loadComp` / `saveComp`), and
-// only rate + borrower points reach `rateLadder.rungs`.
+// the scenario, so the comp would leave with it. They are saved beside it in
+// Ops, for the book's loan officers only (`useLenderSheet.js`), or on this
+// device when that is out of reach, and only rate + borrower points reach
+// `rateLadder.rungs`. The usual comp (`loadComp`) is the person's own.
+//
+// Lender paid comp (Chris 2026-12-17, on a NewRez file): the lender pays it out
+// of the price, so the sheet's prices already have it in. `comp.paidBy:
+// "lender"` records the figure and adds nothing.
 //
 // Two ways in, one check:
 //   parsePricingText  text copied off the lender's page (UWM's table, or any
@@ -158,6 +163,13 @@ export function checkRows(rows, { loan, termYears = 30 }) {
   return out.sort((a, b) => b.rate - a.rate);
 }
 
+/** Does the lender pay the comp out of the sheet's own prices? */
+export const lenderPaid = (comp) => comp?.paidBy === "lender";
+
+/** Has the comp been dealt with? At $0 and borrower paid, nobody has set it, and
+ *  the client would be shown the lender's price with nothing in it. */
+export const compSettled = (comp, loan) => lenderPaid(comp) || compPoints(comp, loan) > 0;
+
 /** Comp in points for this loan: points as typed, or dollars over the loan. */
 export function compPoints(comp, loan) {
   if (!comp) return 0;
@@ -173,13 +185,14 @@ export function compDollars(comp, loan) {
 }
 
 /**
- * The borrower's price at each rate: lender's final price + comp. `keep`
+ * The borrower's price at each rate: lender's final price + comp (nothing is
+ * added when the lender pays it). `keep`
  * limits the rows to that many rates either side of the borrower's par
  * (0 = every rate); off-grid rates (5.999) are left out unless asked for.
  * Returns the rows for the loan officer's preview and the rungs for the matrix.
  */
 export function priceForBorrower(checked, { comp, loan, keep = 6, offRates = false }) {
-  const cp = compPoints(comp, loan);
+  const cp = lenderPaid(comp) ? 0 : compPoints(comp, loan);
   let rows = (checked || []).filter((r) => r.ok && (offRates || !offGrid(r.rate)))
     .map((r) => ({ ...r, comp: cp, pts: round3(r.final + cp) }))
     .sort((a, b) => b.rate - a.rate);

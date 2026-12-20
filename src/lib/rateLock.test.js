@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeRateLock, makeRateLock, rungFields, lockStatus, lockOptions, lockedLadder, creditForLoan, sheetMoved, lockText } from "./rateLock.js";
+import { shortKey, normalizeRateLock, makeRateLock, rungFields, lockStatus, lockOptions, lockedLadder, creditForLoan, sheetMoved, lockText } from "./rateLock.js";
 import { calcPI } from "./finance.js";
 
 const rungs = [{ rate: 6.875, pts: -0.75 }, { rate: 6.75, pts: -0.375 }, { rate: 6.625, pts: 0 }, { rate: 6.5, pts: 0.5 }, { rate: 6.375, pts: 1 }];
@@ -67,4 +67,16 @@ describe("rate sheet lock", () => {
     expect(creditForLoan({ ...at, lenderCredit: 2500 })).toBe(null);
     expect(creditForLoan({ ...at, rate: 6.375, lenderCredit: 0 })).toBe(null);
   });
+});
+
+describe("clearing the short lock alert", () => {
+  const at = (closing) => lockStatus({ lock, notes: { lockDate: "2026-12-16", lockDays: 29 }, closing, loanType: "Conventional", term: 30, today: new Date(2026, 11, 17) });
+  it("stays cleared for those dates, survives a save, and comes back when closing moves", () => {
+    const s = at(new Date(2027, 0, 16));
+    expect(s.state).toBe("short");
+    const saved = normalizeRateLock(JSON.parse(JSON.stringify({ ...lock, shortOk: shortKey(s) })));
+    expect(saved.shortOk).toBe(shortKey(s));
+    expect(saved.shortOk).not.toBe(shortKey(at(new Date(2027, 0, 20))));
+  });
+  it("a new lock starts with the alert on", () => expect(lock).not.toHaveProperty("shortOk"));
 });

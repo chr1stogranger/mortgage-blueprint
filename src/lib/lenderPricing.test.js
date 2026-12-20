@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseNum, parsePricingText, checkRows, priceForBorrower, compPoints, compDollars, rowsFromReading, offGrid, saveSheet, loadSheet, loadPricingHidden, savePricingHidden } from "./lenderPricing.js";
+import { compSettled, lenderPaid, parseNum, parsePricingText, checkRows, priceForBorrower, compPoints, compDollars, rowsFromReading, offGrid, saveSheet, loadSheet, loadPricingHidden, savePricingHidden } from "./lenderPricing.js";
 
 // Copied off UWM's pricing page, 12/15/2026, $800,000 Conventional Elite 30.
 const UWM = `NOTE: Selected rate matches the current rate. Please select a new rate.
@@ -101,6 +101,24 @@ describe("priceForBorrower", () => {
   it("never puts the comp in the rungs", () => {
     const b = priceForBorrower(c, { comp: { mode: "pts", pts: 2 }, loan: 800000 });
     expect(Object.keys(b.rungs[0]).sort()).toEqual(["pts", "rate"]);
+  });
+});
+
+// NewRez, 12/17/2026: lender paid comp, 2.25 points, already in the sheet's prices.
+describe("lender paid comp", () => {
+  const rows = [[7.75, -0.583], [7.625, -0.183], [7.5, 0.217], [7.375, 0.599]].map(([rate, final]) => ({ rate, final, dollar: null, pi: null }));
+  const lpc = { mode: "pts", pts: 2.25, paidBy: "lender" };
+  it("adds nothing to the borrower's price, and keeps par where the sheet has it", () => {
+    const b = priceForBorrower(checkRows(rows, { loan: 999915 }), { comp: lpc, loan: 999915 });
+    expect(b.rungs).toEqual(rows.map((r) => ({ rate: r.rate, pts: r.final })));
+    expect(b.par.rate).toBe(7.625);
+    expect(compDollars(lpc, 999915)).toBe(22498);
+  });
+  it("counts as settled; borrower paid at zero does not", () => {
+    expect(lenderPaid(lpc)).toBe(true);
+    expect(compSettled(lpc, 999915)).toBe(true);
+    expect(compSettled({ mode: "pts", pts: 0 }, 999915)).toBe(false);
+    expect(compSettled({ mode: "pts", pts: 2 }, 999915)).toBe(true);
   });
 });
 

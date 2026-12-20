@@ -27,8 +27,16 @@ export function normalizeRateLock(v) {
   if (!v || typeof v !== "object") return null;
   const sheet = cleanRungs(v.sheet);
   if (!sheet.length) return null;
-  return { sheet, loanType: String(v.loanType || ""), term: Number(v.term) || 30 };
+  return {
+    sheet, loanType: String(v.loanType || ""), term: Number(v.term) || 30,
+    ...(v.shortOk ? { shortOk: String(v.shortOk).slice(0, 40) } : {}),
+  };
 }
+
+/** The "runs out before closing" alert, for one pair of dates. The loan officer
+ *  clears it for everyone on the file (`shortOk`, Chris 2026-12-17); a new lock
+ *  date or closing date is a new alert. */
+export const shortKey = (s) => (s?.expires && s?.closing ? [s.expires, s.closing].map((d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`).join("_") : "");
 
 /** Lock the sheet on screen. Null when there is no real sheet: an estimated
  *  ladder is not a price anyone can hold. */

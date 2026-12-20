@@ -2,7 +2,7 @@ import React, { useEffect, useState, useTransition } from "react";
 import { FONT } from "../lib/fonts.js";
 import { useWidth } from "../lib/useWidth.js";
 import { parseYmd, addDays, daysBetween, toYmd } from "../lib/sideNotes.js";
-import { sameRate } from "../lib/rateLock.js";
+import { sameRate, shortKey } from "../lib/rateLock.js";
 
 /* ═══════════════════════════════════════════════════════════════
    THE RATE CARD ONCE THE RATE SHEET IS LOCKED (Chris 2026-12-15, option B of
@@ -106,7 +106,7 @@ export default function LockedRateCard({ T, api, fmt, Note }) {
       </div>
       {form && <RateLockForm T={T} api={api} onDone={() => setForm(false)} />}
       {over && <Note label="Rate lock · expired" color={T.red} title={`The lock ran out ${day(s.expires)}`} style={{ margin: "10px 0 0" }}>{canLock ? `${fromArive ? "These dates come from Arive: extend it there and this follows. Otherwise" : "Extend it, or"} unlock and price it again. The rates on that sheet are no longer held.` : `${lo} will confirm your rates.`}</Note>}
-      {s.state === "short" && <Note label="Rate lock · short" color={T.orange} title="The lock runs out before closing" style={{ margin: "10px 0 0" }}>{canLock ? "Extend the lock or move closing up." : `${lo} will extend it or go over the dates with you.`}</Note>}
+      {s.state === "short" && lock.shortOk !== shortKey(s) && <Note label="Rate lock · short" color={T.orange} onDismiss={canLock && api.clearShort ? api.clearShort : undefined} title="The lock runs out before closing" style={{ margin: "10px 0 0" }}>{canLock ? "Extend the lock or move closing up." : `${lo} will extend it or go over the dates with you.`}</Note>}
 
       {!over && options.length > 0 && <>
         <div className="sub"><b>Your options</b> · all locked{s.from ? `, from the ${day(s.from)} sheet` : ""}</div>
