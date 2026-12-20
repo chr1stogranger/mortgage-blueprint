@@ -8170,7 +8170,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const fhaUp = loanType === "FHA" ? baseLoan * 0.0175 : 0;
   const vaFFRate = vaFundingFeeRate(vaUsage, downPct);
   const autoVAFF = loanType === "VA" ? baseLoan * vaFFRate : 0;
-  const vaFundingFee = (!vaFundingFeeLocked && vaFundingFeeOverride > 0) ? vaFundingFeeOverride : autoVAFF;
+  // A typed funding fee only counts on a VA loan (a saved override must not ride along to another loan type).
+  const vaFundingFee = (loanType === "VA" && !vaFundingFeeLocked && vaFundingFeeOverride > 0) ? vaFundingFeeOverride : autoVAFF;
   const usdaFee = loanType === "USDA" ? baseLoan * 0.01 : 0;
   const loan = baseLoan + fhaUp + vaFundingFee + usdaFee + flipHoldback;
   const mr = rate / 100 / 12, np = term * 12;

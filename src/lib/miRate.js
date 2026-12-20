@@ -48,7 +48,8 @@ export function financedFeesOf(s, baseLoan, downPct) {
  const typed = s.vaFundingFeeLocked === false && Number(s.vaFundingFeeOverride) > 0 ? Number(s.vaFundingFeeOverride) : null;
  return {
   fhaUp: s.loanType === "FHA" ? baseLoan * 0.0175 : 0,
-  vaFF: s.loanType === "VA" ? (typed ?? baseLoan * vaFundingFeeRate(s.vaUsage || "First Use", downPct)) : typed ?? 0,
+  // A typed funding fee only counts on a VA loan: a saved override never rides along to another loan type.
+  vaFF: s.loanType === "VA" ? (typed ?? baseLoan * vaFundingFeeRate(s.vaUsage || "First Use", downPct)) : 0,
   usdaFee: s.loanType === "USDA" ? baseLoan * 0.01 : 0,
  };
 }

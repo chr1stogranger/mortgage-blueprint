@@ -32,6 +32,8 @@ describe("financed fees off a saved scenario", () => {
   expect(financedFeesOf({ loanType: "VA" }, 100000, 0).vaFF).toBeCloseTo(2150);
   expect(financedFeesOf({ loanType: "VA", vaUsage: "Disabled" }, 100000, 0).vaFF).toBe(0);
   expect(financedFeesOf({ loanType: "VA", vaFundingFeeLocked: false, vaFundingFeeOverride: 900 }, 100000, 0).vaFF).toBe(900);
+  // A typed VA fee left in a saved scenario never charges a non-VA loan.
+  expect(financedFeesOf({ loanType: "Conventional", vaFundingFeeLocked: false, vaFundingFeeOverride: 900 }, 100000, 20).vaFF).toBe(0);
  });
  it("USDA and FHA", () => {
   expect(financedFeesOf({ loanType: "USDA" }, 100000, 0).usdaFee).toBe(1000);
