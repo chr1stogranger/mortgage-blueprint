@@ -300,7 +300,7 @@ function useWidth() {
 // declining shows before a number is read; the methods the pay type allows
 // sit beside it as a short list with the monthly figure on each. The most
 // recent paystub date is here too, because it sets the year-to-date pace.
-function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, isDesktop = true, Note }) {
+function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, fmt2, ACCENT, isDesktop = true, Note }) {
   const now = new Date();
   const currentYear = now.getFullYear();
   const monthLabel = now.toLocaleString("default", { month: "short" });
@@ -559,18 +559,18 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
           {available.map(m => {
             const meta = SELECTION_METHODS.find(x => x.value === m) || { label: m };
             if (ytdDecline) {
-              return methodCard(m, { dead: true, name: meta.label, sub: "not used: income is declining", amount: <Pennies n={(rawAnnual[m] || 0) / 12} size={9} /> });
+              return methodCard(m, { dead: true, name: meta.label, sub: "not used: income is declining", amount: <Pennies n={(rawAnnual[m] || 0) / 12} size={9} fmt={fmt2} /> });
             }
             return methodCard(m, {
               active: !stated && sel === m,
               onPick: () => updateIncome(inc.id, "selection", m),
-              name: meta.label, sub: yearSpan(m), amount: <Pennies n={(methods[m] || 0) / 12} size={9} />,
+              name: meta.label, sub: yearSpan(m), amount: <Pennies n={(methods[m] || 0) / 12} size={9} fmt={fmt2} />,
             });
           })}
-          {ytdDecline && methodCard("only", { active: true, name: `${ytdYear} only`, sub: "most recent year, declining", amount: <Pennies n={ytdAnn / 12} size={9} /> })}
+          {ytdDecline && methodCard("only", { active: true, name: `${ytdYear} only`, sub: "most recent year, declining", amount: <Pennies n={ytdAnn / 12} size={9} fmt={fmt2} /> })}
           <div style={{ marginTop: 6 }}>
             <span style={{ fontSize: 24, fontWeight: 800, color: T.orange, letterSpacing: "-0.02em", fontFamily: FONT, fontVariantNumeric: "tabular-nums" }}>
-              <Pennies n={override !== null ? override : stated ? incomeRowMonthly(inc) : monthly} size={11} />
+              <Pennies n={override !== null ? override : stated ? incomeRowMonthly(inc) : monthly} size={11} fmt={fmt2} />
             </span>
             <span style={{ fontSize: 12, fontWeight: 600, color: T.textTertiary, fontFamily: FONT }}>/mo qualifying</span>
           </div>
@@ -590,7 +590,7 @@ function VariableCalcPanel({ inc, updateIncome, setPaystubThru, T, fmt, ACCENT, 
 // ─── Component row inside an expanded employer block ────────────────
 function ComponentRow({
   inc, isExpanded, onToggleExpand, updateIncome, removeIncome, setPaystubThru,
-  monthsElapsed, T, fmt, ACCENT, isDesktop = true,
+  monthsElapsed, T, fmt, fmt2, ACCENT, isDesktop = true,
   isFirst = true, isLast = true, isBorrower = false, Note,
 }) {
   const meta = payTypeLabel(inc.payType);
@@ -820,7 +820,7 @@ function ComponentRow({
     <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, whiteSpace: "nowrap" }}>
       <span>
         <span style={{ fontFamily: FONT, fontWeight: 600, fontSize: 13, color: mo > 0 ? T.orange : T.textTertiary }}>
-          <Pennies n={mo} size={9} />
+          <Pennies n={mo} size={9} fmt={fmt2} />
         </span>
         <span style={{ fontSize: 10, color: T.textTertiary, fontFamily: FONT, marginLeft: 2 }}>/mo</span>
       </span>
@@ -928,7 +928,7 @@ function ComponentRow({
       {isVar && isExpanded && (
         <VariableCalcPanel
           inc={inc} updateIncome={updateIncome} setPaystubThru={setPaystubThru}
-          T={T} fmt={fmt} ACCENT={ACCENT} isDesktop={isDesktop} Note={Note}
+          T={T} fmt={fmt} fmt2={fmt2} ACCENT={ACCENT} isDesktop={isDesktop} Note={Note}
         />
       )}
     </div>
@@ -940,7 +940,7 @@ function EmployerGroup({
   source, components, borrowerNum, isExpanded, onToggleExpand,
   componentExpandState, toggleComponentExpand,
   updateIncome, addIncome, removeIncome, onSourceRename,
-  monthsElapsed, T, fmt, ACCENT, isDesktop = true, isBorrower = false, Note, rowW = 0,
+  monthsElapsed, T, fmt, fmt2, ACCENT, isDesktop = true, isBorrower = false, Note, rowW = 0,
 }) {
   // Layout goes by the room the row really has (the Ops side panel and the
   // split-view pane are narrow on a desktop). Unmeasured: fall back to the
@@ -1051,7 +1051,7 @@ function EmployerGroup({
     <div style={{ textAlign: "right", flexShrink: 0 }}>
       <div style={{ whiteSpace: "nowrap" }}>
         <span style={{ fontFamily: FONT, fontWeight: 700, fontSize: totalSize, color: T.text, letterSpacing: "-0.02em" }}>
-          <Pennies n={totalMo} size={wide ? 12 : 11} />
+          <Pennies n={totalMo} size={wide ? 12 : 11} fmt={fmt2} />
         </span>
         <span style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginLeft: 2 }}>/mo</span>
       </div>
@@ -1079,7 +1079,7 @@ function EmployerGroup({
               color: T.textTertiary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
             }}>{payTypeLabel(c.payType).label}</div>
             <div style={{ fontFamily: FONT, fontSize: 15, fontWeight: 600, color: T.text, marginTop: 3, whiteSpace: "nowrap" }}>
-              <Pennies n={computeMoIncome(c)} size={10} /><span style={{ fontSize: 11, fontWeight: 400, color: T.textTertiary, marginLeft: 2 }}>/mo</span>
+              <Pennies n={computeMoIncome(c)} size={10} fmt={fmt2} /><span style={{ fontSize: 11, fontWeight: 400, color: T.textTertiary, marginLeft: 2 }}>/mo</span>
             </div>
             <div style={{
               fontFamily: FONT, fontSize: 11, marginTop: 1,
@@ -1189,7 +1189,7 @@ function EmployerGroup({
           <div style={{ flex: 1 }} />
           <div style={{ textAlign: "right", flexShrink: 0, whiteSpace: "nowrap" }}>
             <span style={{ fontFamily: FONT, fontWeight: 700, fontSize: totalSize, color: T.text, letterSpacing: "-0.02em" }}>
-              <Pennies n={totalMo} size={wide ? 12 : 11} />
+              <Pennies n={totalMo} size={wide ? 12 : 11} fmt={fmt2} />
             </span>
             <span style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginLeft: 2 }}>/mo</span>
           </div>
@@ -1301,7 +1301,7 @@ function EmployerGroup({
               removeIncome={removeIncome}
               setPaystubThru={(v) => components.forEach(x => updateIncome(x.id, "ytdThru", v))}
               monthsElapsed={monthsElapsed}
-              T={T} fmt={fmt} ACCENT={ACCENT} isDesktop={isDesktop}
+              T={T} fmt={fmt} fmt2={fmt2} ACCENT={ACCENT} isDesktop={isDesktop}
               isBorrower={isBorrower} Note={Note}
               isFirst={idx === 0}
               isLast={idx === components.length - 1}
@@ -1332,7 +1332,7 @@ function EmployerGroup({
           }}>
             <span style={{ color: T.textSecondary, fontWeight: 600 }}>{source || "Employer"} total</span>
             <span style={{ color: isPrevious ? T.textTertiary : T.orange, fontVariantNumeric: "tabular-nums" }}>
-              <Pennies n={totalMo} size={9} />
+              <Pennies n={totalMo} size={9} fmt={fmt2} />
               <span style={{ color: T.textTertiary, fontWeight: 600, fontSize: 11, marginLeft: 2 }}>/mo</span>
             </span>
           </div>
@@ -1619,9 +1619,9 @@ function OtherIncomeRows({ items, onChange, T, ACCENT, isDesktop, borrowerNum, a
 
 export default function IncomeContent(props) {
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
-  if (import.meta.env.DEV) devCheckProps("IncomeContent", props, ["T", "isDesktop", "calc", "fmt", "incomes", "addIncome", "updateIncome", "removeIncome", "removeBorrower", "otherIncome", "setOtherIncome", "otherIncome2", "setOtherIncome2", "setNumBorrowers", "setBorrowerNames", "setOtherIncomeByBorrower", "Hero", "Card", "Sec", "TextInp", "Inp", "Sel", "Note", "Progress", "VARIABLE_PAY_TYPES", "PAY_TYPES", "loanType", "isPulse", "GuidedNextButton", "ClusterContinue"]);
+  if (import.meta.env.DEV) devCheckProps("IncomeContent", props, ["T", "isDesktop", "calc", "fmt", "fmt2", "incomes", "addIncome", "updateIncome", "removeIncome", "removeBorrower", "otherIncome", "setOtherIncome", "otherIncome2", "setOtherIncome2", "setNumBorrowers", "setBorrowerNames", "setOtherIncomeByBorrower", "Hero", "Card", "Sec", "TextInp", "Inp", "Sel", "Note", "Progress", "VARIABLE_PAY_TYPES", "PAY_TYPES", "loanType", "isPulse", "GuidedNextButton", "ClusterContinue"]);
   const {
-  T, isDesktop, calc, fmt,
+  T, isDesktop, calc, fmt, fmt2,
   incomes, addIncome, updateIncome, removeIncome, removeBorrower,
   otherIncome, setOtherIncome, otherIncome2, setOtherIncome2,
   numBorrowers = 2, setNumBorrowers,
@@ -1864,7 +1864,7 @@ export default function IncomeContent(props) {
           .slice(0, 2).toUpperCase() || `B${n}`;
         return (
           <TabCard key={n} T={T} title="Monthly Income"
-            figure={groups.length === 0 && otherMo === 0 ? "No income yet" : <span><Pennies n={totalForBorrower} size={10} />/mo</span>}
+            figure={groups.length === 0 && otherMo === 0 ? "No income yet" : <span><Pennies n={totalForBorrower} size={10} fmt={fmt2} />/mo</span>}
             sub={groups.length ? `${groups.length} ${groups.length === 1 ? "employer" : "employers"}` : null}
             style={{
             border: `1px solid ${T.cardBorder}`, borderRadius: 14,
@@ -1977,7 +1977,7 @@ export default function IncomeContent(props) {
                     });
                   }}
                   monthsElapsed={monthsElapsed}
-                  T={T} fmt={fmt} ACCENT={accent} isDesktop={isDesktop} rowW={sectionW}
+                  T={T} fmt={fmt} fmt2={fmt2} ACCENT={accent} isDesktop={isDesktop} rowW={sectionW}
                 />
               </div>
             ))}
@@ -2073,7 +2073,7 @@ export default function IncomeContent(props) {
 
       return (
         <SumFrame T={T} size={wideTotal && showMix ? "wide" : "narrow"} innerRef={mixRef}>
-          <SumHero label="Total Monthly Income" num={qualifyingIncome} fmt={(v) => <Pennies n={v} size={20} />} unit="/mo qualifying" sub={parts.join(" · ")} shown={mixShown} fresh={mixFresh}>
+          <SumHero label="Total Monthly Income" num={qualifyingIncome} fmt={(v) => <Pennies n={v} size={20} fmt={fmt2} />} unit="/mo qualifying" sub={parts.join(" · ")} shown={mixShown} fresh={mixFresh}>
             {isFHA && (
               <div style={{ position: "relative", alignSelf: "flex-start", marginTop: 10, background: "rgba(255,255,255,0.16)", border: "1px solid rgba(255,255,255,0.4)", borderRadius: 9999, padding: "4px 10px", fontSize: 10, fontWeight: 700, color: "#fff", fontFamily: MONO, letterSpacing: "0.08em", textTransform: "uppercase" }}>
                 FHA caps: front 47% / back 56.99%
