@@ -108,6 +108,7 @@ export default function LockedRateCard({ T, api, fmt, Note }) {
       {over && <Note label="Rate lock · expired" color={T.red} title={`The lock ran out ${day(s.expires)}`} style={{ margin: "10px 0 0" }}>{canLock ? `${fromArive ? "These dates come from Arive: extend it there and this follows. Otherwise" : "Extend it, or"} unlock and price it again. The rates on that sheet are no longer held.` : `${lo} will confirm your rates.`}</Note>}
       {s.state === "short" && lock.shortOk !== shortKey(s) && <Note label="Rate lock · short" color={T.orange} onDismiss={canLock && api.clearShort ? api.clearShort : undefined} title="The lock runs out before closing" style={{ margin: "10px 0 0" }}>{canLock ? "Extend the lock or move closing up." : `${lo} will extend it or go over the dates with you.`}</Note>}
 
+      {!over && api.misfit && <Note label="Rates · down payment" color={T.orange} title={canLock ? "Your client is not shown these rates" : "Rates for this down payment are on the way"} style={{ margin: "10px 0 0" }}>{api.misfit}</Note>}
       {!over && options.length > 0 && <>
         <div className="sub"><b>Your options</b> · all locked{s.from ? `, from the ${day(s.from)} sheet` : ""}</div>
         <div className="opts">

@@ -12,6 +12,8 @@ import RateShortlist, { StarIcon } from "../components/RateShortlist.jsx";
 import TabCard from "../components/TabCard.jsx";
 import { LockIcon, RateLockForm } from "../components/LockedRateCard.jsx";
 import { sheetMoved, rungFields } from "../lib/rateLock.js";
+import { sheetNow, downColumns, misfitText, downLabel } from "../lib/downPricing.js";
+import DownCompare from "../components/DownCompare.jsx";
 
 /* ═══════════════════════════════════════════════════════════════
    RATE & POINTS BREAKEVEN — Overview section (Option A, table-first;
@@ -173,7 +175,8 @@ export default function RateLadderContent(props) {
     <Pill T={T} onClick={() => { setSheetTick((n) => n + 1); setCompHidden(false); }} title="Add or change the lender's rate sheet: a screenshot or the copied table">Rate sheet</Pill>
   );
   const pricing = hasPricing && !pricingHidden ? (
-    <LenderPricingPanel T={T} loan={calc?.loan || 0} term={term} sheetId={props.pricingSheetId} rateLadder={rateLadder} setRateLadder={setRateLadder} openTick={sheetTick} />
+    <LenderPricingPanel T={T} loan={calc?.loan || 0} term={term} sheetId={props.pricingSheetId} rateLadder={rateLadder} setRateLadder={setRateLadder} openTick={sheetTick}
+      price={props.pricingNow ? props.pricingPrice || 0 : 0} limits={props.pricingLimits} />
   ) : null;
 
   const L = rateLadder || {};
@@ -189,7 +192,15 @@ export default function RateLadderContent(props) {
   // Shared view-model (also feeds the Share card and the PDF page) — same
   // tax basis, same rows, same shortlist on every surface.
   const view = useMemo(() => buildLadderView({ calc, term, isRefi, rateLadder }), [calc, term, isRefi, rateLadder]);
-  const { loan, tax, ladder, short, ltvNow, ltvDrift } = view;
+  const { loan, tax, ladder, ltvNow, ltvDrift } = view;
+  // A sheet is priced for one down payment (lib/downPricing.js, Chris
+  // 2026-12-21). At another one the shortlist is that down payment's own
+  // sheet, or nothing: never this one. The matrix stays the loan officer's
+  // working sheet; `L` and `rungs` are always the saved ladder.
+  const nowAt = props.pricingNow || null;
+  const eff = useMemo(() => sheetNow(rateLadder, nowAt), [rateLadder, nowAt]);
+  const effView = useMemo(() => (eff.source === "alt" ? buildLadderView({ calc, term, isRefi, rateLadder: { ...eff.ladder, holdYears: rateLadder?.holdYears } }) : null), [eff, calc, term, isRefi, rateLadder?.holdYears]);
+  const short = eff.misfit ? null : (effView || view).short;
   const taxRate = tax.taxRate, deductPct = tax.deductPct, taxLabel = tax.label, taxNote = tax.note;
 
   // Locking (Chris 2026-12-15, lib/rateLock.js): one lock for the whole
@@ -243,6 +254,11 @@ export default function RateLadderContent(props) {
   if (!rungs.length && client) {
     return <Card><div style={{ fontSize: 13.5, color: T.textSecondary, lineHeight: 1.55, fontFamily: FONT }}>Your loan officer hasn't added rate options yet.</div></Card>;
   }
+  const Note = props.Note;
+  const guard = (title, body, color) => (Note
+    ? <Note label="Rates · down payment" color={color} title={title} style={{ margin: "0 0 12px" }}>{body}</Note>
+    : <Card><div style={{ fontSize: 13.5, color: T.textSecondary, lineHeight: 1.55, fontFamily: FONT }}><b style={{ color: T.text }}>{title}.</b> {body}</div></Card>);
+  if (client && eff.misfit) return guard("Rates for this down payment are on the way", misfitText(eff.priced, nowAt, { client: true, lo: props.rateLockApi?.loFirst }), T.orange);
   if (!rungs.length) {
     return (<>
       {pricing && <Card>{pricing}</Card>}
@@ -263,7 +279,7 @@ export default function RateLadderContent(props) {
   const shortlist = short && (
     <RateShortlist T={T} short={short} holdYears={holdYears} onHold={(y) => patch({ holdYears: y })} onUse={applyRung} currentRate={+rate || 0}
       client={client} locked={client || !newerSheet ? props.rateLockText : ""} taxOn={taxRate > 0} asOf={L.asOf} estimated={!!L.estimated}
-      {...(client ? {} : { onUnstar: (r) => setStar(r, false), onStar: (r) => setStar(r, true), onAuto: () => patch({ stars: {} }) })} />
+      {...(client || effView ? {} : { onUnstar: (r) => setStar(r, false), onStar: (r) => setStar(r, true), onAuto: () => patch({ stars: {} }) })} />
   );
   // A client gets the shortlist, never the matrix it came from.
   if (client) return shortlist;
@@ -404,9 +420,16 @@ export default function RateLadderContent(props) {
     </div>
   );
 
+  // Every down payment with a sheet of its own, side by side (loan officers).
+  const dc = props.downCompare || null;
+  const downCols = dc ? downColumns(rateLadder, lock && !newerSheet ? lock.sheet : null) : [];
   return (
     <div>
+      {eff.misfit && guard("Your client is not shown these rates", misfitText(eff.priced, nowAt), T.orange)}
+      {effView && guard(`At ${downLabel(nowAt.down)} your client sees the ${downLabel(eff.priced.down)} sheet`,
+        `It is the sheet priced on a $${Math.round(eff.priced.loan).toLocaleString("en-US")} loan${eff.priced.cls ? ` (${eff.priced.cls})` : ""}. The matrix below is still the ${downLabel(rateLadder.priced.down)} sheet.`, T.blue)}
       {shortlist}
+      {downCols.length > 1 && <DownCompare T={T} cols={downCols} rate={+rate || 0} term={term || 30} {...dc} lockLine={props.rateLockText || ""} limits={props.pricingLimits} />}
 
       {/* ═══ The breakeven matrix ═══ */}
       <TabCard T={T} title="Breakeven matrix" figure={money(loan)} sub="loan" style={{ background: T.card, boxShadow: T.cardShadow, borderRadius: 18, marginBottom: 12 }}>

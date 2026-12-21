@@ -29,6 +29,9 @@ export function normalizeRateLock(v) {
   if (!sheet.length) return null;
   return {
     sheet, loanType: String(v.loanType || ""), term: Number(v.term) || 30,
+    // What the sheet was priced for (lib/downPricing.js): it is only shown
+    // at a down payment it fits.
+    ...(v.priced && Number(v.priced.ltv) > 0 && Number(v.priced.loan) > 0 ? { priced: { loan: Number(v.priced.loan), ltv: Number(v.priced.ltv), down: Number(v.priced.down) || 0, cls: String(v.priced.cls || "") } } : {}),
     ...(v.shortOk ? { shortOk: String(v.shortOk).slice(0, 40) } : {}),
   };
 }
@@ -41,7 +44,7 @@ export const shortKey = (s) => (s?.expires && s?.closing ? [s.expires, s.closing
 /** Lock the sheet on screen. Null when there is no real sheet: an estimated
  *  ladder is not a price anyone can hold. */
 export const makeRateLock = ({ rateLadder, loanType, term }) =>
-  (rateLadder?.estimated ? null : normalizeRateLock({ sheet: rateLadder?.rungs, loanType, term }));
+  (rateLadder?.estimated ? null : normalizeRateLock({ sheet: rateLadder?.rungs, loanType, term, priced: rateLadder?.priced }));
 
 /** True when the matrix no longer shows the sheet that was locked. */
 export const sheetMoved = (lock, rungs) => {
@@ -81,7 +84,7 @@ export function lockStatus({ lock, notes, closing, loanType, term, today = new D
 /** The ladder a locked file shows its client: the sheet it was locked on. */
 export function lockedLadder(rateLadder, lock, lockDate) {
   if (!lock) return rateLadder;
-  return { ...(rateLadder || {}), rungs: lock.sheet, estimated: false, asOf: lockDate || rateLadder?.asOf || "" };
+  return { ...(rateLadder || {}), rungs: lock.sheet, estimated: false, asOf: lockDate || rateLadder?.asOf || "", priced: lock.priced || rateLadder?.priced || null };
 }
 
 /**

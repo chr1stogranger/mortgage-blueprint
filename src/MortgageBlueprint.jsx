@@ -19,7 +19,8 @@ import { logUiEvent } from "./lib/uiEvent.js";
 import { SIDEBAR_W, clampSidebarW } from "./lib/layout.js";
 import { backgroundById, readBgChoice, BG_CHOICE_KEY } from "./lib/backgrounds.js";
 import { buildLadderView, ladderPdfData } from "./lib/rateLadder.js";
-import { normalizeRateLock, shortKey, makeRateLock, rungFields, lockStatus, lockedLadder, lockOptions, creditForLoan, sameRate, lockText } from "./lib/rateLock.js";
+import { normalizeRateLock, shortKey, makeRateLock, rungFields, lockStatus, lockedLadder, lockOptions, sameRate, lockText } from "./lib/rateLock.js";
+import { pricedAt, sheetNow, followSheet, misfitText } from "./lib/downPricing.js";
 import { computeRentVsBuy } from "./lib/rentVsBuy.js";
 import { STATE_PROPERTY_TAX_RATES, getAutoTaxRate } from "./data/propertyTax.js";
 import { fixedAssessmentEstimate, CA_FIXED_ASSESSMENT_DEFAULT } from "./data/caFixedAssessments.js";
@@ -6734,7 +6735,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   sellerCredit, lenderCredit, realtorCredit, customFees,
   // Rate & Points Breakeven page (module on + at least one rung) — plain-data
   // snapshot so the PDF prints exactly what the screen showed.
-  rateLadder: (showRateLadder && (shownLadder?.rungs || []).length) ? ladderPdfData(buildLadderView({ calc, term, isRefi, rateLadder: shownLadder }), rateLockText) : null,
+  rateLadder: (showRateLadder && (effSheet.ladder?.rungs || []).length) ? ladderPdfData(buildLadderView({ calc, term, isRefi, rateLadder: effSheet.ladder }), rateLockText) : null,
   // VA Residual Income page (VA loan + module on) — same snapshot pattern.
   vaResidual: vaResidualOn ? vaResidualPdfData(buildVaResidualView({ calc, isRefi, propertyState, married, taxState, vaResidual })) : null,
  });
@@ -9537,10 +9538,20 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const f = rungFields(row, lockLoan);
   setRate(f.rate); setDiscountPts(f.discountPts); setLenderCredit(f.lenderCredit);
  };
+ // A sheet is priced for one down payment (lib/downPricing.js, Chris
+ // 2026-12-21): what the client, the Rate card and the PDF are shown is the
+ // sheet that fits today's loan, another down payment's own sheet, or nothing.
+ const pricingLimits = useMemo(() => ({ confLimit: calc.confLimit, highBalLimit: calc.highBalLimit }), [calc.confLimit, calc.highBalLimit]);
+ const pricingOk = !isRefi && salesPrice > 0 && !calc.heloc?.split && calc.qualMethod !== "flip";
+ const pricingNow = useMemo(() => (pricingOk ? pricedAt({ loan: calc.baseLoan || calc.loan, price: salesPrice, limits: pricingLimits }) : null), [pricingOk, calc.baseLoan, calc.loan, salesPrice, pricingLimits]);
+ const effSheet = useMemo(() => sheetNow(shownLadder, pricingNow), [rateLadder, rateLock, lockNotes.lockDate, pricingNow]); // eslint-disable-line react-hooks/exhaustive-deps
+ const effLock = rateLock && effSheet.source === "alt" ? { ...rateLock, sheet: effSheet.ladder.rungs } : rateLock;
+ const pricingMisfit = effSheet.misfit ? misfitText(effSheet.priced, pricingNow, { client: isBorrower, lo: (loanOfficer || "").trim().split(/\s+/)[0] }) : "";
  const canLockRate = isCloud && !isBorrower && !showListingBanner && !scenarioReadOnly;
  const rateLockApi = {
   lock: rateLock, status: lockState, rate, apr: calc.apr, isRefi, closing: lockClosing,
-  options: rateLock ? lockOptions({ lock: rateLock, rateLadder, calc, term, isRefi, rate }) : [],
+  options: rateLock && !effSheet.misfit ? lockOptions({ lock: effLock, rateLadder: effSheet.source === "alt" ? effSheet.ladder : rateLadder, calc, term, isRefi, rate }) : [],
+  misfit: rateLock ? pricingMisfit : "",
   dates: { lockDate: lockNotes.lockDate, lockDays: lockNotes.lockDays }, arive: ariveLock, fromArive: lockFromArive,
   useArive: (on) => setSideNotes(prev => normalizeSideNotes({ ...prev, ...(ariveLock || {}), lockOwn: !on })),
   canLock: canLockRate && lockLoan > 0 && !isAio(loanType) && !calhfaKey && !calc.heloc?.standalone, canPick: !scenarioReadOnly,
@@ -9565,15 +9576,44 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  };
  // A credit off the locked sheet is a percent of the loan: when the loan
  // changes, it follows. A credit typed by hand is left alone.
- const lockLoanRef = useRef(lockLoan);
+ // A down payment that moves the loan onto another sheet (lib/downPricing.js)
+ // takes the rate in use to its price there, points or credit, locked or not.
+ const effRungs = effSheet.misfit ? null : effSheet.ladder?.rungs || null;
+ const effKey = `${effSheet.source}:${effSheet.priced?.loan || 0}`;
+ const followRef = useRef({ id: activeScenarioId, loan: lockLoan, rungs: effRungs, key: effKey });
  useEffect(() => {
-  const oldLoan = lockLoanRef.current;
-  lockLoanRef.current = lockLoan;
-  if (scenarioReadOnly || !rateLock) return;
-  const next = creditForLoan({ lock: rateLock, rate, lenderCredit, oldLoan, loan: lockLoan });
-  if (next != null) setLenderCredit(next);
+  const old = followRef.current;
+  if (effRungs?.length || old.id !== activeScenarioId) followRef.current = { id: activeScenarioId, loan: lockLoan, rungs: effRungs, key: effKey };
+  if (scenarioReadOnly || old.id !== activeScenarioId || !effRungs?.length || !old.rungs?.length || discountAmt != null) return;
+  if (!rateLock && old.key === effKey) return;
+  const next = followSheet({ oldRungs: old.rungs, rungs: effRungs, rate, discountPts, lenderCredit, oldLoan: old.loan, loan: lockLoan });
+  if (next) { setDiscountPts(next.discountPts); setLenderCredit(next.lenderCredit); }
  // eslint-disable-next-line react-hooks/exhaustive-deps
- }, [lockLoan]);
+ }, [lockLoan, effKey, activeScenarioId]);
+ // "What if they put less down?": the loan officer's side-by-side. Mortgage
+ // insurance is the scenario's own card (never its one-off custom rate), and
+ // cash to close is this Blueprint's own, moved by what the loan moves.
+ const downCompare = useMemo(() => {
+  if (!pricingNow || !(isCloud && !isBorrower && !showListingBanner) || loanType !== "Conventional") return null;
+  const mi = { loanType, creditScore, borrowers: numBorrowers, term, loanPurpose, source: pmiSource, chart: pmiChartOverrides, locked: true, override: 0 };
+  const curLoan = calc.loan || 0, curInt = calc.prepaidInt || 0;
+  return {
+   first: (activeBorrower?.first_name || activeBorrower?.firstName || String(activeBorrower?.name || borrowerName || "").trim().split(/\s+/)[0] || ""),
+   price: salesPrice,
+   miRate: (c) => miRateFor({ ...mi, ltv: c.ltv / 100, baseLoan: c.loan }),
+   cashAt: ({ loan: l2, rate: r2, pts }) => Math.round(calc.cashToClose + (curLoan - l2)
+    + (Math.max(pts, 0) * l2 / 100 - (calc.pointsCost || 0)) - (Math.max(-pts, 0) * l2 / 100 - (lenderCredit || 0))
+    + (feeOnLoan(originatorPct, originatorComp, l2) - (calc.originatorFee || 0))
+    + (curLoan > 0 && rate > 0 ? curInt * ((l2 * r2) / (curLoan * rate) - 1) : 0)),
+   pmi: { source: pmiSource, setSource: scenarioReadOnly ? null : setPmiSource },
+   onUse: scenarioReadOnly ? null : (x, anchor) => {
+    const f = rungFields({ rate: anchor, pts: x.pts ?? 0 }, x.loan);
+    setLoanLock(null); setDownMode("pct"); setDownPct(x.down);
+    if (x.pts != null) { setRate(f.rate); setDiscountAmt(null); setDiscountPts(f.discountPts); setLenderCredit(f.lenderCredit); }
+   },
+  };
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [pricingNow, isCloud, isBorrower, showListingBanner, loanType, creditScore, numBorrowers, term, loanPurpose, pmiSource, pmiChartOverrides, calc, lenderCredit, originatorPct, originatorComp, rate, activeBorrower, borrowerName, salesPrice, scenarioReadOnly]);
  // All In One (lib/aio.js): the rate is the index plus the margin, so the
  // rate field follows them, and the line runs 30 years. The All In One tab
  // exists only while the loan type is All In One.
@@ -13719,6 +13759,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    showInvestor, setShowInvestor, showRentVsBuy, setShowRentVsBuy,
    showProp19, setShowProp19: pickProp19,
    showRateLadder, setShowRateLadder, rateLockApi, rateLockText,
+   pricingNow, pricingPrice: salesPrice, pricingLimits, downCompare,
    // A client's shortlist is the sheet that was locked; their hold slider must
    // never write those rates over the loan officer's working sheet.
    rateLadder: isBorrower ? shownLadder : rateLadder,
