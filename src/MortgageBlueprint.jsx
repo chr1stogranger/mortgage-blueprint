@@ -79,7 +79,6 @@ import { normalizeSaleAfter, afterSale, oldHomePayment, saleAfterApplies } from 
 import { normalizeDownOpt, downOptApplies, downOptView } from "./lib/downPayment.js";
 import { normalizeDpa, dpaPaths, dpaCredit, calhfaChecks, DPA_LOAN_TYPES, DPA_PATHS, calhfaOption, calhfaRateFor, calhfaMinDown, calhfaMinScore, calhfaMaxDti, calhfaTypeName, loanTypeLabel } from "./lib/calhfa.js";
 import { useCalhfaRates } from "./lib/useCalhfaRates.js";
-import DpaSection from "./components/DpaSection.jsx";
 import DownPaymentOptimizer from "./components/DownPaymentOptimizer.jsx";
 import { normalizeReserveReq, otherFinancedHomes, reservesRequired } from "./lib/reserves.js";
 import { FLIP, isFlip, FLIP_MIN_FICO, normalizeFlip, flipSizing, flipInterest, flipCash, flipExit } from "./lib/flip.js";
@@ -127,6 +126,8 @@ const NotesTab = lazyWithRetry(() => import("./components/NotesTab.jsx"));
 const SendBlueprintModal = lazyWithRetry(() => import("./components/SendBlueprintModal.jsx"));
 const RefiSendComposer = lazyWithRetry(() => import("./components/RefiSendComposer.jsx"));
 const CreateClientModal = lazyWithRetry(() => import("./components/CreateClientModal"));
+// Down Payment Assistance shows only on a California purchase with the section on; its chunk loads then.
+const DpaSection = lazyWithRetry(() => import("./components/DpaSection.jsx"));
 import { miRemoval } from "./lib/miRemoval.js";
 import { SetupContent, IncomeContent, AssetsContent, DebtsContent, ReoContent, AmortContent, SellContent, RentVsBuyContent, InvestContent, CostsContent, CalculatorContent, QualifyContent, TaxContent, Prop19Content, TeamContent, CompareContent, FlipDealContent, AioContent } from "./content/index.js";
 import MyHomeTab from "./components/MyHomeTab";
@@ -10777,10 +10778,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const applyDpa = (path) => { pickCalhfa(loanType, path.key, { least: !calhfaKey }); jumpToSection("overview-payment"); };
  const renderDpaSection = () => (
   dpaView
-   ? <DpaSection T={T} fmt={fmt} Note={Note} paths={dpaView.paths} checks={dpaView.checks} ratesState={calhfaRates}
+   ? <Suspense fallback={null}><DpaSection T={T} fmt={fmt} Note={Note} paths={dpaView.paths} checks={dpaView.checks} ratesState={calhfaRates}
       dpa={dpa} setDpa={roEnforced ? null : setDpa} readOnly={roEnforced} isLo={dpaIsLo} loanType={loanType}
       onApply={dpaIsLo ? applyDpa : null} onRemove={() => leaveCalhfa()}
-      onSetComp={dpaIsLo ? (v) => setOriginatorPct(v) : null} compPct={originatorPct} />
+      onSetComp={dpaIsLo ? (v) => setOriginatorPct(v) : null} compPct={originatorPct} /></Suspense>
    : <Note label="CalHFA · not this loan" title={!(salesPrice > 0) ? "Add a purchase price to see CalHFA's help" : `CalHFA's help in Blueprint works with a Conventional, FHA or VA first loan. This Blueprint is ${loanType}.`} />
  );
  const renderRefi3Section = () => (<>
