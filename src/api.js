@@ -76,8 +76,12 @@ export async function authFetch(path, options = {}, retried = false) {
     // Refused before anything was done, so asking again is safe. Another call
     // or tab may already have a newer token; else get one.
     const now = getToken();
-    const fresh = now && now !== token ? now : await renewOnce();
-    if (fresh && !retried) return authFetch(path, options, true);
+    const fresh = retried ? null : (now && now !== token ? now : await renewOnce());
+    if (fresh) return authFetch(path, options, true);
+    // A token Ops just issued was refused too (a deactivated team member, say):
+    // stay quiet for ten minutes instead of asking lo-session again every 15 s
+    // while My Pipeline keeps polling.
+    if (retried) renewFailedAt = Date.now() + 10 * 60_000;
     // Token expired — clear and signal re-auth needed
     if (getToken() === token) localStorage.removeItem('bp_token');
     throw new Error('Session expired. Please sign in again');
