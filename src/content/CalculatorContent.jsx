@@ -799,7 +799,7 @@ export default function CalculatorContent(props) {
   const calhfaStatus = (btn) => {
    const posted = calhfaApi.posted;
    const same = posted > 0 && Math.abs(posted - Number(rate)) < 0.0005;
-   if (same && !rateCustom) return <span style={{ fontWeight: 500, color: T.green }}>✓ CalHFA's posted rate</span>;
+   if (same && !rateCustom) return <span style={{ fontWeight: 500, color: T.green, display: "inline-flex", alignItems: "center", gap: 4 }}><Icon name="check" size={12} />CalHFA's posted rate</span>;
    if (posted > 0 && rateCustom) return <><span>Custom rate</span>{calhfaApi.canPick && <button type="button" onClick={calhfaApi.followPosted} style={btn}>Use CalHFA's {posted.toFixed(3)}%</button>}</>;
    return null;
   };
