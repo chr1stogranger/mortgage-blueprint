@@ -1641,6 +1641,10 @@
   list their email in `tenant_members` (any role, `manager` included), and
   counts as full on a share link only for that book's clients. Never write a
   team policy as bare `is_team_member()` again: it opened every book to every team.
+  One exception on purpose: the `guard_scenario_borrower_visibility` trigger
+  (migration 023) keeps `is_team_member()`, since it only fires on a row the
+  caller can already update and the Ops service-key path relies on it; do not
+  "fix" it to `my_tenant_ids()`.
 
 ## Opening a client: name and numbers together (2026-12-17)
 - Chris saw William Morthel's name over a test client's 11 scenarios: his
