@@ -451,12 +451,12 @@ function Inp({ label, value, onChange, prefix = "$", suffix, step = 1, min = 0, 
   </div>
  </div>);
 }
-function Sel({ label, value, onChange, options, sm, tip, req }) {
+function Sel({ label, value, onChange, options, sm, tip, req, ariaLabel }) {
  const selId = useId();
  const ro = React.useContext(ReadOnlyContext);
  return (<div style={{ marginBottom: sm ? 6 : 14 }}>
   <FieldLabel label={label} tip={tip} req={req} filled={value !== ""} htmlFor={selId} />
-  <select id={selId} value={value} disabled={ro} onChange={e => { if (!ro) onChange(e.target.value); }}
+  <select id={selId} aria-label={ariaLabel} value={value} disabled={ro} onChange={e => { if (!ro) onChange(e.target.value); }}
    /* Same minimum height as Inp (Christo 2026-10-21: the loan-type dropdowns
       sat shorter than the balance and rate boxes beside them). */
    style={{ width: "100%", boxSizing: "border-box", minHeight: sm ? 42 : 50, background: T.inputBg, borderRadius: 12, border: `1px solid ${T.inputBorder}`, padding: sm ? "10px 12px" : "12px 14px", color: T.text, fontSize: sm ? 13 : 15, fontWeight: 500, outline: "none", cursor: ro ? "default" : "pointer", fontFamily: FONT, WebkitAppearance: "none", opacity: 1 }}>

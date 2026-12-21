@@ -342,7 +342,7 @@ export default function DebtsContent(props) {
             <div style={{ minWidth: 0 }}>
               <div style={lbl}>Property it is on</div>
               {reos.length > 0 ? (
-                <Sel value={d.linkedReoId || ""} onChange={v => linkReo(d, v)}
+                <Sel ariaLabel="Property it is on" value={d.linkedReoId || ""} onChange={v => linkReo(d, v)}
                   options={[{ value: "", label: "Not linked" }, ...reos.map((r, i) => ({ value: String(r.id), label: r.address || `Property ${i + 1}` }))]} sm />
               ) : (
                 <div style={{ fontSize: 12, color: T.textTertiary, minHeight: 42, display: "flex", alignItems: "center" }}>{ownsProperties ? "Add the property on the REO tab to link it" : "No properties listed"}</div>
@@ -355,12 +355,12 @@ export default function DebtsContent(props) {
           {lien && (
             <div style={{ minWidth: 0 }}>
               <div style={lbl}>Lien position</div>
-              <Sel value={d.lienPos || ""} onChange={v => calc.updateDebt(d.id, "lienPos", v)} options={lienOpts} sm />
+              <Sel ariaLabel="Lien position" value={d.lienPos || ""} onChange={v => calc.updateDebt(d.id, "lienPos", v)} options={lienOpts} sm />
             </div>
           )}
           <div style={{ minWidth: 0 }}>
             <div style={lbl}>Months left</div>
-            <Inp value={d.months || ""} onChange={v => calc.updateDebt(d.id, "months", v)} prefix="" suffix="mo" sm />
+            <Inp ariaLabel="Months left" value={d.months || ""} onChange={v => calc.updateDebt(d.id, "months", v)} prefix="" suffix="mo" sm />
           </div>
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 10, paddingTop: 10, borderTop: `1px solid ${T.separator}` }}>
