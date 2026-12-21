@@ -784,7 +784,7 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
     </div>
   );
   const secBar = (title, extra) => (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: isDesktop ? "11px 16px" : "10px 14px", borderRadius: 12, background: blueFill(T, `linear-gradient(90deg, ${T.blue}, ${T.accentDeep})`), color: "#fff", fontFamily: FONT, fontWeight: 700, fontSize: 15, boxShadow: `0 8px 18px -10px ${T.accentDeep}b3` }}>
+    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px 10px", padding: isDesktop ? "11px 16px" : "10px 14px", borderRadius: 12, background: blueFill(T, `linear-gradient(90deg, ${T.blue}, ${T.accentDeep})`), color: "#fff", fontFamily: FONT, fontWeight: 700, fontSize: 15, boxShadow: `0 8px 18px -10px ${T.accentDeep}b3` }}>
       <span style={{ width: 5, height: 5, borderRadius: 9, background: "currentColor", opacity: 0.75 }} />{title}{extra}
     </div>
   );
@@ -809,8 +809,9 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
 
   return (<div style={{ marginTop: 20, display: "flex", flexDirection: "column", gap: 14 }}>
     {secBar("Compare", <>
-      <span style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", opacity: 0.8, fontWeight: 600 }}>{all.length > MAX_COLS ? `${n} of ${all.length} options` : `${n} options`}</span>
-      <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+      <span style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", opacity: 0.8, fontWeight: 600, whiteSpace: "nowrap" }}>{all.length > MAX_COLS ? `${n} of ${all.length} options` : `${n} options`}</span>
+      {/* On a phone the two pills drop to their own line instead of running off the right edge (375px: "+ Add optio"). */}
+      <span style={{ marginLeft: "auto", display: "flex", gap: 8, flexShrink: 0 }}>
         <button type="button" onClick={() => setShot(true)} style={barPill}>Full screen</button>
         {onAddOption && <button type="button" onClick={onAddOption} style={barPill}>+ Add option</button>}
       </span>
@@ -1076,7 +1077,7 @@ function buildSnapshot({ cols, n, lens, held, W, solving, sentences, rented, sam
     checkCash && { v: money(mine.cash), l: "cash to close" },
   ].filter(Boolean);
   const termOf = c => `${money(c.m.salesPrice)}, ${pctTxt(c.m.downPct)} down, ${money(c.m.loan)} ${c.m.term}-year ${c.m.loanType} at ${rateTxt(c.m.rate)}${c.m.apr > 0 ? ` (APR ${rateTxt(c.m.apr)})` : ""}`;
-  const terms2 = cols.every(c => termOf(c) === termOf(cols[0])) ? [`All ${word.toLowerCase()}: ${termOf(cols[0])}`] : cols.map(c => `${c.e.name}: ${termOf(c)}`);
+  const terms2 = cols.every(c => termOf(c) === termOf(cols[0])) ? [`${n === 2 ? "Both" : `All ${word.toLowerCase()}`}: ${termOf(cols[0])}`] : cols.map(c => `${c.e.name}: ${termOf(c)}`);
   return {
     headline, sub, stamp, budget, cards, legend,
     // Five fit across the 1200px card; the rate drops the loan type to stay on one line.

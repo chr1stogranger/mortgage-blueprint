@@ -148,7 +148,7 @@ export const SnapshotCard = React.forwardRef(function SnapshotCard({ data, dark,
 
       {data.same.length > 0 && (
         <div style={{ background: P.card, border: `1px solid ${line}`, borderRadius: z(22, 16), padding: z("18px 22px", "14px 14px"), display: "flex", flexDirection: big ? "row" : "column", alignItems: big ? "center" : "stretch", gap: z(22, 10), boxShadow: shadow }}>
-          <div style={{ fontFamily: MONO, fontSize: z(12.5, 10), letterSpacing: "0.15em", textTransform: "uppercase", color: P.textTertiary, fontWeight: 600, lineHeight: 1.35, width: big ? 92 : "auto", flexShrink: 0 }}>Same for all {n === 2 ? "two" : n === 3 ? "three" : n === 4 ? "four" : n}</div>
+          <div style={{ fontFamily: MONO, fontSize: z(12.5, 10), letterSpacing: "0.15em", textTransform: "uppercase", color: P.textTertiary, fontWeight: 600, lineHeight: 1.35, width: big ? 92 : "auto", flexShrink: 0 }}>{n === 2 ? "Same for both" : `Same for all ${n === 3 ? "three" : n === 4 ? "four" : n}`}</div>
           <div style={big ? { display: "flex", flex: 1, flexWrap: "wrap", rowGap: 10 } : { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px 12px" }}>
             {data.same.map((s, i) => (
               <div key={s.l} style={{ display: "flex", flexDirection: "column", gap: 3, padding: big ? "0 26px" : 0, borderLeft: big && i ? `1px solid ${line}` : "none" }}>
