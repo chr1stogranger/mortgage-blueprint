@@ -177,7 +177,10 @@ export function buildComparePdf({ all = [], picked = [], letterOf = () => "", bo
   ].filter(Boolean).map(([label, value]) => ({ label, value }));
   const BOARD = [
     shared.price == null && ["price", "Price", c => usd(c.m.salesPrice), null, BOARD_GET.price],
-    ["down", "Down payment", c => `${usd(c.m.downAmt)} · ${pctTxt(c.m.downPct)}`, null, BOARD_GET.down],
+    // The percent has its own column, so it is said once (Chris 2026-12-22):
+    // loan type, down (%), down ($), loan amount, payment, cash to close, 5-yr cost.
+    ["downPct", "Down", c => pctTxt(c.m.downPct), null, c => c.m.downPct],
+    ["down", "Down payment", c => usd(c.m.downAmt), null, BOARD_GET.down],
     ["loan", "Loan amount", c => usd(c.m.loan), null, c => c.m.loan],
     shared.rate == null && ["rate", "Rate", c => rateTxt(c.m.rate), 0.0005, BOARD_GET.rate],
     ["net", anyRent ? "Net payment" : "Payment", c => `${usd(c.d.net)}/mo`, 3, BOARD_GET.net],
@@ -187,7 +190,7 @@ export function buildComparePdf({ all = [], picked = [], letterOf = () => "", bo
   const board = {
     keys: BOARD.map(([k]) => k),
     heads: BOARD.map(([, l]) => l),
-    rows: all.map(c => ({ letter: letterOf(c.e.name), name: short[c.e.name] || c.e.name, spec: [!shared.loanType && c.m.loanType, !shared.term && c.m.term && `${c.m.term}-yr fixed`].filter(Boolean).join(" · "), cells: BOARD.map(([, , f]) => f(c)) })),
+    rows: all.map(c => ({ letter: letterOf(c.e.name), name: emailTitle(short[c.e.name] || c.e.name), spec: [!shared.loanType && c.m.loanType, !shared.term && c.m.term && `${c.m.term}-yr fixed`].filter(Boolean).join(" · "), cells: BOARD.map(([, , f]) => f(c)) })),
     best: BOARD.map(([, , , tol, get]) => tol == null ? -1 : bestIndex(all.map(get), tol)),
   };
 

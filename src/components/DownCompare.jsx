@@ -55,7 +55,7 @@ export default function DownCompare({ T, cols, rate, term, miRate, cashAt, limit
   const sub = { display: "block", fontSize: 11, fontWeight: 500, color: T.textTertiary };
   const diff = (v) => <span style={{ ...sub, color: Math.abs(v) < 0.5 ? T.textTertiary : v > 0 ? T.orange : T.green, fontWeight: 600 }}>{signed(v)}</span>;
   const lines = [
-    ["Loan", (x) => <><b>{usd0(x.loan)}</b><span style={sub}>{[x.cls, x.product].filter(Boolean).join(" · ") || "\u00a0"}</span></>],
+    ["Loan", (x) => <><b>{usd0(x.loan)}</b><span style={{ ...sub, whiteSpace: "normal", lineHeight: 1.35, marginTop: 2 }}>{[x.cls, x.product].filter(Boolean).join(" · ") || "\u00a0"}</span></>],
     [`Cost at ${rate3(anchor)}`, (x) => (x.usd == null ? <span style={{ color: T.textTertiary }}>not on this sheet</span>
       : <><b style={{ color: x.usd < -49 ? T.green : T.text }}>{Math.abs(x.usd) < 50 ? "No points" : x.usd < 0 ? `${usd(-x.usd)} credit` : usd(x.usd)}</b><span style={sub}>{ptsWords(x.pts)}</span>{!x.base && x.dUsd != null && diff(x.dUsd)}</>)],
     ["Principal & interest", (x) => <b>{usd(x.pi)}</b>],
@@ -90,8 +90,9 @@ export default function DownCompare({ T, cols, rate, term, miRate, cashAt, limit
           </div>
         )) : (
           <div style={{ overflowX: "auto" }}>
-            <table style={{ borderCollapse: "collapse", width: "100%" }}>
-              <thead><tr><th style={{ ...head, textAlign: "left" }} />{rows.map((x) => <th key={x.down} style={{ ...head, color: x.base ? T.text : T.textTertiary, verticalAlign: "bottom" }}>{colHead(x)}</th>)}</tr></thead>
+            {/* Equal columns, and the lender's product name wraps: every down payment on one screen (Chris 2026-12-22). */}
+            <table style={{ borderCollapse: "collapse", width: "100%", tableLayout: "fixed", minWidth: 150 + rows.length * 130 }}>
+              <thead><tr><th style={{ ...head, textAlign: "left", width: 150 }} />{rows.map((x) => <th key={x.down} style={{ ...head, color: x.base ? T.text : T.textTertiary, verticalAlign: "bottom" }}>{colHead(x)}</th>)}</tr></thead>
               <tbody>
                 {lines.map(([label, draw]) => (
                   <tr key={label}><td style={{ ...cell, textAlign: "left", color: T.textSecondary, fontSize: 12.5 }}>{label}</td>{rows.map((x) => <td key={x.down} style={{ ...cell, verticalAlign: "top", background: x.base ? `${T.blue}0c` : "transparent" }}>{draw(x)}</td>)}</tr>

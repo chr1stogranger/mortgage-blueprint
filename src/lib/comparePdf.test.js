@@ -193,8 +193,10 @@ describe("shortNames and the shared header", () => {
       { label: "Term", value: "30-yr fixed" },
       { label: "Rate", value: "7%" },
     ]);
-    expect(d.board.heads).toEqual(["Down payment", "Loan amount", "Payment", "Cash to close", "5-yr cost"]);
-    expect(d.board.rows.map(r => r.name)).toEqual(["Conv. · 20% down", "Conv. · 5% down"]);
+    expect(d.board.heads).toEqual(["Down", "Down payment", "Loan amount", "Payment", "Cash to close", "5-yr cost"]);
+    // The percent is its own column, so the first column is the loan type alone.
+    expect(d.board.rows.map(r => r.name)).toEqual(["Conventional", "Conventional"]);
+    expect(d.board.rows.map(r => r.cells.slice(0, 2))).toEqual([["20%", "$200,000"], ["5%", "$50,000"]]);
     expect(JSON.stringify(d)).not.toMatch(/loan to value|LTV/i);
     expect(d.link).toContain("?share=abc");
   });
