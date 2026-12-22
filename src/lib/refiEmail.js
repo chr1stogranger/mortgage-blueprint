@@ -216,6 +216,26 @@ ${more}
 const BLUE = "#3B6BF5";
 export const BLUEPRINT_LINE = "These are the options saved in your Blueprint. Open it to change any number and watch them update.";
 const safeLink = (u) => (/^https:\/\/[^\s"'<>]+$/i.test(String(u || "")) ? String(u) : "");
+// Compare's down payment recap (Chris 2026-12-22), when the loan officer adds
+// it: the text from "What if they put less down?" as a panel under the board.
+// The greeting goes (the email has its own) and each "15% down" leads in bold.
+export const recapLines = (text) => String(text || "").replace(/^\s*Hi [^,\n]{1,60},\s*here\b/, "Here").split("\n").map((l) => l.trim());
+function recapHtml(text) {
+  const ls = recapLines(text);
+  if (!ls.some(Boolean)) return "";
+  const row = (l) => {
+    if (!l) return '<div style="height:9px;line-height:9px;font-size:9px;">&nbsp;</div>';
+    const m = /^(\d+(?:\.\d+)?% down)(.*)$/.exec(l);
+    return `<div style="padding:2px 0;">${m ? `<span style="font-weight:700;color:#111827;">${esc(m[1])}</span>${esc(m[2])}` : esc(l)}</div>`;
+  };
+  return `<tr><td style="padding:14px 20px 0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F6F8FB" style="background:#F6F8FB;border:1px solid #E1E6EE;border-radius:12px;border-collapse:separate;">
+<tr><td style="padding:13px 16px 12px;">
+<div style="font-family:${LABEL};font-size:9px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#6B7280;line-height:1.3;padding-bottom:6px;">What a smaller down payment does</div>
+<div style="font-family:${SANS};font-size:13px;line-height:1.55;color:#374151;">${ls.map(row).join("")}</div>
+</td></tr></table>
+</td></tr>`;
+}
 function blueprintHtml(url) {
   const href = esc(safeLink(url));
   if (!href) return "";
@@ -266,7 +286,7 @@ ${rows.join("\n")}
  * @param {string} o.signature       Ops signature (HTML) or a plain-text one; "" = signer lines
  * @param {object} o.loInfo          { loanOfficer, loNmls, companyName, companyNmls, loPhone, loEmail }
  */
-export function buildRefiEmailHtml({ message = "", figures = [], attachmentName = "", includeFees = false, overline = "Refinance savings summary", attachmentNote = "", signature = "", loInfo = {}, blueprintLink = "" } = {}) {
+export function buildRefiEmailHtml({ message = "", figures = [], attachmentName = "", includeFees = false, overline = "Refinance savings summary", attachmentNote = "", signature = "", loInfo = {}, blueprintLink = "", recap = "" } = {}) {
   // The figures sit under the opening (greeting, then the first paragraph),
   // ahead of the next steps: the answer first, then what to do about it.
   const [opening, rest] = splitOpening(message);
@@ -303,6 +323,7 @@ export function buildRefiEmailHtml({ message = "", figures = [], attachmentName 
 </td></tr>
 ${body(opening, "10px 28px 0")}
 ${figuresHtml(figures)}
+${recapHtml(recap)}
 ${blueprintHtml(blueprintLink)}
 ${body(rest, "18px 28px 0")}
 ${attached}
@@ -317,10 +338,11 @@ ${attached}
 }
 
 /** Plain-text twin for the mail-app fallback (a mailto: can't carry HTML or the PDF). */
-export function buildRefiEmailText({ message = "", figures = [], loInfo = {}, blueprintLink = "" } = {}) {
+export function buildRefiEmailText({ message = "", figures = [], loInfo = {}, blueprintLink = "", recap = "" } = {}) {
   return [
     unlinkify(String(message).replace(/\s+$/, "")),
     ...(figures.length ? ["", ...figures.map((f) => `${f.label}: ${f.value}`)] : []),
+    ...(String(recap).trim() ? ["", ...recapLines(recap)] : []),
     ...(safeLink(blueprintLink) ? ["", BLUEPRINT_LINE, `Open your Blueprint: ${safeLink(blueprintLink)}`] : []),
     "",
     signerLines(loInfo).join("\n"),

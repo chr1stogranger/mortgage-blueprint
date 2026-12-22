@@ -13,7 +13,7 @@ import { renderWorksheetBlob, worksheetFileName } from "./SendWorksheetModal.jsx
 
 const RefiSendComposer = React.lazy(() => import("./RefiSendComposer.jsx"));
 
-export default function CompareSend({ T, data, figures = [], send = {}, footer = null }) {
+export default function CompareSend({ T, data, figures = [], send = {}, footer = null, recap = "" }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   if (!data) return null;
@@ -45,7 +45,7 @@ export default function CompareSend({ T, data, figures = [], send = {}, footer =
       <Suspense fallback={null}>
         <RefiSendComposer key={`compare:${send.borrowerId || "local"}`} T={T} docKind="compare"
           firstName={send.firstName || ""} borrowerName={send.borrowerName || ""} scenarioName="Options"
-          defaultTo={send.defaultTo || ""} figures={figures} blueprintLink={send.link || ""}
+          defaultTo={send.defaultTo || ""} figures={figures} blueprintLink={send.link || ""} recap={recap}
           loInfo={send.loInfo || {}} signature={send.signature || ""}
           borrowerId={send.borrowerId || null} authEmail={send.authEmail || ""} realtorPartner={send.realtorPartner}
           buildPdfProps={() => ({ data })}

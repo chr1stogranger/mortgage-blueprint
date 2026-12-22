@@ -198,4 +198,19 @@ describe("shortNames and the shared header", () => {
     expect(JSON.stringify(d)).not.toMatch(/loan to value|LTV/i);
     expect(d.link).toContain("?share=abc");
   });
+
+  it("carries the down payment recap only when it is added, without its own greeting", async () => {
+    const { buildRefiEmailHtml, buildRefiEmailText } = await import("./refiEmail.js");
+    const recap = "Hi William, here is what a smaller down payment does at 7.125%:\n\n20% down ($800,000 loan): no points.\n15% down ($850,000 loan): $1,173 in points.";
+    const base = { message: "Hi William,\n\nAttached.\n\nTalk soon.", blueprintLink: "https://blueprint.realstack.app/?share=abc" };
+    expect(buildRefiEmailHtml(base)).not.toContain("What a smaller down payment does");
+    const html = buildRefiEmailHtml({ ...base, recap });
+    expect(html).toContain("What a smaller down payment does");
+    expect(html).toContain("Here is what a smaller down payment does at 7.125%:");
+    expect(html).not.toContain("Hi William, here");
+    expect(html).toContain('<span style="font-weight:700;color:#111827;">15% down</span> ($850,000 loan)');
+    expect(html.indexOf("What a smaller down payment does")).toBeLessThan(html.indexOf("Open your Blueprint"));
+    expect(html).not.toMatch(/<img|<style|@media/);
+    expect(buildRefiEmailText({ ...base, recap })).toContain("15% down ($850,000 loan): $1,173 in points.");
+  });
 });

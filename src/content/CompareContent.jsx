@@ -11,6 +11,7 @@ import { SORT_KEYS, REFI_SORT_KEYS, nextSort, parseSort, sortText, sortItems, so
 import { DARK } from "../lib/theme.js";
 import AfterSaleCompare from "../components/AfterSaleCompare.jsx";
 import CompareSend from "../components/CompareSend.jsx";
+import DownCompare from "../components/DownCompare.jsx";
 import { compareDetail, BOARD_GET, buildComparePdf, compareEmailFigures, shortNames, savedComparePoints, pointsText } from "../lib/comparePdf.js";
 
 /* ═══════════════════════════════════════════════════════════════
@@ -548,7 +549,7 @@ function MoneyBox({ T, label, value, onChange, suffix, strong, placeholder, hold
   );
 }
 
-function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading, scenarioName, switchScenario, onAddOption, privacy, requote, send }) {
+function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading, scenarioName, switchScenario, onAddOption, privacy, requote, send, downCard }) {
   const [picked, setPicked] = useState(null);
   // Pick two of three (Christo 2026-10-28): hold up to two of price / net /
   // cash equal across every option; the rest is solved per option.
@@ -558,6 +559,8 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
   const [showMore, setShowMore] = useSharedOpen("compare.more");
   const [unfold, setUnfold] = useState(false);
   const [shot, setShot] = useState(false);
+  const [recap, setRecap] = useState("");
+  const downOn = !!(send && send.isLO && downCard && (downCard.cols || []).length > 1);
   const [pair, setPair] = useState(""); // "" = all options, else "A name\u0001B name"
   const [sort, pickSort] = useSavedSort("bp_compare_sort", SORT_KEYS);
   const [lineUp, setLineUp] = useState(false);
@@ -1027,9 +1030,12 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
     </div>
     {showMore && <div style={{ marginTop: -14 }}><CostChart T={T} entries={entries} refiMode={false} colorOf={colorOf} fmt={fmt} privacy={privacy} isDesktop={isDesktop} S={{ card: { background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, boxShadow: T.cardShadow }, label: { fontSize: 11, letterSpacing: 1, textTransform: "uppercase", color: T.textTertiary, fontWeight: 700, fontFamily: FONT } }} /></div>}
     {/* The very end: save it or send it (Chris 2026-12-21). */}
+    {/* Loan officers: every priced down payment at one rate, and the recap
+        the email can carry (Chris 2026-12-22; it sat in Rate & Points). */}
+    {downOn && <div style={{ marginTop: 6 }}><DownCompare T={T} {...downCard} onText={setRecap} /></div>}
     {pdfData && <>
       {secBar("Save or Send", { fill: isDesktop ? "These options as a one-page PDF" : null })}
-      <CompareSend T={T} data={pdfData} figures={pdfFigures} send={send || {}} />
+      <CompareSend T={T} data={pdfData} figures={pdfFigures} send={send || {}} recap={downOn ? recap : ""} />
     </>}
     {shot && <CompareSnapshot data={snapData} dark={T.bg === DARK.bg} onClose={() => setShot(false)}
       pairControl={n > 2 ? { value: headToHead ? pair : "", allLabel: `All ${n} options`, options: pairOptions, onChange: setPair } : null} />}

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import TabCard from "./TabCard.jsx";
 import { useWidth } from "../lib/useWidth.js";
@@ -23,7 +23,7 @@ const signed = (v, f = usd0) => (Math.abs(v) < 0.5 ? "same" : `${v > 0 ? "+" : "
 const rate3 = (r) => `${(+r).toFixed(3)}%`;
 const ptsWords = (p) => (p == null ? "" : Math.abs(p) < 0.005 ? "par" : p < 0 ? `${Math.abs(p).toFixed(3)} credit` : `${p.toFixed(3)} pts`);
 
-export default function DownCompare({ T, cols, rate, term, miRate, cashAt, limits, first, price, lockLine, pmi, onUse }) {
+export default function DownCompare({ T, cols, rate, term, miRate, cashAt, limits, first, price, lockLine, pmi, onUse, onText }) {
   const rates = useMemo(() => anchorRates(cols), [cols]);
   const [pick, setPick] = useState(null);
   const inUse = rates.find((r) => sameRate(r, rate));
@@ -35,6 +35,9 @@ export default function DownCompare({ T, cols, rate, term, miRate, cashAt, limit
   const text = edit.of === built ? edit.v : null;
   const setText = (v) => setEdit({ of: built, v });
   const [copied, setCopied] = useState(false);
+  // The recap as it reads now, for whoever sends it on (Compare's email).
+  const said = text ?? built;
+  useEffect(() => { onText?.(said); }, [said]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ref, w] = useWidth();
   const narrow = w > 0 && w < 620;
 
