@@ -92,8 +92,10 @@ export function savedComparePoints() {
 /** An option's points or lender credit as one cell: "$12,538 · 1.553 pts", "−$10,838 credit", "None". */
 export function pointsText(m) {
   const pts = Number(m.points) || 0, cr = Number(m.lenderCredit) || 0;
-  if (pts > 0.5) return `${usd(pts)}${m.loan > 0 ? ` · ${(pts / m.loan * 100).toFixed(3).replace(/0+$/, "").replace(/\.$/, "")} pts` : ""}`;
-  if (cr > 0.5) return `−${usd(cr)} credit`;
+  // A credit says its points too (Chris 2026-12-22): $16 on $800,000 is 0.002.
+  const inPts = v => (m.loan > 0 ? ` · ${(v / m.loan * 100).toFixed(3).replace(/0+$/, "").replace(/\.$/, "") || "0"} pts` : "");
+  if (pts > 0.5) return `${usd(pts)}${inPts(pts)}`;
+  if (cr > 0.5) return `−${usd(cr)} credit${inPts(cr)}`;
   return "None";
 }
 
