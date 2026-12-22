@@ -114,7 +114,10 @@ export function compareShared(all = []) {
     occupancy: (v => v ? (OCC[v] || String(v).replace(/^Purchase\s+/, "")) : null)(same(all.map(c => c.m.loanPurpose || (c.e.state && c.e.state.loanPurpose) || ""))),
     price: Math.max(...all.map(c => c.m.salesPrice || 0)) - Math.min(...all.map(c => c.m.salesPrice || 0)) < 1 ? all[0].m.salesPrice : null,
     rate: Math.max(...all.map(c => c.m.rate || 0)) - Math.min(...all.map(c => c.m.rate || 0)) < 0.0005 ? all[0].m.rate : null,
-    loanKind: same(all.map(c => `${c.m.loanType} · ${c.m.term}-yr fixed`)),
+    // Loan type and term are two facts (Chris 2026-12-22): Conv. against FHA
+    // on the same 30 years still says the term once, up top.
+    loanType: same(all.map(c => String(c.m.loanType || ""))),
+    term: same(all.map(c => (c.m.term ? `${c.m.term}-yr fixed` : ""))),
   };
 }
 
@@ -163,7 +166,8 @@ export function buildComparePdf({ all = [], picked = [], letterOf = () => "", bo
     shared.propType && ["Property type", shared.propType],
     shared.occupancy && ["Occupancy", shared.occupancy],
     shared.price != null && ["Purchase price", usd(shared.price)],
-    shared.loanKind && ["Loan", shared.loanKind],
+    shared.loanType && ["Loan type", shared.loanType],
+    shared.term && ["Term", shared.term],
     shared.rate != null && ["Rate", rateTxt(shared.rate)],
   ].filter(Boolean).map(([label, value]) => ({ label, value }));
   const BOARD = [
@@ -178,7 +182,7 @@ export function buildComparePdf({ all = [], picked = [], letterOf = () => "", bo
   const board = {
     keys: BOARD.map(([k]) => k),
     heads: BOARD.map(([, l]) => l),
-    rows: all.map(c => ({ letter: letterOf(c.e.name), name: short[c.e.name] || c.e.name, spec: shared.loanKind ? "" : `${c.m.loanType} · ${c.m.term}-yr`, cells: BOARD.map(([, , f]) => f(c)) })),
+    rows: all.map(c => ({ letter: letterOf(c.e.name), name: short[c.e.name] || c.e.name, spec: [!shared.loanType && c.m.loanType, !shared.term && c.m.term && `${c.m.term}-yr fixed`].filter(Boolean).join(" · "), cells: BOARD.map(([, , f]) => f(c)) })),
     best: BOARD.map(([, , , tol, get]) => tol == null ? -1 : bestIndex(all.map(get), tol)),
   };
 

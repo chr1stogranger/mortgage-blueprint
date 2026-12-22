@@ -38,6 +38,21 @@ describe("CompareDoc", () => {
     if (process.env.PDF_OUT) (await import("node:fs")).writeFileSync(process.env.PDF_OUT, buf);
   }, 120000);
 
+  // Conv. against FHA, 30 against 15 years: what differs leaves the header
+  // and rides under each option's name on the board.
+  it("says a loan type or term that differs per option, not up top", async () => {
+    const fha = opt("FHA - 3.5% - 4934 Stoneridge Court", 3.5); fha.metrics.loanType = "FHA";
+    const short = opt("Conv. - 20% - 15 yr - 4934 Stoneridge Court", 20); short.metrics.term = 15;
+    const data = [opt("Conv. - 5% - 4934 Stoneridge Court", 5, true), fha, short];
+    const doc = buildComparePdf({ ...compareColsFrom(data, { key: "down", dir: "desc" }), borrowerName: "Pat Borrower", link: LINK, lo: LO });
+    expect(doc.facts.map(f => f.label)).not.toContain("Loan type");
+    expect(doc.facts.map(f => f.label)).not.toContain("Term");
+    expect(doc.board.rows.map(r => r.spec).sort()).toEqual(["Conventional · 15-yr fixed", "Conventional · 30-yr fixed", "FHA · 30-yr fixed"]);
+    const buf = await renderToBuffer(<CompareDoc data={doc} />);
+    expect(pages(buf)).toBe(1);
+    if (process.env.PDF_OUT) (await import("node:fs")).writeFileSync(process.env.PDF_OUT.replace(".pdf", "-mixed.pdf"), buf);
+  }, 120000);
+
   // Chris 2026-12-22: a real file with a points row ran one line onto page two.
   it("stays on one page with every row and a long board", async () => {
     for (const n of [4, 8, 12]) {

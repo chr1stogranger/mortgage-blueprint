@@ -104,8 +104,10 @@ export function CompareDoc({ data: d }) {
   const room = 792 - 24 - 62 - (108 + (hasInfo ? (grid.length > 3 || d.link ? 66 : 38) : 0) + 34 + (d.lined ? 28 : 17) + 42 + d.sections.length * 27 + 8);
   const padFor = (board, row, band, saved) => (room + saved - nBoard * board - nSec * row - nBands * band) / (2 * nRows);
   // A long board (ten options and up) also gets smaller type and closer caps.
-  const compact = padFor(13.6, 11.6, 6, 0) < 1;
-  const pad = Math.max(0.4, Math.min(3, compact ? padFor(11.6, 10.4, 4, (d.sections.length + 1) * 3) : padFor(13.6, 11.6, 6, 0)));
+  // A board row with a line under its name (a loan type or term that differs) is two lines tall.
+  const two = d.board.rows.some(r => r.spec) ? 7.4 : 0;
+  const compact = padFor(13.6 + two, 11.6, 6, 0) < 1;
+  const pad = Math.max(0.4, Math.min(3, compact ? padFor(11.6 + two, 10.4, 4, (d.sections.length + 1) * 3) : padFor(13.6 + two, 11.6, 6, 0)));
   const rowPad = { paddingVertical: pad }, bandPad = { paddingVertical: Math.min(4, pad + 1) };
   const cz = compact ? { fontSize: 7.7 } : null, bz = compact ? { fontSize: 8.8 } : null;
   const lz = compact ? { width: 11, height: 11, fontSize: 6.8, paddingTop: 1.5 } : null;

@@ -127,7 +127,8 @@ describe("shortNames and the shared header", () => {
       { label: "Property type", value: "Single Family" },
       { label: "Occupancy", value: "Primary residence" },
       { label: "Purchase price", value: "$1,000,000" },
-      { label: "Loan", value: "Conventional · 30-yr fixed" },
+      { label: "Loan type", value: "Conventional" },
+      { label: "Term", value: "30-yr fixed" },
       { label: "Rate", value: "7%" },
     ]);
     expect(d.board.heads).toEqual(["Down payment", "Loan amount", "Payment", "Cash to close", "5-yr cost"]);
