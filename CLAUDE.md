@@ -1533,6 +1533,13 @@
   fee field goes in `liveState`, `loadState`, the autosave deps and the calc
   deps, or it is lost on reload.
 
+## Compare: the board on top, and one sort for the whole tab (Chris 2026-12-21)
+- "Too many words, it needs to immediately have a scannability", and the options have to be rearranged (most down to least, lowest payment first, lowest cash to close first). A purchase Compare opens on **the board** (`src/components/CompareBoard.jsx`): one row per option, every saved option (not only four), a column per figure (price, down, rate, payment, cash to close, 5-yr cost), each figure over a bar on its column's own scale, the best in green and the rest with how far off they are. A column that reads the same for every option is left out (it is in the Same for all strip). Under 780px of its own width (a phone, the Ops panel) it is one card per option.
+- **One sort, the whole tab** (`src/lib/compareSort.js`, pinned in its test): Sort chips and the column heads. The first tap goes the way people ask (most down first; lowest payment, cash, price, rate, cost first), a second tap flips it, Saved order puts it back. The board, the detail columns under it and the Full screen card all follow. The pick is the person's own on the device (`bp_compare_sort`; refinances have their own keys and `bp_compare_sort_refi`). The letter stays with the option, never with its place.
+- With more than four options the tick at the start of a row picks the (up to four) options the detail under the board breaks down. The pick-four pills are gone.
+- **Gone from the page on purpose:** the inline newsletter card (still Full screen), the "short version" paragraph (the green marks say it; the card keeps its one-line takeaway) and the always-open "Your numbers" panel, now "Line them up", folded until tapped or in use. Don't bring the paragraph back.
+- An option's name on the board is the way in (no Open button beside it); it wraps to two lines, never one cut short.
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;
