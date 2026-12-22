@@ -102,9 +102,9 @@ describe("shortNames and the shared header", () => {
     expect(Object.values(shortNames(list))).toEqual(["Conv. · 20% down", "Conv. · 20% down · with buydown"]);
   });
   it("shows points side by side, and leaves them out when switched off", () => {
-    const list = [at("A", 20, { points: 8000, loan: 800000 }), at("B", 5, { lenderCredit: 2500 }), at("C", 10)];
+    const list = [at("A", 20, { points: 8000, loan: 800000 }), at("B", 5, { lenderCredit: 16, loan: 800000 }), at("C", 10)];
     const row = d => d.sections.find(x => x.title === "Cash to close").rows.find(r => /^Points/.test(r.label));
-    expect(row(buildComparePdf(compareColsFrom(list))).cells).toEqual(["$8,000 · 1 pts", "−$2,500 credit", "None"]);
+    expect(row(buildComparePdf(compareColsFrom(list))).cells).toEqual(["$8,000 · 1 pts", "−$16 credit · 0.002 pts", "None"]);
     expect(row(buildComparePdf({ ...compareColsFrom(list), points: false }))).toBeUndefined();
   });
   it("keeps a copy mark without repeating the percent", () => {
