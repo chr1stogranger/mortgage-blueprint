@@ -6,7 +6,7 @@ import { compareRungs, scaffoldRateLadder } from "../lib/finance.js";
 import { buildLadderView, fmtRate as fmtPct3, ptsLabel, moLabel as mo } from "../lib/rateLadder.js";
 import { starKey } from "../lib/rateShortlist.js";
 import { useWidth } from "../lib/useWidth.js";
-import { CompEye, setCompHidden, useCompHidden } from "../components/CompHide.jsx";
+import { CompEye, CompHideButton, setCompHidden, useCompHidden } from "../components/CompHide.jsx";
 import LenderPricingPanel from "../components/LenderPricingPanel.jsx";
 import RateShortlist, { StarIcon } from "../components/RateShortlist.jsx";
 import TabCard from "../components/TabCard.jsx";
@@ -172,9 +172,18 @@ export default function RateLadderContent(props) {
   // with no word about comp on it.
   const [sheetTick, setSheetTick] = useState(0);
   const sheetBtn = hasPricing && pricingHidden && (
-    <Pill T={T} onClick={() => { setSheetTick((n) => n + 1); setCompHidden(false); }} title="Add or change the lender's rate sheet: a screenshot or the copied table">Rate sheet</Pill>
+    <Pill T={T} onClick={() => { if (rateLadder?.book && props.openPricingTab) { props.openPricingTab(); return; } setSheetTick((n) => n + 1); setCompHidden(false); }} title="Add or change the lender's rate sheet: a screenshot or the copied table">Rate sheet</Pill>
   );
-  const pricing = hasPricing && !pricingHidden ? (
+  // Pulled from the file's Pricing tab: the sheets and the comp live there.
+  const fromBook = hasPricing && !!rateLadder?.book && !!props.openPricingTab;
+  const pricing = fromBook && !pricingHidden ? (
+    <div className="bp-lp-line" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "9px 12px", borderRadius: 12, background: T.pillBg, border: `1px solid ${T.cardBorder}`, marginBottom: 10, fontFamily: FONT }}>
+      <span style={{ fontSize: 12.5, color: T.textSecondary, flex: "1 1 240px", minWidth: 0 }}>
+        <b style={{ color: T.text }}>Lender pricing</b> · pulled from this file's Pricing tab{rateLadder?.product ? ` · ${rateLadder.product}` : ""}
+      </span>
+      <span style={{ display: "inline-flex", gap: 8 }}><CompHideButton T={T} /><Pill T={T} onClick={props.openPricingTab}>Open Pricing</Pill></span>
+    </div>
+  ) : hasPricing && !pricingHidden ? (
     <LenderPricingPanel T={T} loan={calc?.loan || 0} term={term} sheetId={props.pricingSheetId} rateLadder={rateLadder} setRateLadder={setRateLadder} openTick={sheetTick}
       price={props.pricingNow ? props.pricingPrice || 0 : 0} limits={props.pricingLimits} />
   ) : null;

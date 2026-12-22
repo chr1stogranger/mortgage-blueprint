@@ -362,7 +362,7 @@ export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder,
   </div>);
 }
 
-function CompBox({ T, value, decimals, width, prefix, suffix, aria, onCommit }) {
+export function CompBox({ T, value, decimals, width, prefix, suffix, aria, onCommit }) {
   const [edit, setEdit] = useState(null);
   const shown = isFinite(+value) ? (+value).toFixed(decimals) : "";
   const commit = () => { if (edit === null) return; const n = parseFloat(String(edit).replace(/[$,]/g, "")); onCommit(isFinite(n) ? n : 0); setEdit(null); };

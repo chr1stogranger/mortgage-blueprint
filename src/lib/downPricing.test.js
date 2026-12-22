@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  progKey, bookForScenario, sameBookPull,
   pricingBand, loanClass, pricedAt, fitsPricing, sheetNow, altsForScenario, downOfSheet, followSheet,
   downColumns, anchorRates, compareDowns, clientText, misfitText,
 } from "./downPricing.js";
@@ -134,5 +135,58 @@ describe("side by side", () => {
     expect(t).toMatch(/The jump at 10% down is the loan size/);
     expect(t).toMatch(/locked Dec 15, good through Jan 8\.$/);
     expect(t).not.toMatch(/1\.9|comp/i);
+  });
+});
+
+describe("the file's pricing book", () => {
+  const f = { price: 1000000, loanType: "Conventional", term: 30, occ: "Primary", prop: "Single Family" };
+  const book = {
+    comp: { mode: "pts", pts: 1.9, paidBy: "borrower" }, keep: 0,
+    sheets: [
+      { id: "s20", sheetLoan: 800000, product: "ELITE", f: { ...f, cls: "Conforming" }, rows: [{ rate: 7.625, final: -3.175 }, { rate: 7.125, final: -1.902 }, { rate: 6.625, final: -0.425 }] },
+      { id: "s05", sheetLoan: 950000, product: "HB MI", f: { ...f, cls: "High Balance" }, rows: [{ rate: 7.625, final: -1.52 }, { rate: 7.125, final: -0.347 }, { rate: 6.625, final: 1.08 }] },
+      { id: "inv", sheetLoan: 750000, product: "INV", f: { ...f, occ: "Investment", cls: "Conforming" }, rows: [{ rate: 7.625, final: 0.5 }] },
+    ],
+  };
+  const prog = progKey(f);
+  const at = (loan, price = 1000000, p = prog) => ({ ...pricedAt({ loan, price, limits: { confLimit: 870000, highBalLimit: 1300000 } }), prog: p });
+
+  it("gives a scenario the sheet that fits, and the rest for the same kind of loan as the other down payments", () => {
+    const pull = bookForScenario(book, at(800000), null);
+    expect(pull.id).toBe("s20");
+    expect(pull.rungs.find((r) => r.rate === 7.125).pts).toBeCloseTo(-0.002, 3);
+    expect(pull.alts.map((a) => a.loan)).toEqual([950000]);
+    expect(pull.priced.prog).toBe(prog);
+    const five = bookForScenario(book, at(950000), { priced: pull.priced });
+    expect(five.id).toBe("s05");
+    expect(five.rungs.find((r) => r.rate === 7.125).pts).toBeCloseTo(1.553, 3);
+  });
+
+  it("carries to another price in the same band and loan class, and never across them", () => {
+    expect(bookForScenario(book, at(720000, 900000), null).id).toBe("s20");
+    const jumboish = bookForScenario(book, at(960000, 1200000), null); // 80%, but high balance
+    const L = { rungs: jumboish.rungs, priced: jumboish.priced, alts: jumboish.alts, book: true };
+    expect(sheetNow(L, at(960000, 1200000)).misfit).toBe(true);
+  });
+
+  it("never shows a sheet on another kind of loan", () => {
+    const inv = progKey({ ...f, occ: "Investment" });
+    expect(bookForScenario(book, at(750000, 1000000, inv), null).id).toBe("inv");
+    expect(bookForScenario(book, at(800000, 1000000, progKey({ ...f, term: 15 })), null)).toBe(null);
+    const pull = bookForScenario(book, at(800000), null);
+    const L = { rungs: pull.rungs, priced: pull.priced, alts: pull.alts, book: true };
+    const condo = at(800000, 1000000, progKey({ ...f, prop: "Condo" }));
+    expect(sheetNow(L, condo).misfit).toBe(true);
+    expect(misfitText(pull.priced, condo, { client: true, lo: "Chris" })).toMatch(/priced for Conventional · 30-year · Primary · Single Family.*Chris will send/);
+    expect(sheetNow({ rungs: pull.rungs, priced: { ...pull.priced, prog: undefined } }, condo).misfit).toBe(false); // an older ladder knows no kind
+  });
+
+  it("waits for the comp, and knows when a pull changes nothing", () => {
+    expect(bookForScenario({ ...book, comp: { mode: "pts", pts: 0 } }, at(800000), null)).toBe(null);
+    const pull = bookForScenario(book, at(800000), null);
+    const L = { ...pull, book: true };
+    expect(sameBookPull(L, bookForScenario(book, at(800000), L))).toBe(true);
+    expect(sameBookPull(L, bookForScenario({ ...book, comp: { mode: "pts", pts: 2 } }, at(800000), L))).toBe(false);
+    expect(sameBookPull({ ...L, book: false }, pull)).toBe(false);
   });
 });

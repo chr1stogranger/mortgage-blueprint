@@ -47,16 +47,26 @@ export function loanClass(loan, limits) {
 }
 
 /** What a sheet for this loan on this price was priced for. */
-export function pricedAt({ loan, price, limits }) {
+export function pricedAt({ loan, price, limits, prog = "" }) {
   if (!(loan > 0) || !(price > 0)) return null;
   const ltv = round2((loan / price) * 100);
-  return { loan: Math.round(loan), ltv, down: round2(100 - ltv), cls: loanClass(loan, limits) };
+  return { loan: Math.round(loan), ltv, down: round2(100 - ltv), cls: loanClass(loan, limits), ...(prog ? { prog } : {}) };
+}
+
+/** The kind of loan a sheet is priced for (Chris 2026-12-21: more than the
+ *  down payment decides a fit). A primary single-family 30-year conventional
+ *  sheet never shows on a condo, an investment property, a 15-year or FHA. */
+export const progKey = (f) => [f?.loanType, Number(f?.term) || "", f?.occ, f?.prop].map((v) => String(v ?? "").trim()).join("|");
+export function progWords(prog) {
+  const [loanType, term, occ, prop] = String(prog || "").split("|");
+  return [loanType, term ? `${term}-year` : "", String(occ || "").replace(/^Purchase\s+/, ""), prop].filter(Boolean).join(" · ");
 }
 
 /** Is a sheet priced there good here? */
 export function fitsPricing(priced, now) {
   if (!priced || !now || !(priced.ltv > 0) || !(now.ltv > 0)) return false;
-  return pricingBand(priced.ltv) === pricingBand(now.ltv) && (!priced.cls || !now.cls || priced.cls === now.cls);
+  return pricingBand(priced.ltv) === pricingBand(now.ltv) && (!priced.cls || !now.cls || priced.cls === now.cls)
+    && (!priced.prog || !now.prog || priced.prog === now.prog);
 }
 
 const cleanRungs = (list) => (Array.isArray(list) ? list : [])
@@ -64,7 +74,7 @@ const cleanRungs = (list) => (Array.isArray(list) ? list : [])
   .map((r) => ({ rate: Number(r.rate), pts: Number(r.pts) }));
 
 const cleanPriced = (p) => (p && Number(p.ltv) > 0 && Number(p.loan) > 0
-  ? { loan: Number(p.loan), ltv: Number(p.ltv), down: round2(100 - Number(p.ltv)), cls: String(p.cls || "") } : null);
+  ? { loan: Number(p.loan), ltv: Number(p.ltv), down: round2(100 - Number(p.ltv)), cls: String(p.cls || ""), ...(p.prog ? { prog: String(p.prog).slice(0, 120) } : {}) } : null);
 
 export function normalizeAlts(v) {
   return (Array.isArray(v) ? v : []).map((a) => {
@@ -98,6 +108,9 @@ export const downLabel = (d) => `${+Number(d).toFixed(2)}% down`;
 /** One line on why nothing is shown, for the client and for the loan officer. */
 export function misfitText(priced, now, { lo = "", client = false } = {}) {
   if (!priced || !now) return "";
+  if (priced.prog && now.prog && priced.prog !== now.prog) {
+    return `These rates were priced for ${progWords(priced.prog)}. This Blueprint is now ${progWords(now.prog)}, which the lender prices on its own sheet. ${client ? `${lo || "Your loan officer"} will send the rates for it.` : "Add the lender's sheet for it on the Pricing tab and your client's rate options come back."}`;
+  }
   const cls = priced.cls && now.cls && priced.cls !== now.cls;
   const why = cls ? `At ${downLabel(now.down)} the loan is ${now.cls === "Conforming" ? "a conforming" : now.cls === "High Balance" ? "a high balance" : "a jumbo"} loan, which is priced on its own sheet.`
     : `At ${downLabel(now.down)} the lender prices the loan differently.`;
@@ -245,4 +258,59 @@ export function clientText({ cmp, first = "", price = 0, lockLine = "", limits }
     "", ...lines, "", why,
     `Taxes and insurance are the same in every case.${lockLine ? ` ${lockLine}.` : ""}`,
   ].filter((l, i, a) => l !== "" || (a[i - 1] !== "" && i > 0)).join("\n").trim();
+}
+
+/* ── The file's pricing book (Chris 2026-12-21) ─────────────────
+   Every lender sheet priced for one client lives on the Pricing tab (loan
+   officers only, saved through Ops). A scenario pulls from it: the sheet that
+   fits is the matrix, the other sheets for the same kind of loan ride along as
+   `alts`, so the client's own changes still land on the right one. */
+
+/** What one of the book's sheets was priced for. */
+export function sheetPriced(s) {
+  const loan = Number(s?.sheetLoan) || 0, price = Number(s?.f?.price) || 0;
+  if (!(loan > 0) || !(price > 0)) return null;
+  const ltv = round2((loan / price) * 100);
+  return { loan: Math.round(loan), ltv, down: round2(100 - ltv), cls: String(s.f.cls || ""), prog: progKey(s.f) };
+}
+
+/** Each sheet as borrower prices (comp in). Skipped until the comp is settled. */
+export function bookLadders(book) {
+  return (Array.isArray(book?.sheets) ? book.sheets : []).map((s) => {
+    const p = sheetPriced(s);
+    if (!p || !compSettled(book.comp, p.loan)) return null;
+    const { rungs } = priceForBorrower(checkRows(s.rows, { loan: p.loan, termYears: Number(s.f.term) || 30 }), { comp: book.comp, loan: p.loan, keep: book.keep ?? 6, offRates: !!book.offRates });
+    return rungs.length ? { ...p, id: s.id, product: String(s.product || "").slice(0, 80), asOf: s.asOf || "", rungs } : null;
+  }).filter(Boolean);
+}
+
+const nearest = (list, now) => [...list].sort((a, b) => Math.abs(a.ltv - now.ltv) - Math.abs(b.ltv - now.ltv))[0];
+const sameSheet = (a, b) => !!a && !!b && a.loan === b.loan && (a.prog || "") === (b.prog || "");
+
+/**
+ * What the scenario's rate ladder takes from the book at `now` ({ ltv, cls,
+ * prog }). The matrix is the sheet that fits; with none fitting it stays on
+ * the sheet it had (else the one with the most down), and `sheetNow` holds it
+ * back from the client. Null when the book has no sheet for this kind of loan.
+ */
+export function bookForScenario(book, now, current) {
+  if (!now) return null;
+  const all = bookLadders(book).filter((l) => l.prog === now.prog);
+  if (!all.length) return null;
+  const fits = all.filter((l) => fitsPricing(l, now));
+  const main = (fits.length ? nearest(fits, now) : null) || all.find((l) => sameSheet(l, current?.priced)) || [...all].sort((a, b) => b.down - a.down)[0];
+  const pick = ({ loan, ltv, down, cls, prog }) => ({ loan, ltv, down, cls, prog });
+  return {
+    rungs: main.rungs, priced: pick(main), product: main.product, asOf: main.asOf, id: main.id,
+    alts: all.filter((l) => l !== main).sort((a, b) => b.down - a.down).slice(0, 8).map((l) => ({ ...pick(l), product: l.product, rungs: l.rungs })),
+  };
+}
+
+const rungsKey = (list) => (list || []).map((r) => `${+r.rate}:${+r.pts}`).join(",");
+/** Does the ladder already hold exactly this pull? */
+export function sameBookPull(L, next) {
+  if (!L || !next) return false;
+  const a = (x) => [x.loan, x.ltv, x.cls, x.prog || "", x.product || "", rungsKey(x.rungs)].join("|");
+  return !!L.book && sameSheet(L.priced, next.priced) && (L.priced?.cls || "") === next.priced.cls && rungsKey(L.rungs) === rungsKey(next.rungs)
+    && (L.product || "") === next.product && normalizeAlts(L.alts).map(a).join(";") === next.alts.map(a).join(";");
 }

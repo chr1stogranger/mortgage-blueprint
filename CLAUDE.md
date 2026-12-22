@@ -571,6 +571,16 @@
 - A rate lock holds the main sheet only; the other down payments' sheets ride on `rateLadder.alts`. The lock keeps its own `priced`.
 - Not built: the client seeing the comparison, a pull from Arive (its API has no pricing), "same cost, different rate" beyond the Closest to no points row.
 
+## Pricing tab: the file's pricing book (Chris 2026-12-21)
+- "A pricing tab that's only available to the loan officers where we plug in the matrix ... as the down payments change and the scenarios change, it pulls in the pricing." A sidebar tab (`src/components/PricingTab.jsx`, key `pricing`, in `LO_ONLY_TABS`, shown with Changes: `canSeeChanges`) holding every lender sheet priced for one client, with one comp for the file. Never for a borrower, and a follower is never pulled onto it.
+- **Stored through Ops, keyed by the client**: `usePricingBook(borrowerId)` (`lib/useLenderSheet.js`) reads and saves `_route=lender-sheet&borrower_id=` (loan-pipeline `cleanPricingBook`, the same loan-officer-only guard as a scenario's sheet). Each sheet keeps what it was priced for: `sheetLoan` and `f` { price, loanType, term, occ, prop, cls }. The kind of loan is the open scenario's when the sheet is added.
+- **A scenario pulls** (`bookForScenario` in `lib/downPricing.js`, applied by one effect in `MortgageBlueprint.jsx`): the sheet that fits is the matrix (`rateLadder.rungs` / `priced`), the file's other sheets for the same kind of loan ride as `rateLadder.alts`, and `rateLadder.book` marks the ladder as pulled. Only borrower prices are written. The pull runs on a loan officer's device, so a scenario no loan officer has opened since a sheet was added has not pulled it yet.
+- **Fit is now three things**: LTV pricing band, loan class, and the kind of loan (`priced.prog` = `progKey` of loan type, term, occupancy, property type). `pricingNow` carries `prog`; a ladder from before has none and is not held back on it. A condo, an investment property, a 15-year or FHA never shows a primary single-family 30-year conventional sheet.
+- **Never over a scenario's own rates**: a ladder typed by hand or put in from the scenario's own sheet (no `book`, not estimated) is left alone until the loan officer taps "Pull from this tab". "Bring into Pricing" moves a scenario's own sheets (main and other down payments) into the book.
+- In Rate & Points a pulled ladder shows one line, "Lender pricing · pulled from this file's Pricing tab", in place of the lender pricing panel. The Hide switch (`CompHide`) blanks the whole tab.
+- A rate lock keeps its own copy, as before. Sheets from different days in one group get an orange line.
+- Not built: mortgage insurance read off the screenshot, editing a sheet's kind of loan after it is added, pushing a new sheet into scenarios that are not open.
+
 ## Non-QM loan type: today's rate plus 0.75% (Chris 2026-12-09)
 - A loan type after USDA, for the non-QM loan that still qualifies on income
   (bank statement and the like). DSCR and Asset Qualifier keep their own

@@ -20,7 +20,8 @@ import { SIDEBAR_W, clampSidebarW } from "./lib/layout.js";
 import { backgroundById, readBgChoice, BG_CHOICE_KEY } from "./lib/backgrounds.js";
 import { buildLadderView, ladderPdfData } from "./lib/rateLadder.js";
 import { normalizeRateLock, shortKey, makeRateLock, rungFields, lockStatus, lockedLadder, lockOptions, sameRate, lockText } from "./lib/rateLock.js";
-import { pricedAt, sheetNow, followSheet, misfitText } from "./lib/downPricing.js";
+import { progKey, bookForScenario, sameBookPull, pricedAt, sheetNow, followSheet, misfitText } from "./lib/downPricing.js";
+import { usePricingBook } from "./lib/useLenderSheet.js";
 import { computeRentVsBuy } from "./lib/rentVsBuy.js";
 import { STATE_PROPERTY_TAX_RATES, getAutoTaxRate } from "./data/propertyTax.js";
 import { fixedAssessmentEstimate, CA_FIXED_ASSESSMENT_DEFAULT } from "./data/caFixedAssessments.js";
@@ -118,6 +119,7 @@ const BottomSheet = lazyWithRetry(() => import("./BottomSheet"));
 const VersionHistorySheet = lazyWithRetry(() => import("./components/VersionHistorySheet.jsx"));
 const LoPipelinePanel = lazyWithRetry(() => import("./components/LoPipelinePanel"));
 const ChangesTab = lazyWithRetry(() => import("./components/ChangesTab"));
+const PricingTab = lazyWithRetry(() => import("./components/PricingTab"));
 const IncomeSheet = lazyWithRetry(() => import("./IncomeSheet"));
 const DebtsSheet = lazyWithRetry(() => import("./DebtsSheet"));
 const AssetsSheet = lazyWithRetry(() => import("./AssetsSheet"));
@@ -1239,17 +1241,17 @@ function WorkspaceHost({ T, isDesktop, sidebarW, incomes, debts, otherIncome, re
 // for MobileTabBar on every keystroke) ═══
 // Core destinations that stay PINNED above the section index. These are real
 // tab switches (not in-page scrolls), in the order Christo specified.
-const CORE_TAB_KEYS = ["overview", "flipdeal", "aio", "timeline", "myhome", "refi", "refi3", "compare", "workspace", "learn", "team", "notes", "pipeline", "summary", "changes", "settings"];
+const CORE_TAB_KEYS = ["overview", "flipdeal", "aio", "timeline", "myhome", "refi", "refi3", "compare", "workspace", "learn", "team", "notes", "pipeline", "summary", "changes", "pricing", "settings"];
 // ═══ MOBILE BOTTOM TAB BAR (2026-09-06) ═══
 // Five fixed slots, identical for every user and flow (no reflow, no dead
 // buttons). Everything else in TABS lives behind "More". Shared with the
 // desktop drawer's icon map so the More sheet and sidebar agree.
-const NAV_ICONS = { overview: "home", flipdeal: "clipboard", aio: "landmark", timeline: "activity", myhome: "key", setup: "clipboard", calc: "calculator", costs: "dollar", income: "banknote", debts: "credit-card", assets: "landmark", qualify: "check", tax: "bar-chart", amort: "trending-up", invest: "grid", rentvbuy: "scale", learn: "graduation-cap", workspace: "grid", compare: "bar-chart", team: "users", notes: "edit", pipeline: "activity", summary: "share", changes: "clock", settings: "settings", reo: "home", sell: "dollar", refi: "refresh-cw", refi3: "target", prop19: "landmark" };
+const NAV_ICONS = { overview: "home", flipdeal: "clipboard", aio: "landmark", timeline: "activity", myhome: "key", setup: "clipboard", calc: "calculator", costs: "dollar", income: "banknote", debts: "credit-card", assets: "landmark", qualify: "check", tax: "bar-chart", amort: "trending-up", invest: "grid", rentvbuy: "scale", learn: "graduation-cap", workspace: "grid", compare: "bar-chart", team: "users", notes: "edit", pipeline: "activity", summary: "share", changes: "clock", pricing: "file-text", settings: "settings", reo: "home", sell: "dollar", refi: "refresh-cw", refi3: "target", prop19: "landmark" };
 // PricePoint takes the raised middle slot (Christo 2026-10-01); Learn moves
 // into the More sheet (moreSheetTabs picks up anything not on the bar).
 const BAR_TAB_KEYS = ["overview", "compare", "summary"];
 // Tabs a borrower must never be pulled onto by following the loan officer.
-const LO_ONLY_TABS = new Set(["pipeline", "changes"]);
+const LO_ONLY_TABS = new Set(["pipeline", "changes", "pricing"]);
 const MOBILE_BAR_ITEMS = [
  { id: "overview",   label: "Overview",   icon: "home" },
  { id: "compare",    label: "Compare",    icon: "bar-chart" },
@@ -1794,7 +1796,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // The borrower change log (Changes tab): a signed-in loan officer or their
  // team on a client file. Never in borrower mode or "Preview as client".
  const canSeeChanges = isCloud && !isBorrower && !!activeBorrower?.id;
- useEffect(() => { if (tab === "changes" && !canSeeChanges) setTab("overview"); }, [tab, canSeeChanges]);
+ useEffect(() => { if ((tab === "changes" || tab === "pricing") && !canSeeChanges) setTab("overview"); }, [tab, canSeeChanges]);
  // Tab switches get a history entry (state only, URL unchanged) so browser
  // Back returns to the previous tab instead of leaving the app (QA
  // 2026-10-27). Native keeps its own Android back handling below.
@@ -9557,7 +9559,30 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // sheet that fits today's loan, another down payment's own sheet, or nothing.
  const pricingLimits = useMemo(() => ({ confLimit: calc.confLimit, highBalLimit: calc.highBalLimit }), [calc.confLimit, calc.highBalLimit]);
  const pricingOk = !isRefi && salesPrice > 0 && !calc.heloc?.split && calc.qualMethod !== "flip";
- const pricingNow = useMemo(() => (pricingOk ? pricedAt({ loan: calc.baseLoan || calc.loan, price: salesPrice, limits: pricingLimits }) : null), [pricingOk, calc.baseLoan, calc.loan, salesPrice, pricingLimits]);
+ const pricingKind = useMemo(() => ({ loanType, term, occ: loanPurpose, prop: propType }), [loanType, term, loanPurpose, propType]);
+ const pricingNow = useMemo(() => (pricingOk ? pricedAt({ loan: calc.baseLoan || calc.loan, price: salesPrice, limits: pricingLimits, prog: progKey(pricingKind) }) : null), [pricingOk, calc.baseLoan, calc.loan, salesPrice, pricingLimits, pricingKind]);
+ // The file's pricing book (Pricing tab, loan officers only): every lender
+ // sheet priced for this client. The open scenario pulls the one that fits,
+ // unless its rates were typed in or came from its own sheet (`book` is what
+ // marks a ladder as pulled). Only the borrower's prices are written here.
+ const pricingBook = usePricingBook(canSeeChanges ? activeBorrower.id : null);
+ const bookDoc = pricingBook.sheet && Array.isArray(pricingBook.sheet.sheets) ? pricingBook.sheet : null;
+ useEffect(() => {
+  if (!bookDoc || !pricingNow || !canSeeChanges || scenarioReadOnly || ppBaseRef.current) return;
+  const L = rateLadder || {};
+  if (!(L.book || !(L.rungs || []).length || L.estimated)) return;
+  const next = bookForScenario(bookDoc, pricingNow, L);
+  if (!next) {
+   // Its sheets were taken off the tab: nothing is left to show.
+   const gone = L.book && (L.rungs || []).length && L.priced?.prog === pricingNow.prog && !bookDoc.sheets.some((x) => progKey(x.f) === pricingNow.prog);
+   if (gone) setRateLadder({ ...L, rungs: [], alts: [], priced: null, product: "" });
+   return;
+  }
+  if (sameBookPull(L, next)) return;
+  const moved = !(L.priced && L.priced.loan === next.priced.loan && L.priced.prog === next.priced.prog);
+  setRateLadder({ ...L, rungs: next.rungs, priced: next.priced, product: next.product, asOf: next.asOf || L.asOf || "", alts: next.alts, book: true, estimated: false, baseAuto: true, baseIdx: 0, ...(moved ? { stars: {} } : {}) });
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [bookDoc, pricingNow, activeScenarioId, rateLadder?.book, rateLadder?.estimated, (rateLadder?.rungs || []).length, scenarioReadOnly, canSeeChanges]);
  const effSheet = useMemo(() => sheetNow(shownLadder, pricingNow), [rateLadder, rateLock, lockNotes.lockDate, pricingNow]); // eslint-disable-line react-hooks/exhaustive-deps
  const effLock = rateLock && effSheet.source === "alt" ? { ...rateLock, sheet: effSheet.ladder.rungs } : rateLock;
  const pricingMisfit = effSheet.misfit ? misfitText(effSheet.priced, pricingNow, { client: isBorrower, lo: (loanOfficer || "").trim().split(/\s+/)[0] }) : "";
@@ -11036,6 +11061,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // never followed into (LO_ONLY_TABS), and Ops refuses anyone off the
   // team roster.
   ...(canSeeChanges ? [["changes","Changes"]] : []),
+  // Pricing: every lender sheet priced for this client, pulled by each
+  // scenario (Chris 2026-12-21). Loan officers only, like Changes.
+  ...(canSeeChanges ? [["pricing","Pricing"]] : []),
   // Settings is now visible to borrowers too (2026-05-12, per Christo: "i want
   // them all to have the same view"). Multi-client BorrowerPicker remains
   // broker-only via the gate inside UnifiedHeader.jsx line 337.
@@ -13242,6 +13270,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* ═══ DEAL TEAM ═══ */}
 {tab === "myhome" && homeReportLink && <MyHomeTab T={T} url={homeReportLink} />}
 {tab === "notes" && showNotesTab && <Suspense fallback={null}><NotesTab T={T} isDesktop={isDesktop} isBorrower={isBorrower} clientName={activeBorrower?.name || ""} scenarioId={activeScenarioId} notesApi={notesApi} vars={noteVars} /></Suspense>}
+{tab === "pricing" && canSeeChanges && (
+ <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: T.textTertiary, fontFamily: FONT, fontSize: 13 }}>Loading pricing...</div>}>
+  <PricingTab T={T} Note={Note} clientName={activeBorrower?.name || ""} book={pricingBook} rateLadder={rateLadder} setRateLadder={scenarioReadOnly ? null : setRateLadder}
+   scenario={{ id: activeScenarioId, name: scenarioName, loan: calc.baseLoan || calc.loan, limits: pricingLimits, now: pricingNow, f: pricingOk ? { price: salesPrice, ...pricingKind } : null }} />
+ </Suspense>
+)}
 {tab === "changes" && canSeeChanges && (
  <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: T.textTertiary, fontFamily: FONT, fontSize: 13 }}>Loading changes...</div>}>
   <ChangesTab T={T} isDesktop={isDesktop} borrowerId={activeBorrower.id} clientName={activeBorrower?.name || ""} Sec={Sec} Note={Note} />
@@ -13810,7 +13844,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    showInvestor, setShowInvestor, showRentVsBuy, setShowRentVsBuy,
    showProp19, setShowProp19: pickProp19,
    showRateLadder, setShowRateLadder, rateLockApi, rateLockText,
-   pricingNow, pricingPrice: salesPrice, pricingLimits, downCompare,
+   pricingNow, pricingPrice: salesPrice, pricingLimits, downCompare, openPricingTab: canSeeChanges ? () => setTab("pricing") : null,
    // A client's shortlist is the sheet that was locked; their hold slider must
    // never write those rates over the loan officer's working sheet.
    rateLadder: isBorrower ? shownLadder : rateLadder,
