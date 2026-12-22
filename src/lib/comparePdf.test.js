@@ -82,11 +82,35 @@ describe("buildComparePdf", () => {
     expect(compareEmailFigures(same)).toEqual([]);
   });
   it("gives the email its three headline figures", () => {
-    expect(compareEmailFigures({ all })).toEqual([
+    expect([...compareEmailFigures({ all })]).toEqual([
       { label: "Lowest payment", value: "$6,800/mo", sub: "Conv. · 20% down · More down" },
       { label: "Least cash to close", value: "$70,000", sub: "Conv. · 5% down · Less down" },
       { label: "Lowest 5-year cost", value: "$290,000", sub: "Conv. · 20% down · More down" },
     ]);
+  });
+});
+
+describe("the email's board", () => {
+  const list = [opt("Conv. - 20%", {}, true), opt("Conv. - 5%", { downPct: 5, downAmt: 50000, loan: 950000, monthlyPayment: 8020, mi: 300, cashToClose: 70000, costSeries: [15000, 1, 2, 3, 4, 360000] })];
+  const figs = compareEmailFigures({ all: compareColsFrom(list).all, letterOf: n => (n.includes("20") ? "A" : "B") });
+  it("has a row per option, a bar per figure and the lowest marked", () => {
+    expect(figs.board.heads).toEqual(["Down", "Payment", "Cash to close", "5-yr cost"]);
+    expect(figs.board.rows.map(r => [r.letter, r.name])).toEqual([["A", "Conv. · 20% down"], ["B", "Conv. · 5% down"]]);
+    const [a, b] = figs.board.rows.map(r => r.cells);
+    expect(a.map(c => c.note)).toEqual(["20%", "Lowest", "+$150,000", "Lowest"]);
+    expect(b.map(c => c.note)).toEqual(["5%", "+$1,220", "Lowest", "+$70,000"]);
+    expect(a[0].fill).toBe(100);
+    expect(b[0].fill).toBe(25);
+    expect(a[1]).toMatchObject({ text: "$6,800", unit: "/mo", best: true });
+  });
+  it("draws as a table with no image, and the boxes are gone", async () => {
+    const { buildRefiEmailHtml, buildRefiEmailText } = await import("./refiEmail.js");
+    const html = buildRefiEmailHtml({ message: "Hi Pat,\n\nHere they are.\n\nCall me.", figures: figs, attachmentName: "LoanOptions.pdf" });
+    expect(html).toContain("Conv. · 5% down");
+    expect(html).toContain("+$1,220");
+    expect(html).not.toMatch(/<img|<style|@media/i);
+    expect(html).not.toContain("Lowest payment");
+    expect(buildRefiEmailText({ message: "Hi", figures: figs })).toContain("Lowest payment: $6,800/mo");
   });
 });
 

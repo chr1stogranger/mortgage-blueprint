@@ -163,8 +163,49 @@ export function splitOpening(message) {
   return [lines.join("\n"), ""];
 }
 
+// The comparison's at-a-glance board (Chris 2026-12-22), in place of the
+// boxes: one block per option, its name on a line of its own and then its
+// figures across, each over a bar on its column's scale, the lowest in green.
+// Tables and bgcolor only, no image (mail apps hide images) and no media
+// query (Gmail drops them): the name-over-figures block is what lets the same
+// markup fit a phone, where a name column would squeeze the figures.
+const BAR = "#8FA8F2", TRACK = "#E1E6EE";
+function boardHtml(board) {
+  const n = board.heads.length, w = `${Math.floor(100 / n)}%`;
+  // A phone gives each figure about 65px: seven-figure dollars get smaller type.
+  const longest = Math.max(...board.rows.flatMap((r) => r.cells.map((c) => String(c.text).length)));
+  const fz = longest >= 10 ? 12 : 13.5;
+  const head = `<tr>${board.heads.map((h) => `<td width="${w}" valign="bottom" style="padding:0 6px 7px;font-family:${LABEL};font-size:9px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#6B7280;line-height:1.3;">${esc(h)}</td>`).join("")}</tr>`;
+  const bar = (c) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:5px;"><tr>
+<td width="${c.fill}%" height="4" bgcolor="${c.best ? GREEN : BAR}" style="background:${c.best ? GREEN : BAR};height:4px;line-height:4px;font-size:4px;border-radius:2px;">&nbsp;</td>${c.fill < 100 ? `
+<td height="4" bgcolor="${TRACK}" style="background:${TRACK};height:4px;line-height:4px;font-size:4px;">&nbsp;</td>` : ""}
+</tr></table>`;
+  const rows = board.rows.map((r) => `<tr><td colspan="${n}" style="padding:11px 6px 5px;border-top:1px solid ${TRACK};">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td width="20" height="20" align="center" bgcolor="#E3EAFB" style="background:#E3EAFB;border-radius:6px;font-family:${SANS};font-size:11px;font-weight:700;color:#2B4FCE;line-height:20px;">${esc(r.letter)}</td>
+<td style="padding-left:8px;font-family:${SANS};font-size:14px;font-weight:700;color:${INK};line-height:1.3;">${esc(r.name)}</td>
+</tr></table>
+</td></tr>
+<tr>${r.cells.map((c) => `<td width="${w}" valign="top" style="padding:0 4px 11px 6px;">
+<div style="font-family:${SANS};font-size:${fz}px;font-weight:700;letter-spacing:-0.02em;line-height:1.3;color:${c.best ? GREEN : INK};white-space:nowrap;">${esc(c.text)}${c.unit ? `<span style="font-size:10px;font-weight:500;color:#6B7280;">${esc(c.unit)}</span>` : ""}</div>
+${bar(c)}
+<div style="font-family:${SANS};font-size:10.5px;line-height:1.4;color:${c.best ? GREEN : "#6B7280"};${c.best ? "font-weight:600;" : ""}padding-top:3px;white-space:nowrap;">${c.note ? esc(c.note) : "&nbsp;"}</div>
+</td>`).join("")}</tr>`).join("\n");
+  return `<tr><td style="padding:18px 20px 4px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F6F8FB" style="background:#F6F8FB;border:1px solid ${TRACK};border-radius:12px;border-collapse:separate;">
+<tr><td style="padding:12px 8px 2px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;">
+${head}
+${rows}
+</table>
+</td></tr>
+</table>
+</td></tr>`;
+}
+
 function figuresHtml(figures) {
   if (!figures.length) return "";
+  if (figures.board && figures.board.rows && figures.board.rows.length) return boardHtml(figures.board);
   const cell = (f, i, n) => {
     if (!f) return '<td width="50%" style="padding:0;">&nbsp;</td>';
     const left = i % 2 === 0;
