@@ -68,6 +68,7 @@ export default function RefiSendComposer({
   signature = "",           // Ops signature (HTML) or a plain-text one
   borrowerId, authEmail, realtorPartner,
   footer,                   // optional node under the quiet links
+  recap = "",               // Compare's down payment recap, offered as a chip ("" = none)
   blueprintLink = "",       // the client's live Blueprint: a line and a button under the figures ("" = none)
   buildPdfProps,            // (includeFees) => the PDF document's props
   scenarioChoices = [],     // [{ key, name, current }] the file's refinance scenarios, sidebar order
@@ -92,6 +93,9 @@ export default function RefiSendComposer({
   const [message, setMessage] = useState(seed.message);
   const messageRef = useRef(null);
   const [showFigures, setShowFigures] = useState(true);
+  // The down payment recap from Compare (Chris 2026-12-22): only when added.
+  const [showRecap, setShowRecap] = useState(false);
+  const shownRecap = showRecap ? recap : "";
   const [usingSaved, setUsingSaved] = useState(seed.saved);
   const [savedNote, setSavedNote] = useState("");
   const [cc, setCc] = useState([]);
@@ -122,10 +126,10 @@ export default function RefiSendComposer({
   const shownFigures = showFigures ? figures : [];
   const subjectLine = subject.trim() || copy.subject({ firstName });
 
-  const emailArgs = { message, figures: shownFigures, attachmentName: fileNames, includeFees, overline: copy.overline, attachmentNote: copy.note || "", signature, loInfo, blueprintLink };
+  const emailArgs = { message, figures: shownFigures, attachmentName: fileNames, includeFees, overline: copy.overline, attachmentNote: copy.note || "", signature, loInfo, blueprintLink, recap: shownRecap };
   const previewHtml = useMemo(
     () => buildRefiEmailHtml(emailArgs),
-    [message, shownFigures, fileNames.join("|"), includeFees, docKind, signature, loInfo, blueprintLink], // eslint-disable-line react-hooks/exhaustive-deps
+    [message, shownFigures, fileNames.join("|"), includeFees, docKind, signature, loInfo, blueprintLink, shownRecap], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // A test goes to the sender alone (Chris 2026-12-22: "send test email to
@@ -186,7 +190,7 @@ export default function RefiSendComposer({
   const handleMailApp = () => {
     const ccParam = cc.length ? `&cc=${cc.map(encodeURIComponent).join(",")}` : "";
     const bccParam = loInfo.loEmail ? `&bcc=${encodeURIComponent(loInfo.loEmail)}` : "";
-    const body = buildRefiEmailText({ message, figures: shownFigures, loInfo, blueprintLink });
+    const body = buildRefiEmailText({ message, figures: shownFigures, loInfo, blueprintLink, recap: shownRecap });
     window.open(`mailto:${recipients.map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(subjectLine)}&body=${encodeURIComponent(body)}${ccParam}${bccParam}`, "_self");
   };
 
@@ -310,6 +314,11 @@ export default function RefiSendComposer({
               {figures.length > 0 && (
                 <button type="button" aria-pressed={showFigures} onClick={() => setShowFigures((v) => !v)} title={showFigures ? "Leave the figures panel out of the email" : "Put the headline figures in the email"} style={chip(showFigures)}>
                   <Icon name={showFigures ? "check" : "plus"} size={12} />Headline figures
+                </button>
+              )}
+              {!!recap && (
+                <button type="button" aria-pressed={showRecap} onClick={() => setShowRecap((v) => !v)} title={showRecap ? "Leave the down payment recap out of the email" : "Add the recap from What if they put less down? to the email"} style={chip(showRecap)}>
+                  <Icon name={showRecap ? "check" : "plus"} size={12} />Down payment recap
                 </button>
               )}
               {isRefiDoc && (

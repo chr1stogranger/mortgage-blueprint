@@ -20,7 +20,7 @@ import { SIDEBAR_W, clampSidebarW } from "./lib/layout.js";
 import { backgroundById, readBgChoice, BG_CHOICE_KEY } from "./lib/backgrounds.js";
 import { buildLadderView, ladderPdfData } from "./lib/rateLadder.js";
 import { normalizeRateLock, shortKey, makeRateLock, rungFields, lockStatus, lockedLadder, lockOptions, sameRate, lockText } from "./lib/rateLock.js";
-import { progKey, bookForScenario, sameBookPull, pricedAt, sheetNow, followSheet, misfitText } from "./lib/downPricing.js";
+import { progKey, downColumns, bookForScenario, sameBookPull, pricedAt, sheetNow, followSheet, misfitText } from "./lib/downPricing.js";
 import { usePricingBook } from "./lib/useLenderSheet.js";
 import { computeRentVsBuy } from "./lib/rentVsBuy.js";
 import { STATE_PROPERTY_TAX_RATES, getAutoTaxRate } from "./data/propertyTax.js";
@@ -13872,7 +13872,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    showInvestor, setShowInvestor, showRentVsBuy, setShowRentVsBuy,
    showProp19, setShowProp19: pickProp19,
    showRateLadder, setShowRateLadder, rateLockApi, rateLockText,
-   pricingNow, pricingPrice: salesPrice, pricingLimits, downCompare, openPricingTab: canSeeChanges ? () => setTab("pricing") : null,
+   pricingNow, pricingPrice: salesPrice, pricingLimits, downCompare, openCompare: () => setTab("compare"), openPricingTab: canSeeChanges ? () => setTab("pricing") : null,
    // A client's shortlist is the sheet that was locked; their hold slider must
    // never write those rates over the loan officer's working sheet.
    rateLadder: isBorrower ? shownLadder : rateLadder,
@@ -14554,6 +14554,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  <CompareContent T={T} isDesktop={isDesktop} fmt={fmt} pct={pct} privacy={privacyMode}
   compareData={compareData} compareLoading={compareLoading} scenarioName={scenarioName}
   switchScenario={openScenario} isRefi={isRefi} send={compareSend}
+  downCard={downCompare ? { ...downCompare, cols: downColumns(rateLadder), rate: +rate || 0, term: term || 30, lockLine: rateLockText || "", limits: pricingLimits } : null}
   afterSale={calc.afterSale} salesPrice={salesPrice} purchaseRate={rate} openSellerNet={() => setTab("sell")}
   // "Line them up by" re-quotes an option at another price / down payment.
   // Auto insurance follows price the way the live engine's does; a typed

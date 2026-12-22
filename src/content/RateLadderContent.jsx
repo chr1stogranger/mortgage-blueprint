@@ -13,7 +13,6 @@ import TabCard from "../components/TabCard.jsx";
 import { LockIcon, RateLockForm } from "../components/LockedRateCard.jsx";
 import { sheetMoved, rungFields } from "../lib/rateLock.js";
 import { sheetNow, downColumns, misfitText, downLabel } from "../lib/downPricing.js";
-import DownCompare from "../components/DownCompare.jsx";
 
 /* ═══════════════════════════════════════════════════════════════
    RATE & POINTS BREAKEVEN — Overview section (Option A, table-first;
@@ -438,7 +437,12 @@ export default function RateLadderContent(props) {
       {effView && guard(`At ${downLabel(nowAt.down)} your client sees the ${downLabel(eff.priced.down)} sheet`,
         `It is the sheet priced on a $${Math.round(eff.priced.loan).toLocaleString("en-US")} loan${eff.priced.cls ? ` (${eff.priced.cls})` : ""}. The matrix below is still the ${downLabel(rateLadder.priced.down)} sheet.`, T.blue)}
       {shortlist}
-      {downCols.length > 1 && <DownCompare T={T} cols={downCols} rate={+rate || 0} term={term || 30} {...dc} lockLine={props.rateLockText || ""} limits={props.pricingLimits} />}
+      {/* "What if they put less down?" lives at the foot of Compare (Chris 2026-12-22). */}
+      {downCols.length > 1 && props.openCompare && (
+        <div style={{ fontSize: 12.5, color: T.textSecondary, fontFamily: FONT, margin: "0 2px 12px" }}>
+          {downCols.length} down payments are priced on this file. <button type="button" onClick={props.openCompare} style={{ background: "none", border: "none", padding: 0, color: T.blue, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}>What if they put less down? is on Compare</button>
+        </div>
+      )}
 
       {/* ═══ The breakeven matrix ═══ */}
       <TabCard T={T} title="Breakeven matrix" figure={money(loan)} sub="loan" style={{ background: T.card, boxShadow: T.cardShadow, borderRadius: 18, marginBottom: 12 }}>
