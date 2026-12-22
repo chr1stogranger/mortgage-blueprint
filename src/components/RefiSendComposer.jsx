@@ -33,7 +33,7 @@ import { MAX_B64_CHARS, blobToBase64, renderWorksheetBlob, worksheetFileName } f
 import {
   buildRefiEmailHtml, buildRefiEmailText, clearRefiTemplate, defaultRefiMessage, defaultRefiSubject,
   fillRefiTemplate, loadRefiTemplate, saveRefiTemplate,
-  defaultPurchaseMessage, defaultPurchaseSubject,
+  defaultPurchaseMessage, defaultPurchaseSubject, defaultCompareMessage, defaultCompareSubject,
 } from "../lib/refiEmail.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -41,7 +41,8 @@ const TWO_COL_MIN = 720;
 
 // What changes between the two documents it can send. "refi" is the Refi
 // Summary (Review & send and the Share tab); "fees" is a purchase's fees
-// worksheet (Share tab).
+// worksheet (Share tab); "compare" is the options side by side (the foot of
+// Compare and the Share tab).
 const COPY = {
   refi: {
     subject: defaultRefiSubject, message: defaultRefiMessage, overline: "Refinance savings summary",
@@ -50,6 +51,10 @@ const COPY = {
   fees: {
     subject: defaultPurchaseSubject, message: defaultPurchaseMessage, overline: "Purchase fees worksheet",
     title: "Send the worksheet", note: "Your payment, closing costs and cash to close on one page.", tile: () => "Fees worksheet",
+  },
+  compare: {
+    subject: defaultCompareSubject, message: defaultCompareMessage, overline: "Your loan options, side by side",
+    title: "Send the comparison", note: "Every option on one page, with the lowest payment, cash to close and 5-year cost marked.", tile: () => "Options side by side",
   },
 };
 
@@ -224,7 +229,7 @@ export default function RefiSendComposer({
   const dot = <span aria-hidden="true" style={{ color: T.textTertiary }}>·</span>;
 
   return (
-    <div ref={wrapRef} id="refi-send" style={{ background: T.card, color: T.text, border: `1px solid ${T.cardBorder}`, borderRadius: 18, boxShadow: T.cardShadow, overflow: "hidden", marginTop: 12, marginBottom: 12, scrollMarginTop: 120 }}>
+    <div ref={wrapRef} id={docKind === "compare" ? "compare-send" : "refi-send"} style={{ background: T.card, color: T.text, border: `1px solid ${T.cardBorder}`, borderRadius: 18, boxShadow: T.cardShadow, overflow: "hidden", marginTop: 12, marginBottom: 12, scrollMarginTop: 120 }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: "4px 16px", padding: "14px 20px", background: T.subHead, borderBottom: `1px solid ${T.subHeadBorder}` }}>
         <div style={{ fontFamily: FONT, fontSize: 17, fontWeight: 700, letterSpacing: "-0.01em", color: T.subHeadText }}>
           {firstName ? `Send it to ${firstName}` : copy.title}

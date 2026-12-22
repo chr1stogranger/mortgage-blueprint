@@ -126,6 +126,8 @@ const SideNotesPanel = lazyWithRetry(() => import("./components/SideNotesPanel.j
 const NotesTab = lazyWithRetry(() => import("./components/NotesTab.jsx"));
 const SendBlueprintModal = lazyWithRetry(() => import("./components/SendBlueprintModal.jsx"));
 const RefiSendComposer = lazyWithRetry(() => import("./components/RefiSendComposer.jsx"));
+import CompareSend from "./components/CompareSend.jsx";
+import { buildComparePdf, compareColsFrom, compareEmailFigures, savedCompareSort } from "./lib/comparePdf.js";
 const CreateClientModal = lazyWithRetry(() => import("./components/CreateClientModal"));
 // Down Payment Assistance shows only on a California purchase with the section on; its chunk loads then.
 const DpaSection = lazyWithRetry(() => import("./components/DpaSection.jsx"));
@@ -6348,7 +6350,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // scenario list or active scenario changes (so deleting/renaming/switching a
  // scenario refreshes the side-by-side cards instead of showing stale data).
  // eslint-disable-next-line react-hooks/exhaustive-deps
- React.useEffect(() => { if (tab === "compare") loadCompareData(); }, [tab, scenarioName, scenarioList, borrowerScenarios]);
+ React.useEffect(() => { if (tab === "compare" || (tab === "share" && shareSend === "compare")) loadCompareData(); }, [tab, shareSend, scenarioName, scenarioList, borrowerScenarios]);
  React.useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); const mc = document.querySelector('.bp-main-content'); if (mc) mc.scrollTop = 0; }, [tab]);
  React.useEffect(() => { if (loanType === "FHA" || loanType === "VA") { setIncludeEscrow(true); setEscrowInsWaived(false); setRefiNewEscrowTax(true); setRefiNewEscrowIns(true); } }, [loanType]);
  // Escrow flags are per-loan AND per-component (tax/insurance) — see the
@@ -6815,6 +6817,18 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  //   worksheet" via the Ops Resend endpoint (LO auto-BCC'd = lead signal).
  // - Anything else (no client ID at all) → legacy mailto.
  const isSignedInLO = !isBorrower && isCloud && gmailSendAvailable();
+ // Saving or sending the comparison PDF (the foot of Compare and the Share
+ // tab's pick): who it goes to and who signs it. The document carries the
+ // book's loan officer; the email goes out as whoever is signed in.
+ const compareSend = {
+  canSend: isSignedInLO,
+  firstName: ((activeBorrower?.name || borrowerName || "").trim().split(/\s+/)[0]) || "",
+  borrowerName: activeBorrower?.name || borrowerName || "",
+  defaultTo: (activeBorrower?.email || borrowerEmail || "").trim(),
+  loInfo: mailLo, signature: loSignature,
+  docLo: { loanOfficer, loNmls, loPhone, loEmail, companyName, companyNmls },
+  borrowerId: activeBorrower?.id || null, authEmail: auth?.user?.email || "", realtorPartner,
+ };
  const handleEmailWorksheet = () => {
   if (isSignedInLO) setShowWorksheetModal(true);
   else if (isBorrower || !isCloud) setShowBorrowerSend(true);
@@ -13303,10 +13317,19 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 
  // ── LO ──
  const pdfTitle = isRefi ? "Savings summary PDF" : "Fees worksheet PDF";
+ // A third pick on a purchase with more than one option: the comparison PDF,
+ // the same composer as the foot of the Compare tab (components/CompareSend).
+ const canShareCompare = !isRefi && scenarioList.length > 1;
+ const sharePick = shareSend === "compare" && !canShareCompare ? "live" : shareSend;
+ const shareCompare = (() => {
+  if (sharePick !== "compare") return {};
+  const { all, picked, letterOf } = compareColsFrom(compareData, savedCompareSort());
+  return { data: buildComparePdf({ all, picked, letterOf, borrowerName: compareSend.borrowerName, lo: compareSend.docLo }), figures: compareEmailFigures({ all }) };
+ })();
  const phoneOk = toPhone.replace(/\D/g, "").length >= 10;
  const quietLink = { background: "none", border: "none", padding: 0, color: T.blue, fontWeight: 600, fontSize: 12.5, cursor: "pointer", fontFamily: FONT, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5 };
  const sendPick = (key, icon, title, sub) => {
-  const on = shareSend === key;
+  const on = sharePick === key;
   return (
    <button key={key} type="button" role="radio" aria-checked={on} onClick={() => setShareSend(key)}
     style={{ display: "flex", gap: 12, alignItems: "flex-start", textAlign: "left", padding: "14px 16px", borderRadius: 16, cursor: "pointer", fontFamily: FONT,
@@ -13355,8 +13378,18 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    <div role="radiogroup" aria-label="What to send" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12, marginBottom: 4 }}>
     {sendPick("live", "link", "Live Blueprint", "The file itself, like a shared Google Sheet. They sign in and it opens, with every scenario, and it updates as you do.")}
     {sendPick("pdf", "file", pdfTitle, isRefi ? "A snapshot of today's savings and closing costs to print or forward. It won't update when you do." : "A snapshot of today's numbers and fees to print or forward. It won't update when you do.")}
+    {canShareCompare && sendPick("compare", "bar-chart", "Comparison PDF", `Their ${scenarioList.length} options side by side on one page: payment, cash to close and 5-year cost, with the lowest marked.`)}
    </div>
-   {shareSend === "live" ? (
+   {sharePick === "compare" ? (
+    shareCompare.data ? (
+     <CompareSend T={T} data={shareCompare.data} figures={shareCompare.figures} send={compareSend}
+      footer={<div style={{ textAlign: "center", marginTop: 12 }}><button type="button" onClick={() => setTab("compare")} style={quietLink}>Change the order or which four are broken down on Compare</button></div>} />
+    ) : (
+     <Card style={{ padding: 18, marginTop: 12 }}>
+      <div style={{ fontSize: 13.5, color: T.textSecondary, fontFamily: FONT }}>{compareLoading ? "Getting the options ready…" : "This needs two purchase options to compare."}</div>
+     </Card>
+    )
+   ) : sharePick === "live" ? (
     !activeBorrower ? (
      <Card style={{ marginTop: 12 }}>
       {optionHead("user", "Open a client first", "The live Blueprint lives on a client's file. Pick one from the client picker above, or create one for this scenario.")}
@@ -14440,7 +14473,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {tab === "compare" && (
  <CompareContent T={T} isDesktop={isDesktop} fmt={fmt} pct={pct} privacy={privacyMode}
   compareData={compareData} compareLoading={compareLoading} scenarioName={scenarioName}
-  switchScenario={switchScenario} isRefi={isRefi}
+  switchScenario={switchScenario} isRefi={isRefi} send={compareSend}
   afterSale={calc.afterSale} salesPrice={salesPrice} purchaseRate={rate} openSellerNet={() => setTab("sell")}
   // "Line them up by" re-quotes an option at another price / down payment.
   // Auto insurance follows price the way the live engine's does; a typed

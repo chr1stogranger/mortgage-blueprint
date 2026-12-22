@@ -767,6 +767,44 @@ html[data-theme="dark"] .bp-sec-h { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.
 .bp-sec-side { display: flex; align-items: center; flex-shrink: 0; }
 .bp-sec-h.compact .bp-sec-right .bp-sec-sub { display: none !important; }
 .bp-sec-h.compact .bp-sec-right .bp-sec-fig ~ .bp-sec-side, .bp-sec-h.compact .bp-sec-right .bp-sec-side:has(+ .bp-sec-fig) { display: none; }
+/* Compare (Chris 2026-12-21): the same navy caps, spaced by the page's own
+   gap; the top one does not fold. Under them ONE row of option names: a navy
+   glass strip, each name the way into its option. */
+.bp-cmp .bp-sec-h { margin: 0; --sec-h: 38px; }
+.bp-cmp .bp-sec-h.compact { --sec-h: 38px; }
+.bp-sec-h.still { cursor: default; }
+.bp-cmp .bp-sec-fill { text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: pre; }
+.bp-cmp-head {
+  color: #fff;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(100deg, #0B2545 0%, #17407A 55%, #1B5F9E 100%);
+  border-bottom: 2px solid transparent;
+  border-image: linear-gradient(90deg, #6B9BFF, #10D0B7) 1;
+}
+html[data-theme="dark"] .bp-cmp-head {
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(100deg, #13264F 0%, #1A3672 55%, #2A56B0 100%);
+}
+.bp-cmp-opt {
+  display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0;
+  border: 0; border-left: 1px solid rgba(255, 255, 255, 0.14); background: none; color: #fff;
+  transition: background 0.15s;
+}
+.bp-cmp-opt.on { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 -2px 0 #10D0B7; }
+.bp-cmp-opt:not(.on):hover { background: rgba(255, 255, 255, 0.07); }
+.bp-cmp-opt:focus-visible { outline: 2px solid #8FD9FF; outline-offset: -2px; }
+.bp-cmp-disc {
+  width: 22px; height: 22px; border-radius: 9999px; flex-shrink: 0; display: inline-grid; place-items: center;
+  font-size: 12px; font-weight: 700; color: #fff;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.1));
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 6px rgba(4, 16, 36, 0.35);
+}
+@media (prefers-reduced-motion: reduce) { .bp-cmp-opt { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .bp-sec-chev { transition: none; } }
 html[data-bp-still] .bp-sec-chev { transition: none; }
 

@@ -31,9 +31,9 @@ export async function renderWorksheetBlob(worksheetProps, docKind = "fees") {
   // Both imports are dynamic so react-pdf stays out of the main bundle.
   const [{ pdf }, mod] = await Promise.all([
     import("@react-pdf/renderer"),
-    docKind === "refi" ? import("../lib/RefiSummaryPdf.jsx") : import("../lib/FeesWorksheetPdf.jsx"),
+    docKind === "refi" ? import("../lib/RefiSummaryPdf.jsx") : docKind === "compare" ? import("../lib/ComparePdf.jsx") : import("../lib/FeesWorksheetPdf.jsx"),
   ]);
-  const Doc = docKind === "refi" ? mod.RefiSummaryDoc : mod.FeesWorksheetDoc;
+  const Doc = docKind === "refi" ? mod.RefiSummaryDoc : docKind === "compare" ? mod.CompareDoc : mod.FeesWorksheetDoc;
   return pdf(React.createElement(Doc, worksheetProps)).toBlob();
 }
 
@@ -47,7 +47,7 @@ export function worksheetFileName(borrowerName, scenarioName, docKind = "fees", 
   const base = [clean(last || scenarioName || "Scenario"), withScenario && last ? clean(scenarioName) : ""].filter(Boolean).join("-");
   const d = new Date();
   const datePart = `${d.toLocaleDateString("en-US", { month: "short" })}${d.getDate()}`;
-  return `${docKind === "refi" ? "RefiSummary" : "FeesWorksheet"}-${base}-${datePart}.pdf`;
+  return `${docKind === "refi" ? "RefiSummary" : docKind === "compare" ? "LoanOptions" : "FeesWorksheet"}-${base}-${datePart}.pdf`;
 }
 
 export function blobToBase64(blob) {

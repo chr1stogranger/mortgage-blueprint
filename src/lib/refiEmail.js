@@ -60,6 +60,21 @@ export function defaultPurchaseMessage({ firstName = "" } = {}) {
   ].join("\n");
 }
 
+// The comparison PDF (lib/comparePdf.js): the options side by side.
+export function defaultCompareSubject({ firstName = "" } = {}) {
+  return firstName ? `${firstName}, your loan options side by side` : "Your loan options side by side";
+}
+
+export function defaultCompareMessage({ firstName = "" } = {}) {
+  return [
+    firstName ? `Hi ${firstName},` : "Hi there,",
+    "",
+    "Attached are your options side by side: the payment, the cash to close and the cost over the first five years for each one, with the lowest in each marked in green.",
+    "",
+    "Have a look and tell me which one feels right, or what you'd change. Happy to walk through it together.",
+  ].join("\n");
+}
+
 /** A purchase's headline figures, the same shape as refiEmailFigures. */
 export function purchaseEmailFigures({ calc = {}, rate, term, loanType, salesPrice } = {}) {
   const out = [];
@@ -245,7 +260,7 @@ export function buildRefiEmailText({ message = "", figures = [], loInfo = {} } =
 // ── The loan officer's own default wording (this device) ────────────────────
 // Saved with the client's first name swapped for {first}, like the
 // live-Blueprint email's template, under its own key.
-const tplKey = (kind) => (kind === "fees" ? "bp_fees_email_tpl" : "bp_refi_email_tpl");
+const tplKey = (kind) => (kind === "fees" ? "bp_fees_email_tpl" : kind === "compare" ? "bp_compare_email_tpl" : "bp_refi_email_tpl");
 
 export function loadRefiTemplate(kind = "refi") {
   try {
