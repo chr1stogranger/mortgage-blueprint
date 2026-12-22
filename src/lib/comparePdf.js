@@ -27,7 +27,10 @@ export function compareDetail(m) {
     interest, principal: Math.max(0, pi - interest), int5, cost5,
     mi5: cost5 != null ? Math.max(0, cost5 - int5 - (m.closingCosts || 0)) : (m.mi || 0) * 60,
     other: other > 0.5 ? other : 0, net: netOf(m),
-    prepaids: (m.cashToClose || 0) - (m.downAmt || 0) - (m.closingCosts || 0),
+    // Prepaids apart from credits (Chris 2026-12-22). Prepaids are what is left
+    // of cash to close once the other rows are out, so the rows always add up.
+    credits: Number(m.credits) || 0, payoffs: Number(m.payoffs) || 0,
+    prepaids: (m.cashToClose || 0) - (m.downAmt || 0) - (m.closingCosts || 0) - (Number(m.payoffs) || 0) + (Number(m.credits) || 0),
     equity5: m.loanType === "HELOC" ? null : (m.salesPrice || 0) - bal,
   };
 }
@@ -213,7 +216,9 @@ export function buildComparePdf({ all = [], picked = [], letterOf = () => "", bo
       // Points sit inside closing costs: shown beside them, never added twice.
       points && cols.some(c => (c.m.points || 0) > 0.5 || (c.m.lenderCredit || 0) > 0.5)
         ? { label: "Points (in closing costs)", band: false, best: -1, cells: cols.map(c => pointsText(c.m)) } : null,
-      line("Prepaids and credits", c => c.d.prepaids),
+      line("Prepaids", c => c.d.prepaids),
+      line("Debts paid at closing", c => c.d.payoffs, { skipZero: true }),
+      line("Credits", c => c.d.credits, { fmt: v => `−${usd(v)}`, skipZero: true }),
       line("Cash to close", c => c.m.cashToClose, { tol: 300, band: true }),
     ] },
     { title: "Over the first 5 years", rows: [
@@ -240,9 +245,21 @@ export function buildComparePdf({ all = [], picked = [], letterOf = () => "", bo
   };
 }
 
-/** Headline figures for the email's panel: who is lowest on each of the three. */
-export function compareEmailFigures({ all = [] } = {}) {
-  if (all.length < 2) return [];
+const EMAIL_MAX = 4;
+
+/**
+ * The email's figures: the three "lowest" lines (the plain-text copy), and on
+ * the array's `board` the at-a-glance table the HTML email draws in their
+ * place (Chris 2026-12-22: the fourth box sat empty; the board says it all).
+ * Each cell carries its text, how full its bar is, and how far it is from the
+ * best, so the email works nothing out.
+ */
+export function compareEmailFigures({ all: every = [], picked = [], letterOf = null } = {}) {
+  if (every.length < 2) return [];
+  // An email is not the place for twelve rows (Chris 2026-12-22): past four
+  // options it carries the four the breakdown covers, and says how many more
+  // are on the PDF. The lowest marks are among the ones shown.
+  const all = every.length > EMAIL_MAX ? (picked.length >= 2 ? picked : every).slice(0, EMAIL_MAX) : every;
   const out = [], short = shortNames(all.map(c => c.e));
   const pick = (label, key, tol, fmt) => {
     const i = bestIndex(all.map(BOARD_GET[key]), tol);
@@ -251,5 +268,30 @@ export function compareEmailFigures({ all = [] } = {}) {
   pick("Lowest payment", "net", 3, v => `${usd(v)}/mo`);
   pick("Least cash to close", "cash", 300, usd);
   pick("Lowest 5-year cost", "cost5", 300, usd);
+  const anyRent = all.some(c => (c.m.rent || 0) > 0.5);
+  const COLS = [
+    ["down", "Down", null, c => usd(c.m.downAmt), ""],
+    ["net", anyRent ? "Net payment" : "Payment", 3, c => usd(c.d.net), "/mo"],
+    ["cash", "Cash to close", 300, c => usd(c.m.cashToClose), ""],
+    ["cost5", "5-yr cost", 300, c => usd(c.d.cost5), ""],
+  ].filter(([k]) => all.every(c => Number.isFinite(BOARD_GET[k](c))));
+  const cols = COLS.map(([key, head, tol, fmt, unit]) => {
+    const vals = all.map(BOARD_GET[key]);
+    const max = Math.max(...vals.map(v => Math.abs(v)), 1);
+    const best = tol == null ? -1 : bestIndex(vals, tol);
+    const low = Math.min(...vals);
+    return { key, head, cells: all.map((c, i) => ({
+      text: fmt(c), unit, best: i === best,
+      fill: Math.max(4, Math.min(100, Math.round(Math.abs(vals[i]) / max * 100))),
+      note: key === "down" ? pctTxt(c.m.downPct) : i === best ? "Lowest" : vals[i] - low > (tol || 0) ? `+${usd(vals[i] - low)}` : "",
+    })) };
+  });
+  // Nothing to tell apart: no panel at all, as before.
+  if (!out.length) return out;
+  out.board = {
+    more: every.length - all.length,
+    heads: cols.map(c => c.head),
+    rows: all.map((c, i) => ({ letter: letterOf ? letterOf(c.e.name) : String.fromCharCode(65 + i), name: short[c.e.name] || c.e.name, cells: cols.map(col => col.cells[i]) })),
+  };
   return out;
 }

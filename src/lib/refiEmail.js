@@ -163,8 +163,76 @@ export function splitOpening(message) {
   return [lines.join("\n"), ""];
 }
 
+// The comparison's at-a-glance board (Chris 2026-12-22), in place of the
+// boxes: one block per option, its name on a line of its own and then its
+// figures across, each over a bar on its column's scale, the lowest in green.
+// Tables and bgcolor only, no image (mail apps hide images) and no media
+// query (Gmail drops them): the name-over-figures block is what lets the same
+// markup fit a phone, where a name column would squeeze the figures.
+const BAR = "#8FA8F2", TRACK = "#E1E6EE";
+function boardHtml(board) {
+  const n = board.heads.length, w = `${Math.floor(100 / n)}%`;
+  // A phone gives each figure about 65px: seven-figure dollars get smaller type.
+  const longest = Math.max(...board.rows.flatMap((r) => r.cells.map((c) => String(c.text).length)));
+  const fz = longest >= 10 ? 12 : 13.5;
+  // The gutter is what keeps one column's bar from reading as the start of
+  // the next (Chris 2026-12-22: "the down is floating into the payment").
+  const gap = 14;
+  const more = board.more > 0
+    ? `<tr><td colspan="${n}" style="padding:9px 6px 10px;border-top:1px solid ${TRACK};font-family:${SANS};font-size:11.5px;line-height:1.4;color:#6B7280;">${board.more} more ${board.more === 1 ? "option is" : "options are"} on the attached PDF.</td></tr>`
+    : "";
+  const head = `<tr>${board.heads.map((h) => `<td width="${w}" valign="bottom" style="padding:0 ${gap}px 7px 6px;font-family:${LABEL};font-size:9px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#6B7280;line-height:1.3;">${esc(h)}</td>`).join("")}</tr>`;
+  const bar = (c) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:5px;"><tr>
+<td width="${c.fill}%" height="4" bgcolor="${c.best ? GREEN : BAR}" style="background:${c.best ? GREEN : BAR};height:4px;line-height:4px;font-size:4px;border-radius:2px;">&nbsp;</td>${c.fill < 100 ? `
+<td height="4" bgcolor="${TRACK}" style="background:${TRACK};height:4px;line-height:4px;font-size:4px;">&nbsp;</td>` : ""}
+</tr></table>`;
+  const rows = board.rows.map((r) => `<tr><td colspan="${n}" style="padding:11px 6px 5px;border-top:1px solid ${TRACK};">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td width="20" height="20" align="center" bgcolor="#E3EAFB" style="background:#E3EAFB;border-radius:6px;font-family:${SANS};font-size:11px;font-weight:700;color:#2B4FCE;line-height:20px;">${esc(r.letter)}</td>
+<td style="padding-left:8px;font-family:${SANS};font-size:14px;font-weight:700;color:${INK};line-height:1.3;">${esc(r.name)}</td>
+</tr></table>
+</td></tr>
+<tr>${r.cells.map((c) => `<td width="${w}" valign="top" style="padding:0 ${gap}px 11px 6px;">
+<div style="font-family:${SANS};font-size:${fz}px;font-weight:700;letter-spacing:-0.02em;line-height:1.3;color:${c.best ? GREEN : INK};white-space:nowrap;">${esc(c.text)}${c.unit ? `<span style="font-size:10px;font-weight:500;color:#6B7280;">${esc(c.unit)}</span>` : ""}</div>
+${bar(c)}
+<div style="font-family:${SANS};font-size:10.5px;line-height:1.4;color:${c.best ? GREEN : "#6B7280"};${c.best ? "font-weight:600;" : ""}padding-top:3px;white-space:nowrap;">${c.note ? esc(c.note) : "&nbsp;"}</div>
+</td>`).join("")}</tr>`).join("\n");
+  return `<tr><td style="padding:18px 20px 4px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F6F8FB" style="background:#F6F8FB;border:1px solid ${TRACK};border-radius:12px;border-collapse:separate;">
+<tr><td style="padding:12px 8px 2px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;">
+${head}
+${rows}
+${more}
+</table>
+</td></tr>
+</table>
+</td></tr>`;
+}
+
+// The way back to the live numbers (Chris 2026-12-22): one line saying the
+// options are the ones in the client's Blueprint, and the same big button the
+// live-Blueprint email has. Only with an https link; none, no block.
+const BLUE = "#3B6BF5";
+export const BLUEPRINT_LINE = "These are the options saved in your Blueprint. Open it to change any number and watch them update.";
+const safeLink = (u) => (/^https:\/\/[^\s"'<>]+$/i.test(String(u || "")) ? String(u) : "");
+function blueprintHtml(url) {
+  const href = esc(safeLink(url));
+  if (!href) return "";
+  return `<tr><td align="center" style="padding:16px 28px 0;">
+<div style="font-family:${SANS};font-size:14px;line-height:1.55;color:#374151;">${esc(BLUEPRINT_LINE)}</div>
+</td></tr>
+<tr><td align="center" style="padding:14px 28px 6px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
+<td align="center" bgcolor="${BLUE}" style="background:${BLUE};border-radius:9999px;">
+<a href="${href}" target="_blank" style="display:inline-block;padding:14px 36px;font-family:${SANS};font-size:16px;font-weight:600;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:9999px;">Open your Blueprint</a>
+</td></tr></table>
+</td></tr>`;
+}
+
 function figuresHtml(figures) {
   if (!figures.length) return "";
+  if (figures.board && figures.board.rows && figures.board.rows.length) return boardHtml(figures.board);
   const cell = (f, i, n) => {
     if (!f) return '<td width="50%" style="padding:0;">&nbsp;</td>';
     const left = i % 2 === 0;
@@ -198,7 +266,7 @@ ${rows.join("\n")}
  * @param {string} o.signature       Ops signature (HTML) or a plain-text one; "" = signer lines
  * @param {object} o.loInfo          { loanOfficer, loNmls, companyName, companyNmls, loPhone, loEmail }
  */
-export function buildRefiEmailHtml({ message = "", figures = [], attachmentName = "", includeFees = false, overline = "Refinance savings summary", attachmentNote = "", signature = "", loInfo = {} } = {}) {
+export function buildRefiEmailHtml({ message = "", figures = [], attachmentName = "", includeFees = false, overline = "Refinance savings summary", attachmentNote = "", signature = "", loInfo = {}, blueprintLink = "" } = {}) {
   // The figures sit under the opening (greeting, then the first paragraph),
   // ahead of the next steps: the answer first, then what to do about it.
   const [opening, rest] = splitOpening(message);
@@ -235,6 +303,7 @@ export function buildRefiEmailHtml({ message = "", figures = [], attachmentName 
 </td></tr>
 ${body(opening, "10px 28px 0")}
 ${figuresHtml(figures)}
+${blueprintHtml(blueprintLink)}
 ${body(rest, "18px 28px 0")}
 ${attached}
 <tr><td style="padding:18px 20px 0;"><div style="height:1px;line-height:1px;font-size:1px;background:#E5E8EE;">&nbsp;</div></td></tr>
@@ -248,10 +317,11 @@ ${attached}
 }
 
 /** Plain-text twin for the mail-app fallback (a mailto: can't carry HTML or the PDF). */
-export function buildRefiEmailText({ message = "", figures = [], loInfo = {} } = {}) {
+export function buildRefiEmailText({ message = "", figures = [], loInfo = {}, blueprintLink = "" } = {}) {
   return [
     unlinkify(String(message).replace(/\s+$/, "")),
     ...(figures.length ? ["", ...figures.map((f) => `${f.label}: ${f.value}`)] : []),
+    ...(safeLink(blueprintLink) ? ["", BLUEPRINT_LINE, `Open your Blueprint: ${safeLink(blueprintLink)}`] : []),
     "",
     signerLines(loInfo).join("\n"),
   ].join("\n");

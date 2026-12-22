@@ -45,7 +45,7 @@ export default function CompareSend({ T, data, figures = [], send = {}, footer =
       <Suspense fallback={null}>
         <RefiSendComposer key={`compare:${send.borrowerId || "local"}`} T={T} docKind="compare"
           firstName={send.firstName || ""} borrowerName={send.borrowerName || ""} scenarioName="Options"
-          defaultTo={send.defaultTo || ""} figures={figures}
+          defaultTo={send.defaultTo || ""} figures={figures} blueprintLink={send.link || ""}
           loInfo={send.loInfo || {}} signature={send.signature || ""}
           borrowerId={send.borrowerId || null} authEmail={send.authEmail || ""} realtorPartner={send.realtorPartner}
           buildPdfProps={() => ({ data })}

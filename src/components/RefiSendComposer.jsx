@@ -68,6 +68,7 @@ export default function RefiSendComposer({
   signature = "",           // Ops signature (HTML) or a plain-text one
   borrowerId, authEmail, realtorPartner,
   footer,                   // optional node under the quiet links
+  blueprintLink = "",       // the client's live Blueprint: a line and a button under the figures ("" = none)
   buildPdfProps,            // (includeFees) => the PDF document's props
   scenarioChoices = [],     // [{ key, name, current }] the file's refinance scenarios, sidebar order
   renderScenarioPdf,        // (key, { includeFees, hideBreakeven }) => Promise<Blob> for one that is not open
@@ -121,10 +122,10 @@ export default function RefiSendComposer({
   const shownFigures = showFigures ? figures : [];
   const subjectLine = subject.trim() || copy.subject({ firstName });
 
-  const emailArgs = { message, figures: shownFigures, attachmentName: fileNames, includeFees, overline: copy.overline, attachmentNote: copy.note || "", signature, loInfo };
+  const emailArgs = { message, figures: shownFigures, attachmentName: fileNames, includeFees, overline: copy.overline, attachmentNote: copy.note || "", signature, loInfo, blueprintLink };
   const previewHtml = useMemo(
     () => buildRefiEmailHtml(emailArgs),
-    [message, shownFigures, fileNames.join("|"), includeFees, docKind, signature, loInfo], // eslint-disable-line react-hooks/exhaustive-deps
+    [message, shownFigures, fileNames.join("|"), includeFees, docKind, signature, loInfo, blueprintLink], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const handleSend = async () => {
@@ -179,7 +180,7 @@ export default function RefiSendComposer({
   const handleMailApp = () => {
     const ccParam = cc.length ? `&cc=${cc.map(encodeURIComponent).join(",")}` : "";
     const bccParam = loInfo.loEmail ? `&bcc=${encodeURIComponent(loInfo.loEmail)}` : "";
-    const body = buildRefiEmailText({ message, figures: shownFigures, loInfo });
+    const body = buildRefiEmailText({ message, figures: shownFigures, loInfo, blueprintLink });
     window.open(`mailto:${recipients.map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(subjectLine)}&body=${encodeURIComponent(body)}${ccParam}${bccParam}`, "_self");
   };
 

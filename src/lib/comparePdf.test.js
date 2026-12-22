@@ -82,11 +82,60 @@ describe("buildComparePdf", () => {
     expect(compareEmailFigures(same)).toEqual([]);
   });
   it("gives the email its three headline figures", () => {
-    expect(compareEmailFigures({ all })).toEqual([
+    expect([...compareEmailFigures({ all })]).toEqual([
       { label: "Lowest payment", value: "$6,800/mo", sub: "Conv. · 20% down · More down" },
       { label: "Least cash to close", value: "$70,000", sub: "Conv. · 5% down · Less down" },
       { label: "Lowest 5-year cost", value: "$290,000", sub: "Conv. · 20% down · More down" },
     ]);
+  });
+});
+
+describe("the email's board", () => {
+  const list = [opt("Conv. - 20%", {}, true), opt("Conv. - 5%", { downPct: 5, downAmt: 50000, loan: 950000, monthlyPayment: 8020, mi: 300, cashToClose: 70000, costSeries: [15000, 1, 2, 3, 4, 360000] })];
+  const figs = compareEmailFigures({ all: compareColsFrom(list).all, letterOf: n => (n.includes("20") ? "A" : "B") });
+  it("has a row per option, a bar per figure and the lowest marked", () => {
+    expect(figs.board.heads).toEqual(["Down", "Payment", "Cash to close", "5-yr cost"]);
+    expect(figs.board.rows.map(r => [r.letter, r.name])).toEqual([["A", "Conv. · 20% down"], ["B", "Conv. · 5% down"]]);
+    const [a, b] = figs.board.rows.map(r => r.cells);
+    expect(a.map(c => c.note)).toEqual(["20%", "Lowest", "+$150,000", "Lowest"]);
+    expect(b.map(c => c.note)).toEqual(["5%", "+$1,220", "Lowest", "+$70,000"]);
+    expect(a[0].fill).toBe(100);
+    expect(b[0].fill).toBe(25);
+    expect(a[1]).toMatchObject({ text: "$6,800", unit: "/mo", best: true });
+  });
+  it("says the options are in the Blueprint and links to it, only with an https link", async () => {
+    const { buildRefiEmailHtml, buildRefiEmailText, BLUEPRINT_LINE } = await import("./refiEmail.js");
+    const url = "https://blueprint.realstack.app?share=abc123";
+    const html = buildRefiEmailHtml({ message: "Hi Pat,\n\nHere.\n\nCall me.", figures: figs, blueprintLink: url });
+    expect(html).toContain(BLUEPRINT_LINE);
+    expect(html).toContain(`<a href="${url}" target="_blank"`);
+    expect(html).toContain(">Open your Blueprint</a>");
+    expect(html.indexOf("Open your Blueprint")).toBeGreaterThan(html.indexOf("5-yr cost"));
+    expect(html.indexOf("Open your Blueprint")).toBeLessThan(html.indexOf("Call me."));
+    expect(buildRefiEmailText({ message: "Hi", figures: figs, blueprintLink: url })).toContain(`Open your Blueprint: ${url}`);
+    for (const bad of ["", "http://x.test", "javascript:alert(1)", 'https://x.test/"><b>']) {
+      expect(buildRefiEmailHtml({ message: "Hi", figures: figs, blueprintLink: bad })).not.toContain("Open your Blueprint");
+    }
+  });
+  it("caps at the four ticked options and says how many more are on the PDF", async () => {
+    const six = [20, 15, 10, 5, 3, 25].map((p, i) => opt(`Conv. - ${p}%`, { downPct: p, downAmt: 10000 * p, loan: 1000000 - 10000 * p, monthlyPayment: 9000 - 100 * p, cashToClose: 10000 * p + 20000 }, i === 0));
+    const { all } = compareColsFrom(six);
+    const f = compareEmailFigures({ all, picked: all.slice(2, 6) });
+    expect(f.board.rows.map(r => r.name)).toEqual(all.slice(2, 6).map(c => `Conv. · ${c.m.downPct}% down`));
+    expect(f.board.more).toBe(2);
+    expect(f.board.rows.filter(r => r.cells[1].best).length).toBe(1);
+    const { buildRefiEmailHtml } = await import("./refiEmail.js");
+    expect(buildRefiEmailHtml({ message: "Hi", figures: f })).toContain("2 more options are on the attached PDF.");
+    expect(compareEmailFigures({ all: all.slice(0, 4) }).board.more).toBe(0);
+  });
+  it("draws as a table with no image, and the boxes are gone", async () => {
+    const { buildRefiEmailHtml, buildRefiEmailText } = await import("./refiEmail.js");
+    const html = buildRefiEmailHtml({ message: "Hi Pat,\n\nHere they are.\n\nCall me.", figures: figs, attachmentName: "LoanOptions.pdf" });
+    expect(html).toContain("Conv. · 5% down");
+    expect(html).toContain("+$1,220");
+    expect(html).not.toMatch(/<img|<style|@media/i);
+    expect(html).not.toContain("Lowest payment");
+    expect(buildRefiEmailText({ message: "Hi", figures: figs })).toContain("Lowest payment: $6,800/mo");
   });
 });
 
@@ -106,6 +155,16 @@ describe("shortNames and the shared header", () => {
     const row = d => d.sections.find(x => x.title === "Cash to close").rows.find(r => /^Points/.test(r.label));
     expect(row(buildComparePdf(compareColsFrom(list))).cells).toEqual(["$8,000 · 1 pts", "−$16 credit · 0.002 pts", "None"]);
     expect(row(buildComparePdf({ ...compareColsFrom(list), points: false }))).toBeUndefined();
+  });
+  it("shows prepaids apart from credits, and the rows add up to cash to close", () => {
+    const list = [at("A", 20, { credits: 30016, payoffs: 4000, cashToClose: 200000 + 15000 + 17000 + 4000 - 30016, closingCosts: 15000 }), at("B", 5)];
+    const d = buildComparePdf(compareColsFrom(list));
+    const rows = d.sections.find(x => x.title === "Cash to close").rows;
+    const cell = l => rows.find(r => r.label === l).cells;
+    expect(rows.map(r => r.label)).not.toContain("Prepaids and credits");
+    expect(cell("Prepaids")[0]).toBe("$17,000");
+    expect(cell("Credits")).toEqual(["−$30,016", "—"]);
+    expect(cell("Debts paid at closing")).toEqual(["$4,000", "—"]);
   });
   it("keeps a copy mark without repeating the percent", () => {
     const list = [at("Conv. - 20%", 20), at("Conv. - 20% (2)", 20)];

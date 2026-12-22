@@ -844,7 +844,7 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
   const pdfData = buildComparePdf({ all: colsAll, picked: cols, letterOf, borrowerName: send && send.borrowerName, lo: (send && send.docLo) || {}, link: (send && send.link) || "", points: showPts,
     sortLabel: sort.key === "saved" || !sortName ? "" : `Sorted by ${String(sortName).toLowerCase()}, ${sortWord(sort)}`,
     lined: lens.mode === "off" ? "" : lensNote });
-  const pdfFigures = compareEmailFigures({ all: colsAll });
+  const pdfFigures = compareEmailFigures({ all: colsAll, picked: cols, letterOf });
 
   const anyPts = cols.some(c => (c.m.points || 0) > 0.5 || (c.m.lenderCredit || 0) > 0.5);
   // A section's name sits in the left column of one continuous sheet (Chris
@@ -993,7 +993,10 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
           const pts = c.m.points || 0, cr = c.m.lenderCredit || 0;
           return pts > 0.5 || cr > 0.5 ? <span style={{ color: cr > 0.5 && !(pts > 0.5) ? T.green : T.text }}>{pointsText(c.m)}</span> : <span style={{ color: T.textTertiary, fontWeight: 500 }}>None</span>;
         })}
-        {row("prepaids", { label: "Prepaids and credits" }, c => money(c.d.prepaids))}
+        {/* Prepaids apart from credits (Chris 2026-12-22); a row nobody has is left out. */}
+        {row("prepaids", { label: "Prepaids" }, c => money(c.d.prepaids))}
+        {cols.some(c => c.d.payoffs > 0.5) && row("payoffs", { label: isDesktop ? "Debts paid at closing" : "Debts paid off" }, c => c.d.payoffs > 0.5 ? money(c.d.payoffs) : dash)}
+        {cols.some(c => c.d.credits > 0.5) && row("credits", { label: "Credits" }, c => c.d.credits > 0.5 ? <span style={{ color: T.green }}>−{money(c.d.credits)}</span> : dash)}
       </>}
       {band("cash", "Cash to close", c => money(c.m.cashToClose), "Least")}
 

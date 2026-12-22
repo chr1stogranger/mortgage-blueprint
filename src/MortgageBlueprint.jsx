@@ -6166,8 +6166,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const quickPrepaids = yearlyTax * 0.4 + (s.annualIns || 1500) + (loan * (s.rate || 6.5) / 100 / 365 * 15);
   const prepaids = (basis && basis.isRefi === false && basis.prepaids > 0 && basis.quickPrepaids > 0)
    ? basis.prepaids * quickPrepaids / basis.quickPrepaids : quickPrepaids;
-  const cashToClose = dp + closingCosts + prepaids - (s.sellerCredit || 0) - (s.realtorCredit || 0) + (qFlip ? qFlip.cashAdj : 0)
-   - (qCalhfa ? dpaCredit(s.dpa, { loanType: s.loanType, price: sp, otherCosts: closingCosts + prepaids, compAmt: 0, credits: (s.sellerCredit || 0) + (s.realtorCredit || 0), loanActual: loan, downActual: dp, vaFfRate: baseLoan > 0 ? vaFF / baseLoan : 0 })?.total || 0 : 0);
+  // Every credit and payoff the live engine counts (Chris 2026-12-22: the open
+  // option had its paid earnest money taken off and the others did not, so
+  // "Prepaids and credits" read -$13,059 beside $17,170): earnest money once it
+  // is marked paid, the lender credit, credits added by hand, debts paid at escrow.
+  const qEmd = s.emdPaid ? (s.emdLocked === false && (Number(s.emdFlat) || 0) > 0 ? Number(s.emdFlat) : sp * ((s.emdPct === undefined ? 3 : Number(s.emdPct) || 0) / 100)) : 0;
+  const qCustomCr = (Array.isArray(s.customFees) ? s.customFees : []).reduce((t, f) => t + (f && f.section === "CR" ? (Number(f.amount) || 0) : 0), 0);
+  const qPayoffs = s.debtFree ? 0 : (Array.isArray(s.debts) ? s.debts : []).filter(d => d && d.payoff === "Yes - at Escrow").reduce((t, d) => t + (Number(d.payoffAmount) || Number(d.balance) || 0), 0);
+  const qOtherCr = (s.sellerCredit || 0) + (s.realtorCredit || 0) + qEmd + (Number(s.lenderCredit) || 0) + qCustomCr;
+  const qCredits = qOtherCr + (qCalhfa ? dpaCredit(s.dpa, { loanType: s.loanType, price: sp, otherCosts: closingCosts + prepaids, compAmt: 0, credits: qOtherCr, loanActual: loan, downActual: dp, vaFfRate: baseLoan > 0 ? vaFF / baseLoan : 0 })?.total || 0 : 0);
+  const cashToClose = dp + closingCosts + prepaids + qPayoffs - qCredits + (qFlip ? qFlip.cashAdj : 0);
   // simplified DTI (including REO with linked debts)
   // Same income rules as the live engine (was summing a nonexistent
   // `inc.monthly`, so every non-active option's DTI read 0 — fixed 2026-09-23).
@@ -6268,6 +6276,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    rent, loanPurpose: qLP, propType: qPropType, units: UNIT_COUNT[qPropType] || 1,
    // Points and lender credit, side by side on Compare (Chris 2026-12-21).
    points: feeOnLoan(s.discountAmt == null ? s.discountPts || 0 : null, s.discountAmt, loan), lenderCredit: Number(s.lenderCredit) || 0,
+   // Credits and payoffs on their own, so Compare can show prepaids apart from them (Chris 2026-12-22).
+   credits: qCredits, payoffs: qPayoffs,
    // Estimated APR on the same finance-charge basis as the live engine
    // (lender fees + points + financed upfront MI), for the screenshot disclosure.
    apr: calcAPR(loan, s.rate || 6.5, s.term || 30, ["underwritingFee", "adminFee", "lenderWireFee", "processingFee"].reduce((a, k) => a + (Number(s[k] ?? { underwritingFee, adminFee, lenderWireFee, processingFee }[k]) || 0), 0) + feeOnLoan(s.discountAmt == null ? s.discountPts || 0 : null, s.discountAmt, loan) + feeOnLoan(s.originatorPct ?? null, Number(s.originatorComp) || 0, loan) + fhaUp + vaFF + qUsdaFee),
@@ -6310,6 +6320,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     monthlyTax: calc.monthlyTax, ins: calc.ins, mi: calc.monthlyMI, miMode: liveMiMode, hoaM: hoa, ltv: calc.ltv,
     rent: calc.ladderRentCredit || 0, loanPurpose, propType, units: UNIT_COUNT[propType] || 1, apr: calc.apr,
     points: calc.pointsCost || 0, lenderCredit: Number(lenderCredit) || 0,
+    credits: calc.totalCredits || 0, payoffs: calc.payoffAtClosing || 0,
     costSeries: borrowCostSeries({ loan: calc.loan, rate, termYears: term, miMonthly: calc.monthlyMI, miMode: liveMiMode, value: salesPrice, closingCosts: calc.totalClosingCosts }),
    };
    // Build STRICTLY from the current scenario list so a just-deleted scenario
@@ -13393,7 +13404,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const shareCompare = (() => {
   if (sharePick !== "compare") return {};
   const { all, picked, letterOf } = compareColsFrom(compareData, savedCompareSort());
-  return { data: buildComparePdf({ all, picked, letterOf, borrowerName: compareSend.borrowerName, lo: compareSend.docLo, link: compareSend.link, points: savedComparePoints() }), figures: compareEmailFigures({ all }) };
+  return { data: buildComparePdf({ all, picked, letterOf, borrowerName: compareSend.borrowerName, lo: compareSend.docLo, link: compareSend.link, points: savedComparePoints() }), figures: compareEmailFigures({ all, picked, letterOf }) };
  })();
  const phoneOk = toPhone.replace(/\D/g, "").length >= 10;
  const quietLink = { background: "none", border: "none", padding: 0, color: T.blue, fontWeight: 600, fontSize: 12.5, cursor: "pointer", fontFamily: FONT, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5 };
