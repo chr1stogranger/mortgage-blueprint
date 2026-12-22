@@ -5,7 +5,9 @@ import { useSharedOpen } from "../lib/sharedOpen.js";
 import { commaEdit, restoreCaret } from "../lib/liveComma.js";
 import { winnerBy, firstLeaderChange } from "../lib/compareMetrics.js";
 import { HOLD_KEYS, LENS_HELD, modeForHeld, netOf, solveLens, minDownFor } from "../lib/compareLens.js";
-import CompareSnapshot, { InlineSnapshot } from "../components/CompareSnapshot.jsx";
+import CompareSnapshot from "../components/CompareSnapshot.jsx";
+import CompareBoard, { SortChips } from "../components/CompareBoard.jsx";
+import { SORT_KEYS, REFI_SORT_KEYS, nextSort, parseSort, sortText, sortItems } from "../lib/compareSort.js";
 import { DARK } from "../lib/theme.js";
 import AfterSaleCompare from "../components/AfterSaleCompare.jsx";
 
@@ -29,6 +31,26 @@ import AfterSaleCompare from "../components/AfterSaleCompare.jsx";
 
 const MAX_COLS = 4;
 
+// The order the options are listed in: the person's own, kept on the device
+// (one pick for purchases, one for refinances).
+function useSavedSort(storeKey, keys) {
+  const [sort, setSort] = useState(() => { try { return parseSort(localStorage.getItem(storeKey), keys); } catch { return parseSort("", keys); } });
+  const pick = key => setSort(cur => {
+    const next = nextSort(cur, key, keys);
+    try { localStorage.setItem(storeKey, sortText(next)); } catch { /* private mode */ }
+    return next;
+  });
+  return [sort, pick];
+}
+const REFI_GET = {
+  savings: e => e.metrics.isRefi ? e.metrics.savings : null,
+  pay: e => e.metrics.monthlyPayment,
+  breakeven: e => e.metrics.breakeven > 0 ? e.metrics.breakeven : null,
+  closing: e => e.metrics.closingCosts,
+  rate: e => e.metrics.rate,
+};
+const BOARD_GET = { price: c => c.m.salesPrice, down: c => c.m.downAmt, rate: c => c.m.rate, net: c => c.d.net, cash: c => c.m.cashToClose, cost5: c => c.d.cost5 };
+
 export default function CompareContent(props) {
   if (props.isRefi) return <SpecSheetCompare {...props} />;
   // Buy → Sell → After for the open option, while Seller Net says the old
@@ -45,6 +67,7 @@ function SpecSheetCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
   const [picked, setPicked] = useState(null);      // null = default pick
   const [showSame, setShowSame] = useSharedOpen("compare.same");
   const [showAllMobile, setShowAllMobile] = useState(false);
+  const [sort, pickSort] = useSavedSort("bp_compare_sort_refi", REFI_SORT_KEYS);
 
   // Mode follows the option on screen; an option of the other kind shows "—"
   // for rows that don't apply to it.
@@ -57,7 +80,7 @@ function SpecSheetCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
     return [cur, ...rest].filter(Boolean).slice(0, MAX_COLS).map(e => e.name);
   }, [all]);
   const pickNames = (picked || defaultPick).filter(n => all.some(e => e.name === n));
-  const entries = all.length > MAX_COLS ? all.filter(e => pickNames.includes(e.name)) : all;
+  const entries = sortItems(all.length > MAX_COLS ? all.filter(e => pickNames.includes(e.name)) : all, refiMode ? sort : null, REFI_GET);
 
   const togglePick = (name) => {
     const cur = picked || defaultPick;
@@ -235,6 +258,8 @@ function SpecSheetCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
         })}
       </div>
     )}
+
+    {refiMode && <div style={{ marginBottom: 12 }}><SortChips T={T} keys={REFI_SORT_KEYS} sort={sort} onSort={pickSort} scroll={!isDesktop} /></div>}
 
     {/* 1. Verdict */}
     {verdict && (
@@ -551,6 +576,8 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
   const [unfold, setUnfold] = useState(false);
   const [shot, setShot] = useState(false);
   const [pair, setPair] = useState(""); // "" = all options, else "A name\u0001B name"
+  const [sort, pickSort] = useSavedSort("bp_compare_sort", SORT_KEYS);
+  const [lineUp, setLineUp] = useState(false);
   // Typing in My numbers re-solves every option; let React keep the input snappy.
   const mineD = React.useDeferredValue(mine);
   const requoteRef = useRef(requote);
@@ -571,17 +598,19 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
   const colorOf = name => PALETTE[Math.max(0, all.findIndex(e => e.name === name)) % PALETTE.length];
 
   const current = entries.find(e => e.isCurrent) || entries[0];
-  const entryKey = entries.map(e => e.name).join("|");
+  const entryKey = all.map(e => e.name).join("|");
   const mineKey = `${mineD.price}|${mineD.net}|${mineD.cash}`;
   // Solving re-quotes each option a few thousand times in "Same payment + cash";
   // keyed on the data and the lens only, not on every parent render.
-  const cols = useMemo(() => {
+  // Every option is worked out (the board on top lists them all); the detail
+  // under it takes the picked four.
+  const solvedAll = useMemo(() => {
     const bm = current && current.metrics;
     if (!bm) return [];
     // A blank box falls back to the option on screen's own figure.
     const t = { price: mineD.price || bm.salesPrice, net: mineD.net || netOf(bm), cash: mineD.cash || bm.cashToClose };
     const heldKeys = LENS_HELD[lens.mode] || [];
-    return entries.map(e => {
+    return all.map(e => {
       let m = e.metrics, adj = false;
       // An option that already sits on every held number keeps its own figures.
       const own = { price: e.metrics.salesPrice, net: netOf(e.metrics), cash: e.metrics.cashToClose };
@@ -593,7 +622,10 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
       }
       return { e, m, adj, d: compareDetail(m) };
     });
-  }, [compareData, entryKey, lens.mode, mineKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [compareData, entryKey, lens.mode, mineKey, current && current.name]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One order for the whole tab: the board, the detail columns and the full-screen card.
+  const colsAll = sortItems(solvedAll, sort, BOARD_GET);
+  const cols = colsAll.filter(c => entries.includes(c.e));
 
   if (compareLoading && all.length === 0) {
     return <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, boxShadow: T.cardShadow, marginTop: 20, padding: 24, textAlign: "center", color: T.textSecondary }}>Loading comparison…</div>;
@@ -802,7 +834,8 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
   const ringSize = isDesktop ? 124 : n > 3 ? 70 : 92;
   const anyRent = cols.some(c => (c.m.rent || 0) > 0);
   const toggleHold = k => setHold(h => h.includes(k) ? h.filter(x => x !== k) : h.length >= 2 ? h : [...h, k]);
-  const fillFrom = name => { const e = entries.find(x => x.name === name); if (e) setMine({ price: Math.round(e.metrics.salesPrice), net: Math.round(netOf(e.metrics)), cash: Math.round(e.metrics.cashToClose) }); };
+  const lineBusy = !!(mine.price || mine.net || mine.cash || hold.length > 0), lineOpen = lineUp || lineBusy;
+  const fillFrom = name => { const e = all.find(x => x.name === name); if (e) setMine({ price: Math.round(e.metrics.salesPrice), net: Math.round(netOf(e.metrics)), cash: Math.round(e.metrics.cashToClose) }); };
 
   // ── The payoff card (same data, laid out as a 1200px newsletter image) ──
   const snapData = buildSnapshot({ cols, n, lens, held, W, solving, sentences, rented, sameItems, PARTS, checkPrice, checkNet, checkCash, fitsPrice, fitsNet, fitsCash, mine, tVal, money, short, pctTxt, rateTxt, letterOf });
@@ -816,22 +849,38 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
         {onAddOption && <button type="button" onClick={onAddOption} style={barPill}>+ Add option</button>}
       </span>
     </>)}
-    {/* Your numbers come first (Christo 2026-10-28), then the payoff card they
-        drive, then every detail. Hold any two of the three and the third is
-        solved for each option; a number typed but not held is a max. */}
-    {requote && (
+    {/* At a glance (Chris 2026-12-21): every option on one row, sortable.
+        It replaced the inline newsletter card, the pick-four pills and the
+        "short version" paragraph: the card is still Full screen. */}
+    <CompareBoard T={T} rows={colsAll} sort={sort} onSort={pickSort} sortKeys={SORT_KEYS} get={BOARD_GET} held={held} anyRent={colsAll.some(c => (c.m.rent || 0) > 0)}
+      money={money} short={short} pctTxt={pctTxt} rateTxt={rateTxt} privacy={privacy} letterOf={letterOf} switchScenario={switchScenario}
+      over={(key, c) => key === "net" && checkNet ? Math.round(c.d.net) - mine.net : key === "cash" && checkCash ? Math.round(c.m.cashToClose) - mine.cash : key === "price" && checkPrice ? Math.round(c.m.salesPrice) - mine.price : 0}
+      pick={all.length > MAX_COLS ? { on: nm => pickNames.includes(nm), toggle: togglePick, full: pickNames.length >= MAX_COLS, count: pickNames.length, max: MAX_COLS } : null} />
+
+    {/* Line them up: hold any two of price / payment / cash the same and the
+        third is solved for each option; a number typed but not held is a max.
+        Folded until asked for, so the figures come first. */}
+    {requote && !lineOpen && (
+      <button type="button" onClick={() => setLineUp(true)} style={{ ...glass, display: "flex", alignItems: "center", gap: 10, padding: "11px 16px", cursor: "pointer", textAlign: "left", fontFamily: FONT, width: "100%" }}>
+        <b style={{ fontSize: 13.5, color: T.blue, whiteSpace: "nowrap" }}>Line them up</b>
+        <span style={{ fontSize: 12.5, color: T.textTertiary, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Same price, payment or cash for every option</span>
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ color: T.blue, flexShrink: 0 }}><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+    )}
+    {requote && lineOpen && (
       <div style={{ ...glass, padding: isDesktop ? "16px 18px" : "14px", display: "flex", flexDirection: "column", gap: 12, fontFamily: FONT }}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: "4px 10px", flexWrap: "wrap" }}>
-          <b style={{ fontSize: 15, color: T.text }}>Your numbers</b>
-          <span style={{ fontSize: 12.5, color: T.textTertiary, flex: 1, minWidth: 220 }}>Hold any two the same for every option and the third is solved. A number you type but don't hold is a max each option is checked against.</span>
+        <div style={{ display: "flex", alignItems: "center", gap: "4px 10px", flexWrap: "wrap" }}>
+          <b style={{ fontSize: 15, color: T.text }}>Line them up</b>
+          <span style={{ fontSize: 12.5, color: T.textTertiary, flex: 1, minWidth: 180 }}>Hold up to two. A number you type but don't hold is a max.</span>
           <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: T.textSecondary }}>
             Fill from
             <select value="" onChange={e => fillFrom(e.target.value)} aria-label="Fill the boxes with an option's numbers"
-              style={{ font: `600 12px ${FONT}`, color: T.text, background: T.card, border: `1px solid ${T.separator}`, borderRadius: 9999, padding: "5px 10px", cursor: "pointer" }}>
+              style={{ font: `600 12px ${FONT}`, color: T.text, background: T.card, border: `1px solid ${T.separator}`, borderRadius: 9999, padding: "5px 10px", cursor: "pointer", maxWidth: 180 }}>
               <option value="">An option…</option>
-              {entries.map(e => <option key={e.name} value={e.name}>{e.name}</option>)}
+              {all.map(e => <option key={e.name} value={e.name}>{e.name}</option>)}
             </select>
           </label>
+          {!lineBusy && <button type="button" onClick={() => setLineUp(false)} style={{ font: `600 12px ${FONT}`, color: T.blue, background: "none", border: "none", cursor: "pointer", padding: 0 }}>Hide</button>}
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "12px 14px", alignItems: "flex-end" }}>
           {HOLD_KEYS.map(k => {
@@ -845,47 +894,11 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
                 hold={{ on: isHeld, disabled: full, onToggle: () => toggleHold(k), title: full ? "Hold two at most; this one is solved for each option" : isHeld ? "Stop holding this the same" : `Hold the ${name} the same for every option` }} />
             );
           })}
-          {(mine.price || mine.net || mine.cash || hold.length > 0) && <button type="button" onClick={() => { setMine({ price: null, net: null, cash: null }); setHold([]); }} style={{ font: `600 12px ${FONT}`, color: T.blue, background: "none", border: "none", cursor: "pointer", padding: "0 0 9px" }}>Clear</button>}
+          {lineBusy && <button type="button" onClick={() => { setMine({ price: null, net: null, cash: null }); setHold([]); }} style={{ font: `600 12px ${FONT}`, color: T.blue, background: "none", border: "none", cursor: "pointer", padding: "0 0 9px" }}>Clear</button>}
         </div>
-        <div style={{ fontSize: 12.5, color: T.textSecondary, display: "flex", gap: 8, alignItems: "flex-start", lineHeight: 1.45 }}>
+        {lineBusy && <div style={{ fontSize: 12.5, color: T.textSecondary, display: "flex", gap: 8, alignItems: "flex-start", lineHeight: 1.45 }}>
           <span style={{ width: 6, height: 6, borderRadius: 9, background: T.cta || T.blue, marginTop: 6, flexShrink: 0 }} />{lensNote}
-        </div>
-      </div>
-    )}
-
-    {/* The payoff: the newsletter card, inline. Details follow below. */}
-    <InlineSnapshot data={snapData} dark={T.bg === DARK.bg} />
-    {all.length > MAX_COLS && (
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 12, color: T.textSecondary, fontFamily: FONT }}>
-        <span>Pick up to {MAX_COLS}:</span>
-        {all.map(e => {
-          const on = pickNames.includes(e.name), disabled = !on && pickNames.length >= MAX_COLS;
-          return <button key={e.name} onClick={() => togglePick(e.name)} disabled={disabled} aria-pressed={on}
-            style={{ font: `600 12px ${FONT}`, padding: "5px 12px", borderRadius: 9999, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.45 : 1,
-              background: on ? `${T.blue}18` : T.inputBg, color: on ? T.blue : T.textSecondary, border: `1px solid ${on ? T.blue + "66" : T.separator}` }}>{letterOf(e.name)} · {e.name}</button>;
-        })}
-      </div>
-    )}
-
-    {/* The short version */}
-    {sentences.length > 0 && (
-      <div style={{ ...glass, padding: isDesktop ? "14px 18px" : "14px 16px" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-          <div style={{ fontSize: 11, letterSpacing: 1, textTransform: "uppercase", color: T.textTertiary, fontWeight: 700, fontFamily: FONT }}>The short version</div>
-          {n > 2 && (
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: T.textSecondary, fontFamily: FONT }}>
-              Compare
-              <select value={headToHead ? pair : ""} onChange={e => setPair(e.target.value)} aria-label="Which options the short version compares"
-                style={{ font: `600 12px ${FONT}`, color: T.text, background: T.card, border: `1px solid ${T.separator}`, borderRadius: 9999, padding: "5px 10px", cursor: "pointer" }}>
-                <option value="">All {n} options</option>
-                {pairOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-            </label>
-          )}
-        </div>
-        <p style={{ margin: "6px 0 0", fontSize: isDesktop ? 15 : 14, lineHeight: 1.5, fontWeight: 500, color: T.text, fontFamily: FONT, textWrap: "pretty" }}>
-          {sentences.flat().map((p, i) => <span key={i} style={p.c ? { color: T[p.c], fontWeight: 700 } : p.b ? { fontWeight: 700 } : null}>{p.t}</span>)}
-        </p>
+        </div>}
       </div>
     )}
 
