@@ -210,6 +210,26 @@ ${more}
 </td></tr>`;
 }
 
+// The way back to the live numbers (Chris 2026-12-22): one line saying the
+// options are the ones in the client's Blueprint, and the same big button the
+// live-Blueprint email has. Only with an https link; none, no block.
+const BLUE = "#3B6BF5";
+export const BLUEPRINT_LINE = "These are the options saved in your Blueprint. Open it to change any number and watch them update.";
+const safeLink = (u) => (/^https:\/\/[^\s"'<>]+$/i.test(String(u || "")) ? String(u) : "");
+function blueprintHtml(url) {
+  const href = esc(safeLink(url));
+  if (!href) return "";
+  return `<tr><td align="center" style="padding:16px 28px 0;">
+<div style="font-family:${SANS};font-size:14px;line-height:1.55;color:#374151;">${esc(BLUEPRINT_LINE)}</div>
+</td></tr>
+<tr><td align="center" style="padding:14px 28px 6px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
+<td align="center" bgcolor="${BLUE}" style="background:${BLUE};border-radius:9999px;">
+<a href="${href}" target="_blank" style="display:inline-block;padding:14px 36px;font-family:${SANS};font-size:16px;font-weight:600;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:9999px;">Open your Blueprint</a>
+</td></tr></table>
+</td></tr>`;
+}
+
 function figuresHtml(figures) {
   if (!figures.length) return "";
   if (figures.board && figures.board.rows && figures.board.rows.length) return boardHtml(figures.board);
@@ -246,7 +266,7 @@ ${rows.join("\n")}
  * @param {string} o.signature       Ops signature (HTML) or a plain-text one; "" = signer lines
  * @param {object} o.loInfo          { loanOfficer, loNmls, companyName, companyNmls, loPhone, loEmail }
  */
-export function buildRefiEmailHtml({ message = "", figures = [], attachmentName = "", includeFees = false, overline = "Refinance savings summary", attachmentNote = "", signature = "", loInfo = {} } = {}) {
+export function buildRefiEmailHtml({ message = "", figures = [], attachmentName = "", includeFees = false, overline = "Refinance savings summary", attachmentNote = "", signature = "", loInfo = {}, blueprintLink = "" } = {}) {
   // The figures sit under the opening (greeting, then the first paragraph),
   // ahead of the next steps: the answer first, then what to do about it.
   const [opening, rest] = splitOpening(message);
@@ -283,6 +303,7 @@ export function buildRefiEmailHtml({ message = "", figures = [], attachmentName 
 </td></tr>
 ${body(opening, "10px 28px 0")}
 ${figuresHtml(figures)}
+${blueprintHtml(blueprintLink)}
 ${body(rest, "18px 28px 0")}
 ${attached}
 <tr><td style="padding:18px 20px 0;"><div style="height:1px;line-height:1px;font-size:1px;background:#E5E8EE;">&nbsp;</div></td></tr>
@@ -296,10 +317,11 @@ ${attached}
 }
 
 /** Plain-text twin for the mail-app fallback (a mailto: can't carry HTML or the PDF). */
-export function buildRefiEmailText({ message = "", figures = [], loInfo = {} } = {}) {
+export function buildRefiEmailText({ message = "", figures = [], loInfo = {}, blueprintLink = "" } = {}) {
   return [
     unlinkify(String(message).replace(/\s+$/, "")),
     ...(figures.length ? ["", ...figures.map((f) => `${f.label}: ${f.value}`)] : []),
+    ...(safeLink(blueprintLink) ? ["", BLUEPRINT_LINE, `Open your Blueprint: ${safeLink(blueprintLink)}`] : []),
     "",
     signerLines(loInfo).join("\n"),
   ].join("\n");

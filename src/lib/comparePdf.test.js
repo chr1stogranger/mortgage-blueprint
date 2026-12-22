@@ -103,6 +103,20 @@ describe("the email's board", () => {
     expect(b[0].fill).toBe(25);
     expect(a[1]).toMatchObject({ text: "$6,800", unit: "/mo", best: true });
   });
+  it("says the options are in the Blueprint and links to it, only with an https link", async () => {
+    const { buildRefiEmailHtml, buildRefiEmailText, BLUEPRINT_LINE } = await import("./refiEmail.js");
+    const url = "https://blueprint.realstack.app?share=abc123";
+    const html = buildRefiEmailHtml({ message: "Hi Pat,\n\nHere.\n\nCall me.", figures: figs, blueprintLink: url });
+    expect(html).toContain(BLUEPRINT_LINE);
+    expect(html).toContain(`<a href="${url}" target="_blank"`);
+    expect(html).toContain(">Open your Blueprint</a>");
+    expect(html.indexOf("Open your Blueprint")).toBeGreaterThan(html.indexOf("5-yr cost"));
+    expect(html.indexOf("Open your Blueprint")).toBeLessThan(html.indexOf("Call me."));
+    expect(buildRefiEmailText({ message: "Hi", figures: figs, blueprintLink: url })).toContain(`Open your Blueprint: ${url}`);
+    for (const bad of ["", "http://x.test", "javascript:alert(1)", 'https://x.test/"><b>']) {
+      expect(buildRefiEmailHtml({ message: "Hi", figures: figs, blueprintLink: bad })).not.toContain("Open your Blueprint");
+    }
+  });
   it("caps at the four ticked options and says how many more are on the PDF", async () => {
     const six = [20, 15, 10, 5, 3, 25].map((p, i) => opt(`Conv. - ${p}%`, { downPct: p, downAmt: 10000 * p, loan: 1000000 - 10000 * p, monthlyPayment: 9000 - 100 * p, cashToClose: 10000 * p + 20000 }, i === 0));
     const { all } = compareColsFrom(six);
