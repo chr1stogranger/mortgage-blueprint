@@ -107,6 +107,10 @@ describe("shortNames and the shared header", () => {
     expect(row(buildComparePdf(compareColsFrom(list))).cells).toEqual(["$8,000 · 1 pts", "−$2,500 credit", "None"]);
     expect(row(buildComparePdf({ ...compareColsFrom(list), points: false }))).toBeUndefined();
   });
+  it("keeps a copy mark without repeating the percent", () => {
+    const list = [at("Conv. - 20%", 20), at("Conv. - 20% (2)", 20)];
+    expect(Object.values(shortNames(list))).toEqual(["Conv. · 20% down", "Conv. · 20% down · (2)"]);
+  });
   it("keeps the part that differs", () => {
     const list = [at("Conv. - 20% - 4934 Stoneridge Court", 20), at("FHA - 3.5% - 4934 Stoneridge Court", 3.5, { loanType: "FHA" })];
     expect(Object.values(shortNames(list))).toEqual(["Conv. · 20% down", "FHA · 3.5% down"]);

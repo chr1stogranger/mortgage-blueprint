@@ -75,8 +75,10 @@ export function shortNames(entries = []) {
       if (oneHome && streets.has(k)) return false;
       return !(list.length > 1 && parts.every(ps => ps.some(x => norm(x) === k)));
     });
+    // "20% (2)" is the percent again plus a copy mark: keep only the mark.
+    const more = extra.map(seg => seg.replace(/^\d+(\.\d+)?%\s*(down( payment)?)?\s*/i, "").trim()).filter(Boolean);
     const base = [typeWord(m.loanType), m.downPct != null ? `${pctTxt(m.downPct)} down` : ""].filter(Boolean).join(" · ");
-    return [base, ...extra].filter(Boolean).join(" · ") || String(e.name || "");
+    return [base, ...more].filter(Boolean).join(" · ") || String(e.name || "");
   });
   const out = {};
   list.forEach((e, i) => { out[e.name] = shorts.filter(x => norm(x) === norm(shorts[i])).length > 1 ? e.name : shorts[i]; });
