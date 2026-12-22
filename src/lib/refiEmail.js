@@ -214,7 +214,7 @@ ${more}
 // options are the ones in the client's Blueprint, and the same big button the
 // live-Blueprint email has. Only with an https link; none, no block.
 const BLUE = "#3B6BF5";
-export const BLUEPRINT_LINE = "These are the options saved in your Blueprint. Open it to change any number and watch them update.";
+export const BLUEPRINT_LINE = "These are the options saved in your Blueprint. See the details in the attached PDF, or open your Blueprint to change any number and watch them update.";
 const safeLink = (u) => (/^https:\/\/[^\s"'<>]+$/i.test(String(u || "")) ? String(u) : "");
 // Compare's down payment recap (Chris 2026-12-22), when the loan officer adds
 // it: the why lines from "What if they put less down?" as a panel under the
