@@ -65,7 +65,7 @@ export default function DownCompare({ T, cols, rate, term, miRate, cashAt, limit
   const colHead = (x) => <>{downLabel(x.down)}{x.base && <span style={{ ...sub, fontFamily: FONT, letterSpacing: 0, textTransform: "none" }}>compared against</span>}</>;
 
   return (
-    <TabCard T={T} title="What if they put less down?" figure={`${rows.length} down payments`} style={{ background: T.card, boxShadow: T.cardShadow, borderRadius: 18, marginBottom: 12 }}>
+    <TabCard T={T} title="What if they put less down?" figure={narrow ? undefined : `${rows.length} down payments`} style={{ background: T.card, boxShadow: T.cardShadow, borderRadius: 18, marginBottom: 12 }}>
       <div ref={ref} style={{ padding: narrow ? 12 : 16, fontFamily: FONT }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
           <span style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: "0.14em", fontWeight: 700, color: T.orange, border: `1px solid ${T.orange}66`, borderRadius: 9999, padding: "2px 8px" }}>LOAN OFFICERS ONLY</span>
