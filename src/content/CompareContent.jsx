@@ -994,7 +994,7 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
         {row("closing", { label: "Closing costs" }, c => money(c.m.closingCosts))}
         {showPts && anyPts && row("points", { label: isDesktop ? "Points, in closing costs" : "Points" }, c => {
           const pts = c.m.points || 0, cr = c.m.lenderCredit || 0;
-          return pts > 0.5 || cr > 0.5 ? <span style={{ color: cr > 0.5 && !(pts > 0.5) ? T.green : T.text }}>{pointsText(c.m)}</span> : <span style={{ color: T.textTertiary, fontWeight: 500 }}>None</span>;
+          return pts > 0.5 || cr > 0.5 ? <span style={{ color: cr > 0.5 && !(pts > 0.5) ? T.green : T.text }}>{(() => { const [amt, ...rest] = pointsText(c.m).split(" · "); return <>{amt}{rest.length > 0 && <span style={{ fontSize: 11.5, color: T.textTertiary, fontWeight: 500 }}> · {rest.join(" · ")}</span>}</>; })()}</span> : <span style={{ color: T.textTertiary, fontWeight: 500 }}>None</span>;
         })}
         {/* Prepaids apart from credits (Chris 2026-12-22); a row nobody has is left out. */}
         {row("prepaids", { label: "Prepaids" }, c => money(c.d.prepaids))}
