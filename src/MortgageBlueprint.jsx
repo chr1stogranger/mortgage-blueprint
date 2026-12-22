@@ -6166,8 +6166,15 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const quickPrepaids = yearlyTax * 0.4 + (s.annualIns || 1500) + (loan * (s.rate || 6.5) / 100 / 365 * 15);
   const prepaids = (basis && basis.isRefi === false && basis.prepaids > 0 && basis.quickPrepaids > 0)
    ? basis.prepaids * quickPrepaids / basis.quickPrepaids : quickPrepaids;
-  const cashToClose = dp + closingCosts + prepaids - (s.sellerCredit || 0) - (s.realtorCredit || 0) + (qFlip ? qFlip.cashAdj : 0)
-   - (qCalhfa ? dpaCredit(s.dpa, { loanType: s.loanType, price: sp, otherCosts: closingCosts + prepaids, compAmt: 0, credits: (s.sellerCredit || 0) + (s.realtorCredit || 0), loanActual: loan, downActual: dp, vaFfRate: baseLoan > 0 ? vaFF / baseLoan : 0 })?.total || 0 : 0);
+  // Every credit and payoff the live engine counts (Chris 2026-12-22: the open
+  // option had its paid earnest money taken off and the others did not, so
+  // "Prepaids and credits" read -$13,059 beside $17,170): earnest money once it
+  // is marked paid, the lender credit, credits added by hand, debts paid at escrow.
+  const qEmd = s.emdPaid ? (s.emdLocked === false && (Number(s.emdFlat) || 0) > 0 ? Number(s.emdFlat) : sp * ((s.emdPct === undefined ? 3 : Number(s.emdPct) || 0) / 100)) : 0;
+  const qCustomCr = (Array.isArray(s.customFees) ? s.customFees : []).reduce((t, f) => t + (f && f.section === "CR" ? (Number(f.amount) || 0) : 0), 0);
+  const qPayoffs = s.debtFree ? 0 : (Array.isArray(s.debts) ? s.debts : []).filter(d => d && d.payoff === "Yes - at Escrow").reduce((t, d) => t + (Number(d.payoffAmount) || Number(d.balance) || 0), 0);
+  const cashToClose = dp + closingCosts + prepaids + qPayoffs - (s.sellerCredit || 0) - (s.realtorCredit || 0) - qEmd - (Number(s.lenderCredit) || 0) - qCustomCr + (qFlip ? qFlip.cashAdj : 0)
+   - (qCalhfa ? dpaCredit(s.dpa, { loanType: s.loanType, price: sp, otherCosts: closingCosts + prepaids, compAmt: 0, credits: (s.sellerCredit || 0) + (s.realtorCredit || 0) + qEmd + (Number(s.lenderCredit) || 0) + qCustomCr, loanActual: loan, downActual: dp, vaFfRate: baseLoan > 0 ? vaFF / baseLoan : 0 })?.total || 0 : 0);
   // simplified DTI (including REO with linked debts)
   // Same income rules as the live engine (was summing a nonexistent
   // `inc.monthly`, so every non-active option's DTI read 0 — fixed 2026-09-23).
