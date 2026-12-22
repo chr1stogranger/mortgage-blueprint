@@ -95,10 +95,12 @@ describe("the email's board", () => {
   const figs = compareEmailFigures({ all: compareColsFrom(list).all, letterOf: n => (n.includes("20") ? "A" : "B") });
   it("has a row per option, a bar per figure and the lowest marked", () => {
     expect(figs.board.heads).toEqual(["Down", "Payment", "Cash to close", "5-yr cost"]);
-    expect(figs.board.rows.map(r => [r.letter, r.name])).toEqual([["A", "Conv. · 20% down"], ["B", "Conv. · 5% down"]]);
+    // Loan type, then "20% Down", then the dollars, reading down the left.
+    expect(figs.board.rows.map(r => [r.letter, r.name])).toEqual([["A", "Conventional"], ["B", "Conventional"]]);
     const [a, b] = figs.board.rows.map(r => r.cells);
-    expect(a.map(c => c.note)).toEqual(["20%", "Lowest", "+$150,000", "Lowest"]);
-    expect(b.map(c => c.note)).toEqual(["5%", "+$1,220", "Lowest", "+$70,000"]);
+    expect([a[0].text, b[0].text]).toEqual(["20% Down", "5% Down"]);
+    expect(a.map(c => c.note)).toEqual(["$200,000", "Lowest", "+$150,000", "Lowest"]);
+    expect(b.map(c => c.note)).toEqual(["$50,000", "+$1,220", "Lowest", "+$70,000"]);
     expect(a[0].fill).toBe(100);
     expect(b[0].fill).toBe(25);
     expect(a[1]).toMatchObject({ text: "$6,800", unit: "/mo", best: true });
@@ -121,7 +123,7 @@ describe("the email's board", () => {
     const six = [20, 15, 10, 5, 3, 25].map((p, i) => opt(`Conv. - ${p}%`, { downPct: p, downAmt: 10000 * p, loan: 1000000 - 10000 * p, monthlyPayment: 9000 - 100 * p, cashToClose: 10000 * p + 20000 }, i === 0));
     const { all } = compareColsFrom(six);
     const f = compareEmailFigures({ all, picked: all.slice(2, 6) });
-    expect(f.board.rows.map(r => r.name)).toEqual(all.slice(2, 6).map(c => `Conv. · ${c.m.downPct}% down`));
+    expect(f.board.rows.map(r => r.cells[0].text)).toEqual(all.slice(2, 6).map(c => `${c.m.downPct}% Down`));
     expect(f.board.more).toBe(2);
     expect(f.board.rows.filter(r => r.cells[1].best).length).toBe(1);
     const { buildRefiEmailHtml } = await import("./refiEmail.js");
@@ -131,7 +133,8 @@ describe("the email's board", () => {
   it("draws as a table with no image, and the boxes are gone", async () => {
     const { buildRefiEmailHtml, buildRefiEmailText } = await import("./refiEmail.js");
     const html = buildRefiEmailHtml({ message: "Hi Pat,\n\nHere they are.\n\nCall me.", figures: figs, attachmentName: "LoanOptions.pdf" });
-    expect(html).toContain("Conv. · 5% down");
+    expect(html).toContain("5% Down");
+    expect(html).toContain(">Conventional<");
     expect(html).toContain("+$1,220");
     expect(html).not.toMatch(/<img|<style|@media/i);
     expect(html).not.toContain("Lowest payment");
