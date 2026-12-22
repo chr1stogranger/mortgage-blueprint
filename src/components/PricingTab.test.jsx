@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("../apiBase", () => ({ apiUrl: (p) => p }));
+vi.mock("../api.js", () => ({ authFetch: async () => ({}) }));
 vi.mock("../lib/useLenderSheet.js", () => ({ useLenderSheet: () => ({ sheet: null, where: "device" }) }));
 import PricingTab from "./PricingTab.jsx";
 import { LIGHT } from "../lib/theme.js";
@@ -14,7 +15,7 @@ const rows = (a, b, c) => [{ rate: 7.625, final: a }, { rate: 7.125, final: b },
 const book = {
   comp: { mode: "pts", pts: 1.9, usd: 0, paidBy: "borrower" }, keep: 0, offRates: false,
   sheets: [
-    { id: "a", sheetLoan: 800_000, product: "CONVENTIONAL ELITE", asOf: "2026-12-15", f: { ...f, cls: "Conforming" }, rows: rows(-3.175, -1.902, -0.425) },
+    { id: "a", shot: "image", sheetLoan: 800_000, product: "CONVENTIONAL ELITE", asOf: "2026-12-15", f: { ...f, cls: "Conforming" }, rows: rows(-3.175, -1.902, -0.425) },
     { id: "b", sheetLoan: 950_000, product: "CONV HIGH BALANCE MI", asOf: "2026-12-16", f: { ...f, cls: "High Balance" }, rows: rows(-1.52, -0.347, 1.08) },
   ],
 };
@@ -22,7 +23,7 @@ const Note = ({ label, title, children, action }) => <div>{label}|{title}|{child
 const draw = (loan, ladder, kind = f) => {
   const now = pricedAt({ loan, price: 1_000_000, limits: LIMITS, prog: progKey(kind) });
   return renderToStaticMarkup(
-    <PricingTab T={LIGHT} Note={Note} clientName="Test Five Eight" book={{ sheet: book, where: "file", by: "Chris Granger", at: "2026-12-21T20:00:00Z", save: () => {} }}
+    <PricingTab T={LIGHT} Note={Note} clientName="Test Five Eight" borrowerId="11111111-2222-4333-8444-555555555555" book={{ sheet: book, where: "file", by: "Chris Granger", at: "2026-12-21T20:00:00Z", save: () => {} }}
       rateLadder={ladder} setRateLadder={() => {}} scenario={{ id: "x", name: "Conv 20%", loan, limits: LIMITS, now, f: kind }} />,
   );
 };
@@ -32,7 +33,8 @@ describe("PricingTab", () => {
     const now = pricedAt({ loan: 950_000, price: 1_000_000, limits: LIMITS, prog: progKey(f) });
     const pull = bookForScenario(book, now, null);
     const html = draw(950_000, { ...pull, book: true });
-    for (const s of ["Pricing · Test Five Eight", "LOAN OFFICERS ONLY", "Conventional · 30-year · Primary · Single Family", "20% down", "5% down", "$950,000 loan · High Balance", "priced 12/15/2026", "from different days", "This scenario · priced", "Pulls the 5% down sheet", "this scenario uses it", "closest to no points"]) expect(html).toContain(s);
+    for (const s of ["Pricing · Test Five Eight", "LOAN OFFICERS ONLY", "Conventional · 30-year · Primary · Single Family", "20% down", "5% down", "$950,000 loan · High Balance", "priced 12/15/2026", "from different days", "This scenario · priced", "Pulls the 5% down sheet", "this scenario uses it", "closest to no points", "View screenshot"]) expect(html).toContain(s);
+    expect(html.match(/View screenshot/g)).toHaveLength(1); // only the sheet that kept one
   });
 
   it("says so when no sheet fits, and when a scenario keeps its own rates", () => {

@@ -13300,7 +13300,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {tab === "notes" && showNotesTab && <Suspense fallback={null}><NotesTab T={T} isDesktop={isDesktop} isBorrower={isBorrower} clientName={activeBorrower?.name || ""} scenarioId={activeScenarioId} notesApi={notesApi} vars={noteVars} /></Suspense>}
 {tab === "pricing" && canSeeChanges && (
  <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: T.textTertiary, fontFamily: FONT, fontSize: 13 }}>Loading pricing...</div>}>
-  <PricingTab T={T} Note={Note} clientName={activeBorrower?.name || ""} book={pricingBook} rateLadder={rateLadder} setRateLadder={scenarioReadOnly ? null : setRateLadder}
+  <PricingTab T={T} Note={Note} clientName={activeBorrower?.name || ""} borrowerId={activeBorrower?.id || null} book={pricingBook} rateLadder={rateLadder} setRateLadder={scenarioReadOnly ? null : setRateLadder}
    scenario={{ id: activeScenarioId, name: scenarioName, loan: calc.baseLoan || calc.loan, limits: pricingLimits, now: pricingNow, f: pricingOk ? { price: salesPrice, ...pricingKind } : null }} />
  </Suspense>
 )}

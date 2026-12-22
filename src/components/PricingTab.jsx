@@ -8,6 +8,7 @@ import { CompEye, CompHideButton, useCompHidden } from "./CompHide.jsx";
 import { useWidth } from "../lib/useWidth.js";
 import { toBase64, shrinkPhoto } from "../lib/useTaxBill.js";
 import { useLenderSheet } from "../lib/useLenderSheet.js";
+import { imageToKeep, textToKeep, saveShot, loadShot } from "../lib/sheetShot.js";
 import {
   parsePricingText, rowsFromReading, checkRows, priceForBorrower, compDollars, compPoints,
   compSettled, lenderPaid, loadComp, saveComp,
@@ -36,13 +37,23 @@ const pts3 = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(3);
 const usDate = (iso) => { const m = String(iso || "").match(/(\d{4})-(\d{2})-(\d{2})/); return m ? `${+m[2]}/${+m[3]}/${m[1]}` : ""; };
 const cost = (p) => (p < 0 ? `${Math.abs(p).toFixed(3)} credit` : `${p.toFixed(3)} pts`);
 const newId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+// A browser won't open a data: address in a new tab; a blob address it will.
+const fullSize = (shot) => {
+  try {
+    const bin = atob(shot.data), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: shot.type }));
+    window.open(url, "_blank", "noopener");
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch { /* stays as the picture on the page */ }
+};
 const READ_WHY = {
   not_sheet: "That picture doesn't look like a rate table.", unclear: "The picture was too hard to read. Try a sharper screenshot, or copy the table as text.",
   file: "That file can't be read. Use a PNG or JPG screenshot.", busy: "The reader is busy. Try again in a minute, or copy the table as text.",
   off: "The screenshot reader isn't switched on. Copy the table as text instead.", error: "The reader didn't answer. Try again, or copy the table as text.",
 };
 
-export default function PricingTab({ T, Note, clientName, book: saved, scenario, rateLadder, setRateLadder }) {
+export default function PricingTab({ T, Note, clientName, borrowerId, book: saved, scenario, rateLadder, setRateLadder }) {
   const hidden = useCompHidden();
   const [boxRef, boxW] = useWidth();
   const narrow = boxW > 0 && boxW < 620;
@@ -57,6 +68,18 @@ export default function PricingTab({ T, Note, clientName, book: saved, scenario,
   const [priceBox, setPriceBox] = useState("");
   const [downBox, setDownBox] = useState("");
   const [openId, setOpenId] = useState(null);
+  // What each sheet was read from (the screenshot or the pasted text), asked
+  // for only when someone opens it: lib/sheetShot.js.
+  const [srcId, setSrcId] = useState(null);
+  const [shots, setShots] = useState({});
+  const canKeep = saved.where === "file" && !!borrowerId;
+  const showSource = (s) => {
+    if (srcId === s.id) { setSrcId(null); return; }
+    setSrcId(s.id);
+    if (shots[s.id]?.shot || shots[s.id]?.st === "loading") return;
+    setShots((m) => ({ ...m, [s.id]: { st: "loading" } }));
+    loadShot(borrowerId, s.id).then((shot) => setShots((m) => ({ ...m, [s.id]: shot ? { st: "ok", shot } : { st: "none" } })), () => setShots((m) => ({ ...m, [s.id]: { st: "error" } })));
+  };
   const fileRef = useRef(null);
 
   const sc = scenario || {};
@@ -70,18 +93,23 @@ export default function PricingTab({ T, Note, clientName, book: saved, scenario,
   const pullFits = !!pull && fitsPricing(pull.priced, sc.now);
   const handLadder = (rateLadder?.rungs || []).length > 0 && !rateLadder?.estimated && !rateLadder?.book;
 
-  const take = (parsed, source) => {
+  const take = (parsed, source, kept) => {
     if (!parsed.rows.length) { setStatus({ kind: "bad", msg: "No rate rows found. Copy the whole table, rate column first, or drop a screenshot of it." }); return; }
     if (!f0 || !(price > 0)) { setStatus({ kind: "bad", msg: "Open a purchase scenario with a price first: a sheet is kept with the price and kind of loan it was priced for." }); return; }
     const d = parseFloat(downBox);
     const loan = parsed.sheetLoan > 0 ? parsed.sheetLoan : (isFinite(d) && d >= 0 && d < 100 ? Math.round(price * (1 - d / 100)) : Math.round(sc.loan || 0));
     if (!(loan > 0) || loan > price) { setStatus({ kind: "bad", msg: "That sheet has no loan amount. Type the down payment it was priced for, then read it again." }); return; }
     const f = { ...f0, price, cls: loanClass(loan, sc.limits) };
-    const s = { id: newId(), rows: parsed.rows, sheetLoan: loan, asOf: parsed.asOf || "", product: parsed.product || "", lender: parsed.lender || "", source, f };
+    const keep = canKeep ? kept : null;
+    const s = { id: newId(), rows: parsed.rows, sheetLoan: loan, asOf: parsed.asOf || "", product: parsed.product || "", lender: parsed.lender || "", source, ...(keep ? { shot: keep.kind } : {}), f };
     const key = (x) => `${x.sheetLoan}|${x.f.price}|${progKey(x.f)}`;
     const replaced = sheets.some((x) => key(x) === key(s));
     write({ sheets: [...sheets.filter((x) => key(x) !== key(s)), s] });
     setText(""); setDownBox("");
+    if (keep) {
+      setShots((m) => ({ ...m, [s.id]: { st: "ok", shot: keep } }));
+      saveShot(borrowerId, s.id, keep).catch(() => setStatus((x) => (x.kind === "added" ? { ...x, msg: `${x.msg} The ${keep.kind === "image" ? "screenshot" : "pasted text"} itself could not be saved.` } : x)));
+    }
     setStatus({ kind: "added", msg: `${replaced ? "Replaced" : "Added"}: ${downLabel(sheetPriced(s).down)} on ${money(price)}, a ${money(loan)} loan${parsed.sheetLoan > 0 ? "" : " (no loan amount on the sheet)"}.${parsed.locked ? " Read from the locked final price column, not today's." : ""}` });
   };
   const readImage = async (file) => {
@@ -93,14 +121,14 @@ export default function PricingTab({ T, Note, clientName, book: saved, scenario,
       const data = await r.json().catch(() => null);
       if (r.status === 429) return setStatus({ kind: "bad", msg: READ_WHY.busy });
       if (!data?.ok) return setStatus({ kind: "bad", msg: READ_WHY[data?.reason] || READ_WHY.error });
-      take(rowsFromReading(data.reading), "screenshot");
+      take(rowsFromReading(data.reading), "screenshot", canKeep ? await imageToKeep(file) : null);
     } catch { setStatus({ kind: "bad", msg: READ_WHY.error }); }
   };
   const onPaste = (e) => {
     const file = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
     if (file) { e.preventDefault(); readImage(file); return; }
     const t = e.clipboardData?.getData("text/plain");
-    if (t && /\d\.\d/.test(t)) { e.preventDefault(); take(parsePricingText(t, { loan: 0 }), "text"); }
+    if (t && /\d\.\d/.test(t)) { e.preventDefault(); take(parsePricingText(t, { loan: 0 }), "text", textToKeep(t)); }
   };
   // The sheet(s) this scenario kept before the tab existed.
   const ownSheet = own.sheet && Array.isArray(own.sheet.rows) && own.sheet.rows.length ? own.sheet : null;
@@ -199,7 +227,7 @@ export default function PricingTab({ T, Note, clientName, book: saved, scenario,
             placeholder="Copy the rate table on the lender's page and paste it here (Cmd+V). A screenshot works too: paste it or drop it here. One sheet for each down payment."
             style={{ width: "100%", boxSizing: "border-box", resize: "vertical", background: T.inputBg, border: `1px solid ${T.inputBorder}`, borderRadius: 10, padding: "8px 10px", color: T.text, fontSize: 13, fontFamily: FONT, outline: "none" }} />
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
-            {btn("Read the pasted text", () => take(parsePricingText(text, { loan: 0 }), "text"), false, !text.trim())}
+            {btn("Read the pasted text", () => take(parsePricingText(text, { loan: 0 }), "text", textToKeep(text)), false, !text.trim())}
             {btn("Choose a screenshot", () => fileRef.current?.click())}
             <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }} onChange={(e) => { readImage(e.target.files?.[0]); e.target.value = ""; }} />
             {status.kind === "reading" && <span style={{ fontSize: 12.5, color: T.textSecondary }}>Reading the screenshot…</span>}
@@ -258,6 +286,8 @@ export default function PricingTab({ T, Note, clientName, book: saved, scenario,
             {g.list.map((s) => {
               const p = sheetPriced(s), lad = ladders.find((l) => l.id === s.id), par = lad ? parRung(lad.rungs) : null;
               const open = openId === s.id, used = usedId === s.id;
+              const srcOpen = srcId === s.id && !!s.shot, src = shots[s.id] || {};
+              const beside = open && srcOpen && boxW >= 980;
               const checked = open ? checkRows(s.rows, { loan: s.sheetLoan, termYears: s.f.term || 30 }) : [];
               const rows = open ? priceForBorrower(checked, { comp, loan: s.sheetLoan, keep: 0, offRates: true }).rows : [];
               return (
@@ -270,12 +300,28 @@ export default function PricingTab({ T, Note, clientName, book: saved, scenario,
                       {used && <span style={{ color: T.green, fontWeight: 700 }}> · this scenario uses it</span>}
                     </span>
                     <span style={{ display: "inline-flex", gap: 14 }}>
+                      {s.shot && canKeep && <button type="button" onClick={() => showSource(s)} aria-expanded={srcOpen} style={link}>{srcOpen ? "Hide" : "View"} {s.shot === "image" ? "screenshot" : "pasted text"}</button>}
                       <button type="button" onClick={() => setOpenId(open ? null : s.id)} aria-expanded={open} style={link}>{open ? "Hide rates" : "Show rates"}</button>
                       <button type="button" onClick={() => write({ sheets: sheets.filter((x) => x.id !== s.id) })} style={{ ...link, color: T.textTertiary }}>Remove</button>
                     </span>
                   </div>
+                  <div style={beside ? { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 16, alignItems: "start" } : undefined}>
+                  {srcOpen && (
+                    <div style={{ marginTop: 8, order: 2, minWidth: 0 }}>
+                      <div style={{ ...over, padding: "5px 0", borderBottom: `1px solid ${T.separator}`, marginBottom: 8 }}>{s.shot === "image" ? "The lender's screenshot" : "The text that was pasted"}</div>
+                      {src.st === "loading" && <div style={{ fontSize: 12.5, color: T.textTertiary }}>Getting it...</div>}
+                      {src.st === "none" && <div style={{ fontSize: 12.5, color: T.textTertiary }}>Nothing was kept for this sheet. Add it again to keep its {s.shot === "image" ? "screenshot" : "text"}.</div>}
+                      {src.st === "error" && <div style={{ fontSize: 12.5, color: T.red }}>Couldn't get it. Close this and try again.</div>}
+                      {src.shot?.kind === "image" && (
+                        <button type="button" onClick={() => fullSize(src.shot)} title="Open full size in a new tab" style={{ display: "block", width: "100%", padding: 0, border: "none", background: "none", cursor: "zoom-in" }}>
+                          <img src={`data:${src.shot.type};base64,${src.shot.data}`} alt={`The lender's rate sheet for ${downLabel(p.down)}`} style={{ display: "block", width: "100%", height: "auto", borderRadius: 10, border: `1px solid ${T.cardBorder}` }} />
+                        </button>
+                      )}
+                      {src.shot?.kind === "text" && <pre style={{ margin: 0, padding: 10, borderRadius: 10, background: T.inputBg, border: `1px solid ${T.cardBorder}`, color: T.textSecondary, fontSize: 12, lineHeight: 1.5, fontFamily: FONT, whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 520, overflowY: "auto" }}>{src.shot.text}</pre>}
+                    </div>
+                  )}
                   {open && (
-                    <div style={{ overflowX: "auto", marginTop: 8 }}>
+                    <div style={{ overflowX: "auto", marginTop: 8, order: 1, minWidth: 0 }}>
                       <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 12.5 }}>
                         <thead><tr>{["Rate", "Lender final", byLender ? "Comp" : "+ Comp", "Client pays"].map((h, i) => (
                           <th key={h} style={{ textAlign: i === 0 ? "left" : "right", padding: "5px 8px", ...over, borderBottom: `1px solid ${T.separator}` }}>{h}</th>
@@ -292,6 +338,7 @@ export default function PricingTab({ T, Note, clientName, book: saved, scenario,
                       {checked.some((r) => !r.ok) && <div style={{ marginTop: 6, fontSize: 12, color: T.red }}>Left out, didn't add up: {checked.filter((r) => !r.ok).map((r) => r.rate.toFixed(3)).join(", ")}.</div>}
                     </div>
                   )}
+                  </div>
                 </div>
               );
             })}
