@@ -21,6 +21,14 @@ describe("best-value stars", () => {
     const rows = ladderOf([{ rate: 7.25, pts: -0.4 }, { rate: 7.125, pts: -0.2 }, { rate: 7, pts: 0 }, { rate: 6.875, pts: 0.2 }, { rate: 6.75, pts: 1.2 }]);
     expect([...autoStars(rows)]).toEqual(["6.875"]);
   });
+  it("never stars a rate over 2.25 points by itself", () => {
+    const rows = ladderOf([{ rate: 7.125, pts: 0 }, { rate: 6.625, pts: 1.475 }, { rate: 6.5, pts: 2.25 }, { rate: 5.625, pts: 6.138 }, { rate: 5.5, pts: 6.719 }, { rate: 5.125, pts: 8.798 }, { rate: 5.25, pts: 8.75 }]);
+    const auto = autoStars(rows);
+    for (const k of auto) expect(rows.find((r) => r.rate.toFixed(3) === k).pts).toBeLessThanOrEqual(2.25);
+    expect(auto.has("5.625")).toBe(false); expect(auto.has("5.125")).toBe(false);
+    // The loan officer can still star one.
+    expect(starredRates(rows, { "5.625": true }).has("5.625")).toBe(true);
+  });
   it("always offers at least one, the closest, when no step is worth it", () => {
     expect([...autoStars(ladderOf([{ rate: 7, pts: 0 }, { rate: 6.875, pts: 1 }, { rate: 6.75, pts: 1.8 }]))]).toEqual(["6.750"]);
     expect([...autoStars(ladderOf([{ rate: 7, pts: 0 }]))]).toEqual(["7.000"]);
@@ -52,7 +60,7 @@ describe("which is cheapest", () => {
   });
   it("the lowest rate with no window is not called a middle ground", () => {
     const rs = [{ rate: 7, pts: 0 }, { rate: 6.875, pts: 4 }];
-    const s = buildShortlist({ ladder: computeRateLadder({ loan, rungs: rs, baseIdx: 0 }), loan, tax: noTax, holdYears: 5, stars: { "7.000": true } });
+    const s = buildShortlist({ ladder: computeRateLadder({ loan, rungs: rs, baseIdx: 0 }), loan, tax: noTax, holdYears: 5, stars: { "7.000": true, "6.875": true } }); // 4 points is over the automatic cap: starred by hand
     expect(s.options.map((o) => o.label)).toEqual(["Cheapest for any length", "Takes over 30 years to come out ahead"]);
   });
   it("before tax par has a short window of its own", () => {

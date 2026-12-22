@@ -18,6 +18,7 @@
 import { calcPI } from "./finance.js";
 
 export const WORTH_IT_MONTHS = 36; // top of the "Makes sense" band
+export const AUTO_STAR_MAX_PTS = 2.25; // never star a rate that costs more than this by itself
 export const HOLD_STOPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30];
 export const PDF_YEARS = [2, 3, 5, 7, 10, 15];
 
@@ -25,7 +26,11 @@ export const starKey = (rate) => (+rate).toFixed(3);
 
 /** Rates worth offering, as a Set of starKeys. `rows` = computeRateLadder rows. */
 export function autoStars(rows = []) {
-  const live = rows.filter((r) => !r.dominated);
+  // Nothing over 2.25 points is ever starred by itself (Chris 2026-12-22: a
+  // long sheet starred 5.625% at 6.138 points and 5.125% at 8.798). Past the
+  // cap a rate is the loan officer's own star or nothing, so the run of
+  // worthwhile steps ends at the cap.
+  const live = rows.filter((r) => !r.dominated && !(Number(r.pts) > AUTO_STAR_MAX_PTS + 1e-9));
   const worth = (r) => !!(r && r.step && r.step.breakeven !== null && r.step.breakeven <= WORTH_IT_MONTHS);
   const out = live.filter((r, i) => worth(r) && !worth(live[i + 1]));
   // Nothing clears the bar: the one step that comes closest.

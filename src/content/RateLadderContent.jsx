@@ -6,6 +6,7 @@ import { compareRungs, scaffoldRateLadder } from "../lib/finance.js";
 import { buildLadderView, fmtRate as fmtPct3, ptsLabel, moLabel as mo } from "../lib/rateLadder.js";
 import { starKey } from "../lib/rateShortlist.js";
 import { useWidth } from "../lib/useWidth.js";
+import { useSharedOpen } from "../lib/sharedOpen.js";
 import PricingSource from "../components/PricingSource.jsx";
 import { CompEye, CompHideButton, setCompHidden, useCompHidden } from "../components/CompHide.jsx";
 import LenderPricingPanel from "../components/LenderPricingPanel.jsx";
@@ -156,9 +157,14 @@ function BenefitChart({ T, ladder, holdYears, hotRate }) {
   );
 }
 
+const MATRIX_MAX_PTS = 3;
+
 export default function RateLadderContent(props) {
   if (import.meta.env.DEV) devCheckProps("RateLadderContent", props, ["T", "calc", "isRefi", "rate", "setRate", "term", "setDiscountPts", "setLenderCredit", "rateLadder", "setRateLadder", "Card"]);
   const { T, calc, isRefi, rate, setRate, term, setDiscountPts, setLenderCredit, rateLadder, setRateLadder, Card } = props;
+  // A full lender sheet runs past 11 points. The matrix opens on the rates up
+  // to 3 points of buydown; "Show more rates" brings the rest (Chris 2026-12-22).
+  const [moreRates, setMoreRates] = useSharedOpen("ratepts.more");
   // The lender's sheet + the loan officer's comp (Chris 2026-12-15): signed-in
   // loan officers only, never a borrower, flyer or read-only page. Only the
   // borrower's price at each rate reaches the scenario.
@@ -314,6 +320,10 @@ export default function RateLadderContent(props) {
   const parOn = !L.hidePar;
   const narrow = width > 0 && width < 700;
   const rows = ladder.rows;
+  // Kept on the short list whatever they cost: a starred rate, par, the rate in use.
+  const pastCap = (r) => Number(r.pts) > MATRIX_MAX_PTS + 1e-9 && !isStarred(r) && !r.isBase && Math.abs(Number(r.rate) - Number(rate)) > 0.0005;
+  const hiddenCount = rows.filter(pastCap).length;
+  const shownRows = moreRates ? rows : rows.filter((r) => !pastCap(r));
   const base = ladder.base;
   const baseName = L.baseAuto === false ? "Start" : "Par";
   const BAND = (key) => ({ free: T.green, nobrainer: T.green, sense: T.green, situational: T.orange, hold: T.red }[key] || T.textTertiary);
@@ -390,7 +400,7 @@ export default function RateLadderContent(props) {
           <th />
         </tr></thead>
         <tbody>
-          {rows.map((r) => {
+          {shownRows.map((r) => {
             const v = against(r), up = { color: T.green };
             return (
               <tr key={r.idx} className={rowClass(r)}>
@@ -421,7 +431,7 @@ export default function RateLadderContent(props) {
   // A phone reads the same row as two lines; nothing scrolls sideways.
   const list = (
     <div className="bp-rl-list">
-      {rows.map((r) => {
+      {shownRows.map((r) => {
         const v = against(r);
         return (
           <div key={r.idx} className={rowClass(r)}>
@@ -470,6 +480,7 @@ export default function RateLadderContent(props) {
           {lock && newerSheet && <div className="bp-rl-pad" style={{ fontSize: 12.5, lineHeight: 1.45, color: T.textSecondary }}><b style={{ color: T.text }}>These rates are not the locked sheet.</b> {props.rateLockText || "An earlier sheet is locked"}. Your client still sees that one.{canLock && !locking && lockApi.sheetCount ? " Lock this sheet to replace it." : ""}</div>}
           {narrow && !full ? list : table}
           <div className="bp-rl-add">
+            {hiddenCount > 0 && <button type="button" aria-expanded={!!moreRates} onClick={() => setMoreRates(!moreRates)} title={`Rates over ${MATRIX_MAX_PTS} points of buydown`}>{moreRates ? "Show fewer rates" : `Show more rates (${hiddenCount})`}</button>}
             <button type="button" onClick={addCreditRung}>+ Higher rate</button>
             <button type="button" onClick={addRung}>+ Lower rate</button>
             <button type="button" onClick={scaffold} title="Replace with an estimated ⅛-step ladder around the scenario rate">Fill ⅛ steps</button>
