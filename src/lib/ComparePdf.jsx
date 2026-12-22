@@ -61,7 +61,7 @@ const s = StyleSheet.create({
 });
 
 // Board columns by key: Down carries two figures, Rate one short one.
-const FLEX = { price: 1, down: 1.45, loan: 1, rate: 0.62, net: 1.05, cash: 1, cost5: 0.95 };
+const FLEX = { price: 1, downPct: 0.5, down: 1.05, loan: 1, rate: 0.62, net: 1.05, cash: 1, cost5: 0.95 };
 
 // The link as a QR code, drawn as one path so it stays sharp in print.
 function Qr({ value, size = 50 }) {
@@ -85,7 +85,7 @@ export function CompareDoc({ data: d }) {
   if (!d) return <Document><Page size="LETTER" style={s.page}><Text>Nothing to compare yet.</Text></Page></Document>;
   const dateStr = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
   const lo = d.lo || {};
-  const nameW = d.board.rows.some(r => r.name.length > 26) ? 190 : 150;
+  const nameW = d.board.rows.some(r => r.name.length > 26) ? 190 : 130;
   const facts = d.facts || [];
   const where = (facts.find(f => f.label === "Property" || f.label === "Location") || {}).value || "";
   const grid = facts.filter(f => f.label !== "Property" && f.label !== "Location");
@@ -165,7 +165,7 @@ export function CompareDoc({ data: d }) {
 
         <Cap no="01" style={capGap} title="At a glance" right={[`${d.count} options`, d.sortLabel].filter(Boolean).join(" · ")} />
         <View style={s.th}>
-          <Text style={[s.thT, { width: nameW }]}>Option</Text>
+          <Text style={[s.thT, { width: nameW }]}>Loan type</Text>
           {d.board.heads.map((h, i) => <Text key={i} style={[s.thT, { flex: FLEX[d.board.keys[i]] || 1, textAlign: "right" }]}>{h}</Text>)}
         </View>
         {d.board.rows.map((r, ri) => (
