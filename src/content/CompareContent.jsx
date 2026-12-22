@@ -514,7 +514,7 @@ function CostChart({ T, entries, refiMode, colorOf, fmt, privacy, isDesktop, S }
    and those numbers double as a budget the totals are checked against.
    It's a what-if: saved options never change. "Screenshot" renders the
    same comparison as a 1200px newsletter card (components/CompareSnapshot). */
-const LETTERS = "ABCDEFGH";
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"; // the board lists every option, not four
 const COUNT_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five"];
 
 function compareDetail(m) {
