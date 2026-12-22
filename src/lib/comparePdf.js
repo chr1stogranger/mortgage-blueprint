@@ -189,15 +189,16 @@ export function buildComparePdf({ all = [], picked = [], letterOf = () => "", bo
   };
   const sections = [
     { title: "Monthly payment", rows: [
-      line("Principal", c => c.d.principal, { suffix: "/mo" }),
-      line("Interest", c => c.d.interest, { suffix: "/mo" }),
-      line("Tax", c => c.m.monthlyTax || 0, { suffix: "/mo", skipZero: true }),
-      line("Insurance", c => c.m.ins || 0, { suffix: "/mo", skipZero: true }),
-      line("Mortgage insurance", c => c.m.mi || 0, { suffix: "/mo", skipZero: true }),
-      line("HELOC & other", c => c.d.other, { suffix: "/mo", skipZero: true }),
-      line("HOA", c => c.m.hoaM || 0, { suffix: "/mo", skipZero: true }),
+      // Only the totals say "/mo" (Chris 2026-12-22): the section is named Monthly payment.
+      line("Principal", c => c.d.principal, {}),
+      line("Interest", c => c.d.interest, {}),
+      line("Tax", c => c.m.monthlyTax || 0, { skipZero: true }),
+      line("Insurance", c => c.m.ins || 0, { skipZero: true }),
+      line("Mortgage insurance", c => c.m.mi || 0, { skipZero: true }),
+      line("HELOC & other", c => c.d.other, { skipZero: true }),
+      line("HOA", c => c.m.hoaM || 0, { skipZero: true }),
       anyRent ? line("Total payment", c => c.m.monthlyPayment, { suffix: "/mo" }) : null,
-      anyRent ? line("Unit rents", c => c.m.rent || 0, { fmt: v => `−${usd(v)}`, suffix: "/mo", skipZero: true }) : null,
+      anyRent ? line("Unit rents", c => c.m.rent || 0, { fmt: v => `−${usd(v)}`, skipZero: true }) : null,
       line(anyRent ? "Net payment" : "Total payment", c => c.d.net, { suffix: "/mo", tol: 3, band: true }),
     ] },
     { title: "Cash to close", rows: [

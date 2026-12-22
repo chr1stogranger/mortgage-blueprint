@@ -73,7 +73,7 @@ describe("buildComparePdf", () => {
   it("leaves out a line nobody has, and dashes it for the option without it", () => {
     const rows = doc.sections.find(s => s.title === "Monthly payment").rows;
     expect(rows.some(r => r.label === "HOA")).toBe(false);
-    expect(rows.find(r => r.label === "Mortgage insurance").cells).toEqual(["—", "$300/mo"]);
+    expect(rows.find(r => r.label === "Mortgage insurance").cells).toEqual(["—", "$300"]);
   });
   it("names no winner between options that read the same", () => {
     const same = compareColsFrom([opt("A", {}, true), opt("B")]);
