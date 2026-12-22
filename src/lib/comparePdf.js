@@ -41,6 +41,81 @@ const usd = v => (v == null || !isFinite(v)) ? "—" : `${v < 0 ? "−" : ""}$${
 const pctTxt = v => `${Number(v).toFixed(Math.abs(v - Math.round(v)) < 0.05 ? 0 : 1)}%`;
 const rateTxt = v => `${Number(v).toFixed(3).replace(/0+$/, "").replace(/\.$/, "")}%`;
 
+// ── Short names and what the options share (Chris 2026-12-21) ──────────────
+// "Conv. - 20% - 4934 Stoneridge Court" four times over muddies the page: the
+// address is the same home every time. A name is cut into its parts; a part
+// every option carries, and the property's own address, are said once (in the
+// document's header) and dropped from the name. What is left is the
+// difference: "20% down". Names that would collide keep their full form.
+const SPLIT = /\s+[-–—·|]\s+|\s*,\s+/;
+const norm = v => String(v || "").toLowerCase().replace(/[^a-z0-9%.]+/g, " ").trim();
+const streetOf = st => (!st || st.propertyTBD) ? "" : String(st.propertyAddress || "").split(",")[0].trim();
+
+const TYPE_ABBR = { Conventional: "Conv." };
+const typeWord = t => TYPE_ABBR[t] || String(t || "").trim();
+const isPctSeg = k => /^\d+(\.\d+)?%( down( payment)?)?$/.test(k);
+
+/**
+ * entries ({ name, metrics, state }) → { [name]: short name }
+ * A name is the loan type and the percent down ("Conv. · 20% down": Chris,
+ * "what loan type and what percentage down"), plus whatever in the saved name
+ * says something more (a second home's street, "with buydown").
+ */
+export function shortNames(entries = []) {
+  const list = entries.filter(Boolean);
+  const parts = list.map(e => String(e.name || "").split(SPLIT).map(x => x.trim()).filter(Boolean));
+  const streets = new Set(list.map(e => norm(streetOf(e.state))).filter(Boolean));
+  const oneHome = streets.size <= 1;
+  const shorts = list.map((e, i) => {
+    const m = e.metrics || {};
+    const tw = norm(typeWord(m.loanType)), tf = norm(m.loanType);
+    const extra = parts[i].filter(seg => {
+      const k = norm(seg);
+      if (!k || isPctSeg(k) || k === tw || k === tf || k === tw.replace(/\.$/, "")) return false;
+      if (oneHome && streets.has(k)) return false;
+      return !(list.length > 1 && parts.every(ps => ps.some(x => norm(x) === k)));
+    });
+    const base = [typeWord(m.loanType), m.downPct != null ? `${pctTxt(m.downPct)} down` : ""].filter(Boolean).join(" · ");
+    return [base, ...extra].filter(Boolean).join(" · ") || String(e.name || "");
+  });
+  const out = {};
+  list.forEach((e, i) => { out[e.name] = shorts.filter(x => norm(x) === norm(shorts[i])).length > 1 ? e.name : shorts[i]; });
+  return out;
+}
+
+/** The loan officer's Points switch on Compare (this device; on until switched off). */
+export function savedComparePoints() {
+  try { return localStorage.getItem("bp_compare_points") !== "0"; } catch { return true; }
+}
+/** An option's points or lender credit as one cell: "$12,538 · 1.553 pts", "−$10,838 credit", "None". */
+export function pointsText(m) {
+  const pts = Number(m.points) || 0, cr = Number(m.lenderCredit) || 0;
+  if (pts > 0.5) return `${usd(pts)}${m.loan > 0 ? ` · ${(pts / m.loan * 100).toFixed(3).replace(/0+$/, "").replace(/\.$/, "")} pts` : ""}`;
+  if (cr > 0.5) return `−${usd(cr)} credit`;
+  return "None";
+}
+
+const OCC = { "Purchase Primary": "Primary residence", "Purchase 2nd Home": "Second home", "Purchase Investment": "Investment property" };
+const same = vals => vals.length > 0 && vals.every(v => v != null && v !== "" && v === vals[0]) ? vals[0] : null;
+
+/** What every option shares, for the header: each key only when all agree. */
+export function compareShared(all = []) {
+  const st = all.map(c => c.e.state || null);
+  const street = same(st.map(streetOf));
+  const cityLine = x => !x ? "" : [x.city, [x.propertyState, x.propertyZip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  const full = same(st.map(x => (!x || x.propertyTBD) ? "" : String(x.propertyAddress || "").trim()));
+  const loc = same(st.map(cityLine));
+  return {
+    address: street ? (full && full.includes(",") ? full : [street, loc].filter(Boolean).join(", ")) : (loc || null),
+    hasStreet: !!street,
+    propType: same(all.map(c => c.m.propType || (c.e.state && c.e.state.propType) || "")),
+    occupancy: (v => v ? (OCC[v] || String(v).replace(/^Purchase\s+/, "")) : null)(same(all.map(c => c.m.loanPurpose || (c.e.state && c.e.state.loanPurpose) || ""))),
+    price: Math.max(...all.map(c => c.m.salesPrice || 0)) - Math.min(...all.map(c => c.m.salesPrice || 0)) < 1 ? all[0].m.salesPrice : null,
+    rate: Math.max(...all.map(c => c.m.rate || 0)) - Math.min(...all.map(c => c.m.rate || 0)) < 0.0005 ? all[0].m.rate : null,
+    loanKind: same(all.map(c => `${c.m.loanType} · ${c.m.term}-yr fixed`)),
+  };
+}
+
 /** The saved sort for purchases on this device (Saved order when never picked). */
 export function savedCompareSort() {
   try { return parseSort(localStorage.getItem("bp_compare_sort"), SORT_KEYS) || DEFAULT_SORT; } catch { return DEFAULT_SORT; }
@@ -73,22 +148,36 @@ function bestIndex(vals, tol) {
  * @param letterOf name → the option's letter
  * → plain data for ComparePdf, or null with fewer than two options.
  */
-export function buildComparePdf({ all = [], picked = [], letterOf = () => "", borrowerName = "", lo = {}, sortLabel = "", lined = "" } = {}) {
+export function buildComparePdf({ all = [], picked = [], letterOf = () => "", borrowerName = "", lo = {}, sortLabel = "", lined = "", link = "", points = true } = {}) {
   if (all.length < 2) return null;
   const cols = (picked.length ? picked : all).slice(0, PDF_MAX_COLS);
   const anyRent = all.some(c => (c.m.rent || 0) > 0);
+  const shared = compareShared(all), short = shortNames(all.map(c => c.e));
+  // The header says once what every option shares; the board keeps only the
+  // columns that differ. Down payment, never loan-to-value: that is how a
+  // borrower reads it (Chris 2026-12-21).
+  const facts = [
+    shared.address && [shared.hasStreet ? "Property" : "Location", shared.address],
+    shared.propType && ["Property type", shared.propType],
+    shared.occupancy && ["Occupancy", shared.occupancy],
+    shared.price != null && ["Purchase price", usd(shared.price)],
+    shared.loanKind && ["Loan", shared.loanKind],
+    shared.rate != null && ["Rate", rateTxt(shared.rate)],
+  ].filter(Boolean).map(([label, value]) => ({ label, value }));
   const BOARD = [
-    ["price", "Price", c => usd(c.m.salesPrice), null],
-    ["down", "Down", c => `${usd(c.m.downAmt)} · ${pctTxt(c.m.downPct)}`, null],
-    ["rate", "Rate", c => rateTxt(c.m.rate), 0.0005],
-    ["net", anyRent ? "Net payment" : "Payment", c => `${usd(c.d.net)}/mo`, 3],
-    ["cash", "Cash to close", c => usd(c.m.cashToClose), 300],
-    ["cost5", "5-yr cost", c => usd(c.d.cost5), 300],
-  ];
+    shared.price == null && ["price", "Price", c => usd(c.m.salesPrice), null, BOARD_GET.price],
+    ["down", "Down payment", c => `${usd(c.m.downAmt)} · ${pctTxt(c.m.downPct)}`, null, BOARD_GET.down],
+    ["loan", "Loan amount", c => usd(c.m.loan), null, c => c.m.loan],
+    shared.rate == null && ["rate", "Rate", c => rateTxt(c.m.rate), 0.0005, BOARD_GET.rate],
+    ["net", anyRent ? "Net payment" : "Payment", c => `${usd(c.d.net)}/mo`, 3, BOARD_GET.net],
+    ["cash", "Cash to close", c => usd(c.m.cashToClose), 300, BOARD_GET.cash],
+    ["cost5", "5-yr cost", c => usd(c.d.cost5), 300, BOARD_GET.cost5],
+  ].filter(Boolean);
   const board = {
+    keys: BOARD.map(([k]) => k),
     heads: BOARD.map(([, l]) => l),
-    rows: all.map(c => ({ letter: letterOf(c.e.name), name: c.e.name, spec: `${c.m.loanType} · ${c.m.term}-yr`, cells: BOARD.map(([, , f]) => f(c)) })),
-    best: BOARD.map(([k, , , tol]) => tol == null ? -1 : bestIndex(all.map(BOARD_GET[k]), tol)),
+    rows: all.map(c => ({ letter: letterOf(c.e.name), name: short[c.e.name] || c.e.name, spec: shared.loanKind ? "" : `${c.m.loanType} · ${c.m.term}-yr`, cells: BOARD.map(([, , f]) => f(c)) })),
+    best: BOARD.map(([, , , tol, get]) => tol == null ? -1 : bestIndex(all.map(get), tol)),
   };
 
   const line = (label, get, { fmt = usd, suffix = "", tol = null, band = false, skipZero = false } = {}) => {
@@ -97,11 +186,6 @@ export function buildComparePdf({ all = [], picked = [], letterOf = () => "", bo
     return { label, band, cells: vals.map(v => (skipZero && !(v > 0.5)) || v == null ? "—" : `${fmt(v)}${suffix}`), best: tol == null ? -1 : bestIndex(vals, tol) };
   };
   const sections = [
-    // Price, down and rate are on the board above: only what it leaves out.
-    { title: "The loan", rows: [
-      line("Loan amount", c => c.m.loan),
-      { label: "Loan to value", band: false, best: -1, cells: cols.map(c => pctTxt((c.m.ltv != null ? c.m.ltv : (c.m.loan || 0) / (c.m.salesPrice || 1)) * 100)) },
-    ] },
     { title: "Monthly payment", rows: [
       line("Principal", c => c.d.principal, { suffix: "/mo" }),
       line("Interest", c => c.d.interest, { suffix: "/mo" }),
@@ -117,6 +201,9 @@ export function buildComparePdf({ all = [], picked = [], letterOf = () => "", bo
     { title: "Cash to close", rows: [
       line("Down payment", c => c.m.downAmt),
       line("Closing costs", c => c.m.closingCosts),
+      // Points sit inside closing costs: shown beside them, never added twice.
+      points && cols.some(c => (c.m.points || 0) > 0.5 || (c.m.lenderCredit || 0) > 0.5)
+        ? { label: "Points (in closing costs)", band: false, best: -1, cells: cols.map(c => pointsText(c.m)) } : null,
       line("Prepaids and credits", c => c.d.prepaids),
       line("Cash to close", c => c.m.cashToClose, { tol: 300, band: true }),
     ] },
@@ -132,9 +219,9 @@ export function buildComparePdf({ all = [], picked = [], letterOf = () => "", bo
   return {
     borrowerName: String(borrowerName || "").trim(),
     count: all.length,
-    sortLabel, lined,
+    sortLabel, lined, facts, link: String(link || ""),
     board,
-    options: cols.map(c => ({ letter: letterOf(c.e.name), name: c.e.name, est: !c.e.isCurrent || !!c.adj })),
+    options: cols.map(c => ({ letter: letterOf(c.e.name), name: short[c.e.name] || c.e.name, sub: `${usd(c.m.downAmt)} down`, est: !c.e.isCurrent || !!c.adj })),
     partial: cols.length < all.length,
     sections,
     lo: {
@@ -147,10 +234,10 @@ export function buildComparePdf({ all = [], picked = [], letterOf = () => "", bo
 /** Headline figures for the email's panel: who is lowest on each of the three. */
 export function compareEmailFigures({ all = [] } = {}) {
   if (all.length < 2) return [];
-  const out = [];
+  const out = [], short = shortNames(all.map(c => c.e));
   const pick = (label, key, tol, fmt) => {
     const i = bestIndex(all.map(BOARD_GET[key]), tol);
-    if (i >= 0) out.push({ label, value: fmt(BOARD_GET[key](all[i])), sub: all[i].e.name });
+    if (i >= 0) out.push({ label, value: fmt(BOARD_GET[key](all[i])), sub: short[all[i].e.name] || all[i].e.name });
   };
   pick("Lowest payment", "net", 3, v => `${usd(v)}/mo`);
   pick("Least cash to close", "cash", 300, usd);

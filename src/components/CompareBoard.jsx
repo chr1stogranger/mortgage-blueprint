@@ -51,7 +51,7 @@ export function SortChips({ T, keys, sort, onSort, scroll }) {
   );
 }
 
-export default function CompareBoard({ T, rows, sort, onSort, sortKeys, get, held = [], anyRent, money, short, pctTxt, rateTxt, privacy, letterOf, switchScenario, pick, over }) {
+export default function CompareBoard({ T, rows, sort, onSort, sortKeys, get, held = [], anyRent, money, short, pctTxt, rateTxt, privacy, letterOf, nameOf = n => n, switchScenario, pick, over }) {
   const [ref, w] = useWidth();
   const wide = w === 0 || w >= WIDE_MIN;
   const n = rows.length;
@@ -148,12 +148,12 @@ export default function CompareBoard({ T, rows, sort, onSort, sortKeys, get, hel
           {rows.map((c, i) => (
             <div key={c.e.name} role="row" style={{ display: "grid", gridTemplateColumns: grid, borderTop: i ? `1px solid ${T.separator}` : "none", background: tint(c), alignItems: "center", fontFamily: FONT }}>
               {pick && <span style={{ display: "grid", placeItems: "center", paddingLeft: 12 }}>{tick(c)}</span>}
-              <div role="cell" style={{ padding: "12px 14px 12px 16px", display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+              <div role="cell" style={{ padding: "8px 14px 8px 16px", display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                 {badge(c.e.name)}
                 {/* The name is the way in: no button beside it, so a long name gets the whole cell. */}
                 <button type="button" onClick={() => !c.e.isCurrent && switchScenario(c.e.name)} disabled={c.e.isCurrent} title={c.e.isCurrent ? c.e.name : `Open ${c.e.name}`}
                   style={{ minWidth: 0, flex: 1, textAlign: "left", background: "none", border: "none", padding: 0, fontFamily: FONT, cursor: c.e.isCurrent ? "default" : "pointer" }}>
-                  <b style={{ ...clamp2, fontSize: 13.5, color: T.text }}>{c.e.name}</b>
+                  <b style={{ ...clamp2, fontSize: 13.5, color: T.text }}>{nameOf(c.e.name)}</b>
                   <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: T.textTertiary, marginTop: 3, minWidth: 0 }}>
                     <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.m.loanType} · {c.m.term}-yr</span>
                     <b style={{ flexShrink: 0, fontWeight: 600, color: c.e.isCurrent ? T.textTertiary : T.blue, whiteSpace: "nowrap" }}>· {c.e.isCurrent ? "Viewing" : "Open"}</b>
@@ -163,7 +163,7 @@ export default function CompareBoard({ T, rows, sort, onSort, sortKeys, get, hel
               {COLS.map(col => {
                 const f = fig(col, c, i, false);
                 return (
-                  <div key={col.key} role="cell" style={{ padding: "12px 12px", borderLeft: `1px solid ${T.separator}`, minWidth: 0, alignSelf: "stretch", background: sort.key === col.key ? `${T.blue}08` : "transparent" }}>
+                  <div key={col.key} role="cell" style={{ padding: "8px 12px", borderLeft: `1px solid ${T.separator}`, minWidth: 0, alignSelf: "stretch", background: sort.key === col.key ? `${T.blue}08` : "transparent" }}>
                     <span style={{ display: "block", fontSize: col.big ? 17 : 14, fontWeight: col.big ? 800 : 600, letterSpacing: col.big ? "-0.02em" : 0, color: f.best ? T.green : col.flat ? T.textSecondary : T.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {f.text}{col.unit && f.text !== "—" && <span style={{ fontSize: 11, color: T.textTertiary, fontWeight: 500 }}>{col.unit}</span>}
                     </span>
@@ -184,7 +184,7 @@ export default function CompareBoard({ T, rows, sort, onSort, sortKeys, get, hel
               <div key={c.e.name} style={{ ...card, borderColor: c.e.isCurrent ? `${T.blue}66` : T.cardBorder, fontFamily: FONT }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 9, padding: "11px 14px", background: tint(c), borderBottom: `1px solid ${T.separator}` }}>
                   {tick(c)}{badge(c.e.name)}
-                  <b title={c.e.name} style={{ ...clamp2, flex: 1, minWidth: 0, fontSize: 14, color: T.text }}>{c.e.name}</b>
+                  <b title={c.e.name} style={{ ...clamp2, flex: 1, minWidth: 0, fontSize: 14, color: T.text }}>{nameOf(c.e.name)}</b>
                   {openBtn(c)}
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: `repeat(${main.length}, minmax(0, 1fr))`, gap: 14, padding: "12px 14px 10px" }}>
