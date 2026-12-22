@@ -301,8 +301,8 @@ function SpecSheetCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
               <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.02em", marginTop: "auto", paddingTop: 6, color: T.text, fontFamily: FONT }}>
                 {money(e.metrics.monthlyPayment)}<span style={{ fontSize: 12, color: T.textTertiary, fontWeight: 600 }}>/mo</span>
               </div>
-              <button onClick={() => !e.isCurrent && switchScenario(e.name)} disabled={e.isCurrent}
-                style={{ marginTop: 8, alignSelf: "flex-start", font: `600 12px ${FONT}`, color: e.isCurrent ? T.textTertiary : T.blue, background: "none", border: `1px solid ${e.isCurrent ? T.separator : T.blue + "4d"}`, borderRadius: 9999, padding: "4px 12px", cursor: e.isCurrent ? "default" : "pointer" }}>
+              <button onClick={() => switchScenario(e.name)}
+                style={{ marginTop: 8, alignSelf: "flex-start", font: `600 12px ${FONT}`, color: e.isCurrent ? T.textTertiary : T.blue, background: "none", border: `1px solid ${e.isCurrent ? T.separator : T.blue + "4d"}`, borderRadius: 9999, padding: "4px 12px", cursor: "pointer" }}>
                 {e.isCurrent ? "Viewing" : "Open"}
               </button>
             </div>
@@ -339,7 +339,7 @@ function SpecSheetCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
       <div style={{ ...S.card, overflow: "hidden" }}>
         <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 6, padding: 12, background: T.subHead, borderBottom: `1px solid ${T.subHeadBorder}` }}>
           {entries.map(e => (
-            <button key={e.name} onClick={() => !e.isCurrent && switchScenario(e.name)} style={{ textAlign: "left", background: "none", border: "none", padding: 0, cursor: e.isCurrent ? "default" : "pointer", minWidth: 0, fontFamily: FONT }}>
+            <button key={e.name} onClick={() => switchScenario(e.name)} style={{ textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer", minWidth: 0, fontFamily: FONT }}>
               <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, fontWeight: 700, color: T.text, minWidth: 0 }}>
                 <span style={{ width: 6, height: 6, borderRadius: 9, background: colorOf(e.name), flexShrink: 0 }} />
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.name}</span>
@@ -943,10 +943,10 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
       <div className="bp-cmp-head" style={{ display: "grid", gridTemplateColumns: grid }}>
         {isDesktop && <div style={{ padding: "10px 16px", alignSelf: "center", fontFamily: MONO, fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: "rgba(255,255,255,0.72)", fontWeight: 600 }}>{n} options</div>}
         {cols.map((c, i) => (
-          <button key={i} type="button" onClick={() => !c.e.isCurrent && switchScenario(c.e.name)} disabled={c.e.isCurrent}
-            title={c.e.isCurrent ? "The option on screen" : `Open ${c.e.name}`}
+          <button key={i} type="button" onClick={() => switchScenario(c.e.name)}
+            title={`Open ${c.e.name}`}
             className={`bp-cmp-opt${c.e.isCurrent ? " on" : ""}`}
-            style={{ padding: `${isDesktop ? 9 : 8}px ${isDesktop ? 12 : padX}px`, alignItems: align, textAlign: isDesktop ? "center" : "left", fontFamily: FONT, cursor: c.e.isCurrent ? "default" : "pointer" }}>
+            style={{ padding: `${isDesktop ? 9 : 8}px ${isDesktop ? 12 : padX}px`, alignItems: align, textAlign: isDesktop ? "center" : "left", fontFamily: FONT, cursor: "pointer" }}>
             <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0, maxWidth: "100%" }}>
               <span className="bp-cmp-disc">{letterOf(c.e.name)}</span>
               <b style={{ fontSize: isDesktop ? 14 : 12.5, fontWeight: 700, minWidth: 0, overflow: "hidden", display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: isDesktop ? 2 : 3, lineHeight: 1.25, textAlign: "left" }} title={c.e.name}>{nameOf(c.e.name)}</b>

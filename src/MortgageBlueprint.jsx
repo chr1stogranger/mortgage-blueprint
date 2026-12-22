@@ -4702,6 +4702,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    setActiveScenarioId(scenario.id);
    setScenarioName(scenario.name || 'Scenario 1');
    sync.initSync(scenario.state_data, scenario.locked_fields);
+   setTab("overview");
    if (activeBorrower) recordRecentBlueprint(makeClientEntry(activeBorrower));
   },
   // True once the client and their new scenario are on screen, together.
@@ -11152,6 +11153,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const mc = document.querySelector('.bp-main-content'); if (mc) mc.scrollTop = 0;
   try { window.scrollTo({ top: 0 }); } catch (e) {}
  };
+ // Every click on a scenario (sidebar, top bar, Compare) lands on its Overview,
+ // the open one included, and at once: switchScenario only moves the tab after
+ // the outgoing scenario has saved (Chris 2026-12-22).
+ const openScenario = (name) => {
+  if (name === scenarioName) { goTab("overview"); return; }
+  if (tab !== "overview") goTab("overview");
+  return switchScenario(name);
+ };
  // Jump to an Overview section: make sure we're on the Overview tab, then scroll
  // the section into view. Polls briefly because OverviewTab is lazy-loaded and
  // may not be mounted on the same frame we switch tabs. scroll-margin-top (CSS,
@@ -12280,7 +12289,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
            onDragOver={(e) => { if (dragScenario) { e.preventDefault(); if (dragOverScenario !== name) setDragOverScenario(name); } }}
            onDrop={(e) => { e.preventDefault(); if (dragScenario && dragScenario !== name) reorderScenarios(dragScenario, name); setDragScenario(null); setDragOverScenario(null); }}
            onDragEnd={() => { setDragScenario(null); setDragOverScenario(null); }}
-           onClick={() => { if (!editing && name !== scenarioName) switchScenario(name); if (!isDesktop && !editing) setMobileMenuOpen(false); }}
+           onClick={() => { if (!editing) openScenario(name); if (!isDesktop && !editing) setMobileMenuOpen(false); }}
            onMouseEnter={(e) => { const c = e.currentTarget.querySelector(".scn-clip"); const t = e.currentTarget.querySelector(".scn-txt"); if (!c || !t) return; const over = t.scrollWidth - c.clientWidth; if (over > 2) { t.style.maxWidth = "none"; t.style.textOverflow = "clip"; t.style.transition = `transform ${Math.max(1.4, over / 40)}s linear`; t.style.transform = `translateX(-${over}px)`; } }}
            onMouseLeave={(e) => { const t = e.currentTarget.querySelector(".scn-txt"); if (!t) return; t.style.transition = "transform 0.25s ease"; t.style.transform = "translateX(0)"; setTimeout(() => { if (t) { t.style.maxWidth = "100%"; t.style.textOverflow = "ellipsis"; } }, 250); }}
            style={{
@@ -12560,7 +12569,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     allGood={allGood} someGood={someGood}
     purchPillarCount={purchPillarCount} refiPillarCount={refiPillarCount}
     dpOk={dpOk} refiLtvCheck={refiLtvCheck}
-    scenarioName={scenarioName} scenarioList={scenarioList} switchScenario={switchScenario}
+    scenarioName={scenarioName} scenarioList={scenarioList} switchScenario={openScenario}
     saving={saving} loaded={loaded} cloudSyncStatus={cloudSyncStatus} sync={sync} presenceUsers={shownUsers}
     onOpenApp={openApp} ppSeen={ppSeen}
     liveMode={liveMode}
@@ -12618,6 +12627,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
       setActiveScenarioId(scenario.id);
       setScenarioName(scenario.name || 'Scenario 1');
       sync.initSync(scenario.state_data, scenario.locked_fields);
+      setTab("overview");
      },
      onAutoCreateScenario: async (borrower) => {
       try {
@@ -14532,7 +14542,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {tab === "compare" && (
  <CompareContent T={T} isDesktop={isDesktop} fmt={fmt} pct={pct} privacy={privacyMode}
   compareData={compareData} compareLoading={compareLoading} scenarioName={scenarioName}
-  switchScenario={switchScenario} isRefi={isRefi} send={compareSend}
+  switchScenario={openScenario} isRefi={isRefi} send={compareSend}
   afterSale={calc.afterSale} salesPrice={salesPrice} purchaseRate={rate} openSellerNet={() => setTab("sell")}
   // "Line them up by" re-quotes an option at another price / down payment.
   // Auto insurance follows price the way the live engine's does; a typed

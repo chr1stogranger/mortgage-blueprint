@@ -1074,7 +1074,7 @@ function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, sw
               return (
                 <div key={name}>
                   <div role="option" aria-selected={active}
-                    onClick={() => { if (isEditing) return; if (!active) switchScenario && switchScenario(name); close(); }}
+                    onClick={() => { if (isEditing) return; switchScenario && switchScenario(name); close(); }}
                     style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 4px 0 12px", minHeight: 46, borderRadius: 10, cursor: isEditing ? "default" : "pointer",
                       background: active ? (P || T).tabActiveBg : "transparent", borderLeft: `3px solid ${active ? ((P || T).blue || "#3B6BF5") : "transparent"}` }}>
                     <Icon name="copy" size={15} color={active ? (P || T).blue : (P || T).textSecondary} />

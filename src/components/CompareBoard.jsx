@@ -100,8 +100,8 @@ export default function CompareBoard({ T, rows, sort, onSort, sortKeys, get, hel
 
   const badge = name => <span style={{ width: 24, height: 24, borderRadius: 8, background: `${T.blue}1c`, color: T.blue, font: `700 12px ${FONT}`, display: "inline-grid", placeItems: "center", flexShrink: 0 }}>{letterOf(name)}</span>;
   const openBtn = c => (
-    <button type="button" onClick={() => !c.e.isCurrent && switchScenario(c.e.name)} disabled={c.e.isCurrent}
-      style={{ font: `600 11px ${FONT}`, borderRadius: 9999, padding: "4px 11px", whiteSpace: "nowrap", flexShrink: 0, background: "none", color: c.e.isCurrent ? T.textTertiary : T.blue, border: `1px solid ${c.e.isCurrent ? T.separator : T.blue + "4d"}`, cursor: c.e.isCurrent ? "default" : "pointer" }}>{c.e.isCurrent ? "Viewing" : "Open"}</button>
+    <button type="button" onClick={() => switchScenario(c.e.name)}
+      style={{ font: `600 11px ${FONT}`, borderRadius: 9999, padding: "4px 11px", whiteSpace: "nowrap", flexShrink: 0, background: "none", color: c.e.isCurrent ? T.textTertiary : T.blue, border: `1px solid ${c.e.isCurrent ? T.separator : T.blue + "4d"}`, cursor: "pointer" }}>{c.e.isCurrent ? "Viewing" : "Open"}</button>
   );
   const tick = c => {
     if (!pick) return null;
@@ -151,8 +151,8 @@ export default function CompareBoard({ T, rows, sort, onSort, sortKeys, get, hel
               <div role="cell" style={{ padding: "8px 14px 8px 16px", display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                 {badge(c.e.name)}
                 {/* The name is the way in: no button beside it, so a long name gets the whole cell. */}
-                <button type="button" onClick={() => !c.e.isCurrent && switchScenario(c.e.name)} disabled={c.e.isCurrent} title={c.e.isCurrent ? c.e.name : `Open ${c.e.name}`}
-                  style={{ minWidth: 0, flex: 1, textAlign: "left", background: "none", border: "none", padding: 0, fontFamily: FONT, cursor: c.e.isCurrent ? "default" : "pointer" }}>
+                <button type="button" onClick={() => switchScenario(c.e.name)} title={`Open ${c.e.name}`}
+                  style={{ minWidth: 0, flex: 1, textAlign: "left", background: "none", border: "none", padding: 0, fontFamily: FONT, cursor: "pointer" }}>
                   <b style={{ ...clamp2, fontSize: 13.5, color: T.text }}>{nameOf(c.e.name)}</b>
                   <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: T.textTertiary, marginTop: 3, minWidth: 0 }}>
                     <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.m.loanType} · {c.m.term}-yr</span>
