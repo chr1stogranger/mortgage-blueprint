@@ -11,7 +11,7 @@ import { SORT_KEYS, REFI_SORT_KEYS, nextSort, parseSort, sortText, sortItems, so
 import { DARK } from "../lib/theme.js";
 import AfterSaleCompare from "../components/AfterSaleCompare.jsx";
 import CompareSend from "../components/CompareSend.jsx";
-import { compareDetail, BOARD_GET, buildComparePdf, compareEmailFigures } from "../lib/comparePdf.js";
+import { compareDetail, BOARD_GET, buildComparePdf, compareEmailFigures, shortNames, savedComparePoints, pointsText } from "../lib/comparePdf.js";
 
 /* ═══════════════════════════════════════════════════════════════
    CompareContent — the Compare tab (rebuilt 2026-09-23, Christo).
@@ -104,7 +104,7 @@ function SpecSheetCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
   const kindOk = (m) => !!m && m.isRefi === refiMode;
   const g = (key) => (m) => kindOk(m) ? m[key] : null;
   const miNote = (m) => !m || !(m.mi > 0) ? null
-    : m.miMode === "conv" ? "PMI · drops at 78% LTV"
+    : m.miMode === "conv" ? "PMI · comes off at 22% equity"
     : m.miMode === "fha-11" ? "MIP · 11 years"
     : m.miMode === "fha-life" ? "MIP · life of loan" : null;
 
@@ -581,6 +581,14 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
     else if (cur.length < MAX_COLS) setPicked([...cur, name]);
   };
   const letterOf = name => LETTERS[Math.max(0, all.findIndex(e => e.name === name))] || "?";
+  // Short names (Chris 2026-12-21): the address and whatever every name
+  // repeats are said once, not on every column. The full name is the tooltip.
+  const shortOf = React.useMemo(() => shortNames(all), [all.map(e => `${e.name}:${e.metrics.downPct}`).join("|")]);
+  const nameOf = name => shortOf[name] || name;
+  // Points side by side (Chris 2026-12-21). The loan officer's switch, kept on
+  // the device; it also decides whether the PDF carries the row.
+  const [showPts, setShowPts] = useState(savedComparePoints);
+  const togglePts = () => setShowPts(v => { try { localStorage.setItem("bp_compare_points", v ? "0" : "1"); } catch { /* private mode */ } return !v; });
   const PALETTE = [T.blue, T.orange, T.purple, T.cyan];
   const colorOf = name => PALETTE[Math.max(0, all.findIndex(e => e.name === name)) % PALETTE.length];
 
@@ -811,7 +819,6 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
   );
   const act = (label, onClick, title) => <span className="bp-sec-cell" key={label}><button type="button" className="bp-sec-act" onClick={onClick} title={title}>{label}</button></span>;
   // What a folded section reads on its bar: each option's total, in order.
-  const foldLine = f => cols.map(c => `${letterOf(c.e.name)} ${f(c)}`).join("   ");
   const PARTS = [
     ["principal", "Principal", T.cyan, c => c.d.principal],
     ["interest", "Interest", T.blue, c => c.d.interest],
@@ -821,8 +828,8 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
     ["other", "HELOC & other", T.pink, c => c.d.other],
     ["hoa", "HOA", T.purple, c => c.m.hoaM || 0],
   ].filter(([k, , , get]) => k !== "other" || cols.some(c => get(c) > 0));
-  const miNote = m => !(m.mi > 0) ? null : m.miMode === "conv" ? "PMI · drops at 78% LTV" : m.miMode === "fha-11" ? "MIP · 11 years" : m.miMode === "fha-life" ? "MIP · life of loan" : null;
-  const ringSize = isDesktop ? 84 : n > 3 ? 70 : 92;
+  const miNote = m => !(m.mi > 0) ? null : m.miMode === "conv" ? "PMI · comes off at 22% equity" : m.miMode === "fha-11" ? "MIP · 11 years" : m.miMode === "fha-life" ? "MIP · life of loan" : null;
+  const ringSize = isDesktop ? 72 : n > 3 ? 70 : 92;
   const anyRent = cols.some(c => (c.m.rent || 0) > 0);
   const toggleHold = k => setHold(h => h.includes(k) ? h.filter(x => x !== k) : h.length >= 2 ? h : [...h, k]);
   const lineBusy = !!(mine.price || mine.net || mine.cash || hold.length > 0), lineOpen = lineUp || lineBusy;
@@ -834,15 +841,28 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
   // The same comparison as a PDF (lib/comparePdf.js): the board's order, the
   // detail's four, whatever "Line them up" is holding.
   const sortName = (SORT_KEYS.find(k => k.key === sort.key) || {}).label;
-  const pdfData = buildComparePdf({ all: colsAll, picked: cols, letterOf, borrowerName: send && send.borrowerName, lo: (send && send.docLo) || {},
+  const pdfData = buildComparePdf({ all: colsAll, picked: cols, letterOf, borrowerName: send && send.borrowerName, lo: (send && send.docLo) || {}, link: (send && send.link) || "", points: showPts,
     sortLabel: sort.key === "saved" || !sortName ? "" : `Sorted by ${String(sortName).toLowerCase()}, ${sortWord(sort)}`,
     lined: lens.mode === "off" ? "" : lensNote });
   const pdfFigures = compareEmailFigures({ all: colsAll });
 
-  return (<div className="bp-sec-root bp-cmp" style={{ marginTop: 20, display: "flex", flexDirection: "column", gap: isDesktop ? 10 : 12 }}>
+  const anyPts = cols.some(c => (c.m.points || 0) > 0.5 || (c.m.lenderCredit || 0) > 0.5);
+  // A section's name sits in the left column of one continuous sheet (Chris
+  // 2026-12-21: the navy bars took a screen's worth of room). It still folds:
+  // folded, only the section's total shows.
+  const secRow = (title, open, onToggle) => (
+    <button type="button" aria-expanded={open} onClick={() => onToggle(!open)} title={open ? `Fold ${title}` : `Show ${title}`}
+      style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", padding: `${isDesktop ? 4 : 6}px ${isDesktop ? 16 : padX}px`, background: T.subHead, border: "none", borderTop: `1px solid ${T.subHeadBorder || T.separator}`,
+        color: T.subHeadText || T.blue, fontFamily: MONO, fontSize: 10.5, fontWeight: 700, letterSpacing: "0.15em", textTransform: "uppercase", cursor: "pointer", textAlign: "left" }}>
+      <span>{title}</span>
+      <svg width="11" height="11" viewBox="0 0 14 14" aria-hidden="true" style={{ transform: open ? "none" : "rotate(-90deg)", transition: "transform .2s", opacity: 0.8 }}><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    </button>
+  );
+  return (<div className="bp-sec-root bp-cmp" style={{ marginTop: isDesktop ? 10 : 16, display: "flex", flexDirection: "column", gap: isDesktop ? 8 : 12 }}>
     {secBar("Compare", {
       fill: isDesktop ? (all.length > MAX_COLS ? `${all.length} options · ${n} broken down` : `${n} options side by side`) : null,
       cells: [
+        send && send.isLO && anyPts ? act(showPts ? "Hide points" : "Show points", togglePts, "Points and lender credits for each option, here and on the PDF") : null,
         act("Full screen", () => setShot(true), "The comparison as one card, full screen"),
         isDesktop && pdfData ? act("PDF", () => document.getElementById("compare-send")?.scrollIntoView({ behavior: "smooth", block: "center" }), "Save or send it as a PDF") : null,
         onAddOption ? act(isDesktop ? "+ Add option" : "+ Add", onAddOption, "Copy the open option as a new one") : null,
@@ -852,14 +872,14 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
         It replaced the inline newsletter card, the pick-four pills and the
         "short version" paragraph: the card is still Full screen. */}
     <CompareBoard T={T} rows={colsAll} sort={sort} onSort={pickSort} sortKeys={SORT_KEYS} get={BOARD_GET} held={held} anyRent={colsAll.some(c => (c.m.rent || 0) > 0)}
-      money={money} short={short} pctTxt={pctTxt} rateTxt={rateTxt} privacy={privacy} letterOf={letterOf} switchScenario={switchScenario}
+      money={money} short={short} pctTxt={pctTxt} rateTxt={rateTxt} privacy={privacy} letterOf={letterOf} nameOf={nameOf} switchScenario={switchScenario}
       over={(key, c) => key === "net" && checkNet ? Math.round(c.d.net) - mine.net : key === "cash" && checkCash ? Math.round(c.m.cashToClose) - mine.cash : key === "price" && checkPrice ? Math.round(c.m.salesPrice) - mine.price : 0}
       pick={all.length > MAX_COLS ? { on: nm => pickNames.includes(nm), toggle: togglePick, full: pickNames.length >= MAX_COLS, count: pickNames.length, max: MAX_COLS } : null} />
 
     {/* Line them up: hold any two of price / payment / cash the same and the
         third is solved for each option; a number typed but not held is a max.
         Folded until asked for, so the figures come first. */}
-    {requote && !lineOpen && (
+    {requote && !lineOpen && !(sameItems.length > 0 || unfold) && (
       <button type="button" onClick={() => setLineUp(true)} style={{ ...glass, display: "flex", alignItems: "center", gap: 10, padding: "11px 16px", cursor: "pointer", textAlign: "left", fontFamily: FONT, width: "100%" }}>
         <b style={{ fontSize: 13.5, color: T.blue, whiteSpace: "nowrap" }}>Line them up</b>
         <span style={{ fontSize: 12.5, color: T.textTertiary, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Same price, payment or cash for every option</span>
@@ -903,7 +923,7 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
 
     {/* Same for all — the rows that match everywhere, folded */}
     {(sameItems.length > 0 || unfold) && (
-      <div style={{ ...glass, padding: isDesktop ? "12px 18px" : "12px 14px", display: "flex", alignItems: "center", flexWrap: "wrap", gap: "10px 22px", fontFamily: FONT }}>
+      <div style={{ ...glass, padding: isDesktop ? "8px 18px" : "10px 14px", display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px 22px", fontFamily: FONT }}>
         <span style={{ ...overline, color: T.blue }}>{unfold ? "Every row shown" : `Same for all ${n}`}</span>
         {sameItems.map(([l, v]) => (
           <span key={l} style={{ display: "flex", flexDirection: "column", gap: 1 }}>
@@ -911,7 +931,9 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
             <b style={{ fontSize: 14, color: T.text, fontWeight: 700 }}>{v}</b>
           </span>
         ))}
-        <button type="button" onClick={() => setUnfold(u => !u)} style={{ marginLeft: "auto", font: `600 12px ${FONT}`, color: T.blue, background: "none", border: "none", cursor: "pointer", padding: 0, whiteSpace: "nowrap" }}>{unfold ? "Fold matching rows" : "Show as rows"}</button>
+        {/* Line them up lives here while it is folded: one strip, not two. */}
+        {requote && !lineOpen && <button type="button" onClick={() => setLineUp(true)} title="Hold the same price, payment or cash for every option" style={{ marginLeft: "auto", font: `600 12px ${FONT}`, color: T.blue, background: "none", border: "none", cursor: "pointer", padding: 0, whiteSpace: "nowrap" }}>Line them up</button>}
+        <button type="button" onClick={() => setUnfold(u => !u)} style={{ marginLeft: requote && !lineOpen ? 0 : "auto", font: `600 12px ${FONT}`, color: T.blue, background: "none", border: "none", cursor: "pointer", padding: 0, whiteSpace: "nowrap" }}>{unfold ? "Fold matching rows" : "Show as rows"}</button>
       </div>
     )}
 
@@ -927,7 +949,7 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
             style={{ padding: `${isDesktop ? 9 : 8}px ${isDesktop ? 12 : padX}px`, alignItems: align, textAlign: isDesktop ? "center" : "left", fontFamily: FONT, cursor: c.e.isCurrent ? "default" : "pointer" }}>
             <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0, maxWidth: "100%" }}>
               <span className="bp-cmp-disc">{letterOf(c.e.name)}</span>
-              <b style={{ fontSize: isDesktop ? 14 : 12.5, fontWeight: 700, minWidth: 0, overflow: "hidden", display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, lineHeight: 1.25, textAlign: "left", overflowWrap: "anywhere" }}>{c.e.name}</b>
+              <b style={{ fontSize: isDesktop ? 14 : 12.5, fontWeight: 700, minWidth: 0, overflow: "hidden", display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: isDesktop ? 2 : 3, lineHeight: 1.25, textAlign: "left" }} title={c.e.name}>{nameOf(c.e.name)}</b>
             </span>
             <span style={{ fontSize: 10.5, color: "rgba(255,255,255,0.7)", lineHeight: 1.3, whiteSpace: tight ? "nowrap" : "normal", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
               {isDesktop && <>{(!c.e.isCurrent || c.adj) && "Est. · "}{c.m.loanType} · {c.m.term}-yr · {rateTxt(c.m.rate)} · </>}{c.e.isCurrent ? "Viewing" : <span style={{ color: "#8FD9FF", fontWeight: 600 }}>Open</span>}
@@ -943,44 +965,46 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
           <span style={{ fontSize: isDesktop ? 13 : 11.5, color: T.textSecondary }}>{isDesktop || !tight ? "Down " : ""}<b style={{ color: priceAdj || downAdj ? T.blue : T.text, fontWeight: 700 }}>{moneyFit(c.m.downAmt)}</b> · {pctTxt(c.m.downPct)}</span>
           {priceAdj ? small(`was ${short(o.salesPrice)}`) : downAdj ? small(`was ${short(o.downAmt)}${isDesktop ? " down" : ""}`) : null}
           {min && c.m.downPct < min.pct - 0.001 && small(isDesktop ? `Below the ${min.pct}% minimum for ${min.label}` : `Below ${min.pct}% min.`, T.orange)}
-          {isDesktop && shown("loan") && <span style={{ fontSize: 12.5, color: T.textSecondary }}>Loan <b style={{ color: Math.abs(c.m.loan - c.e.metrics.loan) > 1 ? T.blue : T.text, fontWeight: 700 }}>{money(c.m.loan)}</b> · {pctTxt((c.m.ltv || 0) * 100)} LTV</span>}
+          {isDesktop && shown("loan") && <span style={{ fontSize: 12.5, color: T.textSecondary }}>Loan <b style={{ color: Math.abs(c.m.loan - c.e.metrics.loan) > 1 ? T.blue : T.text, fontWeight: 700 }}>{money(c.m.loan)}</b></span>}
           {W.price && W.price.c === c && winPill("Most home")}
         </>;
       })}
       {!(isDesktop && shown("price")) && row("loan", { label: "Loan amount", kind: "loan" }, c => {
         const adj = Math.abs(c.m.loan - c.e.metrics.loan) > 1;
-        return <><span style={{ color: adj ? T.blue : T.text }}>{moneyFit(c.m.loan)}</span>{small(`${pctTxt((c.m.ltv || 0) * 100)} LTV`)}</>;
+        return <><span style={{ color: adj ? T.blue : T.text }}>{moneyFit(c.m.loan)}</span>{small(`${pctTxt(c.m.downPct)} down`)}</>;
       })}
-      {row("ring", { label: "Payment split", sub: "Ring colors match the rows below", kind: "ring" }, c => (
+      {row("ring", { label: "Payment split", kind: "ring" }, c => (
         <Ring T={T} size={ringSize} segs={PARTS.map(([k, , col, get]) => ({ k, c: col, v: get(c) }))} label={(c.m.rent || 0) > 0 ? "Net / mo" : "Monthly"} value={isDesktop || n < 4 ? money(c.d.net) : short(c.d.net)} />
       ))}
-    </div>
 
-    {secBar("Monthly Payment", { open: payOpen, onToggle: setPayOpen, fill: payOpen ? null : foldLine(c => `${money(c.d.net)}/mo`) })}
-    {payOpen && <div style={card}>
-      {PARTS.map(([k, l, col, get]) => row(k, { label: l, dot: col }, c => get(c) > 0.5 ? <>{mo(get(c))}{k === "mi" && isDesktop && miNote(c.m) && small(miNote(c.m))}</> : dash))}
+      {secRow("Monthly Payment", payOpen, setPayOpen)}
+      {payOpen && PARTS.map(([k, l, col, get]) => row(k, { label: l, dot: col }, c => get(c) > 0.5 ? <span title={k === "mi" ? miNote(c.m) || undefined : undefined}>{mo(get(c))}</span> : dash))}
       {/* With no rent anywhere the band already is the total. */}
-      {anyRent && row("total", { label: "Total payment", kind: "sub" }, c => mo(c.m.monthlyPayment))}
-      {anyRent && row("rent", { label: "Unit rents", sub: "You collect the full rent" }, c => (c.m.rent || 0) > 0
+      {payOpen && anyRent && row("total", { label: "Total payment", kind: "sub" }, c => mo(c.m.monthlyPayment))}
+      {payOpen && anyRent && row("rent", { label: "Unit rents", sub: "You collect the full rent" }, c => (c.m.rent || 0) > 0
         ? <><span><span style={{ color: T.green }}>−{money(c.m.rent)}</span><span style={{ fontSize: 11, color: T.textTertiary, fontWeight: 500 }}>/mo</span></span>{isDesktop && small("Lenders count 75%")}</> : dash)}
       {band("net", anyRent ? "Net payment" : "Total payment", c => mo(c.d.net), "Lowest")}
-    </div>}
 
-    {secBar("Cash to Close", { open: cashOpen, onToggle: setCashOpen, fill: cashOpen ? null : foldLine(c => money(c.m.cashToClose)) })}
-    {cashOpen && <div style={card}>
-      {row("down", { label: "Down payment" }, c => <>{money(c.m.downAmt)}{isDesktop && small(`${pctTxt(c.m.downPct)} of ${short(c.m.salesPrice)}`)}</>)}
-      {row("closing", { label: "Closing costs" }, c => money(c.m.closingCosts))}
-      {row("prepaids", { label: "Prepaids and credits", sub: "Taxes, insurance, interest" }, c => money(c.d.prepaids))}
+      {secRow("Cash to Close", cashOpen, setCashOpen)}
+      {cashOpen && <>
+        {row("down", { label: "Down payment" }, c => <span>{money(c.m.downAmt)}<span style={{ fontSize: 11.5, color: T.textTertiary, fontWeight: 500 }}> · {pctTxt(c.m.downPct)}</span></span>)}
+        {row("closing", { label: "Closing costs" }, c => money(c.m.closingCosts))}
+        {showPts && anyPts && row("points", { label: isDesktop ? "Points, in closing costs" : "Points" }, c => {
+          const pts = c.m.points || 0, cr = c.m.lenderCredit || 0;
+          return pts > 0.5 || cr > 0.5 ? <span style={{ color: cr > 0.5 && !(pts > 0.5) ? T.green : T.text }}>{pointsText(c.m)}</span> : <span style={{ color: T.textTertiary, fontWeight: 500 }}>None</span>;
+        })}
+        {row("prepaids", { label: "Prepaids and credits" }, c => money(c.d.prepaids))}
+      </>}
       {band("cash", "Cash to close", c => money(c.m.cashToClose), "Least")}
-    </div>}
 
-    {secBar("Over Time", { open: timeOpen, onToggle: setTimeOpen, fill: timeOpen ? null : foldLine(c => money(c.d.cost5)) })}
-    {timeOpen && <div style={card}>
-      {row("int5", { label: "Interest", sub: "First 5 years" }, c => money(c.d.int5))}
-      {row("mi5", { label: "Mortgage insurance", sub: "First 5 years" }, c => c.d.mi5 > 0.5 ? money(c.d.mi5) : dash)}
+      {secRow("First 5 Years", timeOpen, setTimeOpen)}
+      {timeOpen && <>
+      {row("int5", { label: "Interest" }, c => money(c.d.int5))}
+      {row("mi5", { label: "Mortgage insurance" }, c => c.d.mi5 > 0.5 ? money(c.d.mi5) : dash)}
       {row("closing5", { label: "Closing costs" }, c => money(c.m.closingCosts))}
-      {band("cost5", "Cost to borrow, 5 yrs", c => money(c.d.cost5), "Lowest")}
-      {row("equity5", { label: "Equity after 5 years, before appreciation", kind: "adv" }, c => c.d.equity5 == null ? dash : money(c.d.equity5))}
+      </>}
+      {band("cost5", "Cost to borrow", c => money(c.d.cost5), "Lowest")}
+      {timeOpen && row("equity5", { label: "Equity, no appreciation", kind: "adv" }, c => c.d.equity5 == null ? dash : money(c.d.equity5))}
       {showMore && <>
         {row("rate", { label: "Rate" }, c => rateTxt(c.m.rate))}
         {row("term", { label: "Term" }, c => `${c.m.term} yr`)}
@@ -993,7 +1017,7 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
         <span>{showMore ? "Rate, term, loan type, APR, DTI and total interest" : "Rate, APR, DTI, total interest and the cost chart"}</span>
         <button type="button" onClick={() => setShowMore(v => !v)} style={{ font: `600 12px ${FONT}`, color: T.blue, background: "none", border: "none", cursor: "pointer", padding: 0, whiteSpace: "nowrap" }}>{showMore ? "Show fewer" : "See every number"}</button>
       </div>
-    </div>}
+    </div>
     <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", fontSize: 11.5, color: T.textTertiary, fontFamily: FONT }}>
       <span>Est. = quick estimate. Open an option for exact figures.</span>
       {refiCount > 0 && <span>{refiCount} refinance {refiCount === 1 ? "option isn't" : "options aren't"} shown here. Open one to compare refinances.</span>}

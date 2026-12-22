@@ -129,7 +129,7 @@ const NotesTab = lazyWithRetry(() => import("./components/NotesTab.jsx"));
 const SendBlueprintModal = lazyWithRetry(() => import("./components/SendBlueprintModal.jsx"));
 const RefiSendComposer = lazyWithRetry(() => import("./components/RefiSendComposer.jsx"));
 import CompareSend from "./components/CompareSend.jsx";
-import { buildComparePdf, compareColsFrom, compareEmailFigures, savedCompareSort } from "./lib/comparePdf.js";
+import { buildComparePdf, compareColsFrom, compareEmailFigures, savedCompareSort, savedComparePoints } from "./lib/comparePdf.js";
 const CreateClientModal = lazyWithRetry(() => import("./components/CreateClientModal"));
 // Down Payment Assistance shows only on a California purchase with the section on; its chunk loads then.
 const DpaSection = lazyWithRetry(() => import("./components/DpaSection.jsx"));
@@ -6265,6 +6265,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const rent = (qLP === "Purchase Investment" || (qLP === "Purchase Primary" && getRentalUnits(qPropType, s.occupiedUnits) > 0)) ? (Number(s.subjectRentalIncome) || 0) : 0;
   return { isRefi: false, salesPrice: sp, downPct: qDown, downAmt: dp, rate: s.rate || 6.5, term: s.term || 30, loanType: qCalhfa ? calhfaTypeName(s.loanType) : s.loanType || "Conventional", loan, pi, monthlyPayment, cashToClose, closingCosts, prepaids, quickPrepaids, dti: dtiFor(monthlyPayment), totalInt, monthlyInc: qualInc, monthlyTax, ins, mi, miMode, hoaM, ltv,
    rent, loanPurpose: qLP, propType: qPropType, units: UNIT_COUNT[qPropType] || 1,
+   // Points and lender credit, side by side on Compare (Chris 2026-12-21).
+   points: feeOnLoan(s.discountAmt == null ? s.discountPts || 0 : null, s.discountAmt, loan), lenderCredit: Number(s.lenderCredit) || 0,
    // Estimated APR on the same finance-charge basis as the live engine
    // (lender fees + points + financed upfront MI), for the screenshot disclosure.
    apr: calcAPR(loan, s.rate || 6.5, s.term || 30, ["underwritingFee", "adminFee", "lenderWireFee", "processingFee"].reduce((a, k) => a + (Number(s[k] ?? { underwritingFee, adminFee, lenderWireFee, processingFee }[k]) || 0), 0) + feeOnLoan(s.discountAmt == null ? s.discountPts || 0 : null, s.discountAmt, loan) + feeOnLoan(s.originatorPct ?? null, Number(s.originatorComp) || 0, loan) + fhaUp + vaFF + qUsdaFee),
@@ -6306,6 +6308,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     dti: calc.yourDTI, totalInt: calc.totalIntStandard, monthlyInc: calc.qualifyingIncome,
     monthlyTax: calc.monthlyTax, ins: calc.ins, mi: calc.monthlyMI, miMode: liveMiMode, hoaM: hoa, ltv: calc.ltv,
     rent: calc.ladderRentCredit || 0, loanPurpose, propType, units: UNIT_COUNT[propType] || 1, apr: calc.apr,
+    points: calc.pointsCost || 0, lenderCredit: Number(lenderCredit) || 0,
     costSeries: borrowCostSeries({ loan: calc.loan, rate, termYears: term, miMonthly: calc.monthlyMI, miMode: liveMiMode, value: salesPrice, closingCosts: calc.totalClosingCosts }),
    };
    // Build STRICTLY from the current scenario list so a just-deleted scenario
@@ -6823,13 +6826,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // tab's pick): who it goes to and who signs it. The document carries the
  // book's loan officer; the email goes out as whoever is signed in.
  const compareSend = {
-  canSend: isSignedInLO,
+  canSend: isSignedInLO, isLO: isSignedInLO,
   firstName: ((activeBorrower?.name || borrowerName || "").trim().split(/\s+/)[0]) || "",
   borrowerName: activeBorrower?.name || borrowerName || "",
   defaultTo: (activeBorrower?.email || borrowerEmail || "").trim(),
   loInfo: mailLo, signature: loSignature,
   docLo: { loanOfficer, loNmls, loPhone, loEmail, companyName, companyNmls },
   borrowerId: activeBorrower?.id || null, authEmail: auth?.user?.email || "", realtorPartner,
+  // The QR code on the PDF: the client's own live Blueprint (sign-in still
+  // decides who gets in). No link, no code.
+  link: (tok => tok ? `${WEB_ORIGIN}?share=${tok}` : "")(activeBorrower?.share_token || (isBorrower ? borrowerMode?.shareToken : "") || ""),
  };
  const handleEmailWorksheet = () => {
   if (isSignedInLO) setShowWorksheetModal(true);
@@ -10368,7 +10374,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   invest: "Analyze rental properties: cash flow, cap rate, cash-on-cash return, and break-even rent to evaluate investment deals.",
   rentvbuy: "Compare the true cost of renting vs. buying over time, including tax savings, equity buildup, and appreciation.",
   learn: "Interactive courses that teach you how mortgages work, from credit scores to closing day. Earn badges as you complete each module.",
-  compare: "Side-by-side comparison of all your saved loan options: payment, cash to close, DTI, total interest, and more.",
   refi: "Compare your current loan to a new refinance: monthly savings, breakeven timeline, and total interest comparison.",
   refi3: "The 3-point refinance test: does the new loan save money, break even fast enough, and accelerate your payoff?",
  };
@@ -13378,7 +13383,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const shareCompare = (() => {
   if (sharePick !== "compare") return {};
   const { all, picked, letterOf } = compareColsFrom(compareData, savedCompareSort());
-  return { data: buildComparePdf({ all, picked, letterOf, borrowerName: compareSend.borrowerName, lo: compareSend.docLo }), figures: compareEmailFigures({ all }) };
+  return { data: buildComparePdf({ all, picked, letterOf, borrowerName: compareSend.borrowerName, lo: compareSend.docLo, link: compareSend.link, points: savedComparePoints() }), figures: compareEmailFigures({ all }) };
  })();
  const phoneOk = toPhone.replace(/\D/g, "").length >= 10;
  const quietLink = { background: "none", border: "none", padding: 0, color: T.blue, fontWeight: 600, fontSize: 12.5, cursor: "pointer", fontFamily: FONT, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5 };

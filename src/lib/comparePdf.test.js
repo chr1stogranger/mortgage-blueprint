@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildComparePdf, compareColsFrom, compareDetail, compareEmailFigures } from "./comparePdf.js";
+import { buildComparePdf, compareColsFrom, compareDetail, compareEmailFigures, shortNames } from "./comparePdf.js";
 
 const opt = (name, o = {}, isCurrent = false) => ({
   name, isCurrent,
@@ -54,8 +54,11 @@ describe("buildComparePdf", () => {
     expect(buildComparePdf({ all: all.slice(0, 1) })).toBeNull();
   });
   it("marks the lowest payment, cash and cost, and no winner on price", () => {
-    const [price, , , net, cash, cost5] = doc.board.best;
-    expect(price).toBe(-1);
+    const at = k => doc.board.best[doc.board.keys.indexOf(k)];
+    const net = at("net"), cash = at("cash"), cost5 = at("cost5");
+    expect(doc.board.keys).not.toContain("price");
+    expect(doc.board.keys).not.toContain("rate");
+    expect(at("down")).toBe(-1);
     expect(net).toBe(0);
     expect(cash).toBe(1);
     expect(cost5).toBe(0);
@@ -80,9 +83,52 @@ describe("buildComparePdf", () => {
   });
   it("gives the email its three headline figures", () => {
     expect(compareEmailFigures({ all })).toEqual([
-      { label: "Lowest payment", value: "$6,800/mo", sub: "More down" },
-      { label: "Least cash to close", value: "$70,000", sub: "Less down" },
-      { label: "Lowest 5-year cost", value: "$290,000", sub: "More down" },
+      { label: "Lowest payment", value: "$6,800/mo", sub: "Conv. · 20% down · More down" },
+      { label: "Least cash to close", value: "$70,000", sub: "Conv. · 5% down · Less down" },
+      { label: "Lowest 5-year cost", value: "$290,000", sub: "Conv. · 20% down · More down" },
     ]);
+  });
+});
+
+describe("shortNames and the shared header", () => {
+  const st = { propertyAddress: "4934 Stoneridge Court, Oakland, California 94605", propertyTBD: false, city: "Oakland", propertyState: "California", propertyZip: "94605", propType: "Single Family", loanPurpose: "Purchase Primary" };
+  const at = (name, pct, o = {}) => ({ ...opt(name, { downPct: pct, downAmt: 10000 * pct, loan: 1000000 - 10000 * pct, cashToClose: 10000 * pct + 20000, ...o }), state: st });
+  it("drops the address and what every name repeats, and says down payment", () => {
+    const list = [at("Conv. - 20% - 4934 Stoneridge Court", 20), at("Conv. - 5% - 4934 Stoneridge Court", 5)];
+    expect(shortNames(list)).toEqual({ "Conv. - 20% - 4934 Stoneridge Court": "Conv. · 20% down", "Conv. - 5% - 4934 Stoneridge Court": "Conv. · 5% down" });
+  });
+  it("keeps what a name says beyond type and down payment", () => {
+    const list = [at("Conv. - 20% - 4934 Stoneridge Court", 20), at("Conv. - 20% - with buydown - 4934 Stoneridge Court", 20)];
+    expect(Object.values(shortNames(list))).toEqual(["Conv. · 20% down", "Conv. · 20% down · with buydown"]);
+  });
+  it("shows points side by side, and leaves them out when switched off", () => {
+    const list = [at("A", 20, { points: 8000, loan: 800000 }), at("B", 5, { lenderCredit: 2500 }), at("C", 10)];
+    const row = d => d.sections.find(x => x.title === "Cash to close").rows.find(r => /^Points/.test(r.label));
+    expect(row(buildComparePdf(compareColsFrom(list))).cells).toEqual(["$8,000 · 1 pts", "−$2,500 credit", "None"]);
+    expect(row(buildComparePdf({ ...compareColsFrom(list), points: false }))).toBeUndefined();
+  });
+  it("keeps the part that differs", () => {
+    const list = [at("Conv. - 20% - 4934 Stoneridge Court", 20), at("FHA - 3.5% - 4934 Stoneridge Court", 3.5, { loanType: "FHA" })];
+    expect(Object.values(shortNames(list))).toEqual(["Conv. · 20% down", "FHA · 3.5% down"]);
+  });
+  it("keeps full names when the short ones would collide", () => {
+    const list = [at("Conv. - 4934 Stoneridge Court", 20), at("Conv.", 20)];
+    expect(Object.values(shortNames(list))).toEqual(["Conv. - 4934 Stoneridge Court", "Conv."]);
+  });
+  it("puts what the options share in the header, never loan to value", () => {
+    const cols = compareColsFrom([at("Conv. - 20% - 4934 Stoneridge Court", 20), at("Conv. - 5% - 4934 Stoneridge Court", 5)]);
+    const d = buildComparePdf({ ...cols, link: "https://blueprint.realstack.app/?share=abc" });
+    expect(d.facts).toEqual([
+      { label: "Property", value: "4934 Stoneridge Court, Oakland, California 94605" },
+      { label: "Property type", value: "Single Family" },
+      { label: "Occupancy", value: "Primary residence" },
+      { label: "Purchase price", value: "$1,000,000" },
+      { label: "Loan", value: "Conventional · 30-yr fixed" },
+      { label: "Rate", value: "7%" },
+    ]);
+    expect(d.board.heads).toEqual(["Down payment", "Loan amount", "Payment", "Cash to close", "5-yr cost"]);
+    expect(d.board.rows.map(r => r.name)).toEqual(["Conv. · 20% down", "Conv. · 5% down"]);
+    expect(JSON.stringify(d)).not.toMatch(/loan to value|LTV/i);
+    expect(d.link).toContain("?share=abc");
   });
 });
