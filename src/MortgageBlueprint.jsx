@@ -13404,7 +13404,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const shareCompare = (() => {
   if (sharePick !== "compare") return {};
   const { all, picked, letterOf } = compareColsFrom(compareData, savedCompareSort());
-  return { data: buildComparePdf({ all, picked, letterOf, borrowerName: compareSend.borrowerName, lo: compareSend.docLo, link: compareSend.link, points: savedComparePoints() }), figures: compareEmailFigures({ all, letterOf }) };
+  return { data: buildComparePdf({ all, picked, letterOf, borrowerName: compareSend.borrowerName, lo: compareSend.docLo, link: compareSend.link, points: savedComparePoints() }), figures: compareEmailFigures({ all, picked, letterOf }) };
  })();
  const phoneOk = toPhone.replace(/\D/g, "").length >= 10;
  const quietLink = { background: "none", border: "none", padding: 0, color: T.blue, fontWeight: 600, fontSize: 12.5, cursor: "pointer", fontFamily: FONT, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5 };

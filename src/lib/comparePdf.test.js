@@ -103,6 +103,17 @@ describe("the email's board", () => {
     expect(b[0].fill).toBe(25);
     expect(a[1]).toMatchObject({ text: "$6,800", unit: "/mo", best: true });
   });
+  it("caps at the four ticked options and says how many more are on the PDF", async () => {
+    const six = [20, 15, 10, 5, 3, 25].map((p, i) => opt(`Conv. - ${p}%`, { downPct: p, downAmt: 10000 * p, loan: 1000000 - 10000 * p, monthlyPayment: 9000 - 100 * p, cashToClose: 10000 * p + 20000 }, i === 0));
+    const { all } = compareColsFrom(six);
+    const f = compareEmailFigures({ all, picked: all.slice(2, 6) });
+    expect(f.board.rows.map(r => r.name)).toEqual(all.slice(2, 6).map(c => `Conv. · ${c.m.downPct}% down`));
+    expect(f.board.more).toBe(2);
+    expect(f.board.rows.filter(r => r.cells[1].best).length).toBe(1);
+    const { buildRefiEmailHtml } = await import("./refiEmail.js");
+    expect(buildRefiEmailHtml({ message: "Hi", figures: f })).toContain("2 more options are on the attached PDF.");
+    expect(compareEmailFigures({ all: all.slice(0, 4) }).board.more).toBe(0);
+  });
   it("draws as a table with no image, and the boxes are gone", async () => {
     const { buildRefiEmailHtml, buildRefiEmailText } = await import("./refiEmail.js");
     const html = buildRefiEmailHtml({ message: "Hi Pat,\n\nHere they are.\n\nCall me.", figures: figs, attachmentName: "LoanOptions.pdf" });

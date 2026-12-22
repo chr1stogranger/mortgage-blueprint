@@ -245,6 +245,8 @@ export function buildComparePdf({ all = [], picked = [], letterOf = () => "", bo
   };
 }
 
+const EMAIL_MAX = 4;
+
 /**
  * The email's figures: the three "lowest" lines (the plain-text copy), and on
  * the array's `board` the at-a-glance table the HTML email draws in their
@@ -252,8 +254,12 @@ export function buildComparePdf({ all = [], picked = [], letterOf = () => "", bo
  * Each cell carries its text, how full its bar is, and how far it is from the
  * best, so the email works nothing out.
  */
-export function compareEmailFigures({ all = [], letterOf = null } = {}) {
-  if (all.length < 2) return [];
+export function compareEmailFigures({ all: every = [], picked = [], letterOf = null } = {}) {
+  if (every.length < 2) return [];
+  // An email is not the place for twelve rows (Chris 2026-12-22): past four
+  // options it carries the four the breakdown covers, and says how many more
+  // are on the PDF. The lowest marks are among the ones shown.
+  const all = every.length > EMAIL_MAX ? (picked.length >= 2 ? picked : every).slice(0, EMAIL_MAX) : every;
   const out = [], short = shortNames(all.map(c => c.e));
   const pick = (label, key, tol, fmt) => {
     const i = bestIndex(all.map(BOARD_GET[key]), tol);
@@ -283,6 +289,7 @@ export function compareEmailFigures({ all = [], letterOf = null } = {}) {
   // Nothing to tell apart: no panel at all, as before.
   if (!out.length) return out;
   out.board = {
+    more: every.length - all.length,
     heads: cols.map(c => c.head),
     rows: all.map((c, i) => ({ letter: letterOf ? letterOf(c.e.name) : String.fromCharCode(65 + i), name: short[c.e.name] || c.e.name, cells: cols.map(col => col.cells[i]) })),
   };

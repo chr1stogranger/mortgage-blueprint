@@ -844,7 +844,7 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
   const pdfData = buildComparePdf({ all: colsAll, picked: cols, letterOf, borrowerName: send && send.borrowerName, lo: (send && send.docLo) || {}, link: (send && send.link) || "", points: showPts,
     sortLabel: sort.key === "saved" || !sortName ? "" : `Sorted by ${String(sortName).toLowerCase()}, ${sortWord(sort)}`,
     lined: lens.mode === "off" ? "" : lensNote });
-  const pdfFigures = compareEmailFigures({ all: colsAll, letterOf });
+  const pdfFigures = compareEmailFigures({ all: colsAll, picked: cols, letterOf });
 
   const anyPts = cols.some(c => (c.m.points || 0) > 0.5 || (c.m.lenderCredit || 0) > 0.5);
   // A section's name sits in the left column of one continuous sheet (Chris

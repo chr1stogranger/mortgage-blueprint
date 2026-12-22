@@ -175,7 +175,13 @@ function boardHtml(board) {
   // A phone gives each figure about 65px: seven-figure dollars get smaller type.
   const longest = Math.max(...board.rows.flatMap((r) => r.cells.map((c) => String(c.text).length)));
   const fz = longest >= 10 ? 12 : 13.5;
-  const head = `<tr>${board.heads.map((h) => `<td width="${w}" valign="bottom" style="padding:0 6px 7px;font-family:${LABEL};font-size:9px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#6B7280;line-height:1.3;">${esc(h)}</td>`).join("")}</tr>`;
+  // The gutter is what keeps one column's bar from reading as the start of
+  // the next (Chris 2026-12-22: "the down is floating into the payment").
+  const gap = 14;
+  const more = board.more > 0
+    ? `<tr><td colspan="${n}" style="padding:9px 6px 10px;border-top:1px solid ${TRACK};font-family:${SANS};font-size:11.5px;line-height:1.4;color:#6B7280;">${board.more} more ${board.more === 1 ? "option is" : "options are"} on the attached PDF.</td></tr>`
+    : "";
+  const head = `<tr>${board.heads.map((h) => `<td width="${w}" valign="bottom" style="padding:0 ${gap}px 7px 6px;font-family:${LABEL};font-size:9px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#6B7280;line-height:1.3;">${esc(h)}</td>`).join("")}</tr>`;
   const bar = (c) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:5px;"><tr>
 <td width="${c.fill}%" height="4" bgcolor="${c.best ? GREEN : BAR}" style="background:${c.best ? GREEN : BAR};height:4px;line-height:4px;font-size:4px;border-radius:2px;">&nbsp;</td>${c.fill < 100 ? `
 <td height="4" bgcolor="${TRACK}" style="background:${TRACK};height:4px;line-height:4px;font-size:4px;">&nbsp;</td>` : ""}
@@ -186,7 +192,7 @@ function boardHtml(board) {
 <td style="padding-left:8px;font-family:${SANS};font-size:14px;font-weight:700;color:${INK};line-height:1.3;">${esc(r.name)}</td>
 </tr></table>
 </td></tr>
-<tr>${r.cells.map((c) => `<td width="${w}" valign="top" style="padding:0 4px 11px 6px;">
+<tr>${r.cells.map((c) => `<td width="${w}" valign="top" style="padding:0 ${gap}px 11px 6px;">
 <div style="font-family:${SANS};font-size:${fz}px;font-weight:700;letter-spacing:-0.02em;line-height:1.3;color:${c.best ? GREEN : INK};white-space:nowrap;">${esc(c.text)}${c.unit ? `<span style="font-size:10px;font-weight:500;color:#6B7280;">${esc(c.unit)}</span>` : ""}</div>
 ${bar(c)}
 <div style="font-family:${SANS};font-size:10.5px;line-height:1.4;color:${c.best ? GREEN : "#6B7280"};${c.best ? "font-weight:600;" : ""}padding-top:3px;white-space:nowrap;">${c.note ? esc(c.note) : "&nbsp;"}</div>
@@ -197,6 +203,7 @@ ${bar(c)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;">
 ${head}
 ${rows}
+${more}
 </table>
 </td></tr>
 </table>
