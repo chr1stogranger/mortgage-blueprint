@@ -15,7 +15,7 @@ import "./FeesWorksheetPdf.jsx";
 const NAVY = "#0B2545", BLUE = "#3B6BF5", INK = "#171717", SUB = "#525252", MUTED = "#737373", HAIR = "#E1E6EE", GREEN = "#0E8A45", TINT = "#EEF3FB", GTINT = "#E7F6EC";
 
 const s = StyleSheet.create({
-  page: { paddingTop: 24, paddingBottom: 56, paddingHorizontal: 34, fontFamily: "Inter", fontSize: 8.5, color: INK, backgroundColor: "#FFFFFF" },
+  page: { paddingTop: 24, paddingBottom: 62, paddingHorizontal: 34, fontFamily: "Inter", fontSize: 8.5, color: INK, backgroundColor: "#FFFFFF" },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
   loName: { fontFamily: "Inter-Bold", fontSize: 15 },
   loMeta: { fontSize: 8.5, color: SUB, marginTop: 2 },
@@ -73,8 +73,8 @@ function Qr({ value, size = 50 }) {
   return <Svg width={size} height={size} viewBox={`-1 -1 ${n + 2} ${n + 2}`}><Path d={d} fill="#0B2545" /></Svg>;
 }
 
-const Cap = ({ no, title, right }) => (
-  <View style={s.cap} wrap={false}>
+const Cap = ({ no, title, right, style }) => (
+  <View style={[s.cap, style]} wrap={false}>
     <Text style={s.capNo}>{no}</Text>
     <Text style={s.capT}>{title}</Text>
     {!!right && <Text style={s.capR}>{right}</Text>}
@@ -89,6 +89,28 @@ export function CompareDoc({ data: d }) {
   const facts = d.facts || [];
   const where = (facts.find(f => f.label === "Property" || f.label === "Location") || {}).value || "";
   const grid = facts.filter(f => f.label !== "Property" && f.label !== "Location");
+  // One page, always (Chris 2026-12-22): the rows share whatever height the
+  // fixed parts leave, so a file with more rows (points, HOA, rents, more
+  // options on the board) gets tighter rows instead of a second page.
+  const hasInfo = grid.length > 0 || !!d.link;
+  const nBoard = d.board.rows.length;
+  const nSec = d.sections.reduce((n, sec) => n + sec.rows.length, 0);
+  const nBands = d.sections.reduce((n, sec) => n + sec.rows.filter(r => r.band).length, 0);
+  const nRows = nBoard + nSec;
+  // Measured off a render: header to the meta row 108, the shared facts and
+  // QR 66 (38 on one line), the board's cap and heads 34, its note, the row
+  // of names 42, a section cap 27. A board row is as tall as its letter (13.6),
+  // a breakdown row its type (11.6), a total band 6 more.
+  const room = 792 - 24 - 62 - (108 + (hasInfo ? (grid.length > 3 || d.link ? 66 : 38) : 0) + 34 + (d.lined ? 28 : 17) + 42 + d.sections.length * 27 + 8);
+  const padFor = (board, row, band, saved) => (room + saved - nBoard * board - nSec * row - nBands * band) / (2 * nRows);
+  // A long board (ten options and up) also gets smaller type and closer caps.
+  const compact = padFor(13.6, 11.6, 6, 0) < 1;
+  const pad = Math.max(0.4, Math.min(3, compact ? padFor(11.6, 10.4, 4, (d.sections.length + 1) * 3) : padFor(13.6, 11.6, 6, 0)));
+  const rowPad = { paddingVertical: pad }, bandPad = { paddingVertical: Math.min(4, pad + 1) };
+  const cz = compact ? { fontSize: 7.7 } : null, bz = compact ? { fontSize: 8.8 } : null;
+  const lz = compact ? { width: 11, height: 11, fontSize: 6.8, paddingTop: 1.5 } : null;
+  const capGap = compact ? { marginTop: 3 } : null;
+  const anyEst = d.options.some(o => o.est);
   return (
     <Document title={`Loan options compared${d.borrowerName ? `: ${d.borrowerName}` : ""}`} author={lo.loanOfficer || "Loan Officer"}>
       <Page size="LETTER" style={s.page}>
@@ -139,27 +161,27 @@ export function CompareDoc({ data: d }) {
           </View>
         )}
 
-        <Cap no="01" title="At a glance" right={[`${d.count} options`, d.sortLabel].filter(Boolean).join(" · ")} />
+        <Cap no="01" style={capGap} title="At a glance" right={[`${d.count} options`, d.sortLabel].filter(Boolean).join(" · ")} />
         <View style={s.th}>
           <Text style={[s.thT, { width: nameW }]}>Option</Text>
           {d.board.heads.map((h, i) => <Text key={i} style={[s.thT, { flex: FLEX[d.board.keys[i]] || 1, textAlign: "right" }]}>{h}</Text>)}
         </View>
         {d.board.rows.map((r, ri) => (
-          <View key={ri} style={s.tr} wrap={false}>
+          <View key={ri} style={[s.tr, rowPad]} wrap={false}>
             <View style={{ width: nameW, flexDirection: "row", alignItems: "center", paddingRight: 6 }}>
-              <Text style={s.letter}>{r.letter}</Text>
+              <Text style={[s.letter, lz]}>{r.letter}</Text>
               <View style={{ flex: 1 }}>
-                <Text style={s.name}>{r.name}</Text>
+                <Text style={[s.name, cz]}>{r.name}</Text>
                 {!!r.spec && <Text style={s.spec}>{r.spec}</Text>}
               </View>
             </View>
-            {r.cells.map((c, i) => <Text key={i} style={[s.num, { flex: FLEX[d.board.keys[i]] || 1 }, d.board.best[i] === ri ? s.win : null]}>{c}</Text>)}
+            {r.cells.map((c, i) => <Text key={i} style={[s.num, cz, { flex: FLEX[d.board.keys[i]] || 1 }, d.board.best[i] === ri ? s.win : null]}>{c}</Text>)}
           </View>
         ))}
-        <Text style={[s.note, { marginTop: 3 }]}>Green is the lowest in its column.{d.lined ? ` ${d.lined}` : ""}</Text>
+        <Text style={[s.note, { marginTop: 3 }]}>Green is the lowest in its column.{anyEst ? " An option that is not the one open in the Blueprint is a quick estimate; open it for exact figures." : ""}{d.lined ? ` ${d.lined}` : ""}</Text>
 
         {/* One row of names for every section under it */}
-        <View style={s.optRow} wrap={false}>
+        <View style={[s.optRow, capGap]} wrap={false}>
           <View style={{ width: 150, justifyContent: "center", paddingLeft: 8 }}>
             <Text style={s.thT}>{d.partial ? `${d.options.length} of ${d.count} options` : "The breakdown"}</Text>
           </View>
@@ -173,18 +195,17 @@ export function CompareDoc({ data: d }) {
         </View>
         {d.sections.map((sec, si) => (
           <View key={si} wrap={false}>
-            <Cap no={String(si + 2).padStart(2, "0")} title={sec.title} />
+            <Cap no={String(si + 2).padStart(2, "0")} style={capGap} title={sec.title} />
             {sec.rows.map((r, ri) => (
-              <View key={ri} style={[s.tr, r.band ? s.band : null]}>
-                <Text style={[s.label, r.band ? s.bandL : null, r.band ? { paddingLeft: 8 } : null]}>{r.label}</Text>
+              <View key={ri} style={[s.tr, rowPad, r.band ? s.band : null, r.band ? bandPad : null]}>
+                <Text style={[s.label, cz, r.band ? s.bandL : null, r.band ? { paddingLeft: 8 } : null]}>{r.label}</Text>
                 {r.cells.map((c, i) => (
-                  <Text key={i} style={[s.cell, r.band ? s.bandC : null, r.best === i ? (r.band ? s.bandWin : s.win) : null]}>{c}</Text>
+                  <Text key={i} style={[s.cell, cz, r.band ? s.bandC : null, r.band ? bz : null, r.best === i ? (r.band ? s.bandWin : s.win) : null]}>{c}</Text>
                 ))}
               </View>
             ))}
           </View>
         ))}
-        {d.options.some(o => o.est) && <Text style={s.note}>Figures for an option that is not the one open in the Blueprint are a quick estimate; open that option for exact figures.</Text>}
 
         <View style={s.foot} fixed>
           <Text style={s.disclaimer}>

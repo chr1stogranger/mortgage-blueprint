@@ -16,15 +16,37 @@ const opt = (name, down, isCurrent = false) => {
   } };
 };
 
+const LO = { loanOfficer: "Chris Granger", loNmls: "952015", loPhone: "(415) 987-8489", loEmail: "cgranger@xperthomelending.com", companyName: "Xpert Home Lending", companyNmls: "2179191" };
+const LINK = "https://blueprint.realstack.app/?share=0123456789abcdef0123456789abcdef";
+const pages = buf => (buf.toString("latin1").match(/\/Type\s*\/Page(?![s])/g) || []).length;
+// Every row the breakdown can carry: points, HOA, mortgage insurance, rents.
+const full = (name, down, isCurrent) => {
+  const o = opt(name, down, isCurrent);
+  Object.assign(o.metrics, { hoaM: 420, mi: 250, points: 9000, discountPts: 1, lenderCredit: 0, rentalIncome: 2500, unitRents: 2500 });
+  return o;
+};
+
 describe("CompareDoc", () => {
   it("renders a PDF", async () => {
     const data = [opt("Conv. - 20% - 4934 Stoneridge Court", 20, true), opt("Conv. - 15% - 4934 Stoneridge Court", 15), opt("Conv. - 10% - 4934 Stoneridge Court", 10), opt("Conv. - 5% - 4934 Stoneridge Court", 5), opt("Conv. - 25% - 4934 Stoneridge Court", 25)];
     const cols = compareColsFrom(data, { key: "down", dir: "desc" });
-    const doc = buildComparePdf({ ...cols, borrowerName: "Pat Borrower", sortLabel: "Sorted by down payment, highest first", link: "https://blueprint.realstack.app/?share=0123456789abcdef0123456789abcdef",
-      lo: { loanOfficer: "Chris Granger", loNmls: "952015", loPhone: "(415) 987-8489", loEmail: "cgranger@xperthomelending.com", companyName: "Xpert Home Lending", companyNmls: "2179191" } });
+    const doc = buildComparePdf({ ...cols, borrowerName: "Pat Borrower", sortLabel: "Sorted by down payment, highest first", link: LINK, lo: LO });
     const buf = await renderToBuffer(<CompareDoc data={doc} />);
     expect(buf.slice(0, 5).toString()).toBe("%PDF-");
     expect(buf.length).toBeGreaterThan(5000);
+    expect(pages(buf)).toBe(1);
     if (process.env.PDF_OUT) (await import("node:fs")).writeFileSync(process.env.PDF_OUT, buf);
   }, 120000);
+
+  // Chris 2026-12-22: a real file with a points row ran one line onto page two.
+  it("stays on one page with every row and a long board", async () => {
+    for (const n of [4, 8, 12]) {
+      const data = Array.from({ length: n }, (_, i) => full(`Conv. - ${3 + i * 2}% - 4934 Stoneridge Court`, 3 + i * 2, i === 0));
+      const cols = compareColsFrom(data, { key: "down", dir: "desc" });
+      const doc = buildComparePdf({ ...cols, borrowerName: "Pat Borrower", sortLabel: "Sorted by down payment, highest first", link: LINK, lo: LO, points: true });
+      const buf = await renderToBuffer(<CompareDoc data={doc} />);
+      if (process.env.PDF_OUT) (await import("node:fs")).writeFileSync(process.env.PDF_OUT.replace(".pdf", `-${n}.pdf`), buf);
+      expect([n, pages(buf), doc.sections.reduce((t, x) => t + x.rows.length, 0) > 12]).toEqual([n, 1, true]);
+    }
+  }, 240000);
 });
