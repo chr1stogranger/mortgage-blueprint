@@ -27,7 +27,10 @@ export function compareDetail(m) {
     interest, principal: Math.max(0, pi - interest), int5, cost5,
     mi5: cost5 != null ? Math.max(0, cost5 - int5 - (m.closingCosts || 0)) : (m.mi || 0) * 60,
     other: other > 0.5 ? other : 0, net: netOf(m),
-    prepaids: (m.cashToClose || 0) - (m.downAmt || 0) - (m.closingCosts || 0),
+    // Prepaids apart from credits (Chris 2026-12-22). Prepaids are what is left
+    // of cash to close once the other rows are out, so the rows always add up.
+    credits: Number(m.credits) || 0, payoffs: Number(m.payoffs) || 0,
+    prepaids: (m.cashToClose || 0) - (m.downAmt || 0) - (m.closingCosts || 0) - (Number(m.payoffs) || 0) + (Number(m.credits) || 0),
     equity5: m.loanType === "HELOC" ? null : (m.salesPrice || 0) - bal,
   };
 }
@@ -213,7 +216,9 @@ export function buildComparePdf({ all = [], picked = [], letterOf = () => "", bo
       // Points sit inside closing costs: shown beside them, never added twice.
       points && cols.some(c => (c.m.points || 0) > 0.5 || (c.m.lenderCredit || 0) > 0.5)
         ? { label: "Points (in closing costs)", band: false, best: -1, cells: cols.map(c => pointsText(c.m)) } : null,
-      line("Prepaids and credits", c => c.d.prepaids),
+      line("Prepaids", c => c.d.prepaids),
+      line("Debts paid at closing", c => c.d.payoffs, { skipZero: true }),
+      line("Credits", c => c.d.credits, { fmt: v => `−${usd(v)}`, skipZero: true }),
       line("Cash to close", c => c.m.cashToClose, { tol: 300, band: true }),
     ] },
     { title: "Over the first 5 years", rows: [

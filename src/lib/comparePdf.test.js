@@ -107,6 +107,16 @@ describe("shortNames and the shared header", () => {
     expect(row(buildComparePdf(compareColsFrom(list))).cells).toEqual(["$8,000 · 1 pts", "−$16 credit · 0.002 pts", "None"]);
     expect(row(buildComparePdf({ ...compareColsFrom(list), points: false }))).toBeUndefined();
   });
+  it("shows prepaids apart from credits, and the rows add up to cash to close", () => {
+    const list = [at("A", 20, { credits: 30016, payoffs: 4000, cashToClose: 200000 + 15000 + 17000 + 4000 - 30016, closingCosts: 15000 }), at("B", 5)];
+    const d = buildComparePdf(compareColsFrom(list));
+    const rows = d.sections.find(x => x.title === "Cash to close").rows;
+    const cell = l => rows.find(r => r.label === l).cells;
+    expect(rows.map(r => r.label)).not.toContain("Prepaids and credits");
+    expect(cell("Prepaids")[0]).toBe("$17,000");
+    expect(cell("Credits")).toEqual(["−$30,016", "—"]);
+    expect(cell("Debts paid at closing")).toEqual(["$4,000", "—"]);
+  });
   it("keeps a copy mark without repeating the percent", () => {
     const list = [at("Conv. - 20%", 20), at("Conv. - 20% (2)", 20)];
     expect(Object.values(shortNames(list))).toEqual(["Conv. · 20% down", "Conv. · 20% down · (2)"]);
