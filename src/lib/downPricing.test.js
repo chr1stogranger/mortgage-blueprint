@@ -181,6 +181,12 @@ describe("the file's pricing book", () => {
     expect(sheetNow({ rungs: pull.rungs, priced: { ...pull.priced, prog: undefined } }, condo).misfit).toBe(false); // an older ladder knows no kind
   });
 
+  it("gives the scenario every rate on the sheet, odd ones included", () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ rate: 5.5 + i * 0.125, final: 4 - i * 0.4 })).concat([{ rate: 5.999, final: 2.1 }]);
+    const big = { ...book, keep: 6, offRates: false, sheets: [{ ...book.sheets[0], rows: many }] };
+    expect(bookForScenario(big, at(800000), null).rungs).toHaveLength(31);
+  });
+
   it("waits for the comp, and knows when a pull changes nothing", () => {
     expect(bookForScenario({ ...book, comp: { mode: "pts", pts: 0 } }, at(800000), null)).toBe(null);
     const pull = bookForScenario(book, at(800000), null);

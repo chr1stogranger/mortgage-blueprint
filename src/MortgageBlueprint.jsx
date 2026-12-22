@@ -1246,7 +1246,7 @@ const CORE_TAB_KEYS = ["overview", "flipdeal", "aio", "timeline", "myhome", "ref
 // Five fixed slots, identical for every user and flow (no reflow, no dead
 // buttons). Everything else in TABS lives behind "More". Shared with the
 // desktop drawer's icon map so the More sheet and sidebar agree.
-const NAV_ICONS = { overview: "home", flipdeal: "clipboard", aio: "landmark", timeline: "activity", myhome: "key", setup: "clipboard", calc: "calculator", costs: "dollar", income: "banknote", debts: "credit-card", assets: "landmark", qualify: "check", tax: "bar-chart", amort: "trending-up", invest: "grid", rentvbuy: "scale", learn: "graduation-cap", workspace: "grid", compare: "bar-chart", team: "users", notes: "edit", pipeline: "activity", summary: "share", changes: "clock", pricing: "file-text", settings: "settings", reo: "home", sell: "dollar", refi: "refresh-cw", refi3: "target", prop19: "landmark" };
+const NAV_ICONS = { overview: "home", flipdeal: "clipboard", aio: "landmark", timeline: "activity", myhome: "key", setup: "clipboard", calc: "calculator", costs: "dollar", income: "banknote", debts: "credit-card", assets: "landmark", qualify: "check", tax: "bar-chart", amort: "trending-up", invest: "grid", rentvbuy: "scale", learn: "graduation-cap", workspace: "grid", compare: "bar-chart", team: "users", notes: "edit", pipeline: "activity", summary: "share", changes: "clock", pricing: "dollar", settings: "settings", reo: "home", sell: "dollar", refi: "refresh-cw", refi3: "target", prop19: "landmark" };
 // PricePoint takes the raised middle slot (Christo 2026-10-01); Learn moves
 // into the More sheet (moreSheetTabs picks up anything not on the bar).
 const BAR_TAB_KEYS = ["overview", "compare", "summary"];
@@ -9559,7 +9559,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // sheet that fits today's loan, another down payment's own sheet, or nothing.
  const pricingLimits = useMemo(() => ({ confLimit: calc.confLimit, highBalLimit: calc.highBalLimit }), [calc.confLimit, calc.highBalLimit]);
  const pricingOk = !isRefi && salesPrice > 0 && !calc.heloc?.split && calc.qualMethod !== "flip";
- const pricingKind = useMemo(() => ({ loanType, term, occ: loanPurpose, prop: propType }), [loanType, term, loanPurpose, propType]);
+ // A CalHFA loan is its own kind (its rate is CalHFA's posted one): it never
+ // pulls a conventional sheet.
+ const pricingKind = useMemo(() => ({ loanType: calc.loanTypeName || loanType, term, occ: loanPurpose, prop: propType }), [calc.loanTypeName, loanType, term, loanPurpose, propType]);
  const pricingNow = useMemo(() => (pricingOk ? pricedAt({ loan: calc.baseLoan || calc.loan, price: salesPrice, limits: pricingLimits, prog: progKey(pricingKind) }) : null), [pricingOk, calc.baseLoan, calc.loan, salesPrice, pricingLimits, pricingKind]);
  // The file's pricing book (Pricing tab, loan officers only): every lender
  // sheet priced for this client. The open scenario pulls the one that fits,

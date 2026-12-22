@@ -274,12 +274,13 @@ export function sheetPriced(s) {
   return { loan: Math.round(loan), ltv, down: round2(100 - ltv), cls: String(s.f.cls || ""), prog: progKey(s.f) };
 }
 
-/** Each sheet as borrower prices (comp in). Skipped until the comp is settled. */
+/** Each sheet as borrower prices (comp in): every rate on it, never trimmed
+ *  around par. Skipped until the comp is settled. */
 export function bookLadders(book) {
   return (Array.isArray(book?.sheets) ? book.sheets : []).map((s) => {
     const p = sheetPriced(s);
     if (!p || !compSettled(book.comp, p.loan)) return null;
-    const { rungs } = priceForBorrower(checkRows(s.rows, { loan: p.loan, termYears: Number(s.f.term) || 30 }), { comp: book.comp, loan: p.loan, keep: book.keep ?? 6, offRates: !!book.offRates });
+    const { rungs } = priceForBorrower(checkRows(s.rows, { loan: p.loan, termYears: Number(s.f.term) || 30 }), { comp: book.comp, loan: p.loan, keep: 0, offRates: true }); // every rate on the sheet (Chris 2026-12-21)
     return rungs.length ? { ...p, id: s.id, product: String(s.product || "").slice(0, 80), asOf: s.asOf || "", rungs } : null;
   }).filter(Boolean);
 }
