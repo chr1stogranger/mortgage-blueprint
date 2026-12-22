@@ -10090,7 +10090,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // ── Automatic scenario names (Chris 2026-12-04, lib/scenarioName.js) ──
  // "Conv. - 20%" follows the open scenario's loan type and down
  // payment (a refinance: "FHA - 80% LTV"), plus the street once there is an
- // address ("... - 2034 Beach Street"), until someone types a name.
+ // address ("... - 2034 Beach", no Street / Court / unit), until someone types a name.
  // Debounced so typing 2 then 20 renames once. Two people on the same file
  // both rename to the same name, which is harmless. Not on a flyer scenario,
  // and not for someone who cannot rename this one.

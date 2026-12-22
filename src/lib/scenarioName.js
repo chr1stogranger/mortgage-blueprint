@@ -2,8 +2,9 @@
 //
 // A scenario is named after what it is: "Conv. - 20%" (the down
 // payment) on a purchase, "FHA - 80% LTV" on a refinance (Chris: no "Loan -"
-// in front, the loan type already says it), then the street once there is
-// an address: "Conv. - 20% - 2034 Beach Street". The
+// in front, the loan type already says it), then the house number and street
+// name once there is an address: "Conv. - 20% - 2034 Beach". Never the kind of
+// street (Street, Court, Lane ...) or the unit (Chris 2026-12-21). The
 // name follows the loan type and down payment until someone types their own;
 // a typed name stays put until "Use automatic name" puts it back.
 //
@@ -18,10 +19,29 @@ const pct = (n) => {
   return Number.isFinite(v) ? String(v) : "0";
 };
 
-// The street line of an address: "2034 Beach Street, San Francisco, CA
-// 94123" -> "2034 Beach Street". City, state and ZIP don't go in a name.
+// The kinds of street left off a name. Words that are usually part of the name
+// itself (Vista, View, Hill, Park, Grove) are not here on purpose.
+const STREET_KINDS = new Set(("street st str avenue ave av boulevard blvd road rd drive dr lane ln court ct "
+  + "place pl way wy circle cir terrace ter terr parkway pkwy highway hwy freeway fwy expressway expy "
+  + "alley aly trail trl loop square sq plaza plz crescent cres cove cv crossing xing landing lndg "
+  + "point pt path row walk mews close common commons run trace pass turnpike tpke causeway cswy esplanade").split(" "));
+const DIRECTIONS = new Set("n s e w ne nw se sw north south east west northeast northwest southeast southwest".split(" "));
+const UNIT_RE = /\s+(?:#\s*\S+|(?:apt|apartment|unit|ste|suite)\b\.?\s*#?\s*\S+).*$/i;
+
+// The house number and street name: "2034 Beach Street, San Francisco, CA
+// 94123" -> "2034 Beach". One kind-of-street word goes, so "12 Park Place Dr"
+// is "12 Park Place", and it stays when nothing else would name the street
+// ("55 The Plaza", "100 Avenue E"). A direction after it is kept ("9 Oak NW").
 export function streetLine(address) {
-  return String(address || "").split(",")[0].replace(/\s+/g, " ").trim();
+  const line = String(address || "").split(",")[0].replace(/\s+/g, " ").trim().replace(UNIT_RE, "");
+  const words = line.split(" ");
+  const key = (w) => String(w || "").toLowerCase().replace(/\.$/, "");
+  let at = words.length - 1;
+  if (at > 0 && DIRECTIONS.has(key(words[at])) && STREET_KINDS.has(key(words[at - 1]))) at -= 1;
+  if (!STREET_KINDS.has(key(words[at]))) return line;
+  const named = words.slice(/^\d+(?!\d*(?:st|nd|rd|th)$)/i.test(words[0]) ? 1 : 0, at);
+  if (!named.some((w) => key(w) !== "the")) return line;
+  return words.filter((_, i) => i !== at).join(" ");
 }
 
 // Short forms in a name (Chris 2026-12-04: "Conv." for Conventional).
