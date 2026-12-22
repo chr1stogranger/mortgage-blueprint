@@ -128,9 +128,14 @@ export default function RefiSendComposer({
     [message, shownFigures, fileNames.join("|"), includeFees, docKind, signature, loInfo, blueprintLink], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  const handleSend = async () => {
-    if (!ready || busy) return;
-    setPhase("sending"); setError(null);
+  // A test goes to the sender alone (Chris 2026-12-22: "send test email to
+  // loan officer"): the same email and PDF, "Test:" on the subject, nobody
+  // copied, nothing logged on the client, and the composer stays as it was.
+  const testTo = String(loInfo.loEmail || authEmail || "").trim();
+  const [testNote, setTestNote] = useState("");
+  const handleSend = async (test = false) => {
+    if (test ? (busy || !testTo || !message.trim()) : (!ready || busy)) return;
+    setPhase("sending"); setError(null); setTestNote("");
     try {
       // One PDF per ticked scenario, in sidebar order. The open one first so
       // its figures are drawn before any other scenario is loaded.
@@ -151,14 +156,14 @@ export default function RefiSendComposer({
           : "The PDF is too large to attach. Download it and send it from your mail app.");
       }
       await sendMailViaOps({
-        to: recipients.join(", "),
-        subject: subjectLine,
+        to: test ? testTo : recipients.join(", "),
+        subject: test ? `Test: ${subjectLine}` : subjectLine,
         htmlBody: buildRefiEmailHtml(emailArgs),
         fromName: loInfo.loanOfficer || undefined,
-        cc: cc.length ? cc.join(", ") : undefined,
-        bcc: loInfo.loEmail || undefined,
+        cc: !test && cc.length ? cc.join(", ") : undefined,
+        bcc: test ? undefined : (loInfo.loEmail || undefined),
         attachments: attachments.map(({ filename, mimeType, contentBase64 }) => ({ filename, mimeType, contentBase64 })),
-        log: {
+        log: test ? undefined : {
           borrowerEmail: recipients.join(", "),
           borrowerName: borrowerName || "",
           scenarioName: attached.map((c) => c.name).join(", ") || scenarioName || "",
@@ -167,6 +172,7 @@ export default function RefiSendComposer({
           ccRealtor: realtorOn,
         },
       });
+      if (test) { setPhase("idle"); setTestNote(`Test sent to ${testTo}. Nothing went to ${firstName || "the client"}.`); return; }
       setPhase("sent");
       onSent?.(recipients);
     } catch (e) {
@@ -332,7 +338,7 @@ export default function RefiSendComposer({
             </div>
           ) : (
             <>
-              <button type="button" onClick={handleSend} disabled={!ready || busy}
+              <button type="button" onClick={() => handleSend(false)} disabled={!ready || busy}
                 style={{
                   width: "100%", padding: 15, border: "none", borderRadius: 9999, display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
                   background: !ready ? T.pillBg : (T.cta || T.blue), color: !ready ? T.textTertiary : "#fff",
@@ -349,7 +355,10 @@ export default function RefiSendComposer({
             </>
           )}
 
+          {testNote && <div role="status" style={{ fontSize: 12.5, color: T.green, fontWeight: 600, textAlign: "center", marginTop: 12, fontFamily: FONT, lineHeight: 1.5 }}>{testNote}</div>}
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: "6px 10px", marginTop: 14 }}>
+            {testTo && phase !== "sent" && <button type="button" onClick={() => handleSend(true)} disabled={busy || !message.trim()} title={`Sends this email and its PDF to ${testTo} only. Nobody is copied and nothing goes to the client.`} style={{ ...quiet, opacity: busy || !message.trim() ? 0.6 : 1 }}>Send a test to me</button>}
+            {testTo && phase !== "sent" && dot}
             <button type="button" onClick={onDownloadPdf} disabled={pdfBusy} style={{ ...quiet, opacity: pdfBusy ? 0.6 : 1 }}>{pdfBusy ? "Generating…" : "Download the PDF"}</button>
             {dot}
             {onPrintPdf && <button type="button" onClick={onPrintPdf} disabled={pdfBusy} style={{ ...quiet, opacity: pdfBusy ? 0.6 : 1 }}>Print</button>}

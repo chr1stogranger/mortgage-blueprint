@@ -1274,6 +1274,10 @@
 - On Review & send the page's big "Share This Blueprint" button is a quiet
   link to the Share tab (`onReview` in `OverviewTab.jsx`).
 
+## Send a test to me (Chris 2026-12-22)
+- The send composer (`RefiSendComposer`: refinance summary, fees worksheet, comparison) has a quiet "Send a test to me" link beside Download the PDF. It sends the same email and PDF to the sender alone (`loInfo.loEmail`, i.e. `mailLo`, else the sign-in email) with "Test:" on the subject: no To, CC or BCC from the form, no `log` (so nothing is stamped on the client), and the composer stays open. It works with the To box empty.
+- The composer is drawn only for `isSignedInLO` (never a borrower, guest or visitor) at all three mounts; they get Keep a copy.
+
 ## Links and videos in every email (Chris 2026-12-11)
 - Chris 2026-12-11: "any times that we send emails, we should have the ability to link it", mainly to drop in a personal or explainer video. **Every window where a person writes or edits an email has a Link and a Video button. A new one gets them in the same piece of work.**
 - `src/lib/emailLinks.js` is the pure half and is **the same file in Ops (`src/utils/emailLinks.js`) and Blueprint (`src/lib/emailLinks.js`)**: change one, copy it to the other (`emailLinks.test.js` is in both). `cleanUrl` decides what may be linked (https only; the HTML editors also take mailto, tel and a `{{merge field}}`), `videoCard` is the one drawing of a video.
