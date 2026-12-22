@@ -247,6 +247,16 @@ export function buildComparePdf({ all = [], picked = [], letterOf = () => "", bo
 
 const EMAIL_MAX = 4;
 
+// In the email an option reads top to bottom (Chris 2026-12-22): the loan
+// type spelled out, then "15% Down", then the dollars. So the percent leaves
+// the short name (it heads the Down column) and "Conv." is written in full.
+const emailTitle = (name) => {
+  const parts = String(name).split(" · ");
+  const rest = parts.filter(p => !/^\d+(\.\d+)?% down$/i.test(p));
+  if (rest.length === parts.length || !rest.length) return name;
+  return rest.map((p, i) => (i === 0 ? p.replace(/^Conv\./, "Conventional") : p)).join(" · ");
+};
+
 /**
  * The email's figures: the three "lowest" lines (the plain-text copy), and on
  * the array's `board` the at-a-glance table the HTML email draws in their
@@ -270,7 +280,7 @@ export function compareEmailFigures({ all: every = [], picked = [], letterOf = n
   pick("Lowest 5-year cost", "cost5", 300, usd);
   const anyRent = all.some(c => (c.m.rent || 0) > 0.5);
   const COLS = [
-    ["down", "Down", null, c => usd(c.m.downAmt), ""],
+    ["down", "Down", null, c => `${pctTxt(c.m.downPct)} Down`, ""],
     ["net", anyRent ? "Net payment" : "Payment", 3, c => usd(c.d.net), "/mo"],
     ["cash", "Cash to close", 300, c => usd(c.m.cashToClose), ""],
     ["cost5", "5-yr cost", 300, c => usd(c.d.cost5), ""],
@@ -283,7 +293,7 @@ export function compareEmailFigures({ all: every = [], picked = [], letterOf = n
     return { key, head, cells: all.map((c, i) => ({
       text: fmt(c), unit, best: i === best,
       fill: Math.max(4, Math.min(100, Math.round(Math.abs(vals[i]) / max * 100))),
-      note: key === "down" ? pctTxt(c.m.downPct) : i === best ? "Lowest" : vals[i] - low > (tol || 0) ? `+${usd(vals[i] - low)}` : "",
+      note: key === "down" ? usd(c.m.downAmt) : i === best ? "Lowest" : vals[i] - low > (tol || 0) ? `+${usd(vals[i] - low)}` : "",
     })) };
   });
   // Nothing to tell apart: no panel at all, as before.
@@ -291,7 +301,7 @@ export function compareEmailFigures({ all: every = [], picked = [], letterOf = n
   out.board = {
     more: every.length - all.length,
     heads: cols.map(c => c.head),
-    rows: all.map((c, i) => ({ letter: letterOf ? letterOf(c.e.name) : String.fromCharCode(65 + i), name: short[c.e.name] || c.e.name, cells: cols.map(col => col.cells[i]) })),
+    rows: all.map((c, i) => ({ letter: letterOf ? letterOf(c.e.name) : String.fromCharCode(65 + i), name: emailTitle(short[c.e.name] || c.e.name), cells: cols.map(col => col.cells[i]) })),
   };
   return out;
 }
