@@ -217,7 +217,8 @@ const BLUE = "#3B6BF5";
 export const BLUEPRINT_LINE = "These are the options saved in your Blueprint. Open it to change any number and watch them update.";
 const safeLink = (u) => (/^https:\/\/[^\s"'<>]+$/i.test(String(u || "")) ? String(u) : "");
 // Compare's down payment recap (Chris 2026-12-22), when the loan officer adds
-// it: the text from "What if they put less down?" as a panel under the board.
+// it: the why lines from "What if they put less down?" as a panel under the
+// board (downPricing.js clientWhy; never the figures, the board has them).
 // The greeting goes (the email has its own) and each "15% down" leads in bold.
 export const recapLines = (text) => String(text || "").replace(/^\s*Hi [^,\n]{1,60},\s*here\b/, "Here").split("\n").map((l) => l.trim());
 function recapHtml(text) {
@@ -231,7 +232,7 @@ function recapHtml(text) {
   return `<tr><td style="padding:14px 20px 0;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F6F8FB" style="background:#F6F8FB;border:1px solid #E1E6EE;border-radius:12px;border-collapse:separate;">
 <tr><td style="padding:13px 16px 12px;">
-<div style="font-family:${LABEL};font-size:9px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#6B7280;line-height:1.3;padding-bottom:6px;">What a smaller down payment does</div>
+<div style="font-family:${LABEL};font-size:9px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#6B7280;line-height:1.3;padding-bottom:6px;">Why the cost changes with the down payment</div>
 <div style="font-family:${SANS};font-size:13px;line-height:1.55;color:#374151;">${ls.map(row).join("")}</div>
 </td></tr></table>
 </td></tr>`;

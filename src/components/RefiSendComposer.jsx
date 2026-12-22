@@ -317,8 +317,8 @@ export default function RefiSendComposer({
                 </button>
               )}
               {!!recap && (
-                <button type="button" aria-pressed={showRecap} onClick={() => setShowRecap((v) => !v)} title={showRecap ? "Leave the down payment recap out of the email" : "Add the recap from What if they put less down? to the email"} style={chip(showRecap)}>
-                  <Icon name={showRecap ? "check" : "plus"} size={12} />Down payment recap
+                <button type="button" aria-pressed={showRecap} onClick={() => setShowRecap((v) => !v)} title={showRecap ? "Leave the why lines out of the email" : "Add why the cost changes at each down payment (from What if they put less down?) to the email"} style={chip(showRecap)}>
+                  <Icon name={showRecap ? "check" : "plus"} size={12} />Why the cost changes
                 </button>
               )}
               {isRefiDoc && (

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   progKey, bookForScenario, sameBookPull,
   pricingBand, loanClass, pricedAt, fitsPricing, sheetNow, altsForScenario, downOfSheet, followSheet,
-  downColumns, anchorRates, compareDowns, clientText, misfitText,
+  downColumns, anchorRates, compareDowns, clientText, clientWhy, misfitText,
 } from "./downPricing.js";
 import { getUwmPmiRate } from "./uwmPmi.js";
 
@@ -127,6 +127,15 @@ describe("side by side", () => {
     expect(r[0].cash).toBe(219_984);
     expect(r[3].dCash).toBe(Math.round(84_753.5 - 219_984));
   });
+  it("gives the email the why lines only, in a borrower's words", () => {
+    const w = clientWhy({ cmp: at(7.125), price: PRICE, lockLine: "Rate sheet locked Dec 15, good through Jan 8" });
+    expect(w.split("\n")[0]).toBe("At 7.125% on the $1,000,000 home:");
+    expect(w).toContain("15% down: Under 20% down, monthly mortgage insurance starts");
+    expect(w).toContain("so it prices as a high balance loan");
+    expect(w).toContain("Rate sheet locked Dec 15, good through Jan 8.");
+    expect(w).not.toMatch(/loan-to-value|LTV|principal and interest|^20% down:/m);
+  });
+
   it("the text for the client", () => {
     const t = clientText({ cmp: at(7.125), first: "William", price: PRICE, lockLine: "Rate sheet locked Dec 15, good through Jan 8", limits: LIMITS });
     expect(t).toMatch(/^Hi William, here is what a smaller down payment does at 7\.125% on the \$1,000,000 home:/);

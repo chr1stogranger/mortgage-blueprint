@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import TabCard from "./TabCard.jsx";
 import { useWidth } from "../lib/useWidth.js";
-import { anchorRates, compareDowns, clientText, downLabel, parRung, costWords } from "../lib/downPricing.js";
+import { anchorRates, compareDowns, clientText, clientWhy, downLabel, parRung, costWords } from "../lib/downPricing.js";
 import { sameRate } from "../lib/rateLock.js";
 
 /* ═══════════════════════════════════════════════════════════════
@@ -35,8 +35,9 @@ export default function DownCompare({ T, cols, rate, term, miRate, cashAt, limit
   const text = edit.of === built ? edit.v : null;
   const setText = (v) => setEdit({ of: built, v });
   const [copied, setCopied] = useState(false);
-  // The recap as it reads now, for whoever sends it on (Compare's email).
-  const said = text ?? built;
+  // What Compare's email can carry: the why lines only. The figures are on
+  // the email's board already, so the text below stays a text (Chris 2026-12-22).
+  const said = useMemo(() => clientWhy({ cmp, price, lockLine }), [cmp, price, lockLine]);
   useEffect(() => { onText?.(said); }, [said]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ref, w] = useWidth();
   const narrow = w > 0 && w < 620;

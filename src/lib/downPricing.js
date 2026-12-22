@@ -236,6 +236,24 @@ export function whyLine(x, prev, base, limits) {
   return out.join(" ");
 }
 
+/**
+ * The why lines for the client (Chris 2026-12-22): what the comparison email
+ * can carry. The figures are already on the email's board, so this is only
+ * why the cost moves at each down payment. A borrower reads down payment,
+ * never loan-to-value, so the band is said as a pricing tier.
+ */
+export function clientWhy({ cmp, price = 0, lockLine = "" }) {
+  if (!cmp || cmp.rows.length < 2) return "";
+  const lines = cmp.rows.filter((x) => !x.base && x.why)
+    .map((x) => `${downLabel(x.down)}: ${x.why.replace(": a higher loan-to-value band", ": less down puts the loan in a higher pricing tier")}`);
+  if (!lines.length) return "";
+  return [
+    `At ${(+cmp.anchor).toFixed(3)}%${price > 0 ? ` on the ${usd0(price)} home` : ""}:`,
+    "", ...lines, "",
+    `Taxes and insurance are the same in every case.${lockLine ? ` ${lockLine}.` : ""}`,
+  ].join("\n");
+}
+
 /** "no points" / "$1,173 in points" / "a $10,200 credit" */
 export const costWords = (usd) => (usd == null ? "not priced at this rate" : Math.abs(usd) < 50 ? "no points" : usd < 0 ? `a ${usd0(usd)} credit` : `${usd0(usd)} in points`);
 
