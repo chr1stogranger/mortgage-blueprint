@@ -82,7 +82,7 @@ export default function PricingTab({ T, Note, clientName, book: saved, scenario,
     const replaced = sheets.some((x) => key(x) === key(s));
     write({ sheets: [...sheets.filter((x) => key(x) !== key(s)), s] });
     setText(""); setDownBox("");
-    setStatus({ kind: "added", msg: `${replaced ? "Replaced" : "Added"}: ${downLabel(sheetPriced(s).down)} on ${money(price)}, a ${money(loan)} loan${parsed.sheetLoan > 0 ? "" : " (no loan amount on the sheet)"}.` });
+    setStatus({ kind: "added", msg: `${replaced ? "Replaced" : "Added"}: ${downLabel(sheetPriced(s).down)} on ${money(price)}, a ${money(loan)} loan${parsed.sheetLoan > 0 ? "" : " (no loan amount on the sheet)"}.${parsed.locked ? " Read from the locked final price column, not today's." : ""}` });
   };
   const readImage = async (file) => {
     if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type)) { setStatus({ kind: "bad", msg: READ_WHY.file }); return; }

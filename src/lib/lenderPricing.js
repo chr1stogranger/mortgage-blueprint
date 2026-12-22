@@ -98,6 +98,8 @@ function pickFinal(prices, dollar, loan) {
  */
 export function parsePricingText(text, { loan = 0 } = {}) {
   const src = String(text || "");
+  // Locked base | locked final | today's base | today's final: read the lock.
+  const locked = /locked\s+final/i.test(src);
   const sheetLoan = sheetLoanOf(src);
   const L = sheetLoan || loan;
   const rows = [];
@@ -113,18 +115,23 @@ export function parsePricingText(text, { loan = 0 } = {}) {
     if (!prices.length) continue;
     const dollars = rest.filter(isDollarTok).map(parseNum);
     const dollar = dollars.length ? dollars[0] : null;
-    const final = pickFinal(prices, dollar, L);
+    const final = locked && prices.length >= 4 ? prices[1] : pickFinal(prices, dollar, L);
     rows.push({ rate: round3(rate), final: toPoints(final), dollar, pi: dollars.length > 1 ? dollars[1] : null });
   }
-  return { rows, sheetLoan, asOf: sheetDateOf(src), product: productOf(src) };
+  return { rows, sheetLoan, asOf: sheetDateOf(src), product: productOf(src), locked: locked && rows.length > 0 };
 }
 
 /** What api/pricing-read.js copied off a screenshot → the same shape. */
 export function rowsFromReading(reading) {
   const r = reading || {};
+  // A locked loan's sheet prints the locked day's prices beside today's. The
+  // file is priced off the lock (Chris 2026-12-22): once any row has a locked
+  // final price, only that column is read, never mixed with today's.
+  const has = (v) => v !== null && v !== undefined && isFinite(+v);
+  const locked = (Array.isArray(r.rows) ? r.rows : []).some((x) => has(x?.locked_final_price));
   const rows = (Array.isArray(r.rows) ? r.rows : []).map((x) => {
     const rate = +x?.rate;
-    const fp = x?.final_price ?? x?.base_price;
+    const fp = locked ? x?.locked_final_price : (x?.final_price ?? x?.base_price);
     if (!(rate >= 1 && rate <= 15) || fp === null || fp === undefined || !isFinite(+fp)) return null;
     return {
       rate: round3(rate), final: toPoints(+fp),
@@ -134,7 +141,7 @@ export function rowsFromReading(reading) {
   }).filter(Boolean);
   const loan = +r.loan_amount;
   const m = String(r.effective_date || "").match(/(\d{4})-(\d{2})-(\d{2})/);
-  return { rows, sheetLoan: loan > 10000 ? loan : null, asOf: m ? m[0] : "", product: String(r.product || "").slice(0, 80), lender: String(r.lender || "").slice(0, 60) };
+  return { rows, sheetLoan: loan > 10000 ? loan : null, asOf: m ? m[0] : "", product: String(r.product || "").slice(0, 80), lender: String(r.lender || "").slice(0, 60), locked };
 }
 
 /**

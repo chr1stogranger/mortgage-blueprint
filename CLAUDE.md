@@ -579,6 +579,7 @@
 - **Never over a scenario's own rates**: a ladder typed by hand or put in from the scenario's own sheet (no `book`, not estimated) is left alone until the loan officer taps "Pull from this tab". "Bring into Pricing" moves a scenario's own sheets (main and other down payments) into the book.
 - In Rate & Points a pulled ladder shows one line, "Lender pricing · pulled from this file's Pricing tab", in place of the lender pricing panel. The Hide switch (`CompHide`) blanks the whole tab.
 - A rate lock keeps its own copy, as before. Sheets from different days in one group get an orange line.
+- **A locked loan's sheet is read off the locked final price (Chris 2026-12-22).** The lender's page then prints locked base, locked final, today's base, today's final; the file prices off the lock, never today's column (`locked_final_price` in `api/pricing-read.js`, `rowsFromReading` / `parsePricingText` in `lib/lenderPricing.js`, which return `locked`). Columns are never mixed: once one row has a locked price, a row without one is dropped.
 - Not built: mortgage insurance read off the screenshot, editing a sheet's kind of loan after it is added, pushing a new sheet into scenarios that are not open.
 
 ## Non-QM loan type: today's rate plus 0.75% (Chris 2026-12-09)

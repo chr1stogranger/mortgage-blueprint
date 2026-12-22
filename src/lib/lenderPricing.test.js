@@ -134,6 +134,30 @@ describe("rowsFromReading", () => {
   });
 });
 
+describe("a locked loan's sheet", () => {
+  // William Morthel's 15% down sheet, 2026-12-21: locked base, locked final,
+  // today's base, today's final. The file prices off the lock.
+  it("reads the locked final price off a screenshot, never today's", () => {
+    const r = rowsFromReading({ loan_amount: 850000, rows: [
+      { rate: 6.625, base_price: 0.624, final_price: 0.599, locked_final_price: -0.285, dollar_amount: null, principal_interest: null },
+      { rate: 7.125, base_price: -0.933, final_price: -0.958, locked_final_price: -1.762, dollar_amount: null, principal_interest: null },
+      { rate: 7.25, base_price: -0.738, final_price: -0.763, locked_final_price: null, dollar_amount: null, principal_interest: null },
+    ] });
+    expect(r.locked).toBe(true);
+    expect(r.rows.map((x) => [x.rate, x.final])).toEqual([[6.625, -0.285], [7.125, -1.762]]);
+  });
+  it("reads it off pasted text too", () => {
+    const r = parsePricingText("INTEREST RATE LOCKED BASE PRICE (24 DAY) LOCKED FINAL PRICE (24 DAY) TODAY'S BASE PRICE TODAY'S FINAL PRICE\n6.625 0.040 -0.285 0.624 0.599\n7.125 -1.437 -1.762 -0.933 -0.958\nTotal Loan Amount: $850,000.00");
+    expect(r.locked).toBe(true);
+    expect(r.rows.map((x) => x.final)).toEqual([-0.285, -1.762]);
+  });
+  it("leaves an ordinary sheet on its final price", () => {
+    const r = rowsFromReading({ loan_amount: 800000, rows: [{ rate: 7.125, base_price: -0.1, final_price: -0.425, locked_final_price: null, dollar_amount: -3400, principal_interest: null }] });
+    expect(r.locked).toBe(false);
+    expect(r.rows[0].final).toBe(-0.425);
+  });
+});
+
 describe("device storage", () => {
   it("keeps a sheet per scenario", () => {
     const m = new Map();

@@ -48,11 +48,12 @@ export const SHEET_SCHEMA = {
       description: "Every row of the rate table, top to bottom, including a selected or highlighted row. Not the pricing breakdown or adjustment lines.",
       items: {
         type: "object", additionalProperties: false,
-        required: ["rate", "base_price", "final_price", "dollar_amount", "principal_interest"],
+        required: ["rate", "base_price", "final_price", "locked_final_price", "dollar_amount", "principal_interest"],
         properties: {
           rate: { type: "number", description: "Interest rate as printed, 6.625" },
           base_price: { ...num, description: "Base price column, with its sign" },
           final_price: { ...num, description: "Final price column (after adjustments), with its sign. If there is only one price column, put it here." },
+          locked_final_price: { ...num, description: "Only when the table has separate LOCKED and TODAY'S price columns (a locked loan): the LOCKED FINAL PRICE column, with its sign. Then final_price is TODAY'S FINAL PRICE and base_price is TODAY'S BASE PRICE. Null when the table has no locked columns." },
           dollar_amount: { ...num, description: "Dollar amount column. Parentheses mean negative: ($3,399.84) is -3399.84" },
           principal_interest: { ...num, description: "P & I column, dollars" },
         },
