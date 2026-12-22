@@ -7,7 +7,7 @@ import { initialThemeMode } from './lib/themeMode.js';
 import { todayLocal } from "./lib/today.js";
 import { fmtPhone } from "./lib/phone.js";
 import { loanLockStep, unevenPct } from "./lib/loanLock.js";
-import { autoScenarioName, isAutoScenarioName, uniqueScenarioName } from "./lib/scenarioName.js";
+import { autoScenarioName, currentAutoName, isAutoScenarioName, uniqueScenarioName } from "./lib/scenarioName.js";
 import AppBackground from "./components/AppBackground.jsx";
 import BackgroundPicker from "./components/BackgroundPicker.jsx";
 import EmbedPanelControls from "./components/EmbedPanelControls.jsx";
@@ -10109,6 +10109,24 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   return () => clearTimeout(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [autoNameTarget, scenarioName, scenarioList, showListingBanner, canRenameActive, !!ppHome]);
+ // The client's other scenarios: an automatic name from before the kind of
+ // street was dropped (Chris 2026-12-21) is brought up to date without opening
+ // it, one at a time. Only the name is written, and only by the loan team.
+ // A rename stamps the row as just saved, and a client opens on the scenario
+ // saved last, so the open one is stamped again right after.
+ useEffect(() => {
+  if (!scenariosAreCloud || !scenarioName || borrowerLoading) return;
+  const old = scenarioList.find((n) => n !== scenarioName && currentAutoName(n) !== n);
+  const open = cloudRowForName(scenarioName);
+  if (!old || !cloudRowForName(old) || !open || currentAutoName(scenarioName) !== scenarioName) return;
+  const t = setTimeout(async () => {
+   if (pdfSwapRef.current) return;
+   await renameScenario(old, uniqueScenarioName(currentAutoName(old), scenarioList, old));
+   try { await apiUpdateScenario({ id: open.id, name: open.name }); } catch { /* order only */ }
+  }, 2500);
+  return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [scenarioName, scenarioList, scenariosAreCloud, borrowerLoading]);
  // "Use automatic name" from a scenario's menu. Another scenario's figures
  // only live in its own state, so that one opens first and is named once loaded.
  const applyAutoScenarioName = (name) => {

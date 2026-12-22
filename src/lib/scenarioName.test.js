@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { streetLine, autoScenarioName, isAutoScenarioName, uniqueScenarioName } from "./scenarioName.js";
+import { currentAutoName, streetLine, autoScenarioName, isAutoScenarioName, uniqueScenarioName } from "./scenarioName.js";
 
 describe("autoScenarioName", () => {
   it("names a purchase by loan type and down payment", () => {
@@ -32,6 +32,14 @@ describe("streetLine", () => {
   it("leaves a street alone when that word is its name, or it has none", () => {
     for (const a of ["1200 Broadway", "300 Buena Vista", "55 The Plaza", "100 Avenue E", "100 Avenue A", "2 El Camino Real", "900 Highway 1", ""])
       expect(streetLine(a)).toBe(a);
+  });
+});
+
+describe("currentAutoName", () => {
+  it("drops the kind of street from an older automatic name only", () => {
+    expect(currentAutoName("Conv. - 15% - 4934 Stoneridge Court")).toBe("Conv. - 15% - 4934 Stoneridge");
+    expect(currentAutoName("VA - 80% LTV - 9 Elm Ct Copy 2 (2)")).toBe("VA - 80% LTV - 9 Elm Copy 2 (2)");
+    for (const n of ["Conv. - 15% - 4934 Stoneridge", "Conv. - 15%", "Scenario 1", "Option A - 9 Elm Court", "9 Elm Court"]) expect(currentAutoName(n)).toBe(n);
   });
 });
 

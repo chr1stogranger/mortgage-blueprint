@@ -1542,6 +1542,13 @@
 - **Headers are the navy title block, and the option names are said once (Chris 2026-12-21).** Compare's bars were the last flat blue ones: they are now the Overview's caps (`.bp-sec-h` with a sheet number; `secBar` in `CompareContent.jsx`, CSS "Compare" in `index.css`). The top one carries Full screen / PDF / + Add option as ruled cells and does not fold; Monthly Payment, Cash to Close and Over Time fold from theirs (`compare.sec.*`, shared with a follower) and a folded bar reads each option's total. The option names sit in ONE navy strip above the breakdown (`.bp-cmp-head`; a name opens its option): never repeat a row of names over each section again. Price and loan share a row on desktop and the rows are tight on purpose, so four options fit a tall screen.
 - **Save or send the comparison (Chris 2026-12-21).** The tab ends on "Save or Send": one piece, `src/components/CompareSend.jsx`, also the Share tab's third pick, **Comparison PDF** (purchases with two or more options). A loan officer with Gmail or Outlook gets the send composer already open (`RefiSendComposer`, `docKind` "compare", wording in `lib/refiEmail.js`, default kept as `bp_compare_email_tpl`); everyone else gets Keep a copy (Download PDF, View). The document is `lib/ComparePdf.jsx`, one page: every option at a glance with the lowest in green, then up to four broken down under one row of names. It only draws `buildComparePdf` (`lib/comparePdf.js`, pinned in its test; `compareDetail` and `BOARD_GET` live there too). On Compare it is what is on screen (the sort, the ticked four, anything "Line them up" holds); on Share it is the saved sort and the options as entered. The PDF names the book's loan officer; the email goes out as whoever is signed in.
 
+## Automatic scenario names (Chris 2026-12-21)
+- "Conv. - 20% - 4934 Stoneridge": the house number and street name only.
+  Never Street, Court, Lane or any other kind of street, and no unit number.
+  One rule, `streetLine` in `src/lib/scenarioName.js`. Older automatic names in
+  an open client's list are brought up to date by themselves; a typed name is
+  never touched.
+
 ## Panel UX rework (2026-10-31)
 - **Share tab** = one question per audience. LO: Live Blueprint (link,
   Copy / Email / Text / Preview + People with access) vs PDF worksheet;

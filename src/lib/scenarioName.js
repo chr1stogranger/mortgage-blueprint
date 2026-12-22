@@ -68,6 +68,15 @@ const AUTO_RE = [
   new RegExp(String.raw`^(?:` + TYPES + String.raw`) - \d+(?:\.\d+)?%(?: LTV)?(?: - [^,]+?)?` + SUFFIX + "$"),
 ];
 
+// An automatic name made before the kind of street was dropped, brought up to
+// date from the name alone: "Conv. - 15% - 9 Elm Court (2)" -> "Conv. - 15% -
+// 9 Elm (2)". A typed name, or one that is already right, comes back as it is.
+const STREET_RE = new RegExp(String.raw`^((?:` + TYPES + String.raw`) - \d+(?:\.\d+)?%(?: LTV)? - )([^,]+?)(` + SUFFIX + ")$");
+export function currentAutoName(name) {
+  const m = STREET_RE.exec(String(name || ""));
+  return m ? m[1] + streetLine(m[2]) + m[3] : name;
+}
+
 export function isAutoScenarioName(name) {
   const s = String(name || "").trim();
   if (!s) return true;
