@@ -14,6 +14,7 @@
 // (digit alignment via Inter's tabular figures; the Kit retired mono
 // numerals 2026-07-09), bundled as TTFs in src/assets/fonts.
 
+import { feeLabel } from "./settlement.js";
 import React from "react";
 import { Document, Page, View, Text, StyleSheet, Font } from "@react-pdf/renderer";
 import interRegular from "../assets/fonts/Inter_400Regular.ttf";
@@ -151,45 +152,47 @@ export function FeesWorksheetPage(p) {
   const isRefi = !!p.isRefi;
 
   // Custom LO-added fees, grouped into their sections.
+  // A fee read off a settlement statement prints under the statement's name.
+  const L = (key, fallback) => feeLabel(p.feeLabels, key, fallback);
   const custom = (sec) => (p.customFees || []).filter((f) => f.section === sec).map((f) => ({ label: f.label, value: f.amount }));
 
   // ── Section data ──
   const lenderRows = rows([
     p.discountAmt != null ? { label: "Discount Points", value: p.discountAmt } : p.discountPts > 0 && { label: `${Number(p.discountPts).toFixed(3)}% of Loan Amount (Points)`, value: c.pointsCost },
     { label: p.originatorPct > 0 ? `Origination Fee (${p.originatorPct}%)` : "Origination Fee", value: p.originatorComp },
-    { label: "Underwriting Fee", value: p.underwritingFee },
-    { label: "Admin Fee", value: p.adminFee },
-    { label: "Lender Wire Fee", value: p.lenderWireFee },
+    { label: L("underwritingFee", "Underwriting Fee"), value: p.underwritingFee },
+    { label: L("adminFee", "Admin Fee"), value: p.adminFee },
+    { label: L("lenderWireFee", "Lender Wire Fee"), value: p.lenderWireFee },
     ...custom("A"),
   ]);
   const cannotShopRows = rows([
-    { label: "Appraisal Fee", value: p.appraisalFee },
-    { label: "Credit Report Fee", value: p.creditReportFee },
-    { label: "Processing Fee", value: p.processingFee },
-    { label: "Flood Certificate Fee", value: p.floodCertFee },
-    { label: "MERS Registration Fee", value: p.mersFee },
-    { label: "Tax Service Fee", value: p.taxServiceFee },
+    { label: L("appraisalFee", "Appraisal Fee"), value: p.appraisalFee },
+    { label: L("creditReportFee", "Credit Report Fee"), value: p.creditReportFee },
+    { label: L("processingFee", "Processing Fee"), value: p.processingFee },
+    { label: L("floodCertFee", "Flood Certificate Fee"), value: p.floodCertFee },
+    { label: L("mersFee", "MERS Registration Fee"), value: p.mersFee },
+    { label: L("taxServiceFee", "Tax Service Fee"), value: p.taxServiceFee },
     ...custom("B"),
   ]);
   const canShopRows = rows([
-    { label: "Title - Lender's Title Insurance", value: p.titleInsurance },
-    { label: "Title - Escrow/Settlement Fee", value: p.escrowFee },
-    { label: "Courier / Messenger Fee", value: p.courierFee },
-    { label: "Loan Tie-In Fee", value: p.loanTieInFee },
-    { label: "Notary Fee", value: p.notaryFee },
-    { label: "Environmental Protection Lien", value: p.envProtectionLien },
+    { label: L("titleInsurance", "Title - Lender's Title Insurance"), value: p.titleInsurance },
+    { label: L("escrowFee", "Title - Escrow/Settlement Fee"), value: p.escrowFee },
+    { label: L("courierFee", "Courier / Messenger Fee"), value: p.courierFee },
+    { label: L("loanTieInFee", "Loan Tie-In Fee"), value: p.loanTieInFee },
+    { label: L("notaryFee", "Notary Fee"), value: p.notaryFee },
+    { label: L("envProtectionLien", "Environmental Protection Lien"), value: p.envProtectionLien },
     { label: "HOA Certification", value: c.hoaCert },
     ...custom("C"),
   ]);
   const otherRows = isRefi ? [] : rows([
-    { label: "Owner's Title Insurance", value: p.ownersTitleIns },
-    { label: "Home Warranty", value: p.homeWarranty },
+    { label: L("ownersTitleIns", "Owner's Title Insurance"), value: p.ownersTitleIns },
+    { label: L("homeWarranty", "Home Warranty"), value: p.homeWarranty },
     { label: "HOA Transfer Fee", value: c.hoaTransferActual },
     { label: "Buyer-Paid Commission", value: c.buyerCommAmt },
     ...custom("H"),
   ]);
   const govRows = rows([
-    { label: "Recording Fees - Mortgage", value: p.recordingFee },
+    { label: L("recordingFee", "Recording Fees - Mortgage"), value: p.recordingFee },
     { label: "City Transfer Tax (buyer share)", value: c.buyerCityTT },
     { label: "County Transfer Tax (buyer share)", value: c.buyerCountyTT },
     ...custom("E"),

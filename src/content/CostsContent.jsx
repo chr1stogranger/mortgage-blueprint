@@ -10,6 +10,7 @@ import Icon from "../Icon";
 import CashToCloseSummary from "../components/CashToCloseSummary";
 import { liftCents } from "../components/Pennies.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
+import { feeLabel } from "../lib/settlement.js";
 import { escrowSchedule } from "../lib/sideNotes.js";
 import { openSite } from "../components/TaxSitePanel.jsx";
 import { caTransferTaxPath } from "../lib/seoPaths.js";
@@ -883,7 +884,7 @@ function EscrowCalendar({
 
 export default function CostsContent(props) {
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
-  if (import.meta.env.DEV) devCheckProps("CostsContent", props, ["T", "isDesktop", "calc", "fmt", "fmt2", "isRefi", "downPct", "underwritingFee", "setUnderwritingFee", "processingFee", "setProcessingFee", "adminFee", "setAdminFee", "lenderWireFee", "setLenderWireFee", "discountPts", "setDiscountPts", "discountAmt", "setDiscountAmt", "originatorComp", "setOriginatorComp", "originatorPct", "setOriginatorPct", "appraisalFee", "setAppraisalFee", "creditReportFee", "setCreditReportFee", "floodCertFee", "setFloodCertFee", "mersFee", "setMersFee", "taxServiceFee", "setTaxServiceFee", "escrowFee", "setEscrowFee", "courierFee", "setCourierFee", "loanTieInFee", "setLoanTieInFee", "notaryFee", "setNotaryFee", "envProtectionLien", "setEnvProtectionLien", "titleInsurance", "setTitleInsurance", "titleSearch", "setTitleSearch", "settlementFee", "setSettlementFee", "transferTaxCity", "setTransferTaxCity", "transferTaxSplit", "setTransferTaxSplit", "transferTaxCountySplit", "setTransferTaxCountySplit", "city", "propertyState", "propertyCounty", "salesPrice", "getTTCitiesForState", "getTTForCity", "recordingFee", "setRecordingFee", "ownersTitleIns", "setOwnersTitleIns", "homeWarranty", "setHomeWarranty", "hoa", "hoaTransferFee", "setHoaTransferFee", "buyerPaysComm", "setBuyerPaysComm", "buyerCommPct", "setBuyerCommPct", "closingMonth", "setClosingMonth", "closingDay", "setClosingDay", "closingYear", "setClosingYear", "propertyTaxesInstallment", "setPropertyTaxesInstallment", "sellersProratedTaxCredit", "setSellersProratedTaxCredit", "annualIns", "setAnnualIns", "includeEscrow", "setIncludeEscrow", "lenderCredit", "setLenderCredit", "sellerCredit", "setSellerCredit", "sellerCreditPct", "setSellerCreditPct", "realtorCredit", "setRealtorCredit", "emd", "setEmd", "emdPct", "setEmdPct", "emdPaid", "setEmdPaid", "customFees", "setCustomFees", "hiddenFees", "setHiddenFees", "emdLocked", "setEmdLocked", "emdFlat", "setEmdFlat", "Hero", "Card", "Sec", "Inp", "Sel", "Note", "MRow", "GuidedNextButton", "skillLevel", "isPulse", "markTouched", "ClusterContinue"]);
+  if (import.meta.env.DEV) devCheckProps("CostsContent", props, ["T", "isDesktop", "calc", "fmt", "fmt2", "isRefi", "downPct", "underwritingFee", "setUnderwritingFee", "processingFee", "setProcessingFee", "adminFee", "setAdminFee", "lenderWireFee", "setLenderWireFee", "discountPts", "setDiscountPts", "discountAmt", "setDiscountAmt", "originatorComp", "setOriginatorComp", "originatorPct", "setOriginatorPct", "appraisalFee", "setAppraisalFee", "creditReportFee", "setCreditReportFee", "floodCertFee", "setFloodCertFee", "mersFee", "setMersFee", "taxServiceFee", "setTaxServiceFee", "escrowFee", "setEscrowFee", "courierFee", "setCourierFee", "loanTieInFee", "setLoanTieInFee", "notaryFee", "setNotaryFee", "envProtectionLien", "setEnvProtectionLien", "titleInsurance", "setTitleInsurance", "titleSearch", "setTitleSearch", "settlementFee", "setSettlementFee", "transferTaxCity", "setTransferTaxCity", "transferTaxSplit", "setTransferTaxSplit", "transferTaxCountySplit", "setTransferTaxCountySplit", "city", "propertyState", "propertyCounty", "salesPrice", "getTTCitiesForState", "getTTForCity", "recordingFee", "setRecordingFee", "ownersTitleIns", "setOwnersTitleIns", "homeWarranty", "setHomeWarranty", "hoa", "hoaTransferFee", "setHoaTransferFee", "buyerPaysComm", "setBuyerPaysComm", "buyerCommPct", "setBuyerCommPct", "closingMonth", "setClosingMonth", "closingDay", "setClosingDay", "closingYear", "setClosingYear", "propertyTaxesInstallment", "setPropertyTaxesInstallment", "sellersProratedTaxCredit", "setSellersProratedTaxCredit", "annualIns", "setAnnualIns", "includeEscrow", "setIncludeEscrow", "lenderCredit", "setLenderCredit", "sellerCredit", "setSellerCredit", "sellerCreditPct", "setSellerCreditPct", "realtorCredit", "setRealtorCredit", "emd", "setEmd", "emdPct", "setEmdPct", "emdPaid", "setEmdPaid", "customFees", "setCustomFees", "hiddenFees", "setHiddenFees", "feeLabels", "feeTools", "emdLocked", "setEmdLocked", "emdFlat", "setEmdFlat", "Hero", "Card", "Sec", "Inp", "Sel", "Note", "MRow", "GuidedNextButton", "skillLevel", "isPulse", "markTouched", "ClusterContinue"]);
   const {
   T, isDesktop, calc, fmt, fmt2,
   isRefi, downPct,
@@ -922,6 +923,7 @@ export default function CostsContent(props) {
   closingYear, setClosingYear,
   customFees, setCustomFees,
   hiddenFees, setHiddenFees,
+  feeLabels = null, feeTools = null,
   emdLocked, setEmdLocked,
   emdFlat, setEmdFlat,
   propertyTaxesInstallment, setPropertyTaxesInstallment,
@@ -941,6 +943,8 @@ export default function CostsContent(props) {
 } = props;
 
   const isGuided = skillLevel === "guided";
+  // A fee read off a settlement statement keeps the statement's name (lib/settlement.js).
+  const L = (key, fallback) => feeLabel(feeLabels, key, fallback);
   // Section-level lock state — closing-cost subsections (A, B, C, E, H) start LOCKED for clean read-only view.
   const [sectionLocks, setSectionLocks] = useState({ A: true, B: true, C: true, E: true, F: true, H: true });
   const [escrowCalendarOpen, setEscrowCalendarOpen] = useSharedOpen("costs.escrowCal");
@@ -1127,6 +1131,8 @@ export default function CostsContent(props) {
           Monthly Payment view flows directly into the Closing Costs sections
           below, so a second copy here is redundant. */}
 
+      {feeTools}
+
       {/* ─── Guided explainer — plain-English intro to closing costs.
           Shown only in guided mode. data-field="costs" is the pulse anchor the
           guided sequence scrolls to (step 9); the breakdown boxes below start
@@ -1197,7 +1203,7 @@ export default function CostsContent(props) {
             }
           />
           )}
-          <FeeRow label="Origination Fee" value={calc.originatorFee} onChange={setOriginatorComp} readOnly={originatorPct != null}
+          <FeeRow label={L("originatorComp", "Origination Fee")} value={calc.originatorFee} onChange={setOriginatorComp} readOnly={originatorPct != null}
             hidden={isHidden("originatorComp")} onDelete={() => deleteBuiltin("originatorComp")}
             calc={originatorPct > 0 && (isDesktop || sectionLocks.A) ? `${originatorPct}% × ${fmt(calc.feeLoanBasis)}` : null}
             prefixEditor={sectionLocks.A ? null : (
@@ -1208,20 +1214,20 @@ export default function CostsContent(props) {
               </span>
             )}
             explainer="Paid to the loan officer/originator. Enter a dollar amount, or a percent of the loan that follows the loan amount as it changes." />
-          <FeeRow label="Administration Fee"       value={adminFee}        onChange={setAdminFee}        hidden={isHidden("adminFee")} onDelete={() => deleteBuiltin("adminFee")} explainer="Lender administration fee" />
-          <FeeRow label="Lender Wire Fee"          value={lenderWireFee}   onChange={setLenderWireFee}   hidden={isHidden("lenderWireFee")} onDelete={() => deleteBuiltin("lenderWireFee")} explainer="Fee to wire loan funds at closing" />
-          <FeeRow label="Underwriting Fee"        value={underwritingFee} onChange={setUnderwritingFee} hidden={isHidden("underwritingFee")} onDelete={() => deleteBuiltin("underwritingFee")} explainer="Lender's fee for evaluating the loan" />
+          <FeeRow label={L("adminFee", "Administration Fee")}       value={adminFee}        onChange={setAdminFee}        hidden={isHidden("adminFee")} onDelete={() => deleteBuiltin("adminFee")} explainer="Lender administration fee" />
+          <FeeRow label={L("lenderWireFee", "Lender Wire Fee")}          value={lenderWireFee}   onChange={setLenderWireFee}   hidden={isHidden("lenderWireFee")} onDelete={() => deleteBuiltin("lenderWireFee")} explainer="Fee to wire loan funds at closing" />
+          <FeeRow label={L("underwritingFee", "Underwriting Fee")}        value={underwritingFee} onChange={setUnderwritingFee} hidden={isHidden("underwritingFee")} onDelete={() => deleteBuiltin("underwritingFee")} explainer="Lender's fee for evaluating the loan" />
           {renderSectionExtras('A')}
         </LetterSection>
 
         {/* B. Services You Cannot Shop For — lockable */}
         <LetterSection letter="B" title="Services You Cannot Shop For" total={fmt2(calc.cannotShop)} lockable>
-          <FeeRow label="Appraisal Fee"          value={appraisalFee}    onChange={setAppraisalFee}    hidden={isHidden("appraisalFee")} onDelete={() => deleteBuiltin("appraisalFee")} explainer="Independent appraiser values the property" />
-          <FeeRow label="Credit Report Fee"      value={creditReportFee} onChange={setCreditReportFee} hidden={isHidden("creditReportFee")} onDelete={() => deleteBuiltin("creditReportFee")} explainer="Pull tri-merge credit report" />
-          <FeeRow label="Flood Certificate Fee"  value={floodCertFee}    onChange={setFloodCertFee}    hidden={isHidden("floodCertFee")} onDelete={() => deleteBuiltin("floodCertFee")} explainer="Determines if property is in a flood zone" />
-          <FeeRow label="MERS Registration Fee"  value={mersFee}         onChange={setMersFee}         hidden={isHidden("mersFee")} onDelete={() => deleteBuiltin("mersFee")} explainer="Mortgage Electronic Registration System" />
-          <FeeRow label="Processing Fee"         value={processingFee}   onChange={setProcessingFee}   hidden={isHidden("processingFee")} onDelete={() => deleteBuiltin("processingFee")} explainer="Fee for processing loan documents" />
-          <FeeRow label="Tax Service Fee"        value={taxServiceFee}   onChange={setTaxServiceFee}   hidden={isHidden("taxServiceFee")} onDelete={() => deleteBuiltin("taxServiceFee")} explainer="Lender's tax-monitoring service" />
+          <FeeRow label={L("appraisalFee", "Appraisal Fee")}          value={appraisalFee}    onChange={setAppraisalFee}    hidden={isHidden("appraisalFee")} onDelete={() => deleteBuiltin("appraisalFee")} explainer="Independent appraiser values the property" />
+          <FeeRow label={L("creditReportFee", "Credit Report Fee")}      value={creditReportFee} onChange={setCreditReportFee} hidden={isHidden("creditReportFee")} onDelete={() => deleteBuiltin("creditReportFee")} explainer="Pull tri-merge credit report" />
+          <FeeRow label={L("floodCertFee", "Flood Certificate Fee")}  value={floodCertFee}    onChange={setFloodCertFee}    hidden={isHidden("floodCertFee")} onDelete={() => deleteBuiltin("floodCertFee")} explainer="Determines if property is in a flood zone" />
+          <FeeRow label={L("mersFee", "MERS Registration Fee")}  value={mersFee}         onChange={setMersFee}         hidden={isHidden("mersFee")} onDelete={() => deleteBuiltin("mersFee")} explainer="Mortgage Electronic Registration System" />
+          <FeeRow label={L("processingFee", "Processing Fee")}         value={processingFee}   onChange={setProcessingFee}   hidden={isHidden("processingFee")} onDelete={() => deleteBuiltin("processingFee")} explainer="Fee for processing loan documents" />
+          <FeeRow label={L("taxServiceFee", "Tax Service Fee")}        value={taxServiceFee}   onChange={setTaxServiceFee}   hidden={isHidden("taxServiceFee")} onDelete={() => deleteBuiltin("taxServiceFee")} explainer="Lender's tax-monitoring service" />
           {renderSectionExtras('B')}
         </LetterSection>
 
@@ -1232,20 +1238,20 @@ export default function CostsContent(props) {
               {/* Both refi title/escrow charges, tiered on the new loan amount.
                   Was a single flat "Title / Escrow Flat Fee" that never moved
                   with the loan (Christo 2026-07-22). */}
-              <FeeRow label="Title Insurance: Lender's Policy" value={titleInsurance} onChange={setTitleInsurance} hidden={isHidden("titleInsurance")} onDelete={() => deleteBuiltin("titleInsurance")} explainer="Insures the lender's lien position. A refi needs a new loan policy; your owner's policy carries over." />
-              <FeeRow label="Escrow / Settlement Fee" value={escrowFee} onChange={setEscrowFee} hidden={isHidden("escrowFee")} onDelete={() => deleteBuiltin("escrowFee")} explainer="Basic residential loan escrow services for a single-loan refinance." />
+              <FeeRow label={L("titleInsurance", "Title Insurance: Lender's Policy")} value={titleInsurance} onChange={setTitleInsurance} hidden={isHidden("titleInsurance")} onDelete={() => deleteBuiltin("titleInsurance")} explainer="Insures the lender's lien position. A refi needs a new loan policy; your owner's policy carries over." />
+              <FeeRow label={L("escrowFee", "Escrow / Settlement Fee")} value={escrowFee} onChange={setEscrowFee} hidden={isHidden("escrowFee")} onDelete={() => deleteBuiltin("escrowFee")} explainer="Basic residential loan escrow services for a single-loan refinance." />
               <TitleEscrowScheduleNote T={T} fmt={fmt} loanAmount={calc.refiNewLoanAmt} state={propertyState} />
             </>
           ) : (
             <>
               {/* Title — Settlement Agent Fee + Title Search removed from
                   defaults (Christo 2026-07-05). */}
-              <FeeRow label="Lender's Title Insurance" value={titleInsurance} onChange={setTitleInsurance} hidden={isHidden("titleInsurance")} onDelete={() => deleteBuiltin("titleInsurance")} explainer="Lender's title insurance policy" />
-              <FeeRow label="Escrow Fee"                      value={escrowFee}      onChange={setEscrowFee}      hidden={isHidden("escrowFee")} onDelete={() => deleteBuiltin("escrowFee")} explainer="Escrow company's closing fee" />
-              <FeeRow label="Courier / FedEx"                 value={courierFee}     onChange={setCourierFee}     hidden={isHidden("courierFee")} onDelete={() => deleteBuiltin("courierFee")} explainer="Document courier / overnight delivery" />
-              <FeeRow label="Loan Tie-in Fee"                 value={loanTieInFee}   onChange={setLoanTieInFee}   hidden={isHidden("loanTieInFee")} onDelete={() => deleteBuiltin("loanTieInFee")} explainer="Escrow's fee to coordinate with the lender" />
-              <FeeRow label="Notary"                          value={notaryFee}      onChange={setNotaryFee}      hidden={isHidden("notaryFee")} onDelete={() => deleteBuiltin("notaryFee")} explainer="Notarizes closing documents" />
-              <FeeRow label="Environmental Protection Lien"   value={envProtectionLien} onChange={setEnvProtectionLien} hidden={isHidden("envProtectionLien")} onDelete={() => deleteBuiltin("envProtectionLien")} explainer="Endorsement protecting against environmental liens" />
+              <FeeRow label={L("titleInsurance", "Lender's Title Insurance")} value={titleInsurance} onChange={setTitleInsurance} hidden={isHidden("titleInsurance")} onDelete={() => deleteBuiltin("titleInsurance")} explainer="Lender's title insurance policy" />
+              <FeeRow label={L("escrowFee", "Escrow Fee")}                      value={escrowFee}      onChange={setEscrowFee}      hidden={isHidden("escrowFee")} onDelete={() => deleteBuiltin("escrowFee")} explainer="Escrow company's closing fee" />
+              <FeeRow label={L("courierFee", "Courier / FedEx")}                 value={courierFee}     onChange={setCourierFee}     hidden={isHidden("courierFee")} onDelete={() => deleteBuiltin("courierFee")} explainer="Document courier / overnight delivery" />
+              <FeeRow label={L("loanTieInFee", "Loan Tie-in Fee")}                 value={loanTieInFee}   onChange={setLoanTieInFee}   hidden={isHidden("loanTieInFee")} onDelete={() => deleteBuiltin("loanTieInFee")} explainer="Escrow's fee to coordinate with the lender" />
+              <FeeRow label={L("notaryFee", "Notary")}                          value={notaryFee}      onChange={setNotaryFee}      hidden={isHidden("notaryFee")} onDelete={() => deleteBuiltin("notaryFee")} explainer="Notarizes closing documents" />
+              <FeeRow label={L("envProtectionLien", "Environmental Protection Lien")}   value={envProtectionLien} onChange={setEnvProtectionLien} hidden={isHidden("envProtectionLien")} onDelete={() => deleteBuiltin("envProtectionLien")} explainer="Endorsement protecting against environmental liens" />
               {calc.hoaCert > 0 && <FeeRow label="HOA Certification" value={calc.hoaCert} sub="Condo/TH" readOnly autoBadge explainer="Required for condos & townhomes" />}
             </>
           )}
@@ -1259,7 +1265,7 @@ export default function CostsContent(props) {
             these ARE closing costs — keep them in the box, below the D total. */}
         {/* E. Taxes and Other Government Charges — lockable */}
         <LetterSection letter="E" title="Taxes and Other Government Charges" total={fmt2(calc.govCharges)} lockable>
-          <FeeRow label="Recording Fees" value={recordingFee} onChange={setRecordingFee} hidden={isHidden("recordingFee")} onDelete={() => deleteBuiltin("recordingFee")} explainer="County fees to record the deed and mortgage" />
+          <FeeRow label={L("recordingFee", "Recording Fees")} value={recordingFee} onChange={setRecordingFee} hidden={isHidden("recordingFee")} onDelete={() => deleteBuiltin("recordingFee")} explainer="County fees to record the deed and mortgage" />
           {(() => {
             // 3-way Seller / Split / Buyer toggle — ALWAYS visible. Shared by both rows but each
             // row reads its own split state (independent per Christo's spec).
@@ -1351,8 +1357,8 @@ export default function CostsContent(props) {
         {/* H. Other — the very bottom of the left column (Christo 2026-07-05). */}
         {!isRefi && (
           <LetterSection letter="H" title="Other" total={fmt2(otherCostsTotal)} lockable>
-            <FeeRow label="Owner's Title Insurance" value={ownersTitleIns} onChange={setOwnersTitleIns} hidden={isHidden("ownersTitleIns")} onDelete={() => deleteBuiltin("ownersTitleIns")} explainer="Optional: protects buyer's ownership rights from title defects" />
-            <FeeRow label="Home Warranty"           value={homeWarranty}   onChange={setHomeWarranty}   hidden={isHidden("homeWarranty")} onDelete={() => deleteBuiltin("homeWarranty")} explainer="One-year coverage on major home systems" />
+            <FeeRow label={L("ownersTitleIns", "Owner's Title Insurance")} value={ownersTitleIns} onChange={setOwnersTitleIns} hidden={isHidden("ownersTitleIns")} onDelete={() => deleteBuiltin("ownersTitleIns")} explainer="Optional: protects buyer's ownership rights from title defects" />
+            <FeeRow label={L("homeWarranty", "Home Warranty")}           value={homeWarranty}   onChange={setHomeWarranty}   hidden={isHidden("homeWarranty")} onDelete={() => deleteBuiltin("homeWarranty")} explainer="One-year coverage on major home systems" />
             {hoa > 0 && (
               <FeeRow
                 label="HOA Transfer Fee"
