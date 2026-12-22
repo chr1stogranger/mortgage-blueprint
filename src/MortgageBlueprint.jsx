@@ -19,8 +19,8 @@ import { logUiEvent } from "./lib/uiEvent.js";
 import { SIDEBAR_W, clampSidebarW } from "./lib/layout.js";
 import { backgroundById, readBgChoice, BG_CHOICE_KEY } from "./lib/backgrounds.js";
 import { buildLadderView, ladderPdfData } from "./lib/rateLadder.js";
-import { normalizeRateLock, shortKey, makeRateLock, rungFields, lockStatus, lockedLadder, lockOptions, sameRate, lockText } from "./lib/rateLock.js";
-import { progKey, bookForScenario, sameBookPull, pricedAt, sheetNow, followSheet, misfitText } from "./lib/downPricing.js";
+import { normalizeRateLock, shortKey, makeRateLock, sheetMoved, rungFields, lockStatus, lockedLadder, lockOptions, sameRate, lockText } from "./lib/rateLock.js";
+import { progKey, bookForScenario, sameBookPull, fitsPricing, pricedAt, sheetNow, followSheet, misfitText } from "./lib/downPricing.js";
 import { usePricingBook } from "./lib/useLenderSheet.js";
 import { computeRentVsBuy } from "./lib/rentVsBuy.js";
 import { STATE_PROPERTY_TAX_RATES, getAutoTaxRate } from "./data/propertyTax.js";
@@ -9590,7 +9590,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  useEffect(() => {
   if (!bookDoc || !pricingNow || !canSeeChanges || scenarioReadOnly || ppBaseRef.current) return;
   const L = rateLadder || {};
-  if (!(L.book || !(L.rungs || []).length || L.estimated)) return;
+  // "Manual" on the scenario's own switch: its rates and points are the loan
+  // officer's to type, and nothing is pulled until it is switched back.
+  if (L.manual) return;
+  // The file's sheets win on every scenario of their kind of loan (Chris
+  // 2026-12-22: "It should be on all of the scenarios"): over rates typed in,
+  // over a sheet the scenario kept itself, and over the sheet a rate lock
+  // froze. A scenario keeps its own rates only while the tab has no sheet for
+  // its kind of loan.
   const next = bookForScenario(bookDoc, pricingNow, L);
   if (!next) {
    // Its sheets were taken off the tab: nothing is left to show.
@@ -9598,11 +9605,33 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    if (gone) setRateLadder({ ...L, rungs: [], alts: [], priced: null, product: "" });
    return;
   }
-  if (sameBookPull(L, next)) return;
-  const moved = !(L.priced && L.priced.loan === next.priced.loan && L.priced.prog === next.priced.prog);
-  setRateLadder({ ...L, rungs: next.rungs, priced: next.priced, product: next.product, asOf: next.asOf || L.asOf || "", alts: next.alts, book: true, estimated: false, baseAuto: true, baseIdx: 0, ...(moved ? { stars: {} } : {}) });
+  const same = sameBookPull(L, next);
+  if (!same) {
+   const moved = !(L.priced && L.priced.loan === next.priced.loan && L.priced.prog === next.priced.prog);
+   setRateLadder({ ...L, rungs: next.rungs, priced: next.priced, product: next.product, asOf: next.asOf || L.asOf || "", alts: next.alts, book: true, estimated: false, baseAuto: true, baseIdx: 0, ...(moved ? { stars: {} } : {}) });
+  }
+  // A locked scenario shows its client the locked sheet: that is this one
+  // now. The lock's dates are Arive's or Side Notes' and are not touched.
+  const relock = !!rateLock && lockState?.fits !== false && (sheetMoved(rateLock, next.rungs) || rateLock.priced?.loan !== next.priced.loan);
+  if (relock) setRateLock((prev) => (prev ? { ...prev, sheet: next.rungs, priced: next.priced } : prev));
+  // The rate in use takes its price off the sheet that fits this loan.
+  if (same && !relock) return;
+  const fitRungs = fitsPricing(next.priced, pricingNow) ? next.rungs : (next.alts.find((a) => fitsPricing(a, pricingNow)) || {}).rungs;
+  const row = (fitRungs || []).find((r) => sameRate(r.rate, rate));
+  if (!row) return;
+  const f = rungFields(row, lockLoan);
+  if (discountAmt != null || Math.abs(f.discountPts - (Number(discountPts) || 0)) > 0.0006) setDiscountPts(f.discountPts);
+  if (Math.abs(f.lenderCredit - (Number(lenderCredit) || 0)) > 1) setLenderCredit(f.lenderCredit);
  // eslint-disable-next-line react-hooks/exhaustive-deps
- }, [bookDoc, pricingNow, activeScenarioId, rateLadder?.book, rateLadder?.estimated, (rateLadder?.rungs || []).length, scenarioReadOnly, canSeeChanges]);
+ }, [bookDoc, pricingNow, activeScenarioId, rateLadder?.book, rateLadder?.estimated, (rateLadder?.rungs || []).map((r) => `${r.rate}:${r.pts}`).join(","), !!rateLadder?.manual, !!rateLock, scenarioReadOnly, canSeeChanges]);
+ // Rate sheet | Manual, per scenario (Chris 2026-12-22: "there should be
+ // option/button/toggle to pull from the rate sheet or manual pricing"). Only
+ // offered where the tab has a sheet for this kind of loan.
+ const pricingSwitch = useMemo(() => {
+  if (!canSeeChanges || scenarioReadOnly || !bookDoc || !pricingNow || !bookDoc.sheets.some((x) => progKey(x.f) === pricingNow.prog)) return null;
+  return { manual: !!rateLadder?.manual, set: (m) => setRateLadder({ ...(rateLadder || {}), manual: !!m, ...(m ? { book: false } : {}) }) };
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [canSeeChanges, scenarioReadOnly, bookDoc, pricingNow, rateLadder]);
  const effSheet = useMemo(() => sheetNow(shownLadder, pricingNow), [rateLadder, rateLock, lockNotes.lockDate, pricingNow]); // eslint-disable-line react-hooks/exhaustive-deps
  const effLock = rateLock && effSheet.source === "alt" ? { ...rateLock, sheet: effSheet.ladder.rungs } : rateLock;
  const pricingMisfit = effSheet.misfit ? misfitText(effSheet.priced, pricingNow, { client: isBorrower, lo: (loanOfficer || "").trim().split(/\s+/)[0] }) : "";
@@ -13300,7 +13329,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {tab === "notes" && showNotesTab && <Suspense fallback={null}><NotesTab T={T} isDesktop={isDesktop} isBorrower={isBorrower} clientName={activeBorrower?.name || ""} scenarioId={activeScenarioId} notesApi={notesApi} vars={noteVars} /></Suspense>}
 {tab === "pricing" && canSeeChanges && (
  <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: T.textTertiary, fontFamily: FONT, fontSize: 13 }}>Loading pricing...</div>}>
-  <PricingTab T={T} Note={Note} clientName={activeBorrower?.name || ""} borrowerId={activeBorrower?.id || null} book={pricingBook} rateLadder={rateLadder} setRateLadder={scenarioReadOnly ? null : setRateLadder}
+  <PricingTab T={T} Note={Note} clientName={activeBorrower?.name || ""} borrowerId={activeBorrower?.id || null} book={pricingBook} pricingSwitch={pricingSwitch} rateLadder={rateLadder} setRateLadder={scenarioReadOnly ? null : setRateLadder}
    scenario={{ id: activeScenarioId, name: scenarioName, loan: calc.baseLoan || calc.loan, limits: pricingLimits, now: pricingNow, f: pricingOk ? { price: salesPrice, ...pricingKind } : null }} />
  </Suspense>
 )}
@@ -13872,7 +13901,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    showInvestor, setShowInvestor, showRentVsBuy, setShowRentVsBuy,
    showProp19, setShowProp19: pickProp19,
    showRateLadder, setShowRateLadder, rateLockApi, rateLockText,
-   pricingNow, pricingPrice: salesPrice, pricingLimits, downCompare, openPricingTab: canSeeChanges ? () => setTab("pricing") : null,
+   pricingNow, pricingPrice: salesPrice, pricingLimits, downCompare, openPricingTab: canSeeChanges ? () => setTab("pricing") : null, pricingSwitch,
    // A client's shortlist is the sheet that was locked; their hold slider must
    // never write those rates over the loan officer's working sheet.
    rateLadder: isBorrower ? shownLadder : rateLadder,

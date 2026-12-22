@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import { apiUrl } from "../apiBase";
 import TabCard from "./TabCard.jsx";
+import PricingSource from "./PricingSource.jsx";
 import UnitToggle from "./UnitToggle.jsx";
 import { CompBox } from "./LenderPricingPanel.jsx";
 import { CompEye, CompHideButton, useCompHidden } from "./CompHide.jsx";
@@ -53,7 +54,7 @@ const READ_WHY = {
   off: "The screenshot reader isn't switched on. Copy the table as text instead.", error: "The reader didn't answer. Try again, or copy the table as text.",
 };
 
-export default function PricingTab({ T, Note, clientName, borrowerId, book: saved, scenario, rateLadder, setRateLadder }) {
+export default function PricingTab({ T, Note, clientName, borrowerId, book: saved, pricingSwitch, scenario, rateLadder, setRateLadder }) {
   const hidden = useCompHidden();
   const [boxRef, boxW] = useWidth();
   const narrow = boxW > 0 && boxW < 620;
@@ -181,13 +182,18 @@ export default function PricingTab({ T, Note, clientName, borrowerId, book: save
     if (!sc.now) return <Note T={T} color={T.blue} label="This scenario · not matched" title="Sheets are matched by down payment, so they are pulled on a purchase with a price.">A refinance, a HELOC split or a Fix &amp; Flip keeps the rate sheet in Rate &amp; Points.</Note>;
     const where = `${downLabel(sc.now.down)} · ${money(sc.now.loan)} loan${sc.now.cls ? ` · ${sc.now.cls}` : ""} · ${progWords(sc.now.prog)}`;
     if (!sheets.length) return <Note T={T} color={T.blue} label="This scenario · no sheets yet" title="Add the lender's sheet for each down payment you want to offer.">{sc.name ? `${sc.name}: ` : ""}{where}.</Note>;
-    if (handLadder) return (
+    if (pricingSwitch?.manual) return (
+      <Note T={T} color={T.orange} label="This scenario · manual pricing" title="This scenario's rates and points are typed by hand. Nothing is pulled from this tab." action={<PricingSource T={T} sw={pricingSwitch} />}>
+        {where}. Switch to Rate sheet and it takes the sheet that fits.
+      </Note>
+    );
+    if (handLadder && !pull) return (
       <Note T={T} color={T.orange} label="This scenario · its own rates" title="This scenario's rates were typed in or came from its own sheet, so it is not pulling from this tab." action={pull ? btn("Pull from this tab", () => setRateLadder({ ...(rateLadder || {}), book: true }), true) : null}>
         {where}. {pull ? "Pulling replaces the rates in its matrix with the sheet that fits." : "No sheet here is for this kind of loan."}
       </Note>
     );
     if (!ladders.length) return <Note T={T} color={T.orange} label="Comp · not set" title="Set the comp below, or mark it lender paid, and the sheets are priced for the client.">{where}.</Note>;
-    if (pull && pullFits) return <Note T={T} color={T.green} label="This scenario · priced" title={`Pulls the ${downLabel(pull.priced.down)} sheet${pull.product ? `: ${pull.product}` : ""}.`}>{where}. Change the down payment, the price or the scenario and it pulls the sheet that fits.</Note>;
+    if (pull && pullFits) return <Note T={T} color={T.green} label="This scenario · priced" title={`Pulls the ${downLabel(pull.priced.down)} sheet${pull.product ? `: ${pull.product}` : ""}.`} action={<PricingSource T={T} sw={pricingSwitch} />}>{where}. Change the down payment, the price or the scenario and it pulls the sheet that fits.</Note>;
     return <Note T={T} color={T.orange} label="This scenario · no sheet fits" title="Your client is shown no rate options on this scenario.">{where}. Add the lender's sheet priced for a {money(sc.now.loan)} loan{pull ? "" : ` on ${progWords(sc.now.prog)}`}.</Note>;
   };
 
@@ -200,7 +206,7 @@ export default function PricingTab({ T, Note, clientName, borrowerId, book: save
           <CompHideButton T={T} />
         </div>
         <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.55 }}>
-          Every lender sheet priced for this client, one per down payment and kind of loan. Each scenario pulls the sheet that fits its loan, so a change of down payment, price or scenario lands on the right pricing by itself. Your client never sees this tab, the lender's price or your comp: only the rate and what it costs them.
+          Every lender sheet priced for this client, one per down payment and kind of loan. Every scenario of that kind takes its rates and points from the sheet that fits its loan, so a change of down payment, price or scenario lands on the right pricing by itself. Your client never sees this tab, the lender's price or your comp: only the rate and what it costs them.
         </div>
         {saved.note && <div role="status" style={{ marginTop: 10, padding: "8px 10px", borderRadius: 10, background: `${T.orange}14`, color: T.orange, fontSize: 12, fontWeight: 600 }}>{saved.note}</div>}
         {saved.mine && saved.where === "file" && (

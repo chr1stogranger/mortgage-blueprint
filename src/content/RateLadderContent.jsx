@@ -6,6 +6,7 @@ import { compareRungs, scaffoldRateLadder } from "../lib/finance.js";
 import { buildLadderView, fmtRate as fmtPct3, ptsLabel, moLabel as mo } from "../lib/rateLadder.js";
 import { starKey } from "../lib/rateShortlist.js";
 import { useWidth } from "../lib/useWidth.js";
+import PricingSource from "../components/PricingSource.jsx";
 import { CompEye, CompHideButton, setCompHidden, useCompHidden } from "../components/CompHide.jsx";
 import LenderPricingPanel from "../components/LenderPricingPanel.jsx";
 import RateShortlist, { StarIcon } from "../components/RateShortlist.jsx";
@@ -175,14 +176,21 @@ export default function RateLadderContent(props) {
     <Pill T={T} onClick={() => { if (rateLadder?.book && props.openPricingTab) { props.openPricingTab(); return; } setSheetTick((n) => n + 1); setCompHidden(false); }} title="Add or change the lender's rate sheet: a screenshot or the copied table">Rate sheet</Pill>
   );
   // Pulled from the file's Pricing tab: the sheets and the comp live there.
+  const sw = hasPricing ? props.pricingSwitch || null : null;
   const fromBook = hasPricing && !!rateLadder?.book && !!props.openPricingTab;
-  const pricing = fromBook && !pricingHidden ? (
+  const sourceLine = (words) => (
     <div className="bp-lp-line" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "9px 12px", borderRadius: 12, background: T.pillBg, border: `1px solid ${T.cardBorder}`, marginBottom: 10, fontFamily: FONT }}>
-      <span style={{ fontSize: 12.5, color: T.textSecondary, flex: "1 1 240px", minWidth: 0 }}>
-        <b style={{ color: T.text }}>Lender pricing</b> · pulled from this file's Pricing tab{rateLadder?.product ? ` · ${rateLadder.product}` : ""}
-      </span>
-      <span style={{ display: "inline-flex", gap: 8 }}><CompHideButton T={T} /><Pill T={T} onClick={props.openPricingTab}>Open Pricing</Pill></span>
+      <span style={{ fontSize: 12.5, color: T.textSecondary, flex: "1 1 240px", minWidth: 0 }}>{words}</span>
+      <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}><PricingSource T={T} sw={sw} /><CompHideButton T={T} />{props.openPricingTab && <Pill T={T} onClick={props.openPricingTab}>Open Pricing</Pill>}</span>
     </div>
+  );
+  const pricing = fromBook && !pricingHidden ? sourceLine(<><b style={{ color: T.text }}>Lender pricing</b> · pulled from this file's Pricing tab{rateLadder?.product ? ` · ${rateLadder.product}` : ""}</>)
+  : sw?.manual && !pricingHidden ? (
+    <>
+      {sourceLine(<><b style={{ color: T.text }}>Manual pricing</b> · this scenario's rates and points are typed here, not pulled from the Pricing tab</>)}
+      <LenderPricingPanel T={T} loan={calc?.loan || 0} term={term} sheetId={props.pricingSheetId} rateLadder={rateLadder} setRateLadder={setRateLadder} openTick={sheetTick}
+        price={props.pricingNow ? props.pricingPrice || 0 : 0} limits={props.pricingLimits} />
+    </>
   ) : hasPricing && !pricingHidden ? (
     <LenderPricingPanel T={T} loan={calc?.loan || 0} term={term} sheetId={props.pricingSheetId} rateLadder={rateLadder} setRateLadder={setRateLadder} openTick={sheetTick}
       price={props.pricingNow ? props.pricingPrice || 0 : 0} limits={props.pricingLimits} />

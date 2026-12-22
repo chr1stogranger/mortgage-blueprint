@@ -20,10 +20,10 @@ const book = {
   ],
 };
 const Note = ({ label, title, children, action }) => <div>{label}|{title}|{children}{action}</div>;
-const draw = (loan, ladder, kind = f) => {
+const draw = (loan, ladder, kind = f, sw = null) => {
   const now = pricedAt({ loan, price: 1_000_000, limits: LIMITS, prog: progKey(kind) });
   return renderToStaticMarkup(
-    <PricingTab T={LIGHT} Note={Note} clientName="Test Five Eight" borrowerId="11111111-2222-4333-8444-555555555555" book={{ sheet: book, where: "file", by: "Chris Granger", at: "2026-12-21T20:00:00Z", save: () => {} }}
+    <PricingTab T={LIGHT} Note={Note} clientName="Test Five Eight" borrowerId="11111111-2222-4333-8444-555555555555" pricingSwitch={sw} book={{ sheet: book, where: "file", by: "Chris Granger", at: "2026-12-21T20:00:00Z", save: () => {} }}
       rateLadder={ladder} setRateLadder={() => {}} scenario={{ id: "x", name: "Conv 20%", loan, limits: LIMITS, now, f: kind }} />,
   );
 };
@@ -39,7 +39,15 @@ describe("PricingTab", () => {
 
   it("says so when no sheet fits, and when a scenario keeps its own rates", () => {
     expect(draw(900_000, { rungs: [] })).toContain("This scenario · no sheet fits");
-    expect(draw(800_000, { rungs: [{ rate: 7, pts: 0 }] })).toContain("Pull from this tab");
+    expect(draw(800_000, { rungs: [{ rate: 7, pts: 0 }] })).not.toContain("its own rates"); // the tab's sheet wins
     expect(draw(800_000, { rungs: [] }, { ...f, prop: "Condo" })).toMatch(/no sheet fits.*on Conventional · 30-year · Primary · Condo/);
+  });
+
+  it("offers Rate sheet | Manual on the open scenario", () => {
+    const on = draw(800_000, { rungs: [], book: true }, f, { manual: false, set: () => {} });
+    expect(on).toContain("Rate sheet"); expect(on).toContain(">Manual<");
+    const off = draw(800_000, { rungs: [{ rate: 7, pts: 0 }], manual: true }, f, { manual: true, set: () => {} });
+    expect(off).toContain("This scenario · manual pricing");
+    expect(off).toMatch(/aria-checked="true"[^>]*>Manual</);
   });
 });
