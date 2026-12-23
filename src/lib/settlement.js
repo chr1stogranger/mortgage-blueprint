@@ -218,6 +218,8 @@ const sameName = (a, b) => String(a).toLowerCase().replace(/[^a-z0-9]/g, "") ===
 /** Sections A and B: the lender's own fees and the services it orders. */
 const LENDER_SECTIONS = ["A", "B"];
 const SECTION_OF = Object.fromEntries(FEE_META.map((m) => [m.key, m.section]));
+/** The section a built-in fee row sits in. */
+export const sectionOfKey = (key) => SECTION_OF[key] || null;
 export const isLenderKey = (key) => LENDER_SECTIONS.includes(SECTION_OF[key]);
 const lenderRow = (f) => LENDER_SECTIONS.includes(f?.section);
 
@@ -271,6 +273,16 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
       return;
     }
     if (l.role === "credit") { const k = key || l.key; if (CREDIT_KEYS.includes(k)) credits[k] = cents((credits[k] || 0) + l.credit); return; }
+    // A tax proration is money between buyer and seller at closing: a credit
+    // row when it comes back to the buyer, a row under H when the buyer owes
+    // it (Chris 2026-12-22). Never left as a figure the Blueprint works out.
+    if (l.role === "proration") {
+      const net = cents(l.credit - l.debit);
+      const label = (String(l.description || l.label || "").replace(/\s+/g, " ").split(/,|@/)[0].trim() || "Tax proration").slice(0, 60);
+      if (net > 0) custom.push({ section: "CR", label, amount: net, proration: true });
+      else if (net < 0) custom.push({ section: isRefi ? "C" : "H", label, amount: -net, proration: true });
+      return;
+    }
     if (l.role !== "fee") { if (INFO_ROLES.includes(l.role)) info.push({ id: l.id, role: l.role, label: l.label, amount: cents(l.debit - l.credit) }); return; }
     if (key === "hoaTransferFee") {
       if (hoa > 0) hoaTransferFee = cents((hoaTransferFee || 0) + l.debit);
@@ -283,7 +295,8 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
       names[key] = l.label;
       return;
     }
-    custom.push({ section: sec || (isRefi ? "C" : "H"), label: l.label, amount: l.debit });
+    // A row of its own takes the statement's name, or the one typed in the review.
+    custom.push({ section: sec || (isRefi ? "C" : "H"), label: String(p.name || "").trim().slice(0, 60) || l.label, amount: l.debit });
   });
 
   const labels = {};
@@ -291,7 +304,7 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
   // A built-in row the statement does not list comes off the sheet: never a
   // lender row while the lender's fees are being kept.
   const hidden = meta.filter((m) => !m.keep && fees[m.key] === undefined && !(keepLender && LENDER_SECTIONS.includes(m.section))).map((m) => m.key);
-  const feeTotal = cents(Object.values(fees).reduce((t, v) => t + v, 0) + custom.reduce((t, f) => t + f.amount, 0) + (points?.amt || 0) + (hoaTransferFee || 0));
+  const feeTotal = cents(Object.values(fees).reduce((t, v) => t + v, 0) + custom.reduce((t, f) => t + (f.section === "CR" || f.proration ? 0 : f.amount), 0) + (points?.amt || 0) + (hoaTransferFee || 0));
   return { type, fees, labels, custom, hidden, points, credits, hoaTransferFee, info, feeTotal, keepLender, hasLender };
 }
 
@@ -322,7 +335,9 @@ export function planPatch(plan, statement, current = {}, { now = new Date(), idB
   // Custom credit rows always stay; the lender's own rows stay while its fees are kept.
   // A kept lender row the statement names again is replaced, not doubled.
   const again = (f) => plan.custom.some((n) => n.section === f.section && sameName(n.label, f.label));
-  const keptRows = list(current.customFees).filter((f) => f?.section === "CR" || (keep && lenderRow(f) && !again(f)));
+  // An earlier read's proration credit gives way to this statement's.
+  const oldProration = (f) => plan.custom.some((n) => n.proration) && /proration/i.test(f.label || "");
+  const keptRows = list(current.customFees).filter((f) => (f?.section === "CR" && !again(f) && !oldProration(f)) || (keep && lenderRow(f) && !again(f)));
   out.customFees = [...plan.custom.map((f, i) => ({ id: idBase + i, section: f.section, label: f.label, amount: f.amount })), ...keptRows];
   out.hiddenFees = keep ? [...plan.hidden, ...list(current.hiddenFees).filter((k) => isLenderKey(k) && plan.fees[k] === undefined)] : plan.hidden;
   out.feeLabels = keep

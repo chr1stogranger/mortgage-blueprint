@@ -5,6 +5,7 @@ import {
 } from "./settlement.js";
 import { BUYER_SAMPLE as BUYER } from "./settlement.sample.js";
 
+const fees = (plan) => plan.custom.filter((f) => !f.proration);
 const L = (section, description, debit, credit = null) => ({ section, description, debit, credit });
 
 const read = (r = BUYER, address = "12 Sample Ln") => statementFromReading(r, address).statement;
@@ -87,7 +88,7 @@ describe("buildPlan", () => {
       floodCertFee: "Flood Certification", taxServiceFee: "Tax Service", mersFee: "Electronic Registration (MERS) Fee",
       titleInsurance: "ALTA Loan Policy - Extended", loanTieInFee: "New Loan Services Fee", notaryFee: "Notary/Signing Fee",
     });
-    expect(plan.custom).toEqual([{ section: "C", label: "Recording Service", amount: 33 }]);
+    expect(fees(plan)).toEqual([{ section: "C", label: "Recording Service", amount: 33 }]);
   });
   it("takes points as the percent when it reproduces the dollars", () => {
     expect(plan.points).toEqual({ amt: 2500, pct: 1.25 });
@@ -97,7 +98,7 @@ describe("buildPlan", () => {
   it("hides the rows the statement does not list, and totals the fees", () => {
     expect(plan.hidden.sort()).toEqual(["appraisalFee", "courierFee", "envProtectionLien", "homeWarranty", "originatorComp"].sort());
     expect(plan.feeTotal).toBe(11361.95);
-    expect(plan.info.map((i) => i.role)).toEqual(["proration", "interest", "impound", "impound", "impound", "premium"]);
+    expect(plan.info.map((i) => i.role)).toEqual(["interest", "impound", "impound", "impound", "premium"]);
   });
   it("leaves out an unticked line and moves a line to another row", () => {
     const wire = s.lines.find((l) => l.description === "Wire Fee").id;
@@ -106,7 +107,7 @@ describe("buildPlan", () => {
     expect(p.fees.lenderWireFee).toBeUndefined();
     expect(p.hidden).toContain("lenderWireFee");
     expect(p.fees.recordingFee).toBe(121);
-    expect(p.custom).toEqual([]);
+    expect(fees(p)).toEqual([]);
   });
 });
 
@@ -123,7 +124,8 @@ describe("planPatch", () => {
   });
   it("replaces custom fees and keeps custom credits", () => {
     expect(patch.customFees).toEqual([
-      { id: 100, section: "C", label: "Recording Service", amount: 33 },
+      { id: 100, section: "H", label: "County Taxes 12/15/26 to 01/01/27", amount: 240 },
+      { id: 101, section: "C", label: "Recording Service", amount: 33 },
       { id: 1, section: "CR", label: "Builder credit", amount: 500 },
     ]);
   });
@@ -236,5 +238,36 @@ describe("an escrow-only fee sheet (no lender fees on it)", () => {
     expect(kept.hidden).not.toContain("appraisalFee");
     expect(kept.points).toEqual({ amt: 2500, pct: 1.25 });
     expect("appraisalFee" in planPatch(kept, full, current)).toBe(false);
+  });
+});
+
+describe("a new row's name", () => {
+  it("is the one typed in the review, else the statement's", () => {
+    const s = read();
+    const id = s.lines.find((l) => l.description === "Title - Recording Service").id;
+    expect(fees(buildPlan(s, { picks: { [id]: { key: null, sec: "E", name: " E-recording " } } }))).toEqual([{ section: "E", label: "E-recording", amount: 33 }]);
+    expect(fees(buildPlan(s, { picks: { [id]: { name: "  " } } }))).toEqual([{ section: "C", label: "Recording Service", amount: 33 }]);
+  });
+});
+
+describe("a tax proration", () => {
+  const mk = (debit, credit) => statementFromReading({
+    kind: "settlement_statement", estimated: true, side: "buyer", address: "12 Sample Lane, Anytown, CA 90000", date: "2026-12-15",
+    lines: [L("Title Charges", "Title - Escrow Fee", 1500), L("Prorations and Adjustments", "Tax Proration 01/01/27 to 01/08/27, 7 days @ $20.00", debit, credit)],
+  }, "12 Sample Ln").statement;
+  it("coming back to the buyer is a credit row, kept out of the fee total, and replaces the last read's", () => {
+    const s = mk(null, 140);
+    const plan = buildPlan(s);
+    expect(plan.custom).toEqual([{ section: "CR", label: "Tax Proration 01/01/27 to 01/08/27", amount: 140, proration: true }]);
+    expect(plan.feeTotal).toBe(1500);
+    expect(plan.info).toEqual([]);
+    const patch = planPatch(plan, s, { customFees: [{ id: 1, section: "CR", label: "Tax Proration 12/20/26 to 01/01/27", amount: 90 }, { id: 2, section: "CR", label: "Builder credit", amount: 500 }] }, { idBase: 10 });
+    expect(patch.customFees).toEqual([{ id: 10, section: "CR", label: "Tax Proration 01/01/27 to 01/08/27", amount: 140 }, { id: 2, section: "CR", label: "Builder credit", amount: 500 }]);
+  });
+  it("owed to the seller is a row under Other, and unticked it is left out", () => {
+    const s = mk(140, null);
+    expect(buildPlan(s).custom).toEqual([{ section: "H", label: "Tax Proration 01/01/27 to 01/08/27", amount: 140, proration: true }]);
+    const id = s.lines.find((l) => l.role === "proration").id;
+    expect(buildPlan(s, { picks: { [id]: { use: false } } }).custom).toEqual([]);
   });
 });

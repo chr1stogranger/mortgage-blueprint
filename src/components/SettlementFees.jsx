@@ -6,7 +6,7 @@ import { apiUrl } from "../apiBase";
 import { useWidth } from "../lib/useWidth.js";
 import { toBase64, shrinkPhoto } from "../lib/useTaxBill.js";
 import { FEE_SECTIONS, feeMetaFor, feeSectionsFor } from "../lib/feeDefaults.js";
-import { buildPlan, planPatch, statementName, feeLabel, statementFromReading } from "../lib/settlement.js";
+import { buildPlan, planPatch, statementName, feeLabel, statementFromReading, sectionOfKey } from "../lib/settlement.js";
 
 /**
  * SettlementFees: the strip at the top of Costs for a file in contract (Chris
@@ -175,7 +175,8 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, statement, feeLabels, c
   const meta = useMemo(() => feeMetaFor(type).filter((m) => m.key !== "discountAmt"), [type]);
   const sections = feeSectionsFor(type);
   const plan = useMemo(() => buildPlan(statement, { isRefi, hoa, picks, lender: lender || undefined }), [statement, isRefi, hoa, picks, lender]);
-  const feeLines = statement.lines.filter((l) => l.role === "fee" || l.role === "points" || l.role === "credit");
+  const feeLines = statement.lines.filter((l) => l.role === "fee" || l.role === "points" || l.role === "credit" || (l.role === "proration" && Math.abs(l.credit - l.debit) >= 0.005));
+  const back = (l) => l.role === "proration" && l.credit > l.debit; // a proration that comes back to the buyer
   const infoByRole = {};
   plan.info.forEach((i) => { infoByRole[i.role] = Math.round(((infoByRole[i.role] || 0) + i.amount) * 100) / 100; });
   const used = (l) => picks[l.id]?.use !== false;
@@ -183,37 +184,61 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, statement, feeLabels, c
   const nowOf = (key) => (key && !(current.hiddenFees || []).includes(key) ? Number(current[key]) || 0 : 0);
   const secName = (id) => FEE_SECTIONS.find((s) => s.id === id)?.title || id;
 
-  const dest = (l) => {
-    if (l.role === "points") return <span style={{ color: T.textSecondary }}>Discount Points{plan.points?.pct != null ? ` · ${plan.points.pct}% of the loan` : ""}</span>;
-    if (l.role === "credit") return <span style={{ color: T.textSecondary }}>{{ sellerCredit: "Seller Credit", lenderCredit: "Lender Credits", realtorCredit: "Realtor Credit" }[l.key]}</span>;
+  // Two cells per line: the section it goes under, then the row in that
+  // section (a standard row, or a new row with a name). Both are read off the
+  // statement and can be changed (Chris 2026-12-22).
+  const SEC_SHORT = { A: "Origination", B: "Cannot shop for", C: "Can shop for", E: "Government", H: "Other costs" };
+  const field = { width: "100%", minWidth: 0, boxSizing: "border-box", fontFamily: FONT, fontSize: 12.5, padding: "6px 8px", borderRadius: 8, border: `1px solid ${T.inputBorder}`, background: T.inputBg, color: T.text };
+  const where = (l) => {
     const p = picks[l.id] || {};
     const key = p.key !== undefined ? p.key : l.key;
-    const sec = p.sec !== undefined ? p.sec : l.sec;
-    const value = key ? `k:${key}` : `s:${sec || (isRefi ? "C" : "H")}`;
+    const sec = key === "hoaTransferFee" ? "H" : key ? sectionOfKey(key) : (p.sec !== undefined ? p.sec : l.sec) || (isRefi ? "C" : "H");
+    return { key: key || null, sec };
+  };
+  const rowsIn = (sec) => [...meta.filter((m) => m.section === sec), ...(sec === "H" && hoa > 0 && !meta.some((m) => m.key === "hoaTransferFee") ? [{ key: "hoaTransferFee", label: "HOA Transfer Fee" }] : [])];
+  const secCell = (l) => {
+    if (l.role === "points") return <span style={{ color: T.textSecondary }}>A · Origination</span>;
+    if (l.role === "credit" || back(l)) return <span style={{ color: T.textSecondary }}>Credits to buyer</span>;
+    if (l.role === "proration") return <span style={{ color: T.textSecondary }}>{isRefi ? "C · Can shop for" : "H · Other costs"}</span>;
+    const { sec } = where(l);
     return (
-      <select aria-label={`Where ${l.label} goes`} value={value} disabled={!used(l)}
-        onChange={(e) => { const v = e.target.value; setPick(l.id, v.startsWith("k:") ? { key: v.slice(2), sec: undefined } : { key: null, sec: v.slice(2) }); }}
-        style={{ width: "100%", minWidth: 0, fontFamily: FONT, fontSize: 12.5, padding: "6px 8px", borderRadius: 8, border: `1px solid ${T.inputBorder}`, background: T.inputBg, color: T.text }}>
-        <optgroup label="A new row, in section">
-          {sections.map((s) => <option key={s.id} value={`s:${s.id}`}>New row · {s.id}. {s.title}</option>)}
-        </optgroup>
-        <optgroup label="A standard row">
-          {meta.map((m) => <option key={m.key} value={`k:${m.key}`}>{m.label}</option>)}
-          {hoa > 0 && <option value="k:hoaTransferFee">HOA Transfer Fee</option>}
-        </optgroup>
+      <select aria-label={`Section for ${l.label}`} value={sec} disabled={!used(l)} title={secName(sec)}
+        onChange={(e) => setPick(l.id, { key: null, sec: e.target.value })} style={field}>
+        {sections.map((s) => <option key={s.id} value={s.id} title={s.title}>{s.id} · {SEC_SHORT[s.id] || s.title}</option>)}
       </select>
+    );
+  };
+  const nameCell = (l) => {
+    if (l.role === "points") return <span style={{ color: T.textSecondary }}>Discount Points{plan.points?.pct != null ? ` · ${plan.points.pct}% of the loan` : ""}</span>;
+    if (l.role === "credit") return <span style={{ color: T.textSecondary }}>{{ sellerCredit: "Seller Credit", lenderCredit: "Lender Credits", realtorCredit: "Realtor Credit" }[l.key]}</span>;
+    if (l.role === "proration") return <span style={{ color: T.textSecondary }}>{back(l) ? "A credit row: the seller's share of the tax, back to the buyer" : "A new row: the buyer's share of the tax, owed to the seller"}</span>;
+    const { key, sec } = where(l);
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
+        <select aria-label={`Row for ${l.label}`} value={key || ""} disabled={!used(l)}
+          onChange={(e) => setPick(l.id, e.target.value ? { key: e.target.value, sec: undefined } : { key: null, sec })} style={field}>
+          <option value="">New row, named below</option>
+          {rowsIn(sec).map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+        </select>
+        {!key && (
+          <input type="text" aria-label={`Name for ${l.label}`} maxLength={60} disabled={!used(l)} placeholder={l.label}
+            value={picks[l.id]?.name !== undefined ? picks[l.id].name : l.label} onChange={(e) => setPick(l.id, { name: e.target.value })} style={field} />
+        )}
+      </div>
     );
   };
   const nowText = (l) => {
     if (l.role === "points") return fmt2(blueprint.points || 0);
     if (l.role === "credit") return fmt2(Number(current[l.key]) || 0);
+    if (l.role === "proration") return "New";
     const key = picks[l.id]?.key !== undefined ? picks[l.id].key : l.key;
     return key ? fmt2(nowOf(key)) : "New";
   };
-  const amt = (l) => fmt2(l.role === "credit" ? l.credit : l.debit);
+  const amt = (l) => fmt2(l.role === "credit" ? l.credit : l.role === "proration" ? Math.abs(l.credit - l.debit) : l.debit);
+  const green = (l) => l.role === "credit" || back(l);
 
   const head = { fontFamily: MONO, fontSize: 10, letterSpacing: "0.1em", textTransform: "uppercase", color: T.textTertiary, fontWeight: 500 };
-  const cols = "26px minmax(0, 1.5fr) minmax(0, 1.2fr) 92px 96px";
+  const cols = "26px minmax(0, 1.3fr) 148px minmax(0, 1.15fr) 86px 92px";
   const gone = plan.hidden.filter((k) => nowOf(k) > 0);
   const otherLoan = statement.loan > 0 && loan > 0 && Math.abs(statement.loan - loan) >= 1;
   const btn = (primary) => ({
@@ -264,7 +289,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, statement, feeLabels, c
             </Note>
           )}
           <div style={{ fontSize: 12.5, color: T.textSecondary, lineHeight: 1.5, marginBottom: 12 }}>
-            Read by software: check it against the statement. Untick a line to leave it out. Under "Goes to", pick the standard row a line fills, or the section (A, B, C, E, H) a new row goes under. Nothing changes until you apply.
+            Read by software: check it against the statement. Untick a line to leave it out. Each line shows the section it goes under and the row it fills there: change either, or make it a new row and name it. Nothing changes until you apply.
           </div>
 
           <div style={{ display: "flex", flexDirection: phone ? "column" : "row", alignItems: phone ? "stretch" : "center", gap: phone ? 8 : 14, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "10px 14px", marginBottom: 14 }}>
@@ -289,12 +314,12 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, statement, feeLabels, c
 
           {!phone && (
             <div style={{ display: "grid", gridTemplateColumns: cols, gap: 10, padding: "0 0 6px", borderBottom: `1px solid ${T.separator}` }}>
-              <span /><span style={head}>On the statement</span><span style={head}>Goes to</span>
+              <span /><span style={head}>On the statement</span><span style={head}>Section</span><span style={head}>Name in the Blueprint</span>
               <span style={{ ...head, textAlign: "right" }}>Now</span><span style={{ ...head, textAlign: "right" }}>Statement</span>
             </div>
           )}
           {feeLines.map((l) => {
-            const check = l.role === "fee" ? (
+            const check = l.role === "fee" || l.role === "proration" ? (
               <input type="checkbox" aria-label={`Use ${l.label}`} checked={used(l)} onChange={(e) => setPick(l.id, { use: e.target.checked })} style={{ width: 18, height: 18, accentColor: T.blue, cursor: "pointer", margin: 0 }} />
             ) : <span />;
             const name = (
@@ -310,20 +335,21 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, statement, feeLabels, c
                     <div style={{ width: 26, minHeight: 28, display: "flex", alignItems: "center" }}>{check}</div>
                     <div style={{ flex: 1, minWidth: 0 }}>{name}</div>
                     <div style={{ textAlign: "right", flexShrink: 0 }}>
-                      <div style={{ fontSize: 14, fontWeight: 700, color: l.role === "credit" ? T.green : T.text }}>{amt(l)}</div>
+                      <div style={{ fontSize: 14, fontWeight: 700, color: green(l) ? T.green : T.text }}>{amt(l)}</div>
                       <div style={{ fontSize: 11.5, color: T.textTertiary }}>now {nowText(l)}</div>
                     </div>
                   </div>
-                  <div style={{ marginTop: 6, marginLeft: 36, fontSize: 12.5 }}>{dest(l)}</div>
+                  <div style={{ marginTop: 6, marginLeft: 36, fontSize: 12.5, display: "grid", gridTemplateColumns: "minmax(0, 0.8fr) minmax(0, 1.2fr)", gap: 8, alignItems: "start" }}>{secCell(l)}{nameCell(l)}</div>
                 </div>
               );
             }
             return (
               <div key={l.id} style={{ display: "grid", gridTemplateColumns: cols, gap: 10, padding: "8px 0", borderBottom: `1px solid ${T.separator}`, alignItems: "center", opacity: used(l) ? 1 : 0.6 }}>
                 {check}{name}
-                <div style={{ fontSize: 12.5, minWidth: 0 }}>{dest(l)}</div>
+                <div style={{ fontSize: 12.5, minWidth: 0 }}>{secCell(l)}</div>
+                <div style={{ fontSize: 12.5, minWidth: 0 }}>{nameCell(l)}</div>
                 <div style={{ textAlign: "right", fontSize: 12.5, color: T.textTertiary }}>{nowText(l)}</div>
-                <div style={{ textAlign: "right", fontSize: 13.5, fontWeight: 700, color: l.role === "credit" ? T.green : T.text }}>{amt(l)}</div>
+                <div style={{ textAlign: "right", fontSize: 13.5, fontWeight: 700, color: green(l) ? T.green : T.text }}>{amt(l)}</div>
               </div>
             );
           })}
