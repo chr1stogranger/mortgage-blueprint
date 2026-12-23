@@ -5,7 +5,7 @@ import {
   truthToReading, savedToReading, componentOf, landings, statementLedger, blueprintLedger, reconcile, readerCheck, syntheticState, nudged,
 } from "./compare.mjs";
 import { loadEngine } from "./engine.mjs";
-import { statementFromReading, buildPlan, planPatch, settledCheck, settledTerms, PATCH_KEYS } from "../../src/lib/settlement.js";
+import { statementFromReading, buildPlan, planPatch, settledCheck, settledTerms, normalizeSettled, PATCH_KEYS, CURRENT_KEYS } from "../../src/lib/settlement.js";
 
 const L = (section, description, debit, credit = null) => ({ section, description, debit, credit });
 const TRUTH = {
@@ -111,6 +111,32 @@ const REFI = {
     L("Title Charges", "Title - Escrow Fee", 675), L("Title Charges", "Title - Lender's Title Insurance", 780), L("Government", "Recording Fees", 142),
   ],
 };
+// Made-up Closing Disclosures of a refinance. One brings cash in: escrow waived,
+// a tax bill in section F, and interest whose printed total is not rate x days.
+const CD_IN = {
+  kind: "closing_disclosure", transaction: "refinance", property_address: "15 Pretend Path, Anytown, CA 90000", settlement_date: "2026-03-09", disbursement_date: "2026-03-13", sale_price: null, loan_amount: 300000,
+  lines: [
+    L("Loan", "Loan Amount", null, 300000),
+    L("A. Origination Charges", "Underwriting Fee", 1010), L("B. Services Borrower Did Not Shop For", "Credit Report", 88), L("B. Services Borrower Did Not Shop For", "Title - Sample Review", 777),
+    L("B. Services Borrower Did Not Shop For", "Appraisal Fee (paid by others)", null), L("C. Services Borrower Did Shop For", "Notary (POC $125.00 by lender)", 0),
+    L("E. Taxes and Other Government Fees", "Recording Fees (Deed: $11.00, Mortgage: $101.00)", 101),
+    L("F. Prepaids", "Prepaid Interest ($52.40 per day from 3/13/26 to 4/1/26)", 995.67), L("F. Prepaids", "Property Taxes (6 mo.) to Sample County Tax Collector 1st Installment", 3131.31),
+    L("Payoffs and Payments", "Payoff to Sample Servicing for Mortgage Loan", 512345.67),
+  ],
+};
+// One gives cash back: a second lien and a card paid off, impounds with an
+// adjustment, an insurance premium, a lender credit and a cure.
+const CD_OUT = {
+  kind: "closing_disclosure", transaction: "refinance", purpose: "Cash-Out", property_address: "21 Imaginary Ave, Anytown, CA 90000", settlement_date: "2026-05-04", disbursement_date: "2026-05-08", sale_price: null, loan_amount: 610000,
+  lines: [
+    L("Loan", "Loan Amount", null, 610000),
+    L("A. Origination Charges", "1% of Loan Amount (Points)", 6100), L("A. Origination Charges", "Underwriting Fee", 1111), L("C. Services Borrower Did Shop For", "Title - Lender's Title Insurance", 640),
+    L("E. Taxes and Other Government Fees", "Recording Fees", 133), L("F. Prepaids", "Homeowner's Insurance Premium (12 mo.) to Sample Insurance", 1717.17), L("F. Prepaids", "Prepaid Interest ($106.55 per day from 5/8/26 to 6/1/26)", 2557.2),
+    L("G. Initial Escrow Payment at Closing", "Homeowner's Insurance $143.10 per month for 3 mo.", 429.3), L("G. Initial Escrow Payment at Closing", "Property Taxes $505.05 per month for 4 mo.", 2020.2), L("G. Initial Escrow Payment at Closing", "Aggregate Adjustment", null, 143.13),
+    L("J. Total Closing Costs", "Lender Credits", null, 777.77), L("Payoffs and Payments", "Tolerance cure from lender", null, 33.33),
+    L("Payoffs and Payments", "Payoff to Sample Servicing, first mortgage", 402020.02), L("Payoffs and Payments", "Payoff to Sample Credit Union, home equity line of credit", 55555.55), L("Payoffs and Payments", "Sample Card Services credit card", 9999.99),
+  ],
+};
 const cents = (v) => Math.round(v * 100) / 100;
 const finish = (t) => {
   const debit = cents(t.lines.reduce((x, l) => x + (l.debit || 0), 0)); const credit = cents(t.lines.reduce((x, l) => x + (l.credit || 0), 0));
@@ -132,7 +158,7 @@ describe("through the app's own math", () => {
     const before = e.read();
     const saved = e.save();
     const plan = buildPlan(statement, { isRefi, hoa: before.state.hoa, loanType: before.state.loanType, lock });
-    const patch = planPatch(plan, statement, Object.fromEntries(PATCH_KEYS.map((k) => [k, before.state[k]])), { exemption: before.calc.exemption || 0 });
+    const patch = planPatch(plan, statement, Object.fromEntries(CURRENT_KEYS.map((k) => [k, before.state[k]])), { exemption: before.calc.exemption || 0 });
     e.patch(patch);
     const look = () => {
       const { calc, state } = e.read();
@@ -174,6 +200,67 @@ describe("through the app's own math", () => {
     expect(r.calc.refiNetPayoff).toBe(cents(402111.11 + 1050.22 + 45 + 38500));
     r.e.reopen(); matches(r.look());
     expect(r.look().state).toMatchObject({ appraisalFee: 425, escrowFee: 675, closingMonth: 9, closingDay: 14 });
+  });
+  // Every screen reads one of these for the cash at closing.
+  const sameEverywhere = (r, due) => {
+    expect(r.calc.settledOn).toBe(true);
+    [r.calc.balanceDue, r.calc.cashToClose, -r.calc.refiEstCashOut].forEach((v) => expect(cents(v)).toBe(due));
+    expect(cents(r.calc.refiPayoffAmount + r.calc.refiSecondPayoffAmt + r.calc.refiThirdPayoffAmt + r.calc.refiDebtPayoffTotal)).toBe(r.calc.refiNetPayoff);
+    expect(cents(r.calc.refiPayoffBalance + r.calc.refiPayoffInterest + (r.state.refiPayoffFees || 0))).toBe(r.calc.refiPayoffAmount);
+    expect(cents(r.calc.refiNetNewLoan - r.calc.refiNetClosingCosts - r.calc.refiNetPrepaids - r.calc.refiNetPayoff + r.calc.refiNetCredits)).toBe(-due);
+  };
+  it.each([[{}], [{ off: true }]])("a Closing Disclosure that brings cash in locks by itself and matches %o", (how) => {
+    const due = cents(1010 + 88 + 777 + 101 + 995.67 + 3131.31 + 512345.67 - 300000);
+    const r = run(CD_IN, {}, how); matches(r); sameEverywhere(r, due);
+    expect(r.calc.prepaidInt).toBe(995.67); // printed, not 19 x 52.40
+    expect(r.calc.taxAtClosing).toBe(3131.31);
+    expect(r.calc.initialEscrow).toBe(0);
+    expect(r.calc.totalClosingCosts).toBe(1976); // nothing for the lines others paid
+    expect(r.state).toMatchObject({ closingYear: 2026, closingMonth: 3, closingDay: 13 });
+    r.e.reopen(); matches(r.look()); sameEverywhere(r.look(), due);
+  });
+  it.each([[{}], [{ off: true }]])("a cash-out Closing Disclosure with a second lien, a card and impounds matches %o", (how) => {
+    const r = run(CD_OUT, {}, how); const due = r.statement.balance;
+    expect(due).toBeLessThan(0);
+    matches(r); sameEverywhere(r, due);
+    expect(r.calc).toMatchObject({ refiPayoffAmount: 402020.02, refiSecondPayoffAmt: 55555.55, refiThirdPayoffAmt: 0, refiDebtPayoffTotal: 9999.99 });
+    expect(r.calc.initialEscrow).toBe(cents(429.3 + 2020.2 - 143.13));
+    expect(r.calc.totalCredits).toBe(cents(777.77 + 33.33));
+    r.e.reopen(); matches(r.look()); sameEverywhere(r.look(), due);
+  });
+  it("money sent to escrow on a refinance comes off what is left to bring, once", () => {
+    const r = run({ ...CD_IN, lines: [...CD_IN.lines, L("Payoffs and Payments", "Borrower Funds to Close", null, 200000)] });
+    matches(r); sameEverywhere(r, r.statement.balance);
+    expect(r.calc.fundsIn).toBe(200000);
+    expect(r.calc.cashNeeded).toBe(cents(1976 + 995.67 + 3131.31));
+  });
+  it("the payoff fills a current loan nobody entered, and Undo takes it out", () => {
+    const r = run(CD_OUT);
+    expect(r.state).toMatchObject({ refiCurrentBalance: 402020.02, refiPayoffFees: 0, refiSecondLien: true, refiSecondKind: "heloc", refiSecondBalance: 55555.55, refiSecondPlan: "payoff" });
+    r.e.patch(Object.fromEntries(Object.keys(r.patch).map((k) => [k, r.saved[k] ?? null])));
+    const now = r.e.save();
+    Object.keys(r.patch).forEach((k) => expect(now[k] ?? null).toEqual(r.saved[k] ?? null));
+  });
+  it("a balance off the servicer's statement stays, and the payoff on screen is still the one paid", () => {
+    const r = run(CD_IN, { refiCurrentBalance: 510000, refiCurrentRate: 6, refiHasStatement: true, refiPayoffFees: 300 });
+    matches(r); sameEverywhere(r, r.statement.balance);
+    expect(r.state).toMatchObject({ refiCurrentBalance: 510000, refiPayoffFees: 300 });
+    expect(r.calc.refiPayoffAmount).toBe(512345.67);
+    r.e.patch({ refiCurrentBalance: 450000 });
+    expect(r.look().calc).toMatchObject({ settledOn: false, settledWhy: "paid" });
+  });
+  it("a lock saved before payoffs were split still matches", () => {
+    const r = run(CD_OUT);
+    const { payoff2, payoff3, payoffDebts, ...old } = r.state.settled;
+    expect(payoff2 + payoff3 + payoffDebts).toBeGreaterThan(0);
+    r.e.load({ ...r.e.save(), settled: normalizeSettled(old) });
+    matches(r.look()); sameEverywhere(r.look(), r.statement.balance);
+  });
+  it("a refinance with no statement still reads its costs as cash to close", () => {
+    const { calc } = run(CD_IN, { refiCurrentBalance: 510000 }, { lock: false });
+    expect(calc.settledOn).toBe(false);
+    expect(calc.cashToClose).toBe(calc.cashNeeded);
+    expect(cents(calc.refiNetCredits)).toBe(cents(calc.totalCredits));
   });
   it("a refinance with two new loans counts both", () => {
     const t = { ...REFI, lines: [...REFI.lines, L("Financial", "Second Loan Proceeds", null, 40000)] };

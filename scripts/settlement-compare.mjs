@@ -26,7 +26,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { statementFromReading, buildPlan, planPatch, settledCheck, PATCH_KEYS } from "../src/lib/settlement.js";
+import { statementFromReading, buildPlan, planPatch, settledCheck, isFinal, CURRENT_KEYS } from "../src/lib/settlement.js";
 import { FEE_META, sheetState } from "../src/lib/feeDefaults.js";
 import { loadEngine } from "./settlement/engine.mjs";
 import {
@@ -112,7 +112,7 @@ async function run(dir) {
     start = { ...(isRefi ? sheetState("refi", null, 1) : {}), ...syn.state };
     out.state = "SYNTHETIC"; out.assumed = syn.notes;
   }
-  out.optIn = statement.estimated !== false;
+  out.optIn = !isFinal(statement);
   const st = statementLedger(truth || input);
 
   const through = (state) => {
@@ -123,7 +123,7 @@ async function run(dir) {
     const monthlyOnScreen = (c) => ({ ins: cents(isRefi ? c.refiNewMonthlyIns : c.ins), tax: cents(isRefi ? c.refiNewMonthlyTax : c.monthlyTax) });
     opts.monthlyNow = monthlyOnScreen(before.calc);
     const plan = buildPlan(statement, { ...opts, ...(out.optIn ? { lock: true } : {}) });
-    engine.patch(planPatch(plan, statement, Object.fromEntries(PATCH_KEYS.map((k) => [k, before.state[k]])), { idBase: 1, exemption: before.calc.exemption || 0 }));
+    engine.patch(planPatch(plan, statement, Object.fromEntries(CURRENT_KEYS.map((k) => [k, before.state[k]])), { idBase: 1, exemption: before.calc.exemption || 0 }));
     const verdict = () => {
       const { calc, state: now } = engine.read();
       const lines = landings(statement, { labels, sections, hoa: opts.hoa, plan });

@@ -35,7 +35,7 @@ const WHY = {
   busy: "The reader is busy. Try again in a minute.",
   off: "The reader is not switched on.",
   file: "That file could not be opened. A password-protected or damaged PDF can't be read.",
-  not_statement: "That does not look like a settlement statement.",
+  not_statement: "That does not look like a settlement statement or a Closing Disclosure.",
   seller_only: "That is the seller's statement. Use the buyer's or the combined one.",
   unclear: "No buyer fees could be read off that page. Try the PDF from escrow.",
 };
@@ -58,8 +58,9 @@ const actionStyle = (T, narrow, color) => ({
 });
 
 /** Does the Blueprint come to escrow's balance? The one line that matters after Apply. */
-function MatchLine({ T, fmt2, settled, narrow, onRestore, onRelease }) {
+function MatchLine({ T, fmt2, settled, narrow, onRestore, onRelease, disclosure = false }) {
   const est = settled.estimated !== false;
+  const whose = disclosure ? "the Closing Disclosure" : est ? "escrow's estimate" : "escrow";
   const { why, check, terms } = settled;
   const silent = terms.interest === null || terms.impounds === null || terms.premium === null;
   const release = <button type="button" onClick={onRelease} style={actionStyle(T, narrow, T.textSecondary)}>Use my own figures</button>;
@@ -77,11 +78,11 @@ function MatchLine({ T, fmt2, settled, narrow, onRestore, onRelease }) {
   return (
     <div style={{ fontSize: 12.5, color: T.textSecondary, lineHeight: 1.5, marginTop: 6 }}>
       {check.match ? (
-        <span style={{ color: T.green, fontWeight: 700, display: "inline-block" }}><span style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 6 }}><Icon name="check" size={13} /></span>{est ? "Matches escrow's estimate to the cent" : "Matches escrow to the cent"}</span>
+        <span style={{ color: T.green, fontWeight: 700, display: "inline-block" }}><span style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 6 }}><Icon name="check" size={13} /></span>Matches {whose} to the cent</span>
       ) : (
-        <span style={{ color: T.orange, fontWeight: 700 }}>{check.diff === 0 ? `Same balance as escrow${est ? "'s estimate" : ""}, but not line for line` : `${fmt2(Math.abs(check.diff))} ${check.diff > 0 ? "more" : "less"} than escrow's ${est ? "estimated " : ""}balance`}</span>
+        <span style={{ color: T.orange, fontWeight: 700 }}>{check.diff === 0 ? `Same balance as ${whose}, but not line for line` : `${fmt2(Math.abs(check.diff))} ${check.diff > 0 ? "more" : "less"} than ${disclosure ? "the Closing Disclosure's" : "escrow's"} ${est ? "estimated " : ""}balance`}</span>
       )}
-      <span>{" · "}{balanceText(fmt2, check.due)}{est ? ". Not final: escrow's figures can still change" : ""}</span>
+      <span>{" · "}{balanceText(fmt2, check.due)}{est ? (disclosure ? ". Not final: its figures can still change" : ". Not final: escrow's figures can still change") : ""}</span>
       {check.off.map((p) => (
         <div key={p.key}>{p.name}: {signed(fmt2, p.blueprint)} here, {signed(fmt2, p.statement)} on the statement ({p.diff > 0 ? "+" : "−"}{fmt2(Math.abs(p.diff))})</div>
       ))}
@@ -162,10 +163,10 @@ export default function SettlementFees({
         style={{ background: T.card, border: `1px ${over ? "dashed" : "solid"} ${over ? T.blue : T.cardBorder}`, borderRadius: 14, padding: narrow ? "12px 14px" : "10px 16px", display: "flex", flexDirection: narrow ? "column" : "row", alignItems: narrow ? "stretch" : "center", gap: narrow ? 10 : 14, fontFamily: FONT }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.12em", textTransform: "uppercase", color: estimate ? T.orange : feesFrom ? T.green : T.textTertiary, marginBottom: 3 }}>
-            {estimate ? "Fees · escrow's estimate" : feesFrom ? "Fees · from escrow" : "Fees · in contract"}
+            {estimate ? "Fees · escrow's estimate" : feesFrom ? feesFrom.kind === "closing_disclosure" ? "Fees · from the Closing Disclosure" : "Fees · from escrow" : "Fees · in contract"}
           </div>
           <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text, lineHeight: 1.4 }}>
-            {st.status === "reading" ? "Reading the statement…" : feesFrom ? from : "Have the settlement statement?"}
+            {st.status === "reading" ? "Reading the statement…" : feesFrom ? from : "Have the settlement statement or Closing Disclosure?"}
           </div>
           <div style={{ fontSize: 12.5, color: T.textSecondary, marginTop: narrow ? 6 : 3, lineHeight: 1.5, display: "flex", flexWrap: "wrap", gap: narrow ? 8 : "2px 12px", alignItems: narrow ? "center" : "baseline" }}>
             {st.status === "reading" ? <span>About ten seconds. Nothing changes until you review it.</span> : (
@@ -176,7 +177,7 @@ export default function SettlementFees({
               </>
             )}
           </div>
-          {settled && st.status !== "reading" && <MatchLine T={T} fmt2={fmt2} settled={settled} narrow={narrow} onRestore={onRestore} onRelease={onRelease} />}
+          {settled && st.status !== "reading" && <MatchLine disclosure={feesFrom?.kind === "closing_disclosure"} T={T} fmt2={fmt2} settled={settled} narrow={narrow} onRestore={onRestore} onRelease={onRelease} />}
           {(st.status === "unread" || st.status === "error") && (
             <div role="alert" style={{ fontSize: 12.5, color: T.orange, marginTop: 5, lineHeight: 1.45 }}>
               {st.status === "error" ? "The statement could not be read just now. Nothing was changed. Try again." : (WHY[st.why] || WHY.unclear)}
@@ -385,7 +386,12 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
               The lines read come to {fmt2(statement.debit)} charged and {fmt2(statement.credit)} credited; the statement prints {fmt2(statement.printedDebit)} and {fmt2(statement.printedCredit)}. A line was missed or misread: check each one against the statement before applying.
             </Note>
           )}
-          {statement.sumsOk === null && Note && (
+          {statement.sumsOk === null && statement.dueOk === true && (
+            <div style={{ fontSize: 12.5, color: T.green, fontWeight: 600, lineHeight: 1.5, marginBottom: 10 }}>
+              <Icon name="check" size={13} /> Every line read adds up to the printed balance: {balanceText(fmt2, statement.balance)}.
+            </div>
+          )}
+          {statement.sumsOk === null && statement.dueOk !== true && Note && (
             <Note color={T.orange} label="Statement · no totals read" style={{ marginBottom: 10 }}>
               The statement's totals could not be read, so the lines could not be checked against them. Check each one before applying.
             </Note>
@@ -425,7 +431,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
                 <div style={{ fontSize: 13.5, fontWeight: 700 }}>Price, loan, date, prepaids, impounds, taxes and money received</div>
                 <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.45, marginTop: 2 }}>
                   {plan.lock
-                    ? `Used exactly as printed, so the Blueprint comes to escrow's balance: ${balanceText(fmt2, statement.balance)}. They stay until the price, loan, rate, closing date or payoffs are changed.`
+                    ? `Used exactly as printed, so the Blueprint comes to its balance: ${balanceText(fmt2, statement.balance)}. They stay until the price, loan, rate, closing date or payoffs are changed.`
                     : `The Blueprint keeps working these out from the closing date, the rate and the tax and insurance figures.${statement.estimated === false ? "" : " This is not a final statement, so its figures can still move."}`}
                 </div>
               </div>

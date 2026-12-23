@@ -204,6 +204,9 @@ export function FeesWorksheetPage(p) {
   // An estimate's figures say so wherever they print.
   const est = !!stl && stl.estimated !== false;
   const due = c.balanceDue || 0;
+  // On a refinance the money received has its own row, so it is not in these two.
+  const refiCredits = (c.refiNetCredits || 0) - (stl ? stl.funds : 0);
+  const refiEst = (c.refiEstCashOut || 0) - (stl ? stl.funds : 0);
   const received = stl ? (
     <>
       {stl.funds >= 0.01 && <Row label="Funds Received by Escrow" value={-stl.funds} color={GREEN} cents />}
@@ -371,11 +374,11 @@ export function FeesWorksheetPage(p) {
                 <Row label="Closing Costs" value={-(c.refiNetClosingCosts || 0)} />
                 <Row label="Prepaids & Escrow" value={-(c.refiNetPrepaids || 0)} />
                 <Row label={((c.refiSecondPayoffAmt || 0) >= 0.5 || (c.refiThirdPayoffAmt || 0) >= 0.5) ? `Loan Payoffs (${c.refiLienLabel || "1st + 2nd"})` : "Current Loan Payoff"} value={-(c.refiNetPayoff || 0)} />
-                {(c.refiNetCredits || 0) >= 0.5 && <Row label="Credits to Borrower" value={c.refiNetCredits} color={GREEN} />}
+                {refiCredits >= 0.5 && <Row label="Credits to Borrower" value={refiCredits} color={GREEN} />}
                 <Row
-                  label={c.refiEstCashOut >= 0 ? "Estimated Cash Out" : "Cash to Close"}
-                  value={Math.abs(c.refiEstCashOut || 0)}
-                  color={c.refiEstCashOut >= 0 ? GREEN : undefined}
+                  label={refiEst >= 0 ? "Estimated Cash Out" : "Cash to Close"}
+                  value={Math.abs(refiEst)}
+                  color={refiEst >= 0 ? GREEN : undefined}
                 />
                 {c.refiSkipPmtAmt >= 0.5 && <Row label={`Skip ${p.refiSkipMonths} Payment(s)`} value={c.refiSkipPmtAmt} color={GREEN} />}
                 {c.refiEscrowRefund >= 0.5 && <Row label="Escrow Balance Refund" value={c.refiEscrowRefund} color={GREEN} />}

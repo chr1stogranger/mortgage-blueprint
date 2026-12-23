@@ -181,7 +181,7 @@ import Mismo34ImportModal from "./components/Mismo34ImportModal";
 import Mismo34ExportModal from "./components/Mismo34ExportModal";
 import SettlementFees from "./components/SettlementFees.jsx";
 import { saveUndo, loadUndo, clearUndo } from "./lib/settleUndo.js";
-import { PATCH_KEYS, normalizeFeeLabels, normalizeFeesFrom, statementNoteText, sharedFees, sharedFeesSig, withSharedFees, normalizeSettled, settledOff, settledTerms, settledCheck, settledTotals, settledBase, settledDown, stampSettled, restampPaid, withoutSettled } from "./lib/settlement.js";
+import { PATCH_KEYS, CURRENT_KEYS, firstPayoff, normalizeFeeLabels, normalizeFeesFrom, statementNoteText, sharedFees, sharedFeesSig, withSharedFees, normalizeSettled, settledOff, settledTerms, settledCheck, settledTotals, settledBase, settledDown, stampSettled, restampPaid, withoutSettled } from "./lib/settlement.js";
 import { buildMismo34 } from "./lib/mismo34Export.js";
 import { loanPeople } from "./lib/assetOwners.js";
 import SidebarSwitcher from "./components/SidebarSwitcher";
@@ -6344,14 +6344,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     };
    }
    const cashOut = s.refiPurpose === "Cash-Out" ? (Number(s.refiCashOut) || 0) : 0;
-   const newLoan = curBal + cashOut;
+   const newLoan = qStl ? qStl.loan : curBal + cashOut;
    const value = Number(s.refiHomeValue) || 0;
    const rLtv = value > 0 ? newLoan / value : 0;
    const rRate = s.rate || 6.5, rTerm = s.term || 30, rType = s.loanType || "Conventional";
    const newPI = calcPI(newLoan, rRate, rTerm);
    const newMI = newLoan * miRateFor({ ...miInputsOf(s), loanPurpose: s.loanPurpose || loanPurpose, ltv: rLtv, baseLoan: newLoan }) / 12;
    const rTax = (Number(s.refiAnnualTax) || 0) / 12, rIns = (Number(s.refiAnnualIns) || 0) / 12;
-   const closing = costsFor(newLoan, true);
+   const closing = qStl ? settledTotals(qStl)?.closingCosts ?? costsFor(newLoan, true) : costsFor(newLoan, true);
    const savings = (curPI + curMI) - (newPI + newMI);
    const payment = newPI + newMI + rTax + rIns;
    const curRemainingInt = rem > 0 ? curPI * rem - curBal : null;
@@ -6360,7 +6360,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     isRefi: true, rate: rRate, term: rTerm, loanType: rType,
     monthlyPayment: payment, pi: newPI, mi: newMI, monthlyTax: rTax, ins: rIns, hoaM: 0,
     curPiMi: curPI + curMI, savings, breakeven: savings > 0 ? Math.ceil(closing / savings) : null,
-    closingCosts: closing, cashOut: cashOut - closing, loan: newLoan, ltv: rLtv, rateDrop: curRate > 0 ? curRate - rRate : null,
+    closingCosts: closing, cashOut: qStl ? -qStl.due + (Number(s.refiEscrowBalance) || 0) + (curPI + curMI + rTax + rIns) * (Number(s.refiSkipMonths) || 0) : cashOut - closing, loan: newLoan, ltv: rLtv, rateDrop: curRate > 0 ? curRate - rRate : null,
     intSaved: curRemainingInt == null ? null : curRemainingInt - newTotalInt,
     dti: dtiFor(payment), monthlyInc: qualInc,
     netSeries: refiNetSavingsSeries({ savings, closingCosts: closing, years: 10 }),
@@ -8399,7 +8399,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ? debts.filter(d => d.payoff === "Yes - at Escrow" && d.type !== "Mortgage" && d.type !== "HELOC" && !reoLinkedDebtIds.has(d.id))
    : [];
   const refiPaidDebtIds = new Set(refiPaidDebts.map(d => d.id));
-  const refiDebtPayoffTotal = refiPaidDebts.reduce((s, d) => s + (Number(d.payoffAmount) || Number(d.balance) || 0), 0);
+  const refiDebtPayoffTotal = stl ? stl.payoffDebts : refiPaidDebts.reduce((s, d) => s + (Number(d.payoffAmount) || Number(d.balance) || 0), 0);
   const refiDebtPmtSaved = refiPaidDebts.reduce((s, d) => s + (Number(d.monthly) || 0), 0);
   const refiDebtBalTotal = refiPaidDebts.reduce((s, d) => s + (Number(d.balance) || 0), 0);
   // Debts financed through the refi are NOT cash due at closing — they live in
@@ -8863,7 +8863,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // Months strictly before the closing month are always paid; the closing
   // month itself only when assumed.
   const refiPaymentsBeforeClose = Math.max(0, refiMonthsToClose - 1) + (refiMonthsToClose >= 1 && refiAssumeClosingPmt ? 1 : 0);
-  const refiPayoff = (() => {
+  const refiPayoffOwn = (() => {
    const bal0 = refiEffBalance;
    if (bal0 <= 0 || !refiLastPaymentEff) {
     return { balance: bal0, perDiem: 0, days: 0, interest: 0, amount: bal0, payments: 0, effLabel: "" };
@@ -8881,6 +8881,15 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const interest = perDiem * days;
    return { balance: bal, perDiem, days, interest, amount: bal + interest + (Number(refiPayoffFees) || 0), payments: refiPaymentsBeforeClose,
             effLabel: effMonth.toLocaleDateString("en-US", { month: "long", year: "numeric" }) };
+  })();
+  // On a statement the payoff is the one that was paid. What is over the
+  // balance is its interest, after the fees, so the parts still add up to it.
+  const refiPayoff = (() => {
+   if (!stl) return refiPayoffOwn;
+   const amount = firstPayoff(stl);
+   const fees = Math.min(Number(refiPayoffFees) || 0, amount);
+   const balance = Math.min(refiPayoffOwn.balance, amount - fees);
+   return { ...refiPayoffOwn, amount, balance, interest: amount - fees - balance };
   })();
   const refiPayoffBalance = refiPayoff.balance;
   const refiPayoffPerDiem = refiPayoff.perDiem;
@@ -8903,8 +8912,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const interest = perDiem * days;
    return { perDiem, days, interest, amount: bal + interest };
   };
-  const refiSecondPayoff = lienPayoffFor(refiSecondPlan, refiSecondBal, refiSecondRate);
-  const refiThirdPayoff = lienPayoffFor(refiThirdPlan, refiThirdBal, refiThirdRate);
+  const lienPaid = (own, amount, bal) => (stl ? { ...own, amount, interest: Math.max(0, bal > 0 ? amount - bal : 0) } : own);
+  const refiSecondPayoff = lienPaid(lienPayoffFor(refiSecondPlan, refiSecondBal, refiSecondRate), stl?.payoff2, refiSecondBal);
+  const refiThirdPayoff = lienPaid(lienPayoffFor(refiThirdPlan, refiThirdBal, refiThirdRate), stl?.payoff3, refiThirdBal);
   const refiSecondPayoffAmt = refiSecondPayoff.amount;
   const refiThirdPayoffAmt = refiThirdPayoff.amount;
   // The monthly carry each payoff eliminates. Subordinating keeps the payment,
@@ -9069,7 +9079,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // screen (negative = money back to them). cashNeeded leaves it out: what the
   // purchase takes in all, for returns and rent vs buy. The same without a statement.
   const fundsIn = stl ? stl.funds : 0;
-  const cashToClose = isRefi ? cashNeeded : cashNeeded - fundsIn;
+  // A refinance without one keeps showing its costs here; on a statement it is
+  // the balance too: the payoffs less the new loan, negative on a cash-out.
+  const cashToClose = isRefi ? (stl ? cashNeeded + stl.payoffs - stl.loan - stl.loan2 - fundsIn : cashNeeded) : cashNeeded - fundsIn;
   // 3% down conventional — two Fannie Mae paths, both 1-unit primary purchase
   // on a conforming (NOT high-balance) loan (Christo 2026-09-24):
   //   • Standard 97% LTV: a first-time buyer. No income limit.
@@ -9324,9 +9336,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // Credits (lender credit + custom CR lines) belong in here too. Leaving them
   // out made this disagree with the Cash to Close Summary card, which nets
   // totalCredits, by exactly the credit (CMG test file: $30,712 vs $43,189).
-  const refiNetCredits = totalCredits;
+  // Money escrow already holds comes off what is left to bring, as on a purchase.
+  const refiNetCredits = totalCredits + fundsIn;
   const refiEstCashOut = refiNetNewLoan - refiNetClosingCosts - refiNetPrepaids - refiNetPayoff + refiNetCredits;
-  const balanceDue = isRefi ? -refiEstCashOut - fundsIn : cashToClose;
+  const balanceDue = isRefi ? -refiEstCashOut : cashToClose;
   // The skipped months skip the WHOLE outlay: when the second (or a
   // consolidated consumer debt) is being paid off at closing, its carry
   // stops too (Christo 2026-08-05).
@@ -10200,7 +10213,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   discountAmt: setDiscountAmtRaw, discountPts: setDiscountPtsRaw,
   customFees: (v) => setCustomFees(Array.isArray(v) ? v : []), hiddenFees: (v) => setHiddenFees(Array.isArray(v) ? v : []),
   feeLabels: (v) => setFeeLabels(normalizeFeeLabels(v)), feesFrom: (v) => setFeesFrom(normalizeFeesFrom(v)),
-  settled: (v) => setSettled(stampSettled(normalizeSettled(v), liveState())), rate: _setRateRaw, rateCustom: (v) => setRateCustom(v === true),
+  // Noted as the scenario will be once the whole patch is in: it can fill the old loan.
+  settled: (v, patch) => setSettled(stampSettled(normalizeSettled(v), { ...liveState(), ...patch })), rate: _setRateRaw, rateCustom: (v) => setRateCustom(v === true),
   loanType: (v) => { userLoanTypeRef.current = v === "Jumbo" ? "Conventional" : v; setAutoJumboSwitch(v === "Jumbo"); setLoanType(v); },
   vaUsage: setVaUsage, vaFundingFeeLocked: setVaFundingFeeLocked, vaFundingFeeOverride: setVaFundingFeeOverride, salesPrice: setSalesPrice, loanLock: setLoanLock, refiNewLoanAmtOverride: setRefiNewLoanAmtOverride,
   downPct: (v) => { setDownPct(v); if (unevenPct(v)) setDownMode("dollar"); },
@@ -10212,10 +10226,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   realtorCredit: setRealtorCredit, lenderCredit: setLenderCredit,
   emd: setEmd, emdPct: setEmdPct, emdPaid: setEmdPaid, emdLocked: setEmdLocked, emdFlat: setEmdFlat,
   buyerPaysComm: setBuyerPaysComm, buyerCommPct: setBuyerCommPct,
+  refiHasStatement: setRefiHasStatement, refiCurrentBalance: setRefiCurrentBalance, refiPayoffFees: setRefiPayoffFees, refiCashOut: setRefiCashOut,
+  refiSecondLien: (v) => setRefiSecondLien(v === true), refiSecondKind: setRefiSecondKind, refiSecondBalance: setRefiSecondBalance, refiSecondPlan: setRefiSecondPlan,
+  refiThirdLien: (v) => setRefiThirdLien(v === true), refiThirdBalance: setRefiThirdBalance, refiThirdPlan: setRefiThirdPlan,
  };
  function applyFeePatch(patch) {
   titleEscrowTouchedRef.current = true;
-  Object.entries(patch || {}).forEach(([k, v]) => { if (FEE_PATCH_SETTERS[k] && v !== undefined) FEE_PATCH_SETTERS[k](v); });
+  Object.entries(patch || {}).forEach(([k, v]) => { if (FEE_PATCH_SETTERS[k] && v !== undefined) { if (k === "settled") FEE_PATCH_SETTERS.settled(v, patch); else FEE_PATCH_SETTERS[k](v); } });
  }
  // Loan officers with a client open, on the Blueprint itself: never a
  // borrower, a flyer, the PricePoint scratch copy or a read-only file.
@@ -10245,7 +10262,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    notesApi.update((n) => { const r = upsertBillNote(n.blocks, note.text, id); note.was = r.was; return { ...n, blocks: r.blocks }; });
   }
   setFeeUndo({ id: activeScenarioId, at: patch.feesFrom?.at, before, note });
-  flashUndoToast(plan.settled ? (plan.settled.estimated === false ? "Matched to the settlement statement" : "Using escrow's estimate") : "Fees updated from the settlement statement");
+  flashUndoToast(plan.settled ? (plan.settled.estimated === false ? `Matched to the ${statement.kind === "closing_disclosure" ? "Closing Disclosure" : "settlement statement"}` : statement.kind === "closing_disclosure" ? "Using the Closing Disclosure" : "Using escrow's estimate") : "Fees updated from the settlement statement");
  };
  // After the write has landed: the note's old text is only known by then.
  useEffect(() => { if (feeUndoNow) saveUndo(feeUndoNow, feeUndoNow.at); }, [feeUndoNow]);
@@ -10326,7 +10343,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    settled={settledView} onRelease={releaseSettled} onRestore={restoreSettled}
    terms={{ price: salesPrice, loan: isRefi ? calc.refiNewLoanAmt : calc.loan, date: `${closingYear}-${String(closingMonth).padStart(2, "0")}-${String(closingDay).padStart(2, "0")}`, exemption: calc.exemption || 0,
     ins: isRefi ? calc.refiNewMonthlyIns : calc.ins, tax: isRefi ? calc.refiNewMonthlyTax : calc.monthlyTax }}
-   current={{ ...Object.fromEntries(PATCH_KEYS.map((k) => [k, liveState()[k]])), refiTaxAssessedMode }}
+   current={{ ...Object.fromEntries(CURRENT_KEYS.map((k) => [k, liveState()[k]])), refiTaxAssessedMode }}
    blueprint={{ points: calc.pointsCost || 0, price: salesPrice, loan: isRefi ? calc.refiNetNewLoan : calc.loan, mi: calc.fhaUp + calc.vaFundingFee + calc.usdaFee, interest: calc.prepaidInt, premium: calc.prepaidIns, impound: calc.initialEscrow,
     taxInstallment: calc.taxAtClosing, transferTax: calc.buyerCityTT + calc.buyerCountyTT, commission: calc.buyerCommAmt, payoff: isRefi ? calc.refiNetPayoff : calc.payoffAtClosing, deposit: calc.emdCredit + calc.fundsIn }}
    onApply={applySettlement} onUndo={feeUndo && feeUndo.id === activeScenarioId ? undoSettlement : null}

@@ -21,6 +21,8 @@ export default function AssetsSheet({
   assets, addAsset, updateAsset, removeAsset,
   T, Inp, Sel, TextInp, Note, calc, Progress,
 }) {
+  // Matched to a statement that pays the borrower, nothing has to be brought.
+  const need = calc.settledOn ? Math.max(0, calc.cashToClose) : calc.cashToClose;
   return (
     <div>
       {/* Hero summary */}
@@ -34,10 +36,10 @@ export default function AssetsSheet({
         <SheetCard T={T} style={{ padding: 14, marginBottom: 0 }}>
           <div style={{ fontSize: 11, color: T.textTertiary, marginBottom: 4 }}>Cash to Close</div>
           <div style={{ fontSize: 18, fontWeight: 700, fontFamily: FONT, color: calc.totalForClosing >= calc.cashToClose ? T.green : T.text, letterSpacing: "-0.02em" }}>{fmt(calc.totalForClosing)}</div>
-          <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 2, marginBottom: 4 }}>of {fmt(calc.cashToClose)} needed</div>
-          <Progress value={calc.totalForClosing} max={calc.cashToClose} color={calc.totalForClosing >= calc.cashToClose ? T.green : T.orange} />
+          <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 2, marginBottom: 4 }}>of {fmt(need)} needed</div>
+          <Progress value={calc.totalForClosing} max={need} color={calc.totalForClosing >= calc.cashToClose ? T.green : T.orange} />
           <div style={{ fontSize: 11, color: calc.totalForClosing >= calc.cashToClose ? T.green : T.orange, fontWeight: 500 }}>
-            {calc.totalForClosing >= calc.cashToClose ? `\u2713 Funded \u2014 ${fmt(calc.totalForClosing - calc.cashToClose)} surplus` : `Need ${fmt(calc.cashToClose - calc.totalForClosing)} more`}
+            {calc.totalForClosing >= calc.cashToClose ? `\u2713 Funded \u2014 ${fmt(calc.totalForClosing - need)} surplus` : `Need ${fmt(need - calc.totalForClosing)} more`}
           </div>
         </SheetCard>
         <SheetCard T={T} style={{ padding: 14, marginBottom: 0 }}>

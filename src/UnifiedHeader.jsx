@@ -232,6 +232,15 @@ export default function UnifiedHeader({
       ] };
     }
     if (key === "cashclose") {
+      // On a settlement statement this is the balance, so it lists all of it.
+      if (isRefi && calc.settledOn) return { title: calc.cashToClose < 0 ? "Cash to You" : "Funds to Close", section: "overview-costs", rows: [
+        ["Loan Payoffs", fmt(calc.refiNetPayoff)],
+        ["Closing Costs", fmt(calc.totalClosingCosts)],
+        ["Prepaids & Escrow", fmt(calc.totalPrepaidExp)],
+        ...((calc.refiNetCredits || 0) >= 0.5 ? [["Credits & Money Received", "−" + fmt(calc.refiNetCredits)]] : []),
+        ["New Loan", "−" + fmt(calc.refiNetNewLoan)],
+        ["__t", calc.cashToClose < 0 ? "Due to You" : "Cash to Close", fmt(Math.abs(calc.cashToClose))],
+      ] };
       if (isRefi) return { title: "Refi Costs", section: "overview-costs", rows: [
         ["Closing Costs", fmt(calc.totalClosingCosts)],
         ["Prepaids & Escrow", fmt(calc.totalPrepaidExp)],
@@ -267,6 +276,7 @@ export default function UnifiedHeader({
         ...((calc.refiSecondPayoffAmt || 0) > 0 ? [["2nd Lien Payoff", "−" + fmt(calc.refiSecondPayoffAmt)]] : []),
         ...((calc.refiThirdPayoffAmt || 0) > 0 ? [["3rd Lien Payoff", "−" + fmt(calc.refiThirdPayoffAmt)]] : []),
         ...((calc.refiDebtPayoffTotal || 0) > 0 ? [["Debt Payoffs", "−" + fmt(calc.refiDebtPayoffTotal)]] : []),
+        ...(calc.settledOn && (calc.refiNetCredits || 0) >= 0.5 ? [["Credits & Money Received", "+" + fmt(calc.refiNetCredits)]] : []),
         ...((calc.refiSkipPmtAmt || 0) > 0 ? [["Skipped Payments", "+" + fmt(calc.refiSkipPmtAmt)]] : []),
         ...((calc.refiEscrowRefund || 0) > 0 ? [["Escrow Refund", "+" + fmt(calc.refiEscrowRefund)]] : []),
         ["__t", "Net Cash", fmt(Math.round(calc.refiNetCashInHand || 0))],

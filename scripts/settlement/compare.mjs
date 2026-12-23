@@ -18,6 +18,8 @@ export function truthToReading(t) {
     estimated: typeof t.estimated === "boolean" ? t.estimated : typeof t.final === "boolean" ? !t.final : null,
     property_address: t.property_address ?? t.address ?? null,
     settlement_date: t.settlement_date ?? null,
+    disbursement_date: t.disbursement_date ?? null,
+    date_issued: t.date_issued ?? null,
     sale_price: t.sale_price ?? null,
     loan_amount: t.loan_amount ?? null,
     lines: (t.lines || []).map((l) => ({ section: l.section || "", description: l.description || "", debit: l.debit ?? null, credit: l.credit ?? null })),

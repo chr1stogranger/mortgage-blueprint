@@ -2268,7 +2268,7 @@ export default function SetupContent(props) {
       )}
       {calc.refiDebtPayoffTotal > 0 && (
        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginTop: 4 }}>
-        <div style={{ fontSize: 11, color: "rgba(255,255,255,0.78)" }}>+ Other Debt Payoffs ({(calc.refiPaidDebts || []).length} debt{(calc.refiPaidDebts || []).length === 1 ? "" : "s"})</div>
+        <div style={{ fontSize: 11, color: "rgba(255,255,255,0.78)" }}>+ Other Debt Payoffs{(calc.refiPaidDebts || []).length > 0 && ` (${calc.refiPaidDebts.length} debt${calc.refiPaidDebts.length === 1 ? "" : "s"})`}</div>
         <div style={{ fontSize: 15, fontWeight: 700, fontFamily: FONT, color: "#fff" }}>{fmt(calc.refiDebtPayoffTotal)}</div>
        </div>
       )}

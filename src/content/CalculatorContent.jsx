@@ -1179,7 +1179,7 @@ export default function CalculatorContent(props) {
            Tool): each pill just sets New Loan Amount. Rate/Term only; a
            cash-out sets its own amount. lib/refiStructures.js has the math. */}
        {!helocAlone && refiPurpose !== "Cash-Out" && (calc.refiNetPayoff || 0) > 0 && (() => {
-        const targets = refiStructureTargets({ payoff: calc.refiNetPayoff, closingCosts: calc.totalClosingCosts, prepaids: calc.totalPrepaidExp, credits: calc.refiNetCredits });
+        const targets = refiStructureTargets({ payoff: calc.refiNetPayoff, closingCosts: calc.totalClosingCosts, prepaids: calc.totalPrepaidExp, credits: calc.totalCredits });
         const current = refiNewLoanAmtOverride || Math.round(calc.refiAutoLoanAmt || 0);
         const active = activeRefiStructure(current, targets);
         const opts = [
