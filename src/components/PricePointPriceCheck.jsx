@@ -51,7 +51,7 @@ function readCache(marketId) {
   return null;
 }
 
-const shortMoney = (n) => n >= 1e6 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 2).replace(/\.?0+$/, "")}M` : `$${Math.round(n / 1000)}K`;
+const shortMoney = (n) => n >= 999500 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 2).replace(/\.?0+$/, "")}M` : `$${Math.round(n / 1000)}K`;
 
 export default function PricePointPriceCheck({ T, zip, city, price, onPlay, audience, style }) {
   const z = String(zip || "").slice(0, 5);

@@ -1,3 +1,4 @@
+import { pctText } from "../lib/pctText.js";
 import { FONT, MONO } from "../lib/fonts.js";
 import { blueFill } from "../lib/onColor.js";
 import React from "react";
@@ -685,7 +686,7 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
       <div style={{ display: "grid", gridTemplateColumns: wide ? "repeat(5, minmax(0, 1fr))" : "1fr", gap: wide ? 16 : 6, background: T.pillBg, borderRadius: 10, padding: "12px 14px", fontSize: 12, lineHeight: 1.5, color: T.textSecondary }}>
        {[
         ["Purchase Price", fmt(salesPrice), fmt(maxPrice)],
-        ["Down Payment", `${downPct}%`, `${Math.round(dpPct)}%`],
+        ["Down Payment", `${pctText(downPct)}%`, `${Math.round(dpPct)}%`],
         ["Rate", `${rate}%`, `${affordRate}%`],
         ["Term", `${term}yr`, `${affordTerm}yr`],
         ["Loan Type", loanType, hitsJumbo ? "Jumbo" : affordLoanType],
@@ -853,7 +854,7 @@ export default function QualifyContent(props) {
   const show = (p) => !part || part === p;
 
   // A phone's pillar tile is about 60px wide: "$250K", not "$250,000".
-  const tileUsd = (v) => isDesktop ? fmt(v) : v >= 1e6 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : v >= 10000 ? `$${Math.round(v / 1000)}K` : fmt(v);
+  const tileUsd = (v) => isDesktop ? fmt(v) : v >= 999500 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : v >= 10000 ? `$${Math.round(v / 1000)}K` : fmt(v);
   const checks = isRefi ? [
    { label: "FICO", ok: calc.ficoCheck === "Good!" ? true : calc.ficoCheck === "—" ? null : false, sub: creditScore > 0 ? `${creditScore} / ${calc.ficoMin}+` : "Enter score", icon: "bar-chart", fullLabel: "Credit Score (FICO)", detail: `Min ${calc.ficoMin} for ${loanType}. ${creditScore >= 740 ? "Excellent: best pricing tier." : creditScore >= calc.ficoMin ? `Meets minimum. 740+ unlocks better pricing.` : creditScore > 0 ? `Need ${calc.ficoMin - creditScore} more points.` : "Enter your middle FICO score."}`, action: "Edit credit score" },
    { ...repayPillar(calc, { fmt, pct, loanType }), icon: "scale" },

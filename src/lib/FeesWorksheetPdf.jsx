@@ -14,6 +14,8 @@
 // (digit alignment via Inter's tabular figures; the Kit retired mono
 // numerals 2026-07-09), bundled as TTFs in src/assets/fonts.
 
+import { pctText } from "./pctText.js";
+import { fmtPhone } from "./phone.js";
 import { feeLabel } from "./settlement.js";
 import React from "react";
 import { Document, Page, View, Text, StyleSheet, Font } from "@react-pdf/renderer";
@@ -229,7 +231,7 @@ export function FeesWorksheetPage(p) {
           <View>
             <Text style={s.loName}>{p.loanOfficer || "Loan Officer"}</Text>
             <Text style={s.loMeta}>Loan Officer{p.loNmls ? ` · NMLS #${p.loNmls}` : ""}</Text>
-            {!!p.loPhone && <Text style={s.loMeta}>{p.loPhone}</Text>}
+            {!!p.loPhone && <Text style={s.loMeta}>{fmtPhone(p.loPhone)}</Text>}
             {!!p.loEmail && <Text style={s.loMeta}>{p.loEmail}</Text>}
           </View>
           <View>
@@ -260,7 +262,7 @@ export function FeesWorksheetPage(p) {
           <Cell label="Loan Type" value={`${p.loanType || ""} · ${p.term || ""} Year Fixed`} />
           <Cell label="Rate" value={`${p.rate ?? ""}%`} />
           {!isRefi
-            ? <Cell label="Down Payment" value={`${usd(c.dp)} (${p.downPct}%)`} />
+            ? <Cell label="Down Payment" value={`${usd(c.dp)} (${pctText(p.downPct)}%)`} />
             : <Cell label="Cash Out" value={usd(p.refiCashOut || 0)} />}
           <Cell label="Property" value={propLine !== "—" ? propLine : locLine} />
           <Cell label="Escrow (Impounds)" value={!p.includeEscrow ? "Waived" : p.escrowInsWaived ? "Taxes only" : "Yes"} />

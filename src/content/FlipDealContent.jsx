@@ -1,3 +1,4 @@
+import { fmtPhone } from "../lib/phone.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import TabCard from "../components/TabCard.jsx";
 import { FONT, MONO } from "../lib/fonts.js";
@@ -448,7 +449,7 @@ export default function FlipDealContent({
       <Row label="Third-party general contractor?">{yn("gc", SOW_YES_NO, "Third-party general contractor")}</Row>
       {sow.gc === "Yes" && <>
         <Row label="Contractor"><TextField ctx={ctx} value={sow.gcName} onSet={(v) => setSow({ gcName: v })} placeholder="Company, license #" aria="Contractor name" /></Row>
-        <Row label="Contractor phone / email"><TextField ctx={ctx} value={sow.gcContact} onSet={(v) => setSow({ gcContact: v })} placeholder="(415) 555-0100 · name@contractor.com" aria="Contractor phone or email" /></Row>
+        <Row label="Contractor phone / email"><TextField ctx={ctx} value={fmtPhone(sow.gcContact)} onSet={(v) => setSow({ gcContact: v })} placeholder="(415) 555-0100 · name@contractor.com" aria="Contractor phone or email" /></Row>
       </>}
     </Panel>
   );

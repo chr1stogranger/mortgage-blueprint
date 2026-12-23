@@ -1,5 +1,6 @@
 import { FONT, MONO } from "../lib/fonts.js";
-import { fmtPhone } from "../lib/phone.js";
+import { fmtPhone, livePhone } from "../lib/phone.js";
+import { restoreCaret } from "../lib/liveComma.js";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import Icon from "../Icon";
 import { fetchDealTeam, saveDealTeam, fetchAriveDealTeam, addPartnerToDirectory } from "../api";
@@ -97,7 +98,7 @@ function EmptySlot({ T, role, candidates, onPick, onManual }) {
   const [draft, setDraft] = useState({ name: "", company: "", email: "", phone: "" });
   const inp = (field, placeholder, inputMode) => (
     <input value={draft[field]} placeholder={placeholder} inputMode={inputMode}
-      onChange={e => setDraft(d => ({ ...d, [field]: e.target.value }))}
+      onChange={e => { const r = field === "phone" ? livePhone(e) : null, v = r ? r.text : e.target.value; setDraft(d => ({ ...d, [field]: v })); if (r) restoreCaret(e.target, r.caret); }}
       style={{ width: "100%", boxSizing: "border-box", background: T.inputBg, borderRadius: 10, border: `1px solid ${T.inputBorder}`, padding: "10px 12px", color: T.text, fontSize: 14, outline: "none", fontFamily: FONT, marginBottom: 8 }} />
   );
 
@@ -486,7 +487,7 @@ export default function TeamContent({
                         onChange={v => { setContactMsg(""); setContactDraft(d => ({ ...d, email: v })); }} sm />
                     </div>
                     <div onBlur={() => saveContact("phone")} onKeyDown={e => { if (e.key === "Enter") e.target.blur?.(); }}>
-                      <TextInp label="Phone" value={contactDraft.phone} placeholder="(555) 555-5555" inputMode="tel"
+                      <TextInp label="Phone" value={contactDraft.phone} placeholder="(555) 555-5555" inputMode="tel" phone
                         onChange={v => setContactDraft(d => ({ ...d, phone: v }))} sm />
                     </div>
                   </div>
@@ -521,7 +522,7 @@ export default function TeamContent({
                     return next;
                   });
                 }} sm />
-              <TextInp label="Phone" value={getEntry("coborrower")?.phone || ""} placeholder="(555) 555-5555" inputMode="tel"
+              <TextInp label="Phone" value={fmtPhone(getEntry("coborrower")?.phone)} placeholder="(555) 555-5555" inputMode="tel" phone
                 onChange={v => setRoleEntry("coborrower", { ...(getEntry("coborrower") || {}), phone: v }, getEntry("coborrower")?.source || "manual")} sm />
               </div>
               {/\S+@\S+\.\S+/.test(coEmail || getEntry("coborrower")?.email || "") && <div><CanOpen T={T} /></div>}
@@ -561,10 +562,10 @@ export default function TeamContent({
 
 // ─── Inline edit card ────────────────────────────────────────────────────────
 function EditCard({ T, role, entry, onSave, onCancel }) {
-  const [draft, setDraft] = useState({ name: entry.name || "", company: entry.company || "", email: entry.email || "", phone: entry.phone || "" });
+  const [draft, setDraft] = useState({ name: entry.name || "", company: entry.company || "", email: entry.email || "", phone: fmtPhone(entry.phone) });
   const inp = (field, placeholder, inputMode) => (
     <input value={draft[field]} placeholder={placeholder} inputMode={inputMode}
-      onChange={e => setDraft(d => ({ ...d, [field]: e.target.value }))}
+      onChange={e => { const r = field === "phone" ? livePhone(e) : null, v = r ? r.text : e.target.value; setDraft(d => ({ ...d, [field]: v })); if (r) restoreCaret(e.target, r.caret); }}
       style={{ width: "100%", boxSizing: "border-box", background: T.inputBg, borderRadius: 10, border: `1px solid ${T.inputBorder}`, padding: "10px 12px", color: T.text, fontSize: 14, outline: "none", fontFamily: FONT, marginBottom: 8 }} />
   );
   return (

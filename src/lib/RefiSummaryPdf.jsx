@@ -10,6 +10,7 @@
 // loaded only through a dynamic import so react-pdf stays out of the main
 // bundle. Fonts are registered by FeesWorksheetPdf.jsx on import.
 
+import { fmtPhone } from "./phone.js";
 import React from "react";
 import { Document, Page, View, Text, StyleSheet } from "@react-pdf/renderer";
 import { FeesWorksheetPage } from "./FeesWorksheetPdf.jsx";
@@ -356,7 +357,7 @@ export function RefiSummaryDoc(p) {
           <View>
             <Text style={s.loName}>{p.loanOfficer || "Loan Officer"}</Text>
             <Text style={s.loMeta}>Loan Officer{p.loNmls ? ` · NMLS #${p.loNmls}` : ""}</Text>
-            {!!p.loPhone && <Text style={s.loMeta}>{p.loPhone}</Text>}
+            {!!p.loPhone && <Text style={s.loMeta}>{fmtPhone(p.loPhone)}</Text>}
             {!!p.loEmail && <Text style={s.loMeta}>{p.loEmail}</Text>}
           </View>
           <View>

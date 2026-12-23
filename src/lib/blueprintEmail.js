@@ -27,6 +27,7 @@
 // in <div>s, not <p>s: Ops restyles every bare <p> on send (styleBodyText).
 
 // Links and videos in the message: lib/emailLinks.js (the same file as Ops').
+import { fmtPhone } from "./phone.js";
 import { linkify, messageLineHtml, nameToToken, unlinkify } from "./emailLinks.js";
 export { linkify, unlinkify };
 
@@ -175,7 +176,7 @@ export function signerLines(loInfo = {}) {
   return [
     [loInfo.loanOfficer || "Your loan officer", loInfo.loNmls ? `NMLS #${loInfo.loNmls}` : ""].filter(Boolean).join(", "),
     [loInfo.companyName, loInfo.companyNmls ? `NMLS #${loInfo.companyNmls}` : ""].filter(Boolean).join(", "),
-    [loInfo.loPhone, loInfo.loEmail].filter(Boolean).join(" · "),
+    [fmtPhone(loInfo.loPhone), loInfo.loEmail].filter(Boolean).join(" · "),
   ].filter(Boolean);
 }
 

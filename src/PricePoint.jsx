@@ -5748,7 +5748,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
               animationDelay: "2.2s", opacity: 0,
               fontSize: 12, fontFamily: FONT, color: "rgba(255,255,255,0.4)", letterSpacing: 1,
             }}>
-              {levelUpData.xp} XP EARNED
+              {Number(levelUpData.xp || 0).toLocaleString("en-US")} XP EARNED
             </div>
           </div>
         );
@@ -5788,7 +5788,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
                 <div style={{ fontSize: 9, fontFamily: FONT, letterSpacing: 1, color: T.textTertiary, textTransform: "uppercase", marginTop: 2 }}>GUESSES</div>
               </div>
               <div style={{ flex: 1, background: T.inputBg, borderRadius: 12, padding: "10px 12px", textAlign: "center", border: `1px solid ${T.cardBorder}` }}>
-                <div style={{ fontSize: 18, fontWeight: 800, fontFamily: FONT, color: T.text }}>{xp}</div>
+                <div style={{ fontSize: 18, fontWeight: 800, fontFamily: FONT, color: T.text }}>{xp.toLocaleString("en-US")}</div>
                 <div style={{ fontSize: 9, fontFamily: FONT, letterSpacing: 1, color: T.textTertiary, textTransform: "uppercase", marginTop: 2 }}>TOTAL XP</div>
               </div>
               <div style={{ flex: 1, background: T.inputBg, borderRadius: 12, padding: "10px 12px", textAlign: "center", border: `1px solid ${T.cardBorder}` }}>
@@ -5800,7 +5800,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
             {/* Share button */}
             <button onClick={() => {
               const avg = allResults.length > 0 ? (100 - (allResults.reduce((s, r) => s + (r.pctOff || 0), 0) / allResults.length)).toFixed(1) : "—";
-              const text = `I just reached Level ${currentLevel.level}: ${currentLevel.name} on PricePoint!\n\n${allResults.length} guesses · ${avg}% accuracy · ${xp} XP\n\nThink you know real estate prices? Try it: blueprint.realstack.app`;
+              const text = `I just reached Level ${currentLevel.level}: ${currentLevel.name} on PricePoint!\n\n${allResults.length} guesses · ${avg}% accuracy · ${xp.toLocaleString("en-US")} XP\n\nThink you know real estate prices? Try it: blueprint.realstack.app`;
               shareOrCopy(undefined, text, "Copy this to share your level:");
             }} style={{
               width: "100%", padding: "14px", borderRadius: 9999,
@@ -5855,7 +5855,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
               ))}
             </div>
           )}
-          {!IS_MOBILE && <span style={{ fontSize: 11, fontFamily: FONT, color: T.textTertiary, whiteSpace: "nowrap" }}>{xp}{nextLevel ? `/${nextLevel.req}` : ""} XP</span>}
+          {!IS_MOBILE && <span style={{ fontSize: 11, fontFamily: FONT, color: T.textTertiary, whiteSpace: "nowrap" }}>{xp.toLocaleString("en-US")}{nextLevel ? `/${nextLevel.req.toLocaleString("en-US")}` : ""} XP</span>}
           <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3, background: T.inputBg }}>
             <div style={{ height: "100%", background: "linear-gradient(90deg, #3B6BF5, #2B4FCE)",
               width: nextLevel ? `${((xp - currentLevel.req) / (nextLevel.req - currentLevel.req)) * 100}%` : "100%",
@@ -6156,7 +6156,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
                   <span style={{ fontSize: 13, fontWeight: 600, color: T.text, fontFamily: FONT, display: "inline-flex", alignItems: "center", gap: 6 }}>
                     <span style={{ color: T.accent }}><Icon name={currentLevel.icon} size={14} /></span> Lv.{currentLevel.level}: {currentLevel.name}
                   </span>
-                  <span style={{ fontSize: 11, fontFamily: FONT, color: T.textTertiary }}>{xp} XP{nextLevel ? ` / ${nextLevel.req}` : ""}</span>
+                  <span style={{ fontSize: 11, fontFamily: FONT, color: T.textTertiary }}>{xp.toLocaleString("en-US")} XP{nextLevel ? ` / ${nextLevel.req.toLocaleString("en-US")}` : ""}</span>
                 </div>
                 <div style={{ height: 6, background: T.inputBg, borderRadius: 3, overflow: "hidden" }}>
                   <div style={{ height: "100%", borderRadius: 3, background: "linear-gradient(90deg, #3B6BF5, #2B4FCE)", width: nextLevel ? `${((xp - currentLevel.req) / (nextLevel.req - currentLevel.req)) * 100}%` : "100%", transition: "width 0.5s ease" }} />
@@ -7819,7 +7819,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
               {[
                 { v: wins, l: "Wins", sub: winStats ? `of ${winStats.contested} contested` : "#1 of 2+ players" },
                 { v: hits, l: "Hits", sub: "within 3%" },
-                { v: `${xp}`, l: "XP", sub: nextLevel ? `${nextLevel.req - xp} to Lv.${nextLevel.level}` : "max level" },
+                { v: xp.toLocaleString("en-US"), l: "XP", sub: nextLevel ? `${(nextLevel.req - xp).toLocaleString("en-US")} to Lv.${nextLevel.level}` : "max level" },
               ].map(t => (
                 <div key={t.l} style={{ background: T.inputBg, borderRadius: 12, padding: "10px 6px", textAlign: "center" }}>
                   <div style={{ fontSize: 20, fontWeight: 800, color: T.text, fontFamily: FONT }}>{t.v}</div>
@@ -7873,7 +7873,7 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
                     <div style={{ fontSize: 14, fontWeight: 600, color: unlocked ? T.text : T.textTertiary, fontFamily: FONT }}>
                       Lv.{lvl.level}: {lvl.name}
                     </div>
-                    <div style={{ fontSize: 11, color: T.textTertiary, fontFamily: FONT }}>{lvl.req} XP required</div>
+                    <div style={{ fontSize: 11, color: T.textTertiary, fontFamily: FONT }}>{lvl.req.toLocaleString("en-US")} XP required</div>
                   </div>
                   {isCurrent && (
                     <div style={{ fontSize: 10, fontWeight: 700, fontFamily: FONT, color: T.accent,

@@ -189,7 +189,7 @@ export default function SellContent(props) {
   {/* Stacked on a phone: half a row clips the city and its rate. */}
   <div style={isDesktop ? twoUp : {}}>
    <Inp sm label="Commission %" value={sellCommission} onChange={setSellCommission} prefix="" suffix="%" step={0.25} max={20} tip="Total real estate commission. Typically 4-6%, split between listing and buyer's agent." />
-   <Sel sm label="City Transfer Tax" value={sellTransferTaxCity} onChange={setSellTransferTaxCity} options={TT_CITY_NAMES.map(c => ({ value: c, label: c === "Not listed" ? "Not listed" : `${c} ($${getTTForCity(c, sellPrice).rate}/$1K)` }))} />
+   <Sel sm label="City Transfer Tax" value={sellTransferTaxCity} onChange={setSellTransferTaxCity} options={TT_CITY_NAMES.map(c => ({ value: c, label: c === "Not listed" ? "Not listed" : `${c} ($${getTTForCity(c, sellPrice).rate.toFixed(2)}/$1K)` }))} />
   </div>
   {sellTTCityFollows && linkedReo?.city && <div style={{ fontSize: 11, color: T.textTertiary, margin: "-4px 0 10px" }}>
    {sellTransferTaxCity === "Not listed" ? `${linkedReo.city} has no city transfer tax in our table: county only.` : `${sellTransferTaxCity}'s transfer tax, from the property's address.`} Pick another city to change it.

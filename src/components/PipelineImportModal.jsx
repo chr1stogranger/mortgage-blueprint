@@ -1,3 +1,5 @@
+import { pctText } from "../lib/pctText.js";
+import { fmtPhone } from "../lib/phone.js";
 import { FONT, MONO } from "../lib/fonts.js";
 /**
  * PipelineImportModal — import an Arive pipeline row into Blueprint, then
@@ -186,7 +188,7 @@ export default function PipelineImportModal({ open, row, onClose, T, fetchPayloa
     pf.loanType,
     pf.rate ? `${pf.rate}%` : null,
     pf.term ? `${pf.term} yr` : null,
-    pf.downPct ? `${pf.downPct}% down` : null,
+    pf.downPct ? `${pctText(pf.downPct)}% down` : null,
   ].filter(Boolean).join(" · ");
   const place = [pf.city, pf.propertyState, pf.propertyZip].filter(Boolean).join(", ");
 
@@ -228,7 +230,7 @@ export default function PipelineImportModal({ open, row, onClose, T, fetchPayloa
             <div style={{ background: T.inputBg, borderRadius: 12, border: `1px solid ${T.inputBorder}`, padding: "6px 14px 8px", marginBottom: 16 }}>
               {detailRow("Client", payload.borrower.name)}
               {detailRow("Email", payload.borrower.email || "none on file")}
-              {detailRow("Phone", payload.borrower.phone)}
+              {detailRow("Phone", fmtPhone(payload.borrower.phone))}
               {detailRow(pf.isRefi ? "Home value" : "Price", price ? fmtMoney(price) : null)}
               {detailRow("Loan", loanBits)}
               {detailRow("Property", place)}

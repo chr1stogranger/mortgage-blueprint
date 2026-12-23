@@ -7,6 +7,7 @@
 // breakdown of up to four of them under one row of short names. It draws lib/comparePdf.js
 // buildComparePdf() and works nothing out. Inter only; importing
 // FeesWorksheetPdf registers the fonts before anything renders.
+import { fmtPhone } from "./phone.js";
 import React from "react";
 import { Document, Page, View, Text, StyleSheet, Svg, Path } from "@react-pdf/renderer";
 import qrcode from "qrcode-generator";
@@ -121,7 +122,7 @@ export function CompareDoc({ data: d }) {
           <View>
             <Text style={s.loName}>{lo.loanOfficer || "Loan Officer"}</Text>
             <Text style={s.loMeta}>Loan Officer{lo.loNmls ? ` · NMLS #${lo.loNmls}` : ""}</Text>
-            {!!lo.loPhone && <Text style={s.loMeta}>{lo.loPhone}</Text>}
+            {!!lo.loPhone && <Text style={s.loMeta}>{fmtPhone(lo.loPhone)}</Text>}
             {!!lo.loEmail && <Text style={s.loMeta}>{lo.loEmail}</Text>}
           </View>
           <View>

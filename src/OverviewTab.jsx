@@ -217,7 +217,7 @@ function OverviewTabInner(props) {
     if (flippedOn && !isDesktop && !isGuided && !firstVisit.current && !setupManual.current && Date.now() - lastEditAt.current > 3000) setSetupOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setupFilled]);
-  const compactUsd = (v) => v >= 1e6 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`;
+  const compactUsd = (v) => v >= 999500 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`;
   const setupSummary = [
     isRefi ? "Refinance" : "Purchase",
     // Phones keep the numbers: the one-line banner truncates, and the city

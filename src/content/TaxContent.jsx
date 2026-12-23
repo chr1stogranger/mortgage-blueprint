@@ -249,7 +249,7 @@ export default function TaxContent(props) {
  const unknown = <span style={{ color: T.textTertiary }}>--</span>;
  const saltIsCapped = (calc.saltUncapped || 0) > (calc.saltCap || 0);
  const saltPhasing = calc.yearlyInc > (married === "MFS" ? 252500 : 505000);
- const fmtCap = (n) => n >= 1000000 ? `$${(n / 1000000).toFixed(n % 1000000 ? 2 : 0)}M` : `$${Math.round(n / 1000)}K`;
+ const fmtCap = (n) => n >= 999500 ? `$${(n / 1000000).toFixed(n % 1000000 ? 2 : 0)}M` : `$${Math.round(n / 1000)}K`;
  const stateCapLabel = calc.stMortIntLimit && calc.stMortIntLimit !== calc.mortIntDeductLimit ? ` / ${fmtCap(calc.stMortIntLimit)} (${taxState})` : "";
  // Hover notes: the client-facing explainers from the Aug 13, 2026 sheet
  // ("Blueprint — Cell Notes Reference"), lightly adapted to the app's inputs.

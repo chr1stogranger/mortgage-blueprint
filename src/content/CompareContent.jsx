@@ -644,7 +644,7 @@ function BlueprintCompare({ T, isDesktop, fmt, pct, compareData, compareLoading,
   const short = v => {
     if (privacy) return fmt(v);
     if (v == null || !isFinite(v)) return "—";
-    if (Math.abs(v) >= 1e6) return `$${(v / 1e6).toFixed(2).replace(/\.?0+$/, "")}M`;
+    if (Math.abs(v) >= 999500) return `$${(v / 1e6).toFixed(2).replace(/\.?0+$/, "")}M`;
     return `$${Math.round(v / 1000)}K`;
   };
   const moneyFit = v => isDesktop ? money(v) : short(v);

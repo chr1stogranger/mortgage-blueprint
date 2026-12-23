@@ -1,3 +1,5 @@
+import { restoreCaret } from "../lib/liveComma.js";
+import { livePhone } from "../lib/phone.js";
 import { FONT, MONO } from "../lib/fonts.js";
 /**
  * CreateClientModal — the "+" / New client sheet.
@@ -215,7 +217,7 @@ export default function CreateClientModal({ open, onClose, onCreate, initialName
         <label htmlFor={`${ids}-email`} style={labelStyle}>Email <span style={hintStyle}>(optional: enables live links & worksheet sends)</span></label>
         <input id={`${ids}-email`} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jane@email.com" inputMode="email" autoCapitalize="none" style={{ ...inputStyle, marginBottom: 12, borderColor: emailOk ? T.inputBorder : T.red }} />
         <label htmlFor={`${ids}-phone`} style={labelStyle}>Phone <span style={hintStyle}>(optional: lets you text their live link)</span></label>
-        <input id={`${ids}-phone`} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(510) 555-0123" inputMode="tel" style={{ ...inputStyle, marginBottom: 14, borderColor: phoneOk ? T.inputBorder : T.red }} />
+        <input id={`${ids}-phone`} value={phone} onChange={(e) => { const r = livePhone(e); setPhone(r.text); restoreCaret(e.target, r.caret); }} placeholder="(510) 555-0123" inputMode="tel" style={{ ...inputStyle, marginBottom: 14, borderColor: phoneOk ? T.inputBorder : T.red }} />
 
         {picked ? (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0 16px", gap: 10 }}>

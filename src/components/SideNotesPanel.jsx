@@ -34,13 +34,17 @@ function CentsInput({ value, onValue, ...rest }) {
  return (
   <input type="text" inputMode="decimal" {...rest}
    value={draft ?? centsText(value)}
-   onFocus={() => setDraft(centsText(value).replace(/,/g, ""))}
+   onFocus={() => setDraft(centsText(value))}
    onBlur={() => setDraft(null)}
    onChange={(e) => {
     let t = e.target.value.replace(/[^0-9.]/g, "");
     const dot = t.indexOf(".");
     if (dot >= 0) t = t.slice(0, dot + 1) + t.slice(dot + 1).replace(/\./g, "").slice(0, 2);
-    setDraft(t);
+    // Commas while typing, caret kept after the same digit.
+    const el = e.target;
+    const keep = el.value.slice(0, el.selectionStart ?? el.value.length).replace(/[^0-9.]/g, "").length;
+    const r = commaEdit(t, Math.min(keep, t.length));
+    setDraft(r.text); restoreCaret(el, r.caret);
     onValue(t === "" || t === "." ? null : Math.round(Number(t) * 100) / 100);
    }} />
  );

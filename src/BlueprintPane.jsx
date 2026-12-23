@@ -1,6 +1,7 @@
+import { pctText } from "./lib/pctText.js";
 import { FONT } from "./lib/fonts.js";
 import { liveRateFor } from "./lib/liveRates.js";
-import { liveComma, restoreCaret } from "./lib/liveComma.js";
+import { liveComma, restoreCaret, boxText } from "./lib/liveComma.js";
 /**
  * BlueprintPane — Self-contained mortgage calculator for Workspace panes
  *
@@ -60,7 +61,7 @@ function PaneInp({ label, value, onChange, prefix = "$", suffix, step = 1, min =
   const [focused, setFocused] = useState(false);
   const [editStr, setEditStr] = useState(null);
   const inputRef = useRef(null);
-  const fmtComma = (n) => { if (n === 0 || n === "") return ""; const parts = String(n).split("."); parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ","); return parts.join("."); };
+  const fmtComma = (n) => (n === 0 ? "" : boxText(n, prefix, suffix));
   const clamp = (n) => { if (isNaN(n)) return 0; if (min !== undefined && n < min) return min; if (max !== undefined && n > max) return max; return n; };
   const display = editStr !== null ? editStr : (value === 0 && focused ? "" : fmtComma(value));
   const glowStyle = glow && value === 0 ? { boxShadow: `0 0 0 2px ${T.blue}60, 0 0 12px ${T.blue}20`, border: `2px solid ${T.blue}` } : {};
@@ -498,7 +499,7 @@ export default function BlueprintPane({ theme, paneId, paneConfig, onCalcUpdate,
           <PaneRow label="Purchase Price" value={fmt(salesPrice)} bold />
           <PaneRow label="Loan Amount" value={`-${fmt(calc.loan)}`} color={T.blue} />
           <div style={{ borderTop: `1px solid ${T.separator}`, marginTop: 4, paddingTop: 4 }}>
-            <PaneRow label="Down Payment" value={fmt(calc.dp)} sub={`${downPct}%`} bold />
+            <PaneRow label="Down Payment" value={fmt(calc.dp)} sub={`${pctText(downPct)}%`} bold />
           </div>
           <PaneRow label="Closing Costs" value={fmt(calc.totalClosingCosts)} sub="lender + title" />
           <PaneRow label="Prepaids + Escrow" value={fmt(calc.prepaidInt + calc.prepaidIns + calc.initialEscrow)} sub={`${fmt(calc.prepaidInt)} int · ${fmt(calc.prepaidIns)} ins · ${fmt(calc.initialEscrow)} escrow`} />
@@ -537,7 +538,7 @@ export default function BlueprintPane({ theme, paneId, paneConfig, onCalcUpdate,
             <PaneRow label="Total Prepaids" value={fmt(calc.prepaidInt + calc.prepaidIns + calc.initialEscrow)} bold />
           </div>
           <div style={{ marginTop: 8, borderTop: `2px solid ${T.separator}`, paddingTop: 6 }}>
-            <PaneRow label="Down Payment" value={fmt(calc.dp)} sub={`${downPct}%`} />
+            <PaneRow label="Down Payment" value={fmt(calc.dp)} sub={`${pctText(downPct)}%`} />
             <PaneRow label="+ Closing Costs" value={fmt(calc.totalClosingCosts)} />
             <PaneRow label="+ Prepaids & Escrow" value={fmt(calc.prepaidInt + calc.prepaidIns + calc.initialEscrow)} />
             <div style={{ borderTop: `2px solid ${T.separator}`, marginTop: 4, paddingTop: 4 }}>

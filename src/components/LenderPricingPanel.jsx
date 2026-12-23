@@ -1,3 +1,4 @@
+import { groupDigits, liveComma, restoreCaret } from "../lib/liveComma.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import { apiUrl } from "../apiBase";
@@ -364,13 +365,13 @@ export default function LenderPricingPanel({ T, loan, term, sheetId, rateLadder,
 
 export function CompBox({ T, value, decimals, width, prefix, suffix, aria, onCommit }) {
   const [edit, setEdit] = useState(null);
-  const shown = isFinite(+value) ? (+value).toFixed(decimals) : "";
+  const shown = isFinite(+value) ? groupDigits((+value).toFixed(decimals)) : "";
   const commit = () => { if (edit === null) return; const n = parseFloat(String(edit).replace(/[$,]/g, "")); onCommit(isFinite(n) ? n : 0); setEdit(null); };
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
       {prefix && <span style={{ fontSize: 12.5, color: T.textTertiary }}>{prefix}</span>}
       <input aria-label={aria} type="text" inputMode="decimal" value={edit === null ? shown : edit}
-        onFocus={() => setEdit(String(value ?? ""))} onChange={(e) => setEdit(e.target.value)} onBlur={commit}
+        onFocus={() => setEdit(groupDigits(String(value ?? "")))} onChange={(e) => { const r = liveComma(e); setEdit(r.text); restoreCaret(e.target, r.caret); }} onBlur={commit}
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
         style={{ width, minHeight: 32, background: T.inputBg, border: `1px solid ${T.inputBorder}`, borderRadius: 8, padding: "5px 8px", color: T.text, fontSize: 13, fontWeight: 700, fontFamily: FONT, textAlign: "right", outline: "none" }} />
       {suffix && <span style={{ fontSize: 11.5, color: T.textTertiary }}>{suffix}</span>}

@@ -10,6 +10,7 @@
 // here. The headline is the break-even market return, which needs no forecast:
 // the dollar figures wait until someone picks a market return.
 // CSS: "Down Payment Optimizer" in index.css.
+import { liveComma, restoreCaret } from "../lib/liveComma.js";
 import React, { useState } from "react";
 import TabCard from "./TabCard.jsx";
 import { useWidth } from "../lib/useWidth.js";
@@ -65,7 +66,7 @@ function AmtBox({ value, onCommit, disabled, label }) {
     <span className="bp-dpo-box amt">
       <i>$</i>
       <input type="text" inputMode="decimal" aria-label={label} disabled={disabled} value={shown}
-        onChange={(e) => setDraft(e.target.value.replace(/[^0-9.,]/g, ""))} onBlur={commit}
+        onChange={(e) => { const r = liveComma(e); if (/[^0-9.,]/.test(r.text)) return; setDraft(r.text); restoreCaret(e.target, r.caret); }} onBlur={commit}
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
     </span>
   );
@@ -81,7 +82,7 @@ function Chart({ T, rows, years, cross, pmiOffMonth, maxYears }) {
   const pts = [[0, 0], ...rows.map((r) => [r.year, r.gap])];
   const line = pts.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(" ");
   const area = `${line} L${X(pts[pts.length - 1][0])} ${z} L${X(0)} ${z} Z`;
-  const k = (v) => (Math.abs(v) >= 1e6 ? `$${(Math.abs(v) / 1e6).toFixed(1)}M` : `$${Math.round(Math.abs(v) / 1000)}K`);
+  const k = (v) => (Math.abs(v) >= 999500 ? `$${(Math.abs(v) / 1e6).toFixed(1)}M` : `$${Math.round(Math.abs(v) / 1000)}K`);
   const ticks = [-m / 1.1, -m / 2.2, 0, m / 2.2, m / 1.1];
   const step = maxYears > 20 ? 5 : maxYears > 10 ? 5 : 2;
   const xs = []; for (let y = step; y <= maxYears; y += step) xs.push(y);

@@ -1,3 +1,4 @@
+import { fmtPhone } from "../lib/phone.js";
 import { FONT, MONO } from "../lib/fonts.js";
 /**
  * BorrowerPicker — type-ahead search to find a client and open a blueprint.
@@ -350,7 +351,7 @@ export default function BorrowerPicker({
                   <div style={{
                     fontSize: 10.5, color: textTer, fontFamily: FONT,
                     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                  }}>{b.unfiled ? 'In Arive, no Blueprint yet' : b.email || b.phone || 'No contact info'}</div>
+                  }}>{b.unfiled ? 'In Arive, no Blueprint yet' : b.email || fmtPhone(b.phone) || 'No contact info'}</div>
                 </div>
                 {statusLabel && (
                   <span style={{

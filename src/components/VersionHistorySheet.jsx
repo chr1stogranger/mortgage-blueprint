@@ -13,7 +13,7 @@ import { whenLabel } from "../lib/whenLabel.js";
 
 const money = (n) => {
   const v = Number(n) || 0;
-  if (v >= 1e6) return `$${(v / 1e6).toFixed(v >= 1e7 ? 1 : 2).replace(/\.?0+$/, "")}M`;
+  if (v >= 999500) return `$${(v / 1e6).toFixed(v >= 1e7 ? 1 : 2).replace(/\.?0+$/, "")}M`;
   if (v >= 1e3) return `$${Math.round(v / 1e3)}K`;
   return `$${Math.round(v)}`;
 };

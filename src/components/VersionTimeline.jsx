@@ -1,3 +1,4 @@
+import { formatValue as readValue } from '../lib/changeLog.js';
 import { FONT } from "../lib/fonts.js";
 /**
  * VersionTimeline — Visual history of all changes to a Blueprint scenario.
@@ -27,14 +28,8 @@ const FIELD_LABELS = {
   city: 'City', propertyState: 'State',
 };
 
-function formatValue(val) {
-  if (val == null || val === '') return '—';
-  if (typeof val === 'number') {
-    if (val > 1000) return '$' + val.toLocaleString();
-    return val.toString();
-  }
-  return String(val);
-}
+// One rule for how a saved value reads (dollars, percents, years), shared with the Changes tab.
+const formatValue = (field, val) => (val == null || val === '' ? '—' : readValue(field, val));
 
 function timeAgo(dateStr) {
   const d = new Date(dateStr);
@@ -284,11 +279,11 @@ export default function VersionTimeline({
                             {FIELD_LABELS[field] || field}
                           </span>
                           <span style={{ color: '#e5484d', fontFamily: FONT, textDecoration: 'line-through', opacity: 0.6 }}>
-                            {formatValue(diff.old)}
+                            {formatValue(field, diff.old)}
                           </span>
                           <span style={{ color: T.textTertiary }}>&#8594;</span>
                           <span style={{ color: '#12a150', fontFamily: FONT, fontWeight: 600 }}>
-                            {formatValue(diff.new)}
+                            {formatValue(field, diff.new)}
                           </span>
                         </div>
                       ))}

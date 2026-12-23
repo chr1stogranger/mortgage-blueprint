@@ -83,7 +83,7 @@ function fmtMoney(n) {
 
 function fmtVolume(n) {
   const v = Number(n) || 0;
-  if (v >= 1e6) return `$${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1)}M`;
+  if (v >= 999500) return `$${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1)}M`;
   if (v >= 1e3) return `$${Math.round(v / 1e3)}K`;
   return `$${v}`;
 }

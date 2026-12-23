@@ -5,7 +5,8 @@ import RefiSteps from "./components/RefiSteps.jsx";
 import { REFI_STEPS } from "./lib/refiSteps.js";
 import { initialThemeMode } from './lib/themeMode.js';
 import { todayLocal } from "./lib/today.js";
-import { fmtPhone } from "./lib/phone.js";
+import { fmtPhone, livePhone } from "./lib/phone.js";
+import { pctText } from "./lib/pctText.js";
 import { loanLockStep, unevenPct } from "./lib/loanLock.js";
 import { autoScenarioName, currentAutoName, isAutoScenarioName, uniqueScenarioName } from "./lib/scenarioName.js";
 import AppBackground from "./components/AppBackground.jsx";
@@ -203,7 +204,7 @@ import FeeDefaultsEditor from "./components/FeeDefaultsEditor.jsx";
 import { syncNativeStatusBar } from "./lib/nativeStatusBar.js";
 import useEscape from "./hooks/useEscape.js";
 import { householdRate } from "./lib/householdRate.js";
-import { liveComma, restoreCaret, groupDigits } from "./lib/liveComma.js";
+import { liveComma, restoreCaret, groupDigits, boxText } from "./lib/liveComma.js";
 // ═══ REALTOR PARTNER DIRECTORY ═══
 // To add a new realtor: copy a block, change the fields, deploy. That's it.
 const REALTOR_PARTNERS = {
@@ -359,7 +360,7 @@ const getReserveFactor = (accountType, loanType) => {
 const FILING_STATUSES = [{value:"Single",label:"Single"},{value:"MFJ",label:"Married Filing Jointly"},{value:"MFS",label:"Married Filing Separately"},{value:"HOH",label:"Head of Household"}];
 // FED_BRACKETS / FED_STD_DEDUCTION / STATE_TAX / STATE_NAMES moved to lib/finance.js
 // progressiveTax moved to lib/finance.js
-function fmt(v, compact) { if (PRIVACY) return "$•••••"; if (v == null || !isFinite(v) || isNaN(v)) return "$0"; if (compact && Math.abs(v) >= 1e6) return "$" + (v/1e6).toFixed(1) + "M"; if (compact && Math.abs(v) >= 1e4) return "$" + (v/1e3).toFixed(0) + "K"; return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(v); }
+function fmt(v, compact) { if (PRIVACY) return "$•••••"; if (v == null || !isFinite(v) || isNaN(v)) return "$0"; if (compact && Math.abs(v) >= 999500) return "$" + (v/1e6).toFixed(1) + "M"; if (compact && Math.abs(v) >= 1e4) return "$" + (v/1e3).toFixed(0) + "K"; return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(v); }
 function fmt2(v) { if (PRIVACY) return "$•••••"; return v == null || !isFinite(v) || isNaN(v) ? "$0.00" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v); }
 function pct(v, d = 1) { if (PRIVACY) return "••.•%"; return ((v || 0) * 100).toFixed(d) + "%"; }
 // ── DRY Helpers ──────────────────────────────────────────────────────────────
@@ -433,7 +434,8 @@ function Inp({ label, value, onChange, prefix = "$", suffix, step = 1, min = 0, 
  const safeValue = isText ? (value ?? "") : (value == null || (typeof value === "number" && isNaN(value)) ? 0 : value);
  const filled = isText ? (safeValue !== "") : (safeValue !== 0 && safeValue !== "");
  const clamp = (n) => { if (isNaN(n)) return 0; if (min !== undefined && n < min) return min; if (max !== undefined && n > max) return max; return n; };
- const fmtComma = (n) => { if (n === "" || n == null) return ""; if (n === 0) return "0"; const parts = String(n).split("."); parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ","); return parts.join("."); };
+ // At rest: $1,234.50, never $1,234.5; a percent to three decimals.
+ const fmtComma = (n) => boxText(n, prefix, suffix);
  const display = isText ? safeValue : (editStr !== null ? editStr : (safeValue === 0 && focused ? "" : fmtComma(safeValue)));
  const wasFocused = useRef(false);
  useEffect(() => { if (cursorRef.current !== null && inputRef.current) { if (wasFocused.current) inputRef.current.focus(); inputRef.current.setSelectionRange(cursorRef.current, cursorRef.current); cursorRef.current = null; } });
@@ -474,12 +476,16 @@ function Sel({ label, value, onChange, options, sm, tip, req, ariaLabel }) {
   </select>
  </div>);
 }
-function TextInp({ label, value, onChange, placeholder, sm, tip, req, inputMode, pattern }) {
+function TextInp({ label, value, onChange, placeholder, sm, tip, req, inputMode, pattern, phone }) {
  const textId = useId();
  const ro = React.useContext(ReadOnlyContext);
  return (<div style={{ marginBottom: sm ? 6 : 14 }}>
   <FieldLabel label={label} tip={tip} req={req} filled={value !== ""} htmlFor={textId} />
-  <input id={textId} value={value} readOnly={ro} onChange={e => { if (!ro) onChange(e.target.value); }} placeholder={placeholder}
+  <input id={textId} value={value} readOnly={ro} onChange={e => {
+    if (ro) return;
+    if (!phone) { onChange(e.target.value); return; }
+    const r = livePhone(e); onChange(r.text); restoreCaret(e.target, r.caret);   // (415) 555-2671 as it is typed
+   }} placeholder={placeholder}
    inputMode={inputMode} pattern={pattern}
    /* Same minimum height as Inp and Sel (Chris 2026-12-03: the Assets bank
       name box sat shorter than the boxes beside it). */
@@ -6520,9 +6526,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (borrowerName) lines.push(`Prepared for: ${borrowerName}`);
   lines.push(`Prepared by: ${loanOfficer || "Loan Officer"}${loNmls ? " · NMLS #" + loNmls : ""}`);
   if (companyName) lines.push(`${companyName}${companyNmls ? " · NMLS #" + companyNmls : ""}`);
-  if (loPhone) lines.push(`Phone: ${loPhone}`);
+  if (loPhone) lines.push(`Phone: ${fmtPhone(loPhone)}`);
   if (loEmail) lines.push(`Email: ${loEmail}`);
-  if (realtorPartner) { lines.push(`Realtor: ${realtorPartner.name}${realtorPartner.brokerage ? " · " + realtorPartner.brokerage : ""}${realtorPartner.dre ? " · DRE #" + realtorPartner.dre : ""}`); if (realtorPartner.phone) lines.push(`Realtor Phone: ${realtorPartner.phone}`); }
+  if (realtorPartner) { lines.push(`Realtor: ${realtorPartner.name}${realtorPartner.brokerage ? " · " + realtorPartner.brokerage : ""}${realtorPartner.dre ? " · DRE #" + realtorPartner.dre : ""}`); if (realtorPartner.phone) lines.push(`Realtor Phone: ${fmtPhone(realtorPartner.phone)}`); }
   lines.push(`Date: ${new Date().toLocaleDateString()}`);
   sep();
   if (isRefi) {
@@ -6572,7 +6578,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    else if (propertyAddress) ln("  Address", propertyAddress);
    ln("  Location", `${city}, ${propertyState}${propertyZip ? " " + propertyZip : ""}${propertyCounty ? " (" + propertyCounty + " Co.)" : ""}`);
    ln("  Purchase Price", fmt(salesPrice));
-   ln("  Down Payment", `${fmt(c.dp)} (${downPct}%)`);
+   ln("  Down Payment", `${fmt(c.dp)} (${pctText(downPct)}%)`);
    ln("  Loan Amount", fmt(c.loan));
    if (c.fhaUp > 0) ln("  FHA UFMIP (financed)", fmt(c.fhaUp));
    if (c.vaFundingFee > 0) ln("  VA Funding Fee (financed)", fmt(c.vaFundingFee));
@@ -13391,7 +13397,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     </div>
     <div style={{ marginBottom: 16 }}>
      <label style={{ display: "block", fontSize: 13, fontWeight: 500, color: T.textSecondary, marginBottom: 6, fontFamily: FONT }}>Borrower Phone <span style={{ fontWeight: 400, color: T.textTertiary }}>(for Text Link)</span></label>
-     <input value={borrowerPhone} onChange={e => setBorrowerPhone(e.target.value)} placeholder="(510) 555-0123" inputMode="tel"
+     <input value={borrowerPhone} onChange={e => { const r = livePhone(e); setBorrowerPhone(r.text); restoreCaret(e.target, r.caret); }} placeholder="(510) 555-0123" inputMode="tel"
       style={{ width: "100%", boxSizing: "border-box", background: T.inputBg, borderRadius: 12, border: `1px solid ${T.inputBorder}`, padding: "12px 14px", color: T.text, fontSize: 15, outline: "none", fontFamily: FONT }} />
     </div>
     {loEmail && <div style={{ fontSize: 12, color: T.textTertiary, marginBottom: 12, padding: "8px 12px", background: T.pillBg, borderRadius: 8 }}>
@@ -13799,7 +13805,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   <div style={{ marginTop: 14 }}>
    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 16px" }}>
     <button type="button" onClick={copyShareUrl} style={quietLink}><Icon name={shareLinkCopied ? "check" : "copy"} size={13} />{shareLinkCopied ? "Link copied" : "Copy the link"}</button>
-    {phoneOk && <button type="button" onClick={textShareUrl} title={`Text ${activeBorrower.phone}`} style={quietLink}><Icon name="phone" size={13} />Text it</button>}
+    {phoneOk && <button type="button" onClick={textShareUrl} title={`Text ${fmtPhone(activeBorrower.phone)}`} style={quietLink}><Icon name="phone" size={13} />Text it</button>}
     <a href={previewUrl} target="_blank" rel="noopener noreferrer" title="Open it the way they'll see it" style={quietLink}><Icon name="eye" size={13} />Preview as {firstName || "them"}</a>
    </div>
    {(!toEmail || !phoneOk) && (

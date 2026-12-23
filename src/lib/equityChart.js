@@ -85,7 +85,7 @@ export function niceRange(min, max, count = 4) {
 export function fmtAxis(v) {
   if (v < 0) return `-${fmtAxis(-v)}`;
   const trim = (s) => s.replace(/\.0+$/, "").replace(/(\.\d*[1-9])0+$/, "$1");
-  if (v >= 1e6) return `$${trim((v / 1e6).toFixed(2))}M`;
+  if (v >= 999500) return `$${trim((v / 1e6).toFixed(2))}M`;
   if (v >= 1e3) return `$${trim((v / 1e3).toFixed(0))}k`;
   return `$${Math.round(v)}`;
 }

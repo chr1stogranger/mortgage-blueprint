@@ -45,6 +45,17 @@ export function dollarText(v) {
   return groupDigits(Number.isInteger(c) ? String(c) : c.toFixed(2));
 }
 
+// What a number box shows at rest, by its own sign: dollars as above, a percent
+// to three decimals (0.556, never 0.555556), anything else as it is.
+export function boxText(v, prefix, suffix) {
+  if (v === "" || v == null) return "";
+  const n = Number(v);
+  if (!Number.isFinite(n)) return groupDigits(String(v));
+  if (prefix === "$") return dollarText(n);
+  if (String(suffix || "").startsWith("%")) return groupDigits(String(Math.round(n * 1000) / 1000));
+  return groupDigits(String(v));
+}
+
 // For an <input onChange> event: the formatted text and caret.
 export function liveComma(e) {
   const el = e.target;

@@ -151,6 +151,9 @@
   `index.css`), so the status bar is not a light strip over a dark app.
 - Not checked on a real iPhone from here: ask Chris to confirm after a change.
 
+## Number and phone formats (Chris 2026-12-23)
+- One helper per kind, never a raw value on screen, in a PDF or an email. Phones: `fmtPhone` to show, `livePhone` in a box (`<TextInp phone>`), `src/lib/phone.js`. Number boxes: `boxText` at rest ($1,234.50; a percent to three decimals), `liveComma` while typing, `src/lib/liveComma.js`. A percent in a sentence: `pctText` (`downPct` is stored uneven, 55.555556, when the down payment is typed in dollars). A short figure turns to M at 999,500, so nothing reads $1000K.
+
 ## Compliance (2026-10-28)
 - Users must be 18+ (Terms §1, first-run consent line, AccountSheet checkbox).
   Markets is play money only — keep that stated wherever balances appear.

@@ -55,17 +55,7 @@ export function visitorId(ls = store()) {
  } catch { return fresh(); }
 }
 
-/** (415) 555-2671 as it is typed; anything that is not a US number is left alone. */
-export function typePhone(v) {
- const raw = String(v || "");
- if (/[^\d\s().+-]/.test(raw)) return raw.slice(0, 30);
- let d = raw.replace(/\D/g, "");
- if (d.length === 11 && d[0] === "1") d = d.slice(1);
- if (d.length > 10) return raw.slice(0, 30);
- if (d.length < 4) return d;
- if (d.length < 7) return `(${d.slice(0, 3)}) ${d.slice(3)}`;
- return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
-}
+export { typePhone } from "./phone.js";
 
 /** What is missing, as { field, error }, or null when it can be sent. Ops checks again. */
 export function contactProblem({ name, phone, email } = {}) {

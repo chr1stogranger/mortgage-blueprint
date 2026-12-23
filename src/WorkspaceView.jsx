@@ -393,7 +393,7 @@ export default function WorkspaceView({ T, isDesktop, renderBlueprintPane, rende
             display: "flex", alignItems: "center", gap: 5, opacity: ratesLoading ? 0.6 : 1,
           }}>
             <Icon name={liveRates ? "check" : "zap"} size={12} />
-            {ratesLoading ? "Fetching..." : liveRates ? `Rates: ${liveRates["30yr_fixed"]}% · ${liveRates.date}` : "Pull Live Rates"}
+            {ratesLoading ? "Fetching..." : liveRates ? `Rates: ${liveRates["30yr_fixed"]}% · ${new Date(`${String(liveRates.date).slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "Pull Live Rates"}
           </button>
           {ratesError && <span style={{ fontSize: 10, color: T.red }}>{ratesError}</span>}
 

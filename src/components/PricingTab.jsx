@@ -1,3 +1,4 @@
+import { liveComma, restoreCaret } from "../lib/liveComma.js";
 import React, { useMemo, useRef, useState } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import { apiUrl } from "../apiBase";
@@ -248,7 +249,7 @@ export default function PricingTab({ T, Note, clientName, borrowerId, book: save
           {f0 ? (<>
             <b style={{ color: T.text }}>{progWords(progKey(f0))}</b>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>price
-              <input aria-label="Purchase price the sheet was priced on" type="text" inputMode="decimal" value={priceBox} onChange={(e) => setPriceBox(e.target.value)} placeholder={Math.round(f0.price).toLocaleString("en-US")} style={{ ...box, width: 104 }} />
+              <input aria-label="Purchase price the sheet was priced on" type="text" inputMode="decimal" value={priceBox} onChange={(e) => { const r = liveComma(e); setPriceBox(r.text); restoreCaret(e.target, r.caret); }} placeholder={Math.round(f0.price).toLocaleString("en-US")} style={{ ...box, width: 104 }} />
             </span>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>no loan amount on the sheet? it is for
               <input aria-label="Down payment the sheet was priced for, in percent" type="text" inputMode="decimal" value={downBox} onChange={(e) => setDownBox(e.target.value)} placeholder={sc.now ? String(+sc.now.down.toFixed(2)) : "20"} style={{ ...box, width: 50 }} />% down

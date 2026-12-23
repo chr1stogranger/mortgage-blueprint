@@ -1,3 +1,4 @@
+import { pctText } from "../lib/pctText.js";
 import Pennies, { showCents } from "../components/Pennies.jsx";
 import { FONT, MONO } from "../lib/fonts.js";
 import { pickVaStatus } from "../lib/vaEntitlement.js";
@@ -66,7 +67,7 @@ function InlineEditValue({ value, onChange, T, cents }) {
   const round2 = (n) => (typeof n === "number" && isFinite(n) ? Math.round(n * 100) / 100 : n);
   const display = focused
     ? (editStr !== null ? editStr : (value === 0 ? "" : fmtComma(round2(value))))
-    : `$${fmtComma(cents ? (round2(value || 0)).toFixed(2) : round2(value || 0))}`;
+    : `$${fmtComma(cents || round2(value || 0) % 1 ? round2(value || 0).toFixed(2) : round2(value || 0))}`;
   return (
     <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
       <input
@@ -573,7 +574,7 @@ export default function CalculatorContent(props) {
       : { label: "LTV",   ok: refiLtvCheck === "Good!" ? true : refiLtvCheck === "—" ? null : false,     sub: calc.refiNewLTV > 0 ? `${pct(calc.refiNewLTV, 0)}/${refiPurpose === "Cash-Out" ? "80%" : "95%"}` : "—" },
     ] : [
      { label: "FICO",     ok: calc.ficoCheck === "Good!" ? true : calc.ficoCheck === "—" ? null : false, sub: creditScore > 0 ? `${creditScore}/${calc.ficoMin}+` : "—" },
-     { label: "Down",     ok: !(salesPrice > 0) ? null : calc.dpWarning === null,                         sub: salesPrice > 0 ? `${downPct}%/${calc.minDPpct}%+` : "—" },
+     { label: "Down",     ok: !(salesPrice > 0) ? null : calc.dpWarning === null,                         sub: salesPrice > 0 ? `${pctText(downPct)}%/${calc.minDPpct}%+` : "—" },
      { label: rp.label,   ok: rp.ok,                                                                     sub: rp.ok === null && rp.label === "DTI" ? "—" : rpSub },
      { label: "Cash",     ok: calc.cashCheck === "Good!" ? true : calc.cashCheck === "—" ? null : false, sub: calc.totalForClosing > 0 ? fmt(calc.totalForClosing) : "—" },
      { label: "Reserves", ok: calc.resCheck  === "Good!" ? true : calc.resCheck  === "—" ? null : false, sub: calc.totalReserves > 0 ? fmt(calc.totalReserves) : "—" },
@@ -1247,7 +1248,7 @@ export default function CalculatorContent(props) {
         {(() => {
          // Compact summary so the label row fits on mobile even at $1M+ down payments
          const fmtCompactUSD = (n) => {
-          if (n >= 1000000) return `$${(n / 1000000).toFixed(n >= 10000000 ? 0 : 1).replace(/\.0$/, "")}M`;
+          if (n >= 999500) return `$${(n / 1000000).toFixed(n >= 10000000 ? 0 : 1).replace(/\.0$/, "")}M`;
           if (n >= 1000) return `$${Math.round(n / 1000)}K`;
           return `$${Math.round(n)}`;
          };
@@ -1335,7 +1336,7 @@ export default function CalculatorContent(props) {
         };
         // Price under the locked loan: zero down is as far as it goes.
         const short = locked && salesPrice > 0 && loanLock - salesPrice >= 1;
-        const kfmt = (v) => (v >= 1e6 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`);
+        const kfmt = (v) => (v >= 999500 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`);
         const tag = !(salesPrice > 0) ? null
          : flipS ? { t: `${kfmt(flipS.advance)} at closing · ${kfmt(flipS.holdback)} draws` }
          : isFlip(loanType) ? { t: "add rehab + ARV", c: T.orange }
@@ -1586,7 +1587,7 @@ export default function CalculatorContent(props) {
   // Every "heads up" about the numbers lives here, most severe first, each its
   // own swipeable card. A swiped card comes back once its condition clears
   // and returns (escrow on → off, down payment fixed then short again…).
-  const shortUsd = (v) => v >= 1e6 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`;
+  const shortUsd = (v) => v >= 999500 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`;
   const minDownSuffix = calhfaOn ? "" : loanType === "Conventional" && calc.threePctPath === "fthb" ? " (FTHB)" : loanType === "Conventional" && calc.threePctPath === "homeready" ? " (HomeReady)" : loanType === "VA" && calc.vaEnt && !calc.vaEnt.full ? " with part of the entitlement in use" : "";
   // An alert's button: the primary pill (the ink pill under Plaid).
   const alertBtn = { flexShrink: 0, background: T.cta || T.blue, border: "none", borderRadius: 9999, padding: "7px 13px", color: "#fff", fontSize: 12, fontWeight: 650, cursor: "pointer", fontFamily: FONT, whiteSpace: "nowrap" };
@@ -1595,7 +1596,7 @@ export default function CalculatorContent(props) {
    // as an error before the user had typed anything (QA 2026-10-27).
    { key: "down-min", label: "Down payment · short", fact: { value: `+${(calc.minDPpct - downPct).toFixed(1)}%`, label: "To qualify" }, show: !isRefi && salesPrice > 0 && calc.dpWarning === "fail", color: T.red,
      title: `${calc.loanTypeName || loanType} needs ${calc.minDPpct}% down${minDownSuffix}`,
-     body: `You're at ${downPct}% down` },
+     body: `You're at ${pctText(downPct)}% down` },
    { key: "jumbo", show: !!autoJumboSwitch, color: T.orange,
      // One line (Christo 2026-12-01: "way too big"): says the APP made the
      // switch, Undo goes back to Conventional, the X keeps Jumbo (adopts the
@@ -1908,7 +1909,7 @@ export default function CalculatorContent(props) {
             : calc.highBalLimit === calc.confLimit
               ? `\nThis county has no high-balance tier. It goes straight from conforming to jumbo.`
               : ``) },
-     { l: "LTV", v: pct(calc.ltv, 0), c: T.orange, s: `${downPct}% down`, tip: "Loan-to-Value (LTV): how much of the home's price you're borrowing. 80% LTV means you put 20% down.\n\nAt 80% or less (20%+ down), a conventional loan has no PMI, the private mortgage insurance lenders charge on smaller down payments." },
+     { l: "LTV", v: pct(calc.ltv, 0), c: T.orange, s: `${pctText(downPct)}% down`, tip: "Loan-to-Value (LTV): how much of the home's price you're borrowing. 80% LTV means you put 20% down.\n\nAt 80% or less (20%+ down), a conventional loan has no PMI, the private mortgage insurance lenders charge on smaller down payments." },
      { l: "Cash to Close", v: !isRefi && !(salesPrice > 0) ? "--" : fmt(calc.cashToClose), c: T.green, tip: "Total cash you need at closing = down payment + closing costs + prepaids – any credits (seller, lender, realtor)." }
     // marginBottom:0 overrides Card's baked-in 12px. Inside a grid cell that
     // margin is phantom height — it kept these cards 12px short of their row

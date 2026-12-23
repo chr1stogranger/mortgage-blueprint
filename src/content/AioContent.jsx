@@ -20,7 +20,7 @@ import { normalizeAio, aioSpan, aioMaxLtv, aioUpfrontMi, AIO_RULES, AIO_TRENDS, 
 // sets the margin and index (`canPrice`).
 
 const usd = (v) => (v == null || !isFinite(v) ? "—" : `${v < 0 ? "−" : ""}$${Math.round(Math.abs(v)).toLocaleString("en-US")}`);
-const usdK = (v) => (v >= 1e6 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`);
+const usdK = (v) => (v >= 999500 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`);
 const pct3 = (v) => `${Number(v).toFixed(3)}%`;
 const num = (text) => {
   const t = String(text).replace(/[$,%\s]/g, "");

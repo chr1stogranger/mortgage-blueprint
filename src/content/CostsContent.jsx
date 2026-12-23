@@ -1,10 +1,11 @@
+import { pctText } from "../lib/pctText.js";
 import { FONT } from "../lib/fonts.js";
 import { washOn } from "../lib/onColor.js";
 import React, { useState, useContext, createContext, useMemo } from "react";
 import TabCard from "../components/TabCard.jsx";
 import FirstPayment from "../components/FirstPayment.jsx";
 import { useSharedOpen } from "../lib/sharedOpen.js";
-import { commaEdit, dollarText, groupDigits, restoreCaret } from "../lib/liveComma.js";
+import { boxText, commaEdit, dollarText, groupDigits, restoreCaret } from "../lib/liveComma.js";
 import UnitToggle from "../components/UnitToggle.jsx";
 import Icon from "../Icon";
 import CashToCloseSummary from "../components/CashToCloseSummary";
@@ -288,7 +289,7 @@ function CompactNumPill({ value, onChange, suffix = "", min = -Infinity, max = I
   const { T } = useContext(CostsCtx);
   const [editStr, setEditStr] = useState(null);
   const [focused, setFocused] = useState(false);
-  const display = focused ? (editStr ?? groupDigits(String(value))) : groupDigits(String(value));
+  const display = focused ? (editStr ?? groupDigits(String(value))) : boxText(value, "", suffix);
   const clamp = (n) => Math.max(min, Math.min(max, n));
   return (
     <div style={{
@@ -1720,7 +1721,7 @@ export default function CostsContent(props) {
           <FeeRow label="Seller Credit"   value={sellerCredit}  onChange={setSellerCredit}  alwaysEdit
             readOnly={sellerCreditPct != null}
             hidden={isHidden("sellerCredit")} onDelete={() => { setSellerCreditPct(null); deleteBuiltin("sellerCredit"); }}
-            calc={sellerCreditPct != null && salesPrice > 0 ? `${sellerCreditPct}% × ${fmt(salesPrice)}` : null}
+            calc={sellerCreditPct != null && salesPrice > 0 ? `${pctText(sellerCreditPct)}% × ${fmt(salesPrice)}` : null}
             prefixEditor={(
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                 <UnitToggle T={T} pct={sellerCreditPct != null} label="Enter seller credit as dollars or percent of price" pctTitle="Enter as a percent of the price"

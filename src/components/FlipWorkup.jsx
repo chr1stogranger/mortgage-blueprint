@@ -17,7 +17,7 @@ import { normalizeFlip, defaultArvPct } from "../lib/flip.js";
 
 const labelOf = (T) => ({ fontFamily: MONO, fontSize: 9.5, letterSpacing: "0.12em", color: T.textTertiary, textTransform: "uppercase" });
 const usd = (v) => (v == null || !isFinite(v) ? "" : `$${Math.round(v).toLocaleString("en-US")}`);
-const usdK = (v) => (v >= 1e6 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`);
+const usdK = (v) => (v >= 999500 ? `$${parseFloat((v / 1e6).toFixed(2))}M` : `$${Math.round(v / 1000)}K`);
 const pct0 = (r) => `${Math.round(r * 100)}%`;
 const num = (text) => {
   const t = String(text).replace(/[$,\s]/g, "");
