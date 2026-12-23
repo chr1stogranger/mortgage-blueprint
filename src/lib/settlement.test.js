@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   statementFromReading, classifyLine, buildPlan, planPatch, cleanLabel, statementNoteText, statementName,
   withSharedFees, sharedFeesSig, SHARED_FEE_KEYS, feeLabel, normalizeFeeLabels, settledOff, settledTerms, normalizeSettled, stampSettled, paidByScenario, withoutSettled, settledTotals, PATCH_KEYS,
+  prorationLabel, prorationText, monthlyOf, statedMonthly, monthlyFields, statementDate,
 } from "./settlement.js";
 import { BUYER_SAMPLE as BUYER } from "./settlement.sample.js";
 
@@ -128,7 +129,7 @@ describe("planPatch", () => {
     expect(planPatch({ ...p, fees: { ...p.fees, appraisalFee: 850 } }, s, { appraisalPaid: true }).appraisalPaid).toBe(false);
   });
   const mine = [
-    { id: 100, section: "H", label: "County Taxes 12/15/26 to 01/01/27", amount: 240 },
+    { id: 100, section: "H", label: "County taxes 12/15 to 1/1", amount: 240 },
     { id: 101, section: "C", label: "Recording Service", amount: 33 },
   ];
   const credit = { id: 1, section: "CR", label: "Builder credit", amount: 500 };
@@ -271,15 +272,15 @@ describe("a tax proration", () => {
   it("coming back to the buyer is a credit row, kept out of the fee total, and replaces the last read's", () => {
     const s = mk(null, 140);
     const plan = buildPlan(s);
-    expect(plan.custom).toEqual([{ section: "CR", label: "Tax Proration 01/01/27 to 01/08/27", amount: 140, proration: true }]);
+    expect(plan.custom).toEqual([{ section: "CR", label: "Tax proration 1/1 to 1/8", amount: 140, proration: true }]);
     expect(plan.feeTotal).toBe(1500);
     expect(plan.info).toEqual([]);
     const patch = planPatch(plan, s, { customFees: [{ id: 1, section: "CR", label: "Tax Proration 12/20/26 to 01/01/27", amount: 90 }, { id: 2, section: "CR", label: "Builder credit", amount: 500 }] }, { idBase: 10 });
-    expect(patch.customFees).toEqual([{ id: 10, section: "CR", label: "Tax Proration 01/01/27 to 01/08/27", amount: 140 }, { id: 2, section: "CR", label: "Builder credit", amount: 500 }]);
+    expect(patch.customFees).toEqual([{ id: 10, section: "CR", label: "Tax proration 1/1 to 1/8", amount: 140 }, { id: 2, section: "CR", label: "Builder credit", amount: 500 }]);
   });
   it("owed to the seller is a row under Other, and unticked it is left out", () => {
     const s = mk(140, null);
-    expect(buildPlan(s).custom).toEqual([{ section: "H", label: "Tax Proration 01/01/27 to 01/08/27", amount: 140, proration: true }]);
+    expect(buildPlan(s).custom).toEqual([{ section: "H", label: "Tax proration 1/1 to 1/8", amount: 140, proration: true }]);
     const id = s.lines.find((l) => l.role === "proration").id;
     expect(buildPlan(s, { picks: { [id]: { use: false } } }).custom).toEqual([]);
   });
@@ -412,5 +413,117 @@ describe("the statement's own figures", () => {
   });
   it("Undo knows every field a statement writes", () => {
     Object.keys(planPatch(plan, s, {})).forEach((k) => expect(PATCH_KEYS).toContain(k));
+  });
+});
+
+describe("names are short and never cut inside a number", () => {
+  it.each([
+    ["County Taxes 11/18/26 to 01/01/27 @$2,345.67/semi", "County taxes 11/18 to 1/1"],
+    ["County Taxes at $2,345.67 11/18/26 to 01/01/27 ($2,345.67 / 180 X 43 days)", "County taxes 11/18 to 1/1"],
+    ["County Taxes at $2,345.67 07/01/26 to 10/20/26", "County taxes 7/1 to 10/20"],
+    ["County Taxes at $2,345.67", "County taxes"],
+    ["COUNTY TAXES 11/18/26 through 1/1/27", "County taxes 11/18 to 1/1"],
+    ["HOA Prorations/Credit Seller Monthly at $300.00 11/18/26-11/30/26 ($300.00 / 30 X 12 days)", "HOA prorations 11/18 to 11/30"],
+    ["HOA Dues from 11/18/26 to 11/30/26 @ $300.00/month", "HOA dues 11/18 to 11/30"],
+    ["Credit from Buyer to Seller for Extension", "Credit from Buyer to Seller for Extension"],
+    ["Credit from Buyer to Seller for Extension $50.00 per day for 14 days", "Credit from Buyer to Seller for Extension"],
+    ["$2,345.67", "Proration"],
+  ])("%s", (printed, name) => expect(prorationLabel(printed)).toBe(name));
+  it("drops a bracket that holds an amount or was never closed, and keeps one that is part of the name", () => {
+    expect(cleanLabel("Seller Credit (Up to 20K)")).toBe("Seller Credit");
+    expect(cleanLabel("Recording Fees ($123.00)")).toBe("Recording Fees");
+    expect(cleanLabel("Recording Fees ($123.00) to Sample Title (Deed $20.00, Mortgage $83.00)")).toBe("Recording Fees");
+    expect(cleanLabel("Processing Fee (640.00 paid by Sample")).toBe("Processing Fee");
+    expect(cleanLabel("Electronic Registration (MERS) Fee")).toBe("Electronic Registration (MERS) Fee");
+    expect(cleanLabel("Endorsement (ALTA 9.10-06)")).toBe("Endorsement (ALTA 9.10-06)");
+    expect(cleanLabel("Credit from Seller to Buyer for Buyer's Broker Compensation")).toBe("Credit from Seller to Buyer for Buyer's Broker Compensation");
+    const long = cleanLabel("Endorsement Restrictions, Encroachments and Minerals in the Sample Form (ALTA 9.10-06)");
+    expect(long.length).toBeLessThanOrEqual(60);
+    expect(long).toBe("Endorsement Restrictions, Encroachments and Minerals in the");
+  });
+  it("only a tax proration is called a tax", () => {
+    const say = (description, debit, credit = 0) => prorationText({ description, debit, credit });
+    expect(say("County Taxes at $2,345.67", 100)).toBe("A new row: the buyer's share of the tax, owed to the seller");
+    expect(say("County Taxes", 0, 100)).toMatch(/seller's share of the tax/);
+    expect(say("HOA Prorations/Credit Seller", 90)).toBe("A new row: the buyer's share of the HOA dues");
+    expect(say("Credit from Buyer to Seller for Extension", 700)).toBe("A new row: an adjustment charged to the buyer");
+    expect(say("Rent", 0, 700)).toBe("A credit row: an adjustment back to the buyer");
+  });
+  it("a later read replaces a proration credit named the new way or the old", () => {
+    const s = read({ ...BUYER, estimated: true, lines: BUYER.lines.map((l) => (/^County Taxes/.test(l.description) ? { ...l, debit: null, credit: 240 } : l)) });
+    const old = ["County taxes 11/1 to 1/1", "County Taxes 12/01/26 to 01/01/27", "County taxes"].map((label, id) => ({ id, section: "CR", label, amount: 5 }));
+    expect(planPatch(buildPlan(s), s, { customFees: [...old, { id: 9, section: "CR", label: "Builder credit", amount: 5 }] }).customFees.filter((f) => f.section === "CR").map((f) => f.label)).toEqual(["County taxes 12/15 to 1/1", "Builder credit"]);
+  });
+});
+
+describe("a service the lender orders is under B", () => {
+  it.each(["Collateral Desktop Analysis", "Appraisal Desk Review", "Collateral Underwriter Review", "Property Valuation Fee", "AVM Fee", "CDA", "1004D Final Inspection", "Credit Supplement", "Tax Transcripts", "VOE Fee", "Fraud Report", "Life of Loan Certification"])("%s", (d) => {
+    expect(classifyLine(L("Loan Charges", d, 120))).toEqual({ role: "fee", sec: "B" });
+  });
+  it("flood and tax monitoring fill their own rows, and are never impounds", () => {
+    expect(classifyLine(L("Loan Charges", "Flood Determination", 8)).key).toBe("floodCertFee");
+    expect(classifyLine(L("Loan Charges", "Tax Monitoring Fee", 85)).key).toBe("taxServiceFee");
+    expect(classifyLine(L("Loan Charges", "Tax Related Service Fee", 85)).key).toBe("taxServiceFee");
+    expect(classifyLine(L("Loan Charges", "Commitment Fee", 400)).sec).toBe("A");
+  });
+});
+
+describe("the monthly insurance and tax", () => {
+  const imp = (description, debit) => ({ role: "impound", description, debit, credit: 0 });
+  it("is read when printed, or when it divides to the cent, and never guessed", () => {
+    expect(monthlyOf(imp("Homeowner's Insurance 3 mo(s) @$241.50/mo", 724.5))).toBe(241.5);
+    expect(monthlyOf(imp("Property Taxes 4.000 Months at $1,150.25 per Month", 4601))).toBe(1150.25);
+    expect(monthlyOf(imp("Homeowner's Insurance 3 months at $241.50", 724.5))).toBe(241.5);
+    expect(monthlyOf(imp("Homeowner's Insurance 3 months", 724.5))).toBe(241.5);
+    expect(monthlyOf(imp("Homeowner's Insurance 3 months", 724.51))).toBe(null); // does not divide
+    expect(monthlyOf(imp("Homeowner's Insurance 3 mo @ $241.50/mo", 700))).toBe(null); // does not agree with itself
+    expect(monthlyOf(imp("Homeowner's Insurance", 724.5))).toBe(null);
+  });
+  it("adds up two of a kind, and one that does not say leaves it unknown", () => {
+    const two = [imp("Homeowner's Insurance 3 mo @ $100.00/mo", 300), imp("Flood Insurance 3 mo @ $50.00/mo", 150), imp("County Taxes 4 mo @ $500.00/mo", 2000), imp("Mortgage Insurance 2 mo @ $80.00/mo", 160)];
+    expect(statedMonthly({ lines: two })).toEqual({ ins: 150, tax: 500 });
+    expect(statedMonthly({ lines: [...two, imp("City Taxes", 90)] })).toEqual({ ins: 150, tax: null });
+  });
+  const s = read();
+  it("is ticked on a final statement, not on an estimate, and not offered when it is already the same", () => {
+    expect(buildPlan(s).monthly).toEqual([{ key: "ins", amount: 250, use: true }, { key: "tax", amount: 1150, use: true }]);
+    const est = read({ ...BUYER, estimated: true });
+    expect(buildPlan(est).monthly.map((m) => m.use)).toEqual([false, false]);
+    expect(buildPlan(est, { lock: true }).monthly.map((m) => m.use)).toEqual([false, false]);
+    expect("annualIns" in planPatch(buildPlan(est), est, {})).toBe(false);
+    expect(buildPlan(est, { monthly: { ins: true } }).monthly[0].use).toBe(true);
+    expect(buildPlan(s, { monthlyNow: { ins: 250, tax: 900 } }).monthly.map((m) => m.key)).toEqual(["tax"]);
+  });
+  const monthlyTax = (f, price, exemption) => Math.round(((price - exemption) * f.taxBaseRateOverride / 100 + f.fixedAssessments) / 12 * 100) / 100;
+  it("a purchase keeps its fixed assessments and sets the rate, on the statement's price", () => {
+    const p = planPatch(buildPlan(s), s, { salesPrice: 700000, fixedAssessments: 1500, fixedAssessmentsAuto: true, taxRateLocked: false, taxBaseRateOverride: 1.2 }, { exemption: 7000 });
+    expect(p).toMatchObject({ annualIns: 3000, annualInsAuto: false, fixedAssessments: 1500, fixedAssessmentsAuto: false, taxRateLocked: false });
+    expect(monthlyTax(p, 900000, 7000)).toBe(1150);
+    const big = monthlyFields(buildPlan(s), { fixedAssessments: 20000 }, { exemption: 7000 }); // more than the whole bill
+    expect(big.fixedAssessments).toBe(0);
+    expect(monthlyTax(big, 900000, 7000)).toBe(1150);
+  });
+  it("a refinance keeps both by the year", () => {
+    const f = monthlyFields({ type: "refi", monthly: [{ key: "ins", amount: 210.15, use: true }, { key: "tax", amount: 987.65, use: true }] });
+    expect(f).toEqual({ annualIns: 2521.8, annualInsAuto: false, refiAnnualIns: 2521.8, refiAnnualTax: 11851.8, refiTaxAssessedMode: false });
+    Object.keys(f).forEach((k) => expect(PATCH_KEYS).toContain(k));
+  });
+});
+
+describe("an estimate says it is one", () => {
+  it("never settled, only an estimated closing", () => {
+    const at = (o) => statementDate({ kind: "settlement_statement", date: "2026-11-18", ...o });
+    expect(at({ estimated: false })).toBe("settled 11/18/2026");
+    expect(at({ estimated: true })).toBe("estimated closing 11/18/2026");
+    expect(at({ estimated: null })).toBe("closing 11/18/2026");
+    expect(at({ estimated: false, kind: "closing_disclosure" })).toBe("closing 11/18/2026");
+    expect(at({ date: "" })).toBe("");
+  });
+  it("on the Notes page too", () => {
+    const est = read({ ...BUYER, estimated: true });
+    const text = statementNoteText(est, buildPlan(est, { lock: true }));
+    expect(text).toContain("Estimated closing date 12/15/2026");
+    expect(text).toContain("this estimate's figures");
+    expect(statementNoteText(read(), buildPlan(read()))).toContain("this statement's own figures");
   });
 });

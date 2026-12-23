@@ -4,7 +4,7 @@ import React, { useState, useContext, createContext, useMemo } from "react";
 import TabCard from "../components/TabCard.jsx";
 import FirstPayment from "../components/FirstPayment.jsx";
 import { useSharedOpen } from "../lib/sharedOpen.js";
-import { commaEdit, groupDigits, restoreCaret } from "../lib/liveComma.js";
+import { commaEdit, dollarText, groupDigits, restoreCaret } from "../lib/liveComma.js";
 import UnitToggle from "../components/UnitToggle.jsx";
 import Icon from "../Icon";
 import CashToCloseSummary from "../components/CashToCloseSummary";
@@ -355,6 +355,7 @@ function DashedInline({ value, onChange, prefix = "$", suffix = null, max }) {
   const fmtComma = (n) => {
     if (n === 0 || n === "0") return "0";
     if (n === "" || n == null) return "";
+    if (prefix === "$") return dollarText(n);
     // Commas in the whole part only, never in the decimals.
     const [whole, frac] = String(n).split(".");
     return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (frac !== undefined ? "." + frac : "");
@@ -580,7 +581,7 @@ function FeeRow({
   escrow = false,                // the figure is the settlement statement's own (calc.settledFig)
   editorInline = false,          // with calcFirst: a small prefixEditor stays on line 1, after the ⓘ
 }) {
-  const { T, fmt2, Inp } = useContext(CostsCtx);
+  const { T, fmt2, Inp, escrowEstimate } = useContext(CostsCtx);
   const { unlocked: sectionUnlocked, inSection } = useContext(LockCtx);
 
   // Hide-when-locked-and-zero: lets a section have "advanced" rows that only appear
@@ -661,7 +662,7 @@ function FeeRow({
           )}
         </div>
         <div style={{ display: "flex", alignItems: "center", flexShrink: 0, gap: 6, marginLeft: 6 }}>
-          {escrow ? <AutoBadge text="ESCROW" title="From the settlement statement" /> : autoBadge && <AutoBadge />}
+          {escrow ? <AutoBadge text={escrowEstimate ? "ESCROW EST." : "ESCROW"} title={escrowEstimate ? "From escrow's estimated statement: the final figure can still change" : "From the settlement statement"} /> : autoBadge && <AutoBadge />}
           {showInlineNumberInput ? (
             <DashedInline value={value} onChange={onChange} prefix={prefix} suffix={suffix} max={max} />
           ) : (
@@ -1092,11 +1093,14 @@ export default function CostsContent(props) {
   const HEAD_BORDER = T.subHeadBorder;
   const BODY_BORDER = T.cardBorder;
 
+  // The statement in use is not a final one: its figures say so.
+  const escrowEstimate = !!calc.settledFig && calc.settledFig.estimated !== false;
+
   // Stable context value — memoized by values that actually change.
   const ctx = useMemo(() => ({
     T, ACCENT, HEAD_BG, HEAD_BORDER, BODY_BORDER,
-    fmt2, Inp, sectionLocks, toggleLock,
-  }), [T, ACCENT, HEAD_BG, HEAD_BORDER, BODY_BORDER, fmt2, Inp, sectionLocks]);
+    fmt2, Inp, sectionLocks, toggleLock, escrowEstimate,
+  }), [T, ACCENT, HEAD_BG, HEAD_BORDER, BODY_BORDER, fmt2, Inp, sectionLocks, escrowEstimate]);
 
   // Figures taken off a final settlement statement stand in for our own math and
   // are read only; null while there is none, or the scenario has moved off it.

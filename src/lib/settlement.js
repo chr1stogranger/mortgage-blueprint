@@ -79,25 +79,25 @@ const LENDER_SEC = /loan|lender|origination/;
 const TITLE_SEC = /title|escrow|settlement/;
 const GOV_SEC = /government|recording|transfer|taxes and/;
 // Third-party services a lender orders: section B when they have no row of their own.
-const THIRD_PARTY = /apprais|credit|flood|tax service|mers|registration|inspect|verif|condo|hoa|survey|pest|certif/;
+const THIRD_PARTY = /apprais|valuation|collateral|desk(top)? (review|analysis)|\b(avm|bpo|cda|1004d|voe|voi|ives|4506(-?[ct])?)\b|broker price opinion|property value|credit|flood|tax (related )?(service|monitor|status|transcript)|transcript|mers|registration|inspect|verif|condo|hoa|survey|pest|certif|fraud|undisclosed debt|debt monitor/;
 
 // "3.000 Months at $90.00 per Month", "4 mo @ $120/mo": money held for the
 // impound account, wherever escrow prints it.
 const PER_MONTH = /(months?|\bmos?\b\.?|mo\(s\))\s*(at|@)|(\/|\bper )\s*mo/;
 const HOME_INS = /(homeowner|hazard|fire|flood|earthquake|wind|property).*(insurance|premium)|insurance premium/;
 const PROP_TAX = /\btax(es)?\b/;
-const NOT_PROP_TAX = /service|transfer|documentary|certificate|research|search|report|disclos/;
+const NOT_PROP_TAX = /service|monitor|status|transcript|transfer|documentary|certif|research|search|report|disclos/;
 
 const ALIASES = [
   [/origination|broker fee|broker compensation|loan originator/, "originatorComp"],
-  [/underwrit/, "underwritingFee"],
+  [/(?<!collateral )underwrit/, "underwritingFee"],
   [/process/, "processingFee"],
   [/admin/, "adminFee"],
   [/apprais/, "appraisalFee", (d) => !/re-?inspect|1004d|final inspect|review|desk|rush|second/.test(d)],
   [/credit report/, "creditReportFee"],
   [/flood/, "floodCertFee"],
   [/\bmers\b|electronic registration/, "mersFee"],
-  [/tax service/, "taxServiceFee"],
+  [/tax (related )?(service|monitor|status)/, "taxServiceFee"],
   [/wire/, "lenderWireFee", (d, s) => LENDER_SEC.test(s)],
   [/endorse/, null],
   [/owner'?s?\b.*(policy|title)|eagle/, "ownersTitleIns"],
@@ -113,12 +113,74 @@ const ALIASES = [
 
 const LABELS = Object.fromEntries(FEE_META.map((m) => [m.key, m.label]));
 
-/** The name to show for a line: as printed, less the ALTA "Title - " prefix and any payee. */
+// "$210.00", "1,300", "90.00", "20K": money. Never a form number ("ALTA 9.10-06").
+const MONEY = /\$\s*\d|(^|[\s(])\d{1,3}(,\d{3})+(?![\d-])|(^|[\s(])\d+\.\d{2}(?![\d-])|\b\d+k\b/i;
+const NAME_MAX = 60;
+
+/** Parentheses that hold an amount go (the row has its own), and so does one that was never closed. */
+function withoutAmountNotes(s) {
+  let t = s.replace(/\s*\(([^()]*)\)/g, (all, inner) => (MONEY.test(inner) ? "" : all));
+  for (let open = 0, i = t.length - 1; i >= 0; i -= 1) {
+    if (t[i] === ")") open += 1;
+    else if (t[i] === "(" && open) open -= 1;
+    else if (t[i] === "(") t = t.slice(0, i);
+  }
+  return t;
+}
+/** At most 60 characters, cut between words, never ending on a bracket or a dash. */
+function fitName(s) {
+  let t = s.trim();
+  if (t.length > NAME_MAX) t = t.slice(0, NAME_MAX + 1).replace(/\s+\S*$/, "").slice(0, NAME_MAX);
+  return withoutAmountNotes(t).replace(/[\s([{,;:@/–-]+$/, "").trim();
+}
+
+/** The name to show for a line: as printed, less the ALTA "Title - " prefix, any payee and any amount in brackets. */
 export function cleanLabel(desc) {
-  return String(desc || "").replace(/\s+/g, " ").trim()
+  return fitName(withoutAmountNotes(String(desc || "").replace(/\s+/g, " ").trim())
     .replace(/^title\s*[-–:]\s*/i, "")
-    .replace(/\s+to\s+[A-Z0-9].*$/, "")
-    .slice(0, 60).trim();
+    // "to Credco" is a payee; "to 01/01/27" and "from Seller to Buyer for ..." are the name.
+    .replace(/\s+to\s+(?!\d{1,2}\/\d|(?:the )?(?:[Bb]uyer|[Ss]eller|[Bb]orrower)s? for\b)[A-Z0-9].*$/, ""));
+}
+
+const DAY = "(\\d{1,2})\\/(\\d{1,2})(?:\\/\\d{2,4})?";
+const DAYS = new RegExp(`(?:\\bfrom\\s+)?${DAY}\\s*(?:to|through|thru|[-–])\\s*${DAY}`, "i");
+const PLAIN_WORDS = /^(taxes|tax|prorations?|dues|assessments?|adjustments?|credits?)$/i;
+
+/**
+ * The short name of a line under Prorations: what it is and the days it covers,
+ * "County taxes 11/24 to 1/1". The amount it was worked out from never shows.
+ */
+export function prorationLabel(desc) {
+  const full = String(desc || "").replace(/\s+/g, " ").trim();
+  const m = DAYS.exec(full);
+  const span = m ? `${Number(m[1])}/${Number(m[2])} to ${Number(m[3])}/${Number(m[4])}` : "";
+  const bare = withoutAmountNotes(full).replace(DAYS, " ")
+    .replace(/,?\s*\b\d+ days?\b/gi, " ")
+    .replace(/(?:\bmonthly\s+)?(?:@|\bat\b)?\s*\$\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:\/|\bper\b)\s*[a-z]+)?(?:\s+for\b)?/gi, " ")
+    .replace(/@\s*\d[\d,]*(?:\.\d+)?(?:\s*\/\s*[a-z]+)?/gi, " ")
+    .replace(/\/\s*(?:credit|debit|charge)\s+(?:to\s+)?(?:the\s+)?(?:seller|buyer|borrower)\b.*$/i, "")
+    .replace(/,(?!\d{3})/g, " ").replace(/\s+/g, " ").trim();
+  const shout = bare === bare.toUpperCase();
+  const name = cleanLabel(bare).split(" ").map((w, i) => {
+    if (i > 0 && PLAIN_WORDS.test(w)) return w.toLowerCase();
+    return shout && w.length > 3 ? w[0] + w.slice(1).toLowerCase() : w;
+  }).join(" ").replace(/\s+(?:at|from|for|per|thru|through|to|monthly)$/i, "") || "Proration";
+  return `${name.slice(0, NAME_MAX - span.length - 1).trim()} ${span}`.trim();
+}
+
+/** What a proration line is: "tax", "hoa" or "other". Only a tax one is called a tax. */
+export function prorationKind(line) {
+  const d = String(line?.description || line?.label || "").toLowerCase();
+  if (/\bhoa\b|association|\bdues\b/.test(d)) return "hoa";
+  return /\btax(es)?\b/.test(d) ? "tax" : "other";
+}
+/** How the review describes the row a proration makes. */
+export function prorationText(line) {
+  const back = line.credit > line.debit;
+  const kind = prorationKind(line);
+  if (kind === "tax") return back ? "A credit row: the seller's share of the tax, back to the buyer" : "A new row: the buyer's share of the tax, owed to the seller";
+  if (kind === "hoa") return back ? "A credit row: the seller's share of the HOA dues" : "A new row: the buyer's share of the HOA dues";
+  return back ? "A credit row: an adjustment back to the buyer" : "A new row: an adjustment charged to the buyer";
 }
 
 const customSection = (d, s, isRefi) => {
@@ -210,7 +272,10 @@ export function statementFromReading(reading, address = "", { isRefi = false } =
       };
     })
     .filter((l) => l.description && (l.debit || l.credit))
-    .map(({ moved, ...l }, i) => ({ id: `l${i}`, ...l, ...(moved ? { moved } : {}), label: cleanLabel(l.description), ...classifyLine(l, { isRefi }) }));
+    .map(({ moved, ...l }, i) => {
+      const is = classifyLine(l, { isRefi });
+      return { id: `l${i}`, ...l, ...(moved ? { moved } : {}), label: is.role === "proration" ? prorationLabel(l.description) : cleanLabel(l.description), ...is };
+    });
   if (!lines.some((l) => l.role === "fee" || l.role === "points")) return { reason: "unclear" };
 
   const debit = sum(lines, (l) => l.debit);
@@ -297,8 +362,13 @@ export function isLenderLine(line, pick = {}) {
  * (plan.settled). Left off, that is a FINAL settlement statement only; true
  * takes an estimate's too. It needs a whole statement (canLock): a purchase's
  * price or a refinance's new loan, never a bare fee sheet.
+ *
+ * `monthly`: { ins, tax } true or false, take the statement's monthly insurance
+ * or tax for the payment. Left off, yes on a final statement in use, no on an
+ * estimate. `monthlyNow` is what the scenario has; a figure already the same is
+ * not offered.
  */
-export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lender, lock, loanType } = {}) {
+export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lender, lock, loanType, monthly = {}, monthlyNow = {} } = {}) {
   const type = isRefi ? "refi" : "purchase";
   const meta = feeMetaFor(type);
   const fees = {};
@@ -354,7 +424,7 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
     // it (Chris 2026-12-22). Never left as a figure the Blueprint works out.
     if (l.role === "proration") {
       const net = cents(l.credit - l.debit);
-      const label = (String(l.description || l.label || "").replace(/\s+/g, " ").split(/,|@/)[0].trim() || "Tax proration").slice(0, 60);
+      const label = prorationLabel(l.description || l.label);
       if (net > 0) custom.push({ section: "CR", label, amount: net, proration: true });
       else if (net < 0) custom.push({ section: own, label, amount: -net, proration: true });
       return;
@@ -383,11 +453,78 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
   const feeTotal = cents(Object.values(fees).reduce((t, v) => t + v, 0) + custom.reduce((t, f) => t + (f.section === "CR" || f.proration ? 0 : f.amount), 0) + (points?.amt || 0) + (hoaTransferFee || 0));
   const plan = { type, fees, labels, custom, hidden, points, credits, hoaTransferFee, info, feeTotal, keepLender, hasLender, canLock: !!canLock, lock: !!locked };
   plan.settled = locked ? settledFrom(statement, plan, { isRefi, picks, loanType, financesFee }) : null;
+  const stated = statedMonthly(statement);
+  plan.monthly = ["ins", "tax"].filter((k) => stated[k] !== null && !(typeof monthlyNow[k] === "number" && cents(monthlyNow[k]) === stated[k]))
+    .map((k) => ({ key: k, amount: stated[k], use: typeof monthly[k] === "boolean" ? monthly[k] : locked && isFinal(statement) }));
   return plan;
 }
 
 /** Only a statement that calls itself Final is used without being asked. */
 export const isFinal = (s) => s?.kind === "settlement_statement" && s.estimated === false;
+
+// ── The monthly insurance and tax ───────────────────────────────────────────
+// The impound lines say what the servicer collects each month ("3 mo @
+// $210.00/mo"). The payment has to read the same after a final statement.
+
+const MONTHS = /(\d+(?:\.\d+)?)\s*(?:months?\b|mos?\b|mo\(s\))/i;
+const RATE = /\$?\s*(\d[\d,]*(?:\.\d+)?)\s*(?:\/|\bper\b)\s*mo/i;
+const AT_RATE = /(?:@|\bat\b)\s*\$\s*(\d[\d,]*(?:\.\d+)?)(?!\s*(?:\/|\bper\b)\s*(?:day|semi|year|yr|annum))/i;
+
+/** One impound line's monthly amount, or null unless it is printed (and agrees) or divides to the cent. */
+export function monthlyOf(line) {
+  const total = Math.round((line.debit - line.credit) * 100);
+  if (!(total > 0)) return null;
+  const d = String(line.description || "");
+  const n = Number(MONTHS.exec(d)?.[1]) || 0;
+  const printed = (RATE.exec(d) || (n ? AT_RATE.exec(d) : null))?.[1];
+  if (printed) {
+    const each = Math.round(Number(printed.replace(/,/g, "")) * 100);
+    if (!(each > 0)) return null;
+    return (n ? Math.round(each * n) === total : total % each === 0) ? each / 100 : null;
+  }
+  return Number.isInteger(n) && n > 0 && total % n === 0 ? total / n / 100 : null;
+}
+
+/** { ins, tax } a month off the impound lines. One line that does not say leaves that figure null: never a guess. */
+export function statedMonthly(statement) {
+  const lines = (statement?.lines || []).filter((l) => l.role === "impound" && !/aggregate/i.test(l.description));
+  const isMi = (d) => /mortgage insurance|\bmip\b|\bpmi\b/i.test(d);
+  const add = (of) => {
+    const each = lines.filter((l) => of(l.description.toLowerCase())).map(monthlyOf);
+    return each.length && !each.includes(null) ? cents(each.reduce((t, v) => t + v, 0)) : null;
+  };
+  return {
+    ins: add((d) => !isMi(d) && /insurance|hazard/.test(d)),
+    tax: add((d) => PROP_TAX.test(d) && !NOT_PROP_TAX.test(d)),
+  };
+}
+
+/**
+ * The scenario fields behind the plan's ticked monthly figures. Insurance is
+ * kept by the year. A refinance keeps its tax bill by the year; a purchase
+ * works its tax out as a rate on the price plus the fixed assessments, so the
+ * assessments stay and the rate is set to come to the statement's figure.
+ */
+export function monthlyFields(plan, current = {}, { exemption = 0, price } = {}) {
+  const out = {};
+  const refi = plan.type === "refi";
+  (plan.monthly || []).filter((m) => m.use).forEach(({ key, amount }) => {
+    const year = cents(amount * 12);
+    if (key === "ins") Object.assign(out, { annualIns: year, annualInsAuto: false }, refi ? { refiAnnualIns: year } : {});
+    else if (refi) Object.assign(out, { refiAnnualTax: year, refiTaxAssessedMode: false });
+    else {
+      const taxable = Math.max(0, (price ?? plan.settled?.price ?? (Number(current.salesPrice) || 0)) - exemption);
+      if (!taxable) return;
+      const had = Number(current.fixedAssessments) || 0;
+      const fixed = had < year ? had : 0;
+      const exact = ((year - fixed) / taxable) * 100;
+      // As few decimals as come to the statement's figure, to the cent.
+      const pct = [4, 5, 6, 7, 8].map((n) => Number(exact.toFixed(n))).find((r) => cents((taxable * r / 100 + fixed) / 12) === amount) ?? exact;
+      Object.assign(out, { taxBaseRateOverride: pct, taxRateLocked: false, fixedAssessments: fixed, fixedAssessmentsAuto: false });
+    }
+  });
+  return out;
+}
 
 // ── The statement's own figures (`settled`) ─────────────────────────────────
 
@@ -592,6 +729,7 @@ export const PATCH_KEYS = [
   ...FEE_KEYS.filter((k) => k !== "discountAmt"), "discountAmt", "discountPts", "originatorPct", "appraisalPaid",
   "customFees", "hiddenFees", "feeLabels", "feesFrom", "hoaTransferFee", ...CREDIT_KEYS, "sellerCreditPct",
   "salesPrice", "downPct", "loanLock", "closingYear", "closingMonth", "closingDay", "refiNewLoanAmtOverride", "rateCustom", "settled",
+  "annualIns", "annualInsAuto", "taxBaseRateOverride", "taxRateLocked", "fixedAssessments", "fixedAssessmentsAuto", "refiAnnualIns", "refiAnnualTax", "refiTaxAssessedMode",
 ];
 
 /**
@@ -599,9 +737,10 @@ export const PATCH_KEYS = [
  * custom credit rows are kept, its custom fee rows are replaced. When the
  * statement's own figures are used (plan.settled) it is the whole column, so a
  * credit it does not show comes off too, and the price, loan and closing date
- * become the statement's.
+ * become the statement's. `exemption` is the homeowner's exemption the tax is
+ * worked out after.
  */
-export function planPatch(plan, statement, current = {}, { now = new Date(), idBase = Date.now() } = {}) {
+export function planPatch(plan, statement, current = {}, { now = new Date(), idBase = Date.now(), exemption = 0 } = {}) {
   const out = {};
   const keep = !!plan.keepLender;
   const list = (v) => (Array.isArray(v) ? v : []);
@@ -619,7 +758,7 @@ export function planPatch(plan, statement, current = {}, { now = new Date(), idB
   // A kept lender row the statement names again is replaced, not doubled.
   const again = (f) => plan.custom.some((n) => n.section === f.section && sameName(n.label, f.label));
   // An earlier read's proration credit gives way to this statement's.
-  const oldProration = (f) => plan.custom.some((n) => n.proration) && /proration/i.test(f.label || "");
+  const oldProration = (f) => plan.custom.some((n) => n.proration) && /proration|\d+\/\d+(\/\d+)? to \d+\/\d+|^(county|city|property) tax/i.test(f.label || "");
   const keptRows = list(current.customFees).filter((f) => (f?.section === "CR" && !plan.settled && !again(f) && !oldProration(f)) || (keep && lenderRow(f) && !again(f)));
   out.customFees = [...plan.custom.map((f, i) => ({ id: idBase + i, section: f.section, label: f.label, amount: f.amount })), ...keptRows];
   out.hiddenFees = keep ? [...plan.hidden, ...list(current.hiddenFees).filter((k) => isLenderKey(k) && plan.fees[k] === undefined)] : plan.hidden;
@@ -636,6 +775,7 @@ export function planPatch(plan, statement, current = {}, { now = new Date(), idB
     // The closed loan's rate stops following the market.
     Object.assign(out, settledTerms(plan.settled), { rateCustom: true });
   }
+  Object.assign(out, monthlyFields(plan, current, { exemption }));
   // Reading another statement always replaces the last one's figures.
   out.settled = plan.settled || null;
   out.feesFrom = {
@@ -668,7 +808,7 @@ export function normalizeFeesFrom(raw) {
   };
 }
 
-const usd = (v) => `$${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const usd = (v) => `$${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const usd0 = (v) => `$${Math.round(Number(v || 0)).toLocaleString("en-US")}`;
 const mdy = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); return m ? `${Number(m[2])}/${Number(m[3])}/${m[1]}` : ""; };
 
@@ -679,17 +819,23 @@ export function statementName(s) {
   return `${s.estimated === true ? "Estimated" : s.estimated === false ? "Final" : ""} settlement statement`.trim().replace(/^s/, "S");
 }
 
+/** "settled 11/24/2026" on a final statement only; anything else has not closed yet. */
+export function statementDate(s) {
+  if (!s?.date) return "";
+  return `${s.estimated === true ? "estimated closing" : s.estimated === false && s.kind !== "closing_disclosure" ? "settled" : "closing"} ${mdy(s.date)}`;
+}
+
 /** The block kept on the Notes page: figures only, never a name. */
 export function statementNoteText(statement, plan, now = new Date()) {
   const street = String(statement.address || "").split(",")[0].trim();
   return [
     `${statementName(statement)}${street ? `: ${street}` : ""}`,
-    [statement.date && `Settlement date ${mdy(statement.date)}`, `read ${now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`].filter(Boolean).join(" · "),
+    [statement.date && `${statement.estimated === true ? "Estimated closing date" : "Settlement date"} ${mdy(statement.date)}`, `read ${now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`].filter(Boolean).join(" · "),
     [statement.loan && `Loan ${usd0(statement.loan)}`, statement.price && `Price ${usd0(statement.price)}`].filter(Boolean).join(" · "),
     plan.keepLender && !plan.hasLender ? `Fees on the statement ${usd(plan.feeTotal)} (the lender's fees were left as they were)` : `Fees and points ${usd(plan.feeTotal)}`,
     statement.funds > 0 ? `Funds from the buyer, deposits included ${usd(statement.funds)}` : "",
     statement.balance ? `Balance due ${statement.balance > 0 ? "from" : "to"} the borrower ${usd(Math.abs(statement.balance))}` : "",
-    plan.settled ? "The Blueprint uses this statement's own figures" : "",
+    plan.settled ? (plan.settled.estimated === false ? "The Blueprint uses this statement's own figures" : "The Blueprint uses this estimate's figures: escrow's final ones can still change") : "",
   ].filter(Boolean).join("\n");
 }
 

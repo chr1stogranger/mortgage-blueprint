@@ -132,7 +132,7 @@ describe("through the app's own math", () => {
     const before = e.read();
     const saved = e.save();
     const plan = buildPlan(statement, { isRefi, hoa: before.state.hoa, loanType: before.state.loanType, lock });
-    const patch = planPatch(plan, statement, Object.fromEntries(PATCH_KEYS.map((k) => [k, before.state[k]])));
+    const patch = planPatch(plan, statement, Object.fromEntries(PATCH_KEYS.map((k) => [k, before.state[k]])), { exemption: before.calc.exemption || 0 });
     e.patch(patch);
     const look = () => {
       const { calc, state } = e.read();
@@ -302,6 +302,20 @@ describe("through the app's own math", () => {
     expect(r.closingDay === 3 && r.closingMonth === 2).toBe(false);
     e.pickType(false);
     expect(e.read().state.courierFee).toBe(150);
+  });
+  it("the payment takes the statement's monthly insurance and tax, the match does not move, and Undo puts them back", () => {
+    const own = { annualIns: 2196, annualInsAuto: false, fixedAssessments: 1500, fixedAssessmentsAuto: false, taxRateLocked: false, taxBaseRateOverride: 1.2 };
+    const truth = { ...TRUTH, lines: [...TRUTH.lines, L("Loan Charges", "County Property Taxes 4 mo @$456.78/mo", 1827.12)] };
+    const r = run(truth, own); matches(r);
+    expect([cents(r.calc.ins), cents(r.calc.monthlyTax)]).toEqual([100, 456.78]);
+    expect(r.state.fixedAssessments).toBe(1500);
+    r.e.reopen(); matches(r.look());
+    expect(cents(r.look().calc.monthlyTax)).toBe(456.78);
+    r.e.patch(Object.fromEntries(Object.keys(r.patch).map((k) => [k, r.saved[k] ?? null])));
+    expect(r.e.read().state).toMatchObject(own);
+    // An estimate leaves the payment alone, used or not.
+    const est = run(truth, own, { estimated: true, lock: true }); matches(est);
+    expect(est.state).toMatchObject(own);
   });
   it("two errors that cancel are not a match", () => {
     const by = { fees: 100, credits: -100 };

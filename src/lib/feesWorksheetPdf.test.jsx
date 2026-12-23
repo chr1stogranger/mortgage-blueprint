@@ -4,7 +4,7 @@
 import { describe, it, expect } from "vitest";
 import React from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { FeesWorksheetDoc } from "./FeesWorksheetPdf.jsx";
+import { FeesWorksheetDoc, FeesWorksheetPage, ESTIMATE_LINE } from "./FeesWorksheetPdf.jsx";
 
 const baseCalc = {
   dp: 246000, loan: 984000, pi: 6221, monthlyTax: 1281, ins: 125, monthlyMI: 0,
@@ -47,6 +47,26 @@ describe("FeesWorksheetDoc", () => {
     const calc = { ...baseCalc, settledFig: { interest: 512.4, impounds: 1800.25, taxInstallment: 4000, funds: 285500 }, balanceDue: -117.05, prepaidInt: 512.4 };
     const buf = await renderToBuffer(React.createElement(FeesWorksheetDoc, { ...baseProps, calc }));
     expect(buf.subarray(0, 5).toString()).toBe("%PDF-");
+  });
+
+  it("marks an estimated statement's figures, and only those", () => {
+    const words = (estimated) => {
+      const out = [];
+      const walk = (n) => {
+        if (n == null || typeof n === "boolean") return;
+        if (Array.isArray(n)) return n.forEach(walk);
+        if (typeof n !== "object") return out.push(String(n));
+        if (typeof n.type === "function") return walk(n.type(n.props));
+        walk(n.props?.children);
+      };
+      const calc = { ...baseCalc, settledFig: { estimated, interest: 512.4, impounds: 1800.25, taxInstallment: 0, funds: 1000 }, balanceDue: 500, prepaidInt: 512.4 };
+      walk(FeesWorksheetPage({ ...baseProps, calc }));
+      return out.join("|");
+    };
+    expect(words(true)).toContain(ESTIMATE_LINE);
+    expect(words(true)).toContain("Due From Borrower, Estimated");
+    expect(words(false)).not.toContain(ESTIMATE_LINE);
+    expect(words(false)).not.toContain("Borrower, Estimated");
   });
 
   it("renders a refinance worksheet PDF", async () => {

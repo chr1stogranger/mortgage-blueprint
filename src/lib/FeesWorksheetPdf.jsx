@@ -141,6 +141,8 @@ const Cell = ({ label, value }) => (
 // Drop zero-value rows: a fee worksheet only shows fees that exist.
 const rows = (list) => list.filter((r) => r && (typeof r.value !== "number" || Math.abs(r.value) >= 0.5));
 
+export const ESTIMATE_LINE = "Prepaids, escrow and the balance due are from escrow's estimated settlement statement. The final figures can still change.";
+
 // The worksheet PAGE, extracted so other documents can append it — the Refi
 // Savings Summary PDF optionally carries it as page 2 (Christo 2026-07-22).
 export function FeesWorksheetPage(p) {
@@ -199,12 +201,14 @@ export function FeesWorksheetPage(p) {
   ]);
   // A final settlement statement's own figures (lib/settlement.js), to the cent.
   const stl = c.settledFig || null;
+  // An estimate's figures say so wherever they print.
+  const est = !!stl && stl.estimated !== false;
   const due = c.balanceDue || 0;
   const received = stl ? (
     <>
       {stl.funds >= 0.01 && <Row label="Funds Received by Escrow" value={-stl.funds} color={GREEN} cents />}
       <Spacer />
-      <TotalBar label={due < 0 ? "Due To Borrower" : "Due From Borrower"} value={Math.abs(due)} cents />
+      <TotalBar label={`${due < 0 ? "Due To Borrower" : "Due From Borrower"}${est ? ", Estimated" : ""}`} value={Math.abs(due)} cents />
     </>
   ) : null;
   const prepaidRows = rows([
@@ -239,6 +243,7 @@ export function FeesWorksheetPage(p) {
         <Text style={s.advisory}>
           Your actual rate, payment and costs could be higher. Get an official Loan Estimate before choosing a loan.
         </Text>
+        {est && <Text style={s.advisory}>{ESTIMATE_LINE}</Text>}
         <View style={s.metaRow}>
           <Text>Scenario: {p.scenarioName || "—"}</Text>
           <Text>Preparation Date: {dateStr} {timeStr}</Text>
@@ -292,7 +297,7 @@ export function FeesWorksheetPage(p) {
             <Box title="Taxes & Government Fees" total={c.govCharges}>
               {govRows.map((r, i) => <Row key={i} {...r} />)}
             </Box>
-            <Box title="Prepaids & Initial Escrow" total={c.totalPrepaidExp}>
+            <Box title={est ? "Prepaids & Initial Escrow (Escrow's Estimate)" : "Prepaids & Initial Escrow"} total={c.totalPrepaidExp}>
               {prepaidRows.map((r, i) => <Row key={i} {...r} />)}
             </Box>
             {otherRows.length > 0 && (

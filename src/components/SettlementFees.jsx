@@ -6,7 +6,7 @@ import { apiUrl } from "../apiBase";
 import { useWidth } from "../lib/useWidth.js";
 import { toBase64, shrinkPhoto } from "../lib/useTaxBill.js";
 import { FEE_SECTIONS, feeMetaFor, feeSectionsFor } from "../lib/feeDefaults.js";
-import { buildPlan, planPatch, statementName, feeLabel, statementFromReading, sectionOfKey, partName } from "../lib/settlement.js";
+import { buildPlan, planPatch, monthlyFields, statementName, statementDate, prorationText, feeLabel, statementFromReading, sectionOfKey, partName } from "../lib/settlement.js";
 
 /**
  * SettlementFees: the strip at the top of Costs for a file in contract (Chris
@@ -51,18 +51,24 @@ const OFF_WHY = {
 };
 const balanceText = (fmt2, due) => (due === 0 ? "nothing due either way" : `${fmt2(Math.abs(due))} due ${due > 0 ? "from" : "to"} the borrower`);
 
+/** A quiet text link beside a mouse, a pill a thumb can hit on a phone. */
+const actionStyle = (T, narrow, color) => ({
+  cursor: "pointer", fontSize: narrow ? 13 : 12.5, fontWeight: 600, fontFamily: FONT, color,
+  ...(narrow ? { minHeight: 40, padding: "0 16px", borderRadius: 9999, border: `1px solid ${T.inputBorder}`, background: T.inputBg } : { background: "none", border: "none", padding: "4px 0" }),
+});
+
 /** Does the Blueprint come to escrow's balance? The one line that matters after Apply. */
-function MatchLine({ T, fmt2, settled, onRestore, onRelease }) {
-  const link = { background: "none", border: "none", padding: "4px 0", cursor: "pointer", fontSize: 12.5, fontWeight: 600, fontFamily: FONT, color: T.blue };
-  const { why, check, estimated, terms } = settled;
+function MatchLine({ T, fmt2, settled, narrow, onRestore, onRelease }) {
+  const est = settled.estimated !== false;
+  const { why, check, terms } = settled;
   const silent = terms.interest === null || terms.impounds === null || terms.premium === null;
-  const release = <button type="button" onClick={onRelease} style={{ ...link, color: T.textSecondary }}>Use my own figures</button>;
+  const release = <button type="button" onClick={onRelease} style={actionStyle(T, narrow, T.textSecondary)}>Use my own figures</button>;
   if (why) {
     return (
       <div style={{ fontSize: 12.5, color: T.textSecondary, lineHeight: 1.5, marginTop: 6 }}>
         <span style={{ color: T.orange, fontWeight: 600 }}>{OFF_WHY[why]}, so the statement's prepaids, impounds, taxes and money received are not in use.</span>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0 14px" }}>
-          {why !== "type" && <button type="button" onClick={onRestore} style={link}>Put the statement's back</button>}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: narrow ? 8 : "0 14px", marginTop: narrow ? 8 : 0 }}>
+          {why !== "type" && <button type="button" onClick={onRestore} style={actionStyle(T, narrow, T.blue)}>Put the statement's back</button>}
           {release}
         </div>
       </div>
@@ -71,16 +77,16 @@ function MatchLine({ T, fmt2, settled, onRestore, onRelease }) {
   return (
     <div style={{ fontSize: 12.5, color: T.textSecondary, lineHeight: 1.5, marginTop: 6 }}>
       {check.match ? (
-        <span style={{ color: T.green, fontWeight: 700, display: "inline-block" }}><span style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 6 }}><Icon name="check" size={13} /></span>Matches escrow to the cent</span>
+        <span style={{ color: T.green, fontWeight: 700, display: "inline-block" }}><span style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 6 }}><Icon name="check" size={13} /></span>{est ? "Matches escrow's estimate to the cent" : "Matches escrow to the cent"}</span>
       ) : (
-        <span style={{ color: T.orange, fontWeight: 700 }}>{check.diff === 0 ? "Same balance as escrow, but not line for line" : `${fmt2(Math.abs(check.diff))} ${check.diff > 0 ? "more" : "less"} than escrow's balance`}</span>
+        <span style={{ color: T.orange, fontWeight: 700 }}>{check.diff === 0 ? `Same balance as escrow${est ? "'s estimate" : ""}, but not line for line` : `${fmt2(Math.abs(check.diff))} ${check.diff > 0 ? "more" : "less"} than escrow's ${est ? "estimated " : ""}balance`}</span>
       )}
-      <span>{" · "}{balanceText(fmt2, check.due)}{estimated !== false ? " on this estimate" : ""}</span>
+      <span>{" · "}{balanceText(fmt2, check.due)}{est ? ". Not final: escrow's figures can still change" : ""}</span>
       {check.off.map((p) => (
         <div key={p.key}>{p.name}: {signed(fmt2, p.blueprint)} here, {signed(fmt2, p.statement)} on the statement ({p.diff > 0 ? "+" : "−"}{fmt2(Math.abs(p.diff))})</div>
       ))}
       {!check.match && silent && <div>The statement lists no lender charges, so those are the Blueprint's own.</div>}
-      <div>{release}</div>
+      <div style={{ marginTop: narrow ? 8 : 0 }}>{release}</div>
     </div>
   );
 }
@@ -101,7 +107,8 @@ export default function SettlementFees({
   state: st = { status: "idle" }, setState: setSt = () => {},
 }) {
   const [ref, w] = useWidth();
-  const narrow = w > 0 && w < 620;
+  // Not measured yet: go by the window, so a phone never starts side by side.
+  const narrow = w > 0 ? w < 620 : typeof window === "undefined" || window.innerWidth < 720;
   const [on, setOn] = useState(false);
   const [over, setOver] = useState(false);
   const fileRef = useRef(null);
@@ -111,9 +118,9 @@ export default function SettlementFees({
   const read = async (file) => {
     if (!file) return;
     const mine = ++seq.current;
-    if (demo) { // dev server: /?settle=1 reads the test fixture, whatever the file
+    if (demo) { // dev server: /?settle=1 reads the test fixture, whatever the file (as an estimate when its name says so)
       const { BUYER_SAMPLE } = await import("../lib/settlement.sample.js");
-      return setSt({ status: "review", statement: statementFromReading(BUYER_SAMPLE, address, { isRefi }).statement });
+      return setSt({ status: "review", statement: statementFromReading({ ...BUYER_SAMPLE, estimated: /estimat/i.test(file.name) }, address, { isRefi }).statement });
     }
     if (!FILE_TYPES.includes(file.type)) return setSt({ status: "unread", why: "type" });
     setSt({ status: "reading" });
@@ -138,14 +145,15 @@ export default function SettlementFees({
   const pick = () => fileRef.current?.click();
   const drop = (e) => { e.preventDefault(); setOver(false); if (on) read(e.dataTransfer?.files?.[0]); };
 
-  const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 12.5, fontWeight: 600, fontFamily: FONT, color: T.blue };
-  const from = feesFrom ? `${statementName(feesFrom)}${feesFrom.date ? ` · settled ${mdy(feesFrom.date)}` : ""}` : "";
+  const link = { ...actionStyle(T, narrow, T.blue), ...(narrow ? {} : { padding: 0 }) };
+  const from = feesFrom ? [statementName(feesFrom), statementDate(feesFrom)].filter(Boolean).join(" · ") : "";
+  const estimate = feesFrom?.estimated === true || (!!settled && settled.estimated !== false);
   const otherLoan = !!feesFrom && feesFrom.loan > 0 && loan > 0 && Math.abs(feesFrom.loan - loan) >= 1;
   if (!on && !feesFrom && !shared) return null;
 
   const seg = (active, label, title, onClick) => (
     <button type="button" role="radio" aria-checked={active} title={title} disabled={shared?.busy} onClick={active ? undefined : onClick}
-      style={{ border: "none", borderRadius: 9999, padding: "6px 13px", minHeight: 32, fontSize: 12.5, fontWeight: 700, fontFamily: FONT, cursor: active ? "default" : "pointer", whiteSpace: "nowrap", background: active ? T.blue : "transparent", color: active ? "#fff" : T.textSecondary }}>{label}</button>
+      style={{ border: "none", borderRadius: 9999, padding: "6px 13px", minHeight: narrow ? 40 : 32, fontSize: 12.5, fontWeight: 700, fontFamily: FONT, cursor: active ? "default" : "pointer", whiteSpace: "nowrap", background: active ? T.blue : "transparent", color: active ? "#fff" : T.textSecondary }}>{label}</button>
   );
 
   return (
@@ -153,13 +161,13 @@ export default function SettlementFees({
       <div onDragOver={on ? (e) => { e.preventDefault(); setOver(true); } : undefined} onDragLeave={() => setOver(false)} onDrop={drop}
         style={{ background: T.card, border: `1px ${over ? "dashed" : "solid"} ${over ? T.blue : T.cardBorder}`, borderRadius: 14, padding: narrow ? "12px 14px" : "10px 16px", display: "flex", flexDirection: narrow ? "column" : "row", alignItems: narrow ? "stretch" : "center", gap: narrow ? 10 : 14, fontFamily: FONT }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.12em", textTransform: "uppercase", color: feesFrom ? T.green : T.textTertiary, marginBottom: 3 }}>
-            {feesFrom ? "Fees · from escrow" : "Fees · in contract"}
+          <div style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.12em", textTransform: "uppercase", color: estimate ? T.orange : feesFrom ? T.green : T.textTertiary, marginBottom: 3 }}>
+            {estimate ? "Fees · escrow's estimate" : feesFrom ? "Fees · from escrow" : "Fees · in contract"}
           </div>
           <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text, lineHeight: 1.4 }}>
             {st.status === "reading" ? "Reading the statement…" : feesFrom ? from : "Have the settlement statement?"}
           </div>
-          <div style={{ fontSize: 12.5, color: T.textSecondary, marginTop: 3, lineHeight: 1.5, display: "flex", flexWrap: "wrap", gap: "2px 12px", alignItems: "baseline" }}>
+          <div style={{ fontSize: 12.5, color: T.textSecondary, marginTop: narrow ? 6 : 3, lineHeight: 1.5, display: "flex", flexWrap: "wrap", gap: narrow ? 8 : "2px 12px", alignItems: narrow ? "center" : "baseline" }}>
             {st.status === "reading" ? <span>About ten seconds. Nothing changes until you review it.</span> : (
               <>
                 {!feesFrom && on && <span>Drop it here and the fees below take escrow's names and amounts.</span>}
@@ -168,7 +176,7 @@ export default function SettlementFees({
               </>
             )}
           </div>
-          {settled && st.status !== "reading" && <MatchLine T={T} fmt2={fmt2} settled={settled} onRestore={onRestore} onRelease={onRelease} />}
+          {settled && st.status !== "reading" && <MatchLine T={T} fmt2={fmt2} settled={settled} narrow={narrow} onRestore={onRestore} onRelease={onRelease} />}
           {(st.status === "unread" || st.status === "error") && (
             <div role="alert" style={{ fontSize: 12.5, color: T.orange, marginTop: 5, lineHeight: 1.45 }}>
               {st.status === "error" ? "The statement could not be read just now. Nothing was changed. Try again." : (WHY[st.why] || WHY.unclear)}
@@ -201,7 +209,7 @@ export default function SettlementFees({
         <Review T={T} Note={Note} fmt={fmt} fmt2={fmt2} isRefi={isRefi} hoa={hoa} loan={loan} terms={terms} loanType={loanType} statement={st.statement}
           feeLabels={feeLabels} current={current} blueprint={blueprint}
           onClose={() => setSt({ status: "idle" })}
-          onApply={(plan) => { onApply?.(planPatch(plan, st.statement, current), st.statement, plan); setSt({ status: "idle" }); }} />
+          onApply={(plan) => { onApply?.(planPatch(plan, st.statement, current, { exemption: terms.exemption || 0 }), st.statement, plan); setSt({ status: "idle" }); }} />
       )}
     </div>
   );
@@ -212,10 +220,24 @@ function TwoWay({ T, phone, label, on, off, yes, set }) {
     <span role="radiogroup" aria-label={label} style={{ display: "inline-flex", alignSelf: phone ? "flex-start" : "center", padding: 2, borderRadius: 9999, background: T.inputBg, border: `1px solid ${T.inputBorder}`, flexShrink: 0 }}>
       {[[false, off], [true, yes]].map(([k, text]) => (
         <button key={text} type="button" role="radio" aria-checked={on === k} onClick={on === k ? undefined : () => set(k)}
-          style={{ border: "none", borderRadius: 9999, padding: "6px 13px", minHeight: 32, fontSize: 12.5, fontWeight: 700, fontFamily: FONT, cursor: on === k ? "default" : "pointer", whiteSpace: "nowrap", background: on === k ? T.blue : "transparent", color: on === k ? "#fff" : T.textSecondary }}>{text}</button>
+          style={{ border: "none", borderRadius: 9999, padding: "6px 13px", minHeight: phone ? 40 : 32, fontSize: 12.5, fontWeight: 700, fontFamily: FONT, cursor: on === k ? "default" : "pointer", whiteSpace: "nowrap", background: on === k ? T.blue : "transparent", color: on === k ? "#fff" : T.textSecondary }}>{text}</button>
       ))}
     </span>
   );
+}
+
+const pctText = (v) => `${Number(Number(v).toFixed(4))}%`;
+// What the figure takes the place of, so a typed one is never replaced quietly.
+function insNote(current, isRefi, fmt2) {
+  const year = Number(isRefi ? current.refiAnnualIns : current.annualIns) || 0;
+  if (!year) return "";
+  return !isRefi && current.annualInsAuto ? "Replaces the Blueprint's estimate for this price." : `Replaces the ${fmt2(year)} a year set on this scenario.`;
+}
+function taxNote(f, current, isRefi, fmt2) {
+  if (isRefi) return current.refiTaxAssessedMode ? "Replaces the tax worked out from the home's value." : Number(current.refiAnnualTax) > 0 ? `Replaces the ${fmt2(Number(current.refiAnnualTax))} a year set on this scenario.` : "";
+  const typed = current.taxRateLocked === false && Number(current.taxBaseRateOverride) > 0;
+  const had = Number(current.fixedAssessments) || 0;
+  return `${typed ? `The tax rate set on this scenario, ${pctText(current.taxBaseRateOverride)}, becomes` : "The tax rate becomes"} ${pctText(f.taxBaseRateOverride)}${!had ? "." : f.fixedAssessments ? `; the ${fmt2(had)} a year of fixed assessments stays.` : `; the ${fmt2(had)} a year of fixed assessments comes off, since it is more than this bill.`}`;
 }
 
 function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statement, feeLabels, current, blueprint, onClose, onApply }) {
@@ -224,6 +246,8 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
   const [lender, setLender] = useState(null);
   // The statement's own figures: null until picked, when Final means yes.
   const [lock, setLock] = useState(null);
+  // Monthly insurance and tax off the impound lines: { ins, tax }, unset until ticked or unticked.
+  const [monthly, setMonthly] = useState({});
   const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.innerWidth < 720);
   useEffect(() => {
     const f = () => setPhone(window.innerWidth < 720);
@@ -235,11 +259,17 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [onClose]);
+  // The page behind stays put while this is open.
+  useEffect(() => {
+    const was = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = was; };
+  }, []);
 
   const type = isRefi ? "refi" : "purchase";
   const meta = useMemo(() => feeMetaFor(type).filter((m) => m.key !== "discountAmt"), [type]);
   const sections = feeSectionsFor(type);
-  const plan = useMemo(() => buildPlan(statement, { isRefi, hoa, picks, loanType, lender: lender || undefined, lock: lock ?? undefined }), [statement, isRefi, hoa, picks, loanType, lender, lock]);
+  const plan = useMemo(() => buildPlan(statement, { isRefi, hoa, picks, loanType, lender: lender || undefined, lock: lock ?? undefined, monthly, monthlyNow: { ins: terms.ins, tax: terms.tax } }), [statement, isRefi, hoa, picks, loanType, lender, lock, monthly, terms.ins, terms.tax]);
   const inInfo = new Set(plan.info.map((i) => i.id));
   const feeLines = statement.lines.filter((l) => l.role === "fee" || l.role === "points" || l.role === "credit" || l.role === "other" || (l.role === "mi" && !inInfo.has(l.id)) || l.role === "proration");
   const back = (l) => (l.role === "proration" || l.role === "other") && l.credit > l.debit; // money that comes back to the buyer
@@ -253,6 +283,11 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
     terms.loan > 0 && Math.abs(terms.loan - plan.settled.loan) >= 0.005 && `the loan from ${fmt2(terms.loan)} to ${fmt2(plan.settled.loan)}`,
     statement.date && terms.date && terms.date !== statement.date && `the closing date from ${mdy(terms.date)} to ${mdy(statement.date)}`,
   ].filter(Boolean) : [];
+  // What each monthly figure would write, ticked or not, to say what it replaces.
+  const monthlyRows = plan.monthly.map((m) => {
+    const f = monthlyFields({ ...plan, monthly: [{ ...m, use: true }] }, current, { exemption: terms.exemption || 0 });
+    return { ...m, now: Number(terms[m.key]) || 0, note: m.key === "ins" ? insNote(current, isRefi, fmt2) : taxNote(f, current, isRefi, fmt2), writes: Object.keys(f).length > 0 };
+  }).filter((m) => m.writes);
   const silentParts = plan.settled ? ["points", "A", "B", "interest", "premium", "impounds"].filter((k) => plan.settled.parts[k] === null).map((k) => partName(k).replace(/^[A-Z](?=[a-z])/, (x) => x.toLowerCase())) : [];
   const used = (l) => picks[l.id]?.use !== false;
   const setPick = (id, p) => setPicks((prev) => ({ ...prev, [id]: { ...prev[id], ...p } }));
@@ -263,7 +298,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
   // section (a standard row, or a new row with a name). Both are read off the
   // statement and can be changed (Chris 2026-12-22).
   const SEC_SHORT = { A: "Origination", B: "Cannot shop for", C: "Can shop for", E: "Government", H: "Other costs" };
-  const field = { width: "100%", minWidth: 0, boxSizing: "border-box", fontFamily: FONT, fontSize: 12.5, padding: "6px 8px", borderRadius: 8, border: `1px solid ${T.inputBorder}`, background: T.inputBg, color: T.text };
+  const field = { width: "100%", minWidth: 0, boxSizing: "border-box", fontFamily: FONT, fontSize: 12.5, padding: "6px 8px", minHeight: phone ? 40 : 0, borderRadius: 8, border: `1px solid ${T.inputBorder}`, background: T.inputBg, color: T.text };
   const where = (l) => {
     const p = picks[l.id] || {};
     const key = p.key !== undefined ? p.key : l.key;
@@ -288,7 +323,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
     if (l.role === "points") return <span style={{ color: T.textSecondary }}>Discount Points{plan.points?.pct != null ? ` · ${plan.points.pct}% of the loan` : ""}</span>;
     if (l.role === "other" || l.role === "mi" || (l.role === "credit" && isRefi && l.key !== "lenderCredit")) return <span style={{ color: T.textSecondary }}>{l.role === "other" && !back(l) ? "Charged and credited the same amount: no row" : "A new row"}</span>;
     if (l.role === "credit") return <span style={{ color: T.textSecondary }}>{{ sellerCredit: "Seller Credit", lenderCredit: "Lender Credits", realtorCredit: "Realtor Credit" }[l.key]}</span>;
-    if (l.role === "proration") return <span style={{ color: T.textSecondary }}>{back(l) ? "A credit row: the seller's share of the tax, back to the buyer" : "A new row: the buyer's share of the tax, owed to the seller"}</span>;
+    if (l.role === "proration") return <span style={{ color: T.textSecondary }}>{prorationText(l)}</span>;
     const { key, sec } = where(l);
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
@@ -331,7 +366,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 17, fontWeight: 700 }}>{statementName(statement)}</div>
             <div style={{ fontSize: 12.5, color: T.textSecondary, marginTop: 3, lineHeight: 1.45 }}>
-              {[statement.address, statement.date && `settled ${mdy(statement.date)}`, statement.loan > 0 && `${fmt(statement.loan)} loan`].filter(Boolean).join(" · ")}
+              {[statement.address, statementDate(statement), statement.loan > 0 && `${fmt(statement.loan)} loan`].filter(Boolean).join(" · ")}
             </div>
           </div>
           <button aria-label="Close" onClick={onClose} style={{ background: T.pillBg, border: "none", borderRadius: 9999, width: 44, height: 44, cursor: "pointer", color: T.textSecondary, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
@@ -339,7 +374,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
           </button>
         </div>
 
-        <div style={{ overflowY: "auto", padding: "14px 20px", flex: 1, minHeight: 0 }}>
+        <div style={{ overflowY: "auto", overscrollBehavior: "contain", padding: "14px 20px", flex: 1, minHeight: 0 }}>
           {statement.sumsOk === true && (
             <div style={{ fontSize: 12.5, color: T.green, fontWeight: 600, marginBottom: 10, display: "flex", gap: 6, alignItems: "center" }}>
               <Icon name="check" size={13} /> Every line read adds up to the statement's own totals ({fmt2(statement.debit)} charged, {fmt2(statement.credit)} credited).
@@ -409,6 +444,24 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
             <TwoWay T={T} phone={phone} label="What happens to the lender fees" on={!plan.keepLender} off="Keep mine" yes="Use the statement's" set={(v) => setLender(v ? "replace" : "keep")} />
           </div>
 
+          {monthlyRows.length > 0 && (
+            <div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "10px 14px", marginBottom: 14 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 700 }}>Monthly payment</div>
+              <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.45, marginTop: 2 }}>
+                What the statement collects each month for the impound account.{statement.estimated === false ? "" : " This is not a final statement: tick a figure to use it."} Cash to close does not depend on it.
+              </div>
+              {monthlyRows.map((m) => (
+                <label key={m.key} style={{ display: "flex", gap: 10, alignItems: "flex-start", minHeight: phone ? 40 : 0, padding: "8px 0 2px", cursor: "pointer" }}>
+                  <input type="checkbox" checked={m.use} onChange={(e) => { const v = e.target.checked; setMonthly((p) => ({ ...p, [m.key]: v })); }} style={{ width: 18, height: 18, accentColor: T.blue, cursor: "pointer", margin: 0, flexShrink: 0 }} />
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: "block", fontSize: 13.5, fontWeight: 600, color: m.use ? T.text : T.textSecondary }}>{m.key === "ins" ? "Monthly insurance" : "Monthly property tax"} {fmt2(m.now)} → {fmt2(m.amount)}</span>
+                    {m.note && <span style={{ display: "block", fontSize: 12, color: T.textTertiary, lineHeight: 1.45, marginTop: 1 }}>{m.note}</span>}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+
           {!phone && (
             <div style={{ display: "grid", gridTemplateColumns: cols, gap: 10, padding: "0 0 6px", borderBottom: `1px solid ${T.separator}` }}>
               <span /><span style={head}>On the statement</span><span style={head}>Section</span><span style={head}>Name in the Blueprint</span>
@@ -429,7 +482,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
               return (
                 <div key={l.id} style={{ padding: "10px 0", borderBottom: `1px solid ${T.separator}`, opacity: used(l) ? 1 : 0.6 }}>
                   <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-                    <div style={{ width: 26, minHeight: 28, display: "flex", alignItems: "center" }}>{check}</div>
+                    <label style={{ width: 40, minHeight: 40, margin: "-8px -14px -8px 0", display: "flex", alignItems: "center", cursor: "pointer" }}>{check}</label>
                     <div style={{ flex: 1, minWidth: 0 }}>{name}</div>
                     <div style={{ textAlign: "right", flexShrink: 0 }}>
                       <div style={{ fontSize: 14, fontWeight: 700, color: green(l) ? T.green : T.text }}>{amt(l)}</div>

@@ -180,6 +180,7 @@ import ImportAriveModal from "./components/ImportAriveModal";
 import Mismo34ImportModal from "./components/Mismo34ImportModal";
 import Mismo34ExportModal from "./components/Mismo34ExportModal";
 import SettlementFees from "./components/SettlementFees.jsx";
+import { saveUndo, loadUndo, clearUndo } from "./lib/settleUndo.js";
 import { PATCH_KEYS, normalizeFeeLabels, normalizeFeesFrom, statementNoteText, sharedFees, sharedFeesSig, withSharedFees, normalizeSettled, settledOff, settledTerms, settledCheck, settledTotals, settledBase, settledDown, stampSettled, restampPaid, withoutSettled } from "./lib/settlement.js";
 import { buildMismo34 } from "./lib/mismo34Export.js";
 import { loanPeople } from "./lib/assetOwners.js";
@@ -10203,6 +10204,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   vaUsage: setVaUsage, vaFundingFeeLocked: setVaFundingFeeLocked, vaFundingFeeOverride: setVaFundingFeeOverride, salesPrice: setSalesPrice, loanLock: setLoanLock, refiNewLoanAmtOverride: setRefiNewLoanAmtOverride,
   downPct: (v) => { setDownPct(v); if (unevenPct(v)) setDownMode("dollar"); },
   closingYear: setClosingYear, closingMonth: setClosingMonth, closingDay: setClosingDay,
+  annualIns: setAnnualIns, annualInsAuto: (v) => setAnnualInsAuto(v === true), refiAnnualIns: setRefiAnnualIns, refiAnnualTax: setRefiAnnualTax, refiTaxAssessedMode: (v) => setRefiTaxAssessedMode(v === true),
+  taxBaseRateOverride: setTaxBaseRateOverride, taxRateLocked: (v) => setTaxRateLocked(v !== false), fixedAssessments: setFixedAssessments, fixedAssessmentsAuto: (v) => setFixedAssessmentsAuto(v === true),
   appraisalPaid: (v) => setAppraisalPaid(v === true),
   hoaTransferFee: setHoaTransferFee, sellerCredit: setSellerCredit, sellerCreditPct: setSellerCreditPct,
   realtorCredit: setRealtorCredit, lenderCredit: setLenderCredit,
@@ -10215,15 +10218,22 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  }
  // Loan officers with a client open, on the Blueprint itself: never a
  // borrower, a flyer, the PricePoint scratch copy or a read-only file.
- // `/?settle=1` on the dev server previews the strip and the review signed out.
+ // `/?settle=1` on the dev server previews the strip and the review signed out;
+ // `/?settle=all` adds the This scenario | All scenarios switch (it writes nothing).
  const settleDemo = import.meta.env.DEV && typeof window !== "undefined" && new URLSearchParams(window.location.search).has("settle");
  const canReadSettlement = settleDemo ? true : isCloud && !isBorrower && !showListingBanner && !scenarioReadOnly && appMode === "blueprint" && !ppBaseRef.current;
  const [settleRead, setSettleRead] = useState({ status: "idle" }); // idle | reading | review | unread | error
  // A read belongs to the scenario it was started on.
  useEffect(() => { setSettleRead({ status: "idle" }); }, [activeScenarioId, scenarioName]);
- const [feeUndo, setFeeUndo] = useState(null); // { id, before, note } for the open scenario
+ const [feeUndoNow, setFeeUndo] = useState(null); // { id, before, note } for the open scenario
+ // After a reload it comes back from this tab (lib/settleUndo.js), as long as
+ // the fees on screen are still that read's.
+ const feeUndo = useMemo(
+  () => (feeUndoNow && feeUndoNow.id === activeScenarioId ? feeUndoNow : loadUndo(activeScenarioId, feesFrom?.at)),
+  [feeUndoNow, activeScenarioId, feesFrom?.at],
+ );
  const applySettlement = (patch, statement, plan) => {
-  const live = liveState();
+  const live = { ...liveState(), refiTaxAssessedMode }; // the one field here that is not saved with a scenario
   // Only what this read writes: undoing an estimate must not move the price.
   const before = Object.fromEntries(PATCH_KEYS.filter((k) => patch[k] !== undefined).map((k) => [k, k === "settled" ? live.settled ?? null : live[k]]));
   applyFeePatch(patch);
@@ -10233,15 +10243,18 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const id = `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
    notesApi.update((n) => { const r = upsertBillNote(n.blocks, note.text, id); note.was = r.was; return { ...n, blocks: r.blocks }; });
   }
-  setFeeUndo({ id: activeScenarioId, before, note });
-  flashUndoToast(plan.settled ? "Matched to the settlement statement" : "Fees updated from the settlement statement");
+  setFeeUndo({ id: activeScenarioId, at: patch.feesFrom?.at, before, note });
+  flashUndoToast(plan.settled ? (plan.settled.estimated === false ? "Matched to the settlement statement" : "Using escrow's estimate") : "Fees updated from the settlement statement");
  };
+ // After the write has landed: the note's old text is only known by then.
+ useEffect(() => { if (feeUndoNow) saveUndo(feeUndoNow, feeUndoNow.at); }, [feeUndoNow]);
  const undoSettlement = () => {
   if (!feeUndo || feeUndo.id !== activeScenarioId) return;
   applyFeePatch(feeUndo.before);
   const { was, text } = feeUndo.note;
   if (was) notesApi.update((n) => ({ ...n, blocks: revertBillNote(n.blocks, was, text) }));
   setFeeUndo(null);
+  clearUndo();
  };
  // "Use my own figures": the fees stay, everything else goes back to our math.
  const releaseSettled = () => setSettled(null);
@@ -10304,14 +10317,15 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    setFeesShared(v);
    if (v) { feeSigRef.current = { id: activeScenarioId, sig: sharedFeesSig({ ...liveState(), feesShared: true }) }; copyFeesToAll(true); }
   },
- } : null;
+ } : settleDemo && new URLSearchParams(window.location.search).get("settle") === "all" ? { on: feesShared, count: 1, busy: false, failed: false, set: setFeesShared } : null;
  const feeToolsEl = canReadSettlement ? (
   <SettlementFees T={T} Note={Note} fmt={fmt} fmt2={fmt2} isRefi={!!isRefi}
    address={propertyTBD ? "" : propertyAddress} hoa={hoa} loan={calc.feeLoanBasis || calc.loan || 0}
    feesFrom={feesFrom} feeLabels={feeLabels} loanType={loanType}
    settled={settledView} onRelease={releaseSettled} onRestore={restoreSettled}
-   terms={{ price: salesPrice, loan: isRefi ? calc.refiNewLoanAmt : calc.loan, date: `${closingYear}-${String(closingMonth).padStart(2, "0")}-${String(closingDay).padStart(2, "0")}` }}
-   current={{ ...Object.fromEntries(PATCH_KEYS.map((k) => [k, liveState()[k]])) }}
+   terms={{ price: salesPrice, loan: isRefi ? calc.refiNewLoanAmt : calc.loan, date: `${closingYear}-${String(closingMonth).padStart(2, "0")}-${String(closingDay).padStart(2, "0")}`, exemption: calc.exemption || 0,
+    ins: isRefi ? calc.refiNewMonthlyIns : calc.ins, tax: isRefi ? calc.refiNewMonthlyTax : calc.monthlyTax }}
+   current={{ ...Object.fromEntries(PATCH_KEYS.map((k) => [k, liveState()[k]])), refiTaxAssessedMode }}
    blueprint={{ points: calc.pointsCost || 0, price: salesPrice, loan: isRefi ? calc.refiNetNewLoan : calc.loan, mi: calc.fhaUp + calc.vaFundingFee + calc.usdaFee, interest: calc.prepaidInt, premium: calc.prepaidIns, impound: calc.initialEscrow,
     taxInstallment: calc.taxAtClosing, transferTax: calc.buyerCityTT + calc.buyerCountyTT, commission: calc.buyerCommAmt, payoff: isRefi ? calc.refiNetPayoff : calc.payoffAtClosing, deposit: calc.emdCredit + calc.fundsIn }}
    onApply={applySettlement} onUndo={feeUndo && feeUndo.id === activeScenarioId ? undoSettlement : null}

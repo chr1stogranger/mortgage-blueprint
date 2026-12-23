@@ -120,15 +120,19 @@ async function run(dir) {
     engine.load(state);
     const before = engine.read();
     const opts = { isRefi, hoa: before.state.hoa || 0, loanType: before.state.loanType };
+    const monthlyOnScreen = (c) => ({ ins: cents(isRefi ? c.refiNewMonthlyIns : c.ins), tax: cents(isRefi ? c.refiNewMonthlyTax : c.monthlyTax) });
+    opts.monthlyNow = monthlyOnScreen(before.calc);
     const plan = buildPlan(statement, { ...opts, ...(out.optIn ? { lock: true } : {}) });
-    engine.patch(planPatch(plan, statement, Object.fromEntries(PATCH_KEYS.map((k) => [k, before.state[k]])), { idBase: 1 }));
+    engine.patch(planPatch(plan, statement, Object.fromEntries(PATCH_KEYS.map((k) => [k, before.state[k]])), { idBase: 1, exemption: before.calc.exemption || 0 }));
     const verdict = () => {
       const { calc, state: now } = engine.read();
       const lines = landings(statement, { labels, sections, hoa: opts.hoa, plan });
       const bp = blueprintLedger(calc, plan, { isRefi, salesPrice: now.salesPrice });
       const own = plan.settled && calc.settledOn ? settledCheck(plan.settled, calc, { isRefi, salesPrice: now.salesPrice }) : null;
       const ledger = reconcile(st, bp, lines);
-      return { calc, state: now, lines, bp, ledger, own, match: ledger.match && !!own?.match };
+      const on = monthlyOnScreen(calc);
+      const monthly = plan.monthly.map((m) => ({ ...m, was: opts.monthlyNow[m.key], now: on[m.key], ok: !m.use || on[m.key] === m.amount }));
+      return { monthly, calc, state: now, lines, bp, ledger, own, match: ledger.match && !!own?.match && monthly.every((m) => m.ok) };
     };
     const after = verdict();
     engine.reopen();
@@ -139,6 +143,7 @@ async function run(dir) {
   if ((before.state.isRefi === true) !== isRefi) out.notes.push(`the scenario is a ${before.state.isRefi ? "refinance" : "purchase"}, the statement is not`);
   if (out.optIn && buildPlan(statement, opts).settled) out.notes.push("NOT RIGHT: an estimate was locked in without being asked for");
   out.lines = after.lines;
+  out.monthly = after.monthly;
   out.takenOff = plan.hidden.filter((k) => Number(before.state[k]) > 0).map((k) => ({ row: labels[k], was: cents(before.state[k]) }));
   out.phantom = after.bp.phantom;
   out.totals = { debit: st.debit, credit: st.credit, closingCosts: cents(after.calc.totalClosingCosts), prepaids: cents(after.calc.totalPrepaidExp) };
@@ -150,7 +155,7 @@ async function run(dir) {
     due: again.bp.due, match: again.match,
   };
   const off = through(nudged(before.state, { isRefi }));
-  out.fromOff = { match: off.after.match, reopened: off.again.match, diff: off.after.ledger.diff, needWas: cents(off.before.calc.cashToClose) };
+  out.fromOff = { monthly: off.again.monthly, match: off.after.match, reopened: off.again.match, diff: off.after.ledger.diff, needWas: cents(off.before.calc.cashToClose) };
   out.match = after.match && again.match && !out.reopened.changed.length && off.after.match && off.again.match && !out.notes.some((n) => n.startsWith("NOT RIGHT"));
   return out;
 }
@@ -178,6 +183,7 @@ function print(o) {
   say(`\n  EVERY LINE\n  ${cut("Statement", 52)}${col("Charge", 14)}${col("Credit", 14)}  Where it lands`);
   o.lines.forEach((l) => say(`  ${cut(l.description, 52)}${col(l.debit ? usd(l.debit) : "", 14)}${col(l.credit ? usd(l.credit) : "", 14)}  ${l.where}${l.misread ? `   << the app calls it ${l.misread}; it is ${componentName(l.component).toLowerCase()}` : ""}`));
   if (o.takenOff.length) say(`  Taken off the sheet (not on the statement): ${o.takenOff.map((t) => `${t.row} ${usd(t.was)}`).join(", ")}`);
+  [["Monthly", o.monthly], ["Monthly, started off it and reopened", o.fromOff.monthly]].forEach(([t, l]) => l.forEach((m) => say(`  ${t}: ${m.key === "ins" ? "insurance" : "property tax"} was ${usd(m.was)}, statement ${usd(m.amount)}, now ${usd(m.now)}${m.use ? (m.ok ? "" : "   << NOT THE STATEMENT'S") : " (not ticked)"}`)));
   o.phantom.forEach((p) => say(`  Added by the Blueprint with no line behind it: ${p.label} ${usd(p.amount)}`));
 
   const g = o.ledger;

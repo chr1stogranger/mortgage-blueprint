@@ -35,6 +35,16 @@ export function commaEdit(input, caret = String(input ?? "").length) {
   return { text, caret: pos };
 }
 
+// A dollar amount at rest in a box: commas, and both cents whenever there are
+// any ("15,208.40", never "15,208.4"). Whole dollars stay whole.
+export function dollarText(v) {
+  if (v === "" || v == null) return "";
+  const n = Number(v);
+  if (!Number.isFinite(n)) return String(v);
+  const c = Math.round(n * 100) / 100;
+  return groupDigits(Number.isInteger(c) ? String(c) : c.toFixed(2));
+}
+
 // For an <input onChange> event: the formatted text and caret.
 export function liveComma(e) {
   const el = e.target;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { groupDigits, commaEdit, parseCommaNumber } from "./liveComma.js";
+import { groupDigits, commaEdit, dollarText, parseCommaNumber } from "./liveComma.js";
 
 describe("groupDigits", () => {
   it("groups as you go", () => {
@@ -45,5 +45,16 @@ describe("parseCommaNumber", () => {
   it("reads commas and dollar signs", () => {
     expect(parseCommaNumber("$1,234.5")).toBe(1234.5);
     expect(Number.isNaN(parseCommaNumber(""))).toBe(true);
+  });
+});
+
+describe("dollarText", () => {
+  it("shows both cents whenever there are any", () => {
+    expect(dollarText(118.6)).toBe("118.60");
+    expect(dollarText(15208.4)).toBe("15,208.40");
+    expect(dollarText(1234567.891)).toBe("1,234,567.89");
+    expect(dollarText(20000)).toBe("20,000");
+    expect(dollarText(0)).toBe("0");
+    expect(dollarText("")).toBe("");
   });
 });
