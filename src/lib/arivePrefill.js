@@ -278,3 +278,21 @@ export function withCurrentMortgage(state, id = Date.now()) {
     payoff: "Yes - at Escrow", linkedReoId: "", subjectLien: "first",
   }] };
 }
+
+/**
+ * The co-borrower email a client gets from an imported file (2026-12-23).
+ * The client's own email is never its co-borrower: when the client was found
+ * under the file's CO-borrower (saved under the spouse's email), the other
+ * borrower is the file's primary. A co-borrower already on the client wins,
+ * unless it is the client's own email (an earlier import wrote that).
+ */
+export function householdCoEmail(clientEmail, existingCo, payload) {
+  const same = (a, b) => !!a && String(a).trim().toLowerCase() === String(b || "").trim().toLowerCase();
+  const own = String(clientEmail || "").trim();
+  if (existingCo && !same(existingCo, own)) return existingCo;
+  const co = String(payload?.coborrower?.email || "").trim();
+  const primary = String(payload?.borrower?.email || "").trim();
+  if (co && !same(co, own)) return co;
+  if (primary && !same(primary, own)) return primary;
+  return "";
+}

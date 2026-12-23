@@ -237,3 +237,22 @@ describe("withCurrentMortgage: a new refinance lists the loan it replaces", () =
     [{ ...refi, isRefi: false }, { isRefi: true, debts: [] }, { isRefi: true }].forEach((s) => expect(withCurrentMortgage(s)).toBe(s));
   });
 });
+
+import { householdCoEmail } from "./arivePrefill.js";
+describe("householdCoEmail", () => {
+  const file = { borrower: { email: "lee@home.example" }, coborrower: { email: "Sam@home.example" } };
+  it("a new client under the primary gets the file's co-borrower", () => {
+    expect(householdCoEmail("lee@home.example", "", file)).toBe("Sam@home.example");
+  });
+  it("a client found under the co-borrower gets the file's primary, never its own email", () => {
+    expect(householdCoEmail("sam@home.example", "", file)).toBe("lee@home.example");
+  });
+  it("a co-borrower already on the client wins, unless it is the client's own email", () => {
+    expect(householdCoEmail("sam@home.example", "kin@home.example", file)).toBe("kin@home.example");
+    expect(householdCoEmail("sam@home.example", "SAM@home.example", file)).toBe("lee@home.example");
+  });
+  it("is blank when the file has nobody else", () => {
+    expect(householdCoEmail("lee@home.example", "", { borrower: { email: "lee@home.example" } })).toBe("");
+    expect(householdCoEmail("", "", {})).toBe("");
+  });
+});
