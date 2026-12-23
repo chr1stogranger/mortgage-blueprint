@@ -36,10 +36,12 @@ export default function EscrowHit({ T, Note, addOn, fmt, escTax, escIns, canEdit
       <div className={`bp-esc${both ? " ok" : " hit"}`}>
         <button type="button" role="switch" aria-checked={both} aria-label="Tax and insurance in the payment" className="sw" disabled={!can} title={lockedBy || undefined} onClick={() => can && onSet(!both)}><i /></button>
         <span className="lb">Tax and insurance in the payment</span>
-        <span className="st">{both ? `No escrow hit · saves ${pts} pts` : `+${pts} pts · ${usd}`}</span>
+        <span className="st">{both ? `No escrow cost · saves ${usd}` : `+${usd} closing cost · rate unchanged`}</span>
       </div>
-      {!both && !off && <Note onDismiss={clear} label={`Escrows · ${pts} point hit`} color={T.red} title={`Paying ${out} yourself adds ${pts} points to every rate`} fact={{ value: usd, label: "added to points" }} style={{ margin: "8px 0 0" }}>
-        This lender charges it when either tax or insurance is paid outside the payment. Both have to be in the payment to avoid it{can ? ": switch it on above." : "."}
+      {/* A cost, never the rate (Chris 2026-12-23): the add-on is points paid
+          at closing, and the wording says so every time. */}
+      {!both && !off && <Note onDismiss={clear} label={`Escrows · ${pts} point hit`} color={T.red} title={`Paying ${out} yourself costs ${pts} points at closing`} fact={{ value: usd, label: "one-time cost" }} style={{ margin: "8px 0 0" }}>
+        It is a one-time closing cost of {usd}, not a higher rate: the rate and the payment stay the same. This lender charges it when either tax or insurance is paid outside the payment. Both have to be in the payment to avoid it{can ? ": switch it on above." : "."}
       </Note>}
     </div>
   );

@@ -732,8 +732,8 @@ export default function CalculatorContent(props) {
     onToggle: pickEscrow, fit: isDesktop,
     // A lender that charges for it (the sheet's escrow add-on, Chris
     // 2026-12-23): said where the switches are, never hidden in the points.
-    note: escrowAvail && selfBills.length ? `You pay ${selfBills.join(" and ")} yourself. It still counts in DTI.${escrowAddOn && escrowAddOn.on && !isRefi ? ` This lender charges ${escrowAddOn.pts.toFixed(3)} points (${fmt(escrowAddOn.usd)}) for that: put both in the payment and it comes off.` : ""}`
-      : escrowAvail && escrowAddOn && !escrowAddOn.on && !isRefi ? `Tax and insurance are in the payment, which saves ${escrowAddOn.pts.toFixed(3)} points (${fmt(escrowAddOn.usd)}) with this lender.` : "",
+    note: escrowAvail && selfBills.length ? `You pay ${selfBills.join(" and ")} yourself. It still counts in DTI.${escrowAddOn && escrowAddOn.on && !isRefi ? ` This lender charges ${escrowAddOn.pts.toFixed(3)} points (${fmt(escrowAddOn.usd)}) at closing for that, a cost and not a higher rate: put both in the payment and it comes off.` : ""}`
+      : escrowAvail && escrowAddOn && !escrowAddOn.on && !isRefi ? `Tax and insurance are in the payment, which saves ${escrowAddOn.pts.toFixed(3)} points (${fmt(escrowAddOn.usd)}) in closing costs with this lender.` : "",
     // The big figure is what goes to the lender (Chris 2026-12-05); what is
     // paid outside it, and the all-in total, sit on the line under it.
     total: showTotal, head: outsideTotal > 0 ? (calc.displayPayment || 0) : showTotal, label: outsideTotal > 0 ? "Mortgage payment" : "Monthly payment",
