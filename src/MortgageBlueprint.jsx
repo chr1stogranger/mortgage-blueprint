@@ -4973,6 +4973,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    source: 'blueprint-arive',
   };
   if (payload.borrower.email) createBody.email = payload.borrower.email;
+  // A client saved under either borrower's email is this household: Ops
+  // returns it instead of making a second client (2026-12-23).
+  createBody.match_household = true;
+  if (payload.coborrower?.email) createBody.coborrower_email = payload.coborrower.email;
   if (payload.borrower.phone) createBody.phone = payload.borrower.phone;
   if (payload.borrower.credit_score) createBody.credit_score = payload.borrower.credit_score;
   if (payload.borrower.first_time_buyer != null) createBody.first_time_buyer = payload.borrower.first_time_buyer;
@@ -5356,7 +5360,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     const key = hk || cleanHunterKey(h.loan_key);
     if (await reopenRecentRefi({ email: h.email, name: h.email ? '' : h.name }, key)) return;
     const prefill = withCurrentMortgage({ ...blankStateRef.current, ...sheetState("refi", feeDefaults.refi), ...refiPrefillFromHandoff(h), ...(key ? { refiHunterKey: key } : {}) });
-    const createBody = { name: h.name, status: 'active', source: 'blueprint-refi-hunter' };
+    const createBody = { name: h.name, status: 'active', source: 'blueprint-refi-hunter', match_household: true };
     if (h.email) createBody.email = h.email;
     if (h.phone) createBody.phone = h.phone;
     const created = await createBorrower(createBody);
