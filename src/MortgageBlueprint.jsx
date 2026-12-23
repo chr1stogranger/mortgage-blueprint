@@ -70,7 +70,7 @@ import { quickIncomeMonthly, miModeFor, borrowCostSeries, refiNetSavingsSeries }
 import { gmailSendAvailable, warmGmailToken } from "./lib/gmailAuth.js";
 import { DARK, LIGHT, tintOver, isTranslucentColor, themeFor, readBrand, BRAND_KEY, PLAID_EDGE } from "./lib/theme.js";
 import { canvasCta, canvasGhost, washOn } from "./lib/onColor.js";
-import { normalizeArivePrefill, withAriveLoan, withCurrentMortgage, householdCoEmail, householdTeam } from "./lib/arivePrefill.js";
+import { dashZip, normalizeArivePrefill, withAriveLoan, withCurrentMortgage, householdCoEmail, householdTeam } from "./lib/arivePrefill.js";
 import { useBlueprintAuth } from "./BlueprintAuth";
 import { DEFAULT_APPLY_URL, getApplyUrl, applyHref } from "./lib/applyUrl.js";
 import { readLoCode, identityFromLoCard } from "./lib/loLink.js";
@@ -3461,13 +3461,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // the sync pull re-applied the scenario's stale copy mid-keystroke.)
   if (s.borrowerName !== undefined) setBorrowerName(s.borrowerName);
   if (s.realtorName !== undefined) setRealtorName(s.realtorName);
-  if (s.propertyAddress !== undefined) setPropertyAddress(s.propertyAddress);
+  if (s.propertyAddress !== undefined) setPropertyAddress(dashZip(s.propertyAddress));   // an older Arive import: 945027720 → 94502-7720
   if (s.propertyTBD !== undefined) setPropertyTBD(s.propertyTBD);
   if (s.propertyZip !== undefined) setPropertyZip(s.propertyZip);
   if (s.propertyCounty !== undefined) setPropertyCounty(s.propertyCounty);
   if (s.addressMode !== undefined) setAddressMode(s.addressMode);
   else if (s.propertyZip && !s.addressInput) setAddressMode("zip"); // legacy scenario: had zip, no address — stay in zip mode
-  if (s.addressInput !== undefined) setAddressInput(s.addressInput);
+  if (s.addressInput !== undefined) setAddressInput(dashZip(s.addressInput));
   if (s.borrowerEmail !== undefined) setBorrowerEmail(s.borrowerEmail);
   if (s.reos) setReos(s.reos.map(r => {
    // Migrate old taxIns field to separate reoTax/reoIns/reoHoa
