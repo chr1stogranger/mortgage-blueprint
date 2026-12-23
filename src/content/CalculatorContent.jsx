@@ -34,6 +34,7 @@ import PaymentShow from "../components/PaymentShow.jsx";
 import CalhfaOptions from "../components/CalhfaOptions.jsx";
 import { calhfaTypeName, calhfaBaseType, DPA_LOAN_TYPES } from "../lib/calhfa.js";
 import LockedRateCard, { LockElsewhere, RateLockForm } from "../components/LockedRateCard.jsx";
+import EscrowHit from "../components/EscrowHit.jsx";
 import { Roll } from "../components/Motion.jsx";
 import { playRateFx, RATE_FX_FLIGHT } from "../lib/rateFx.js";
 import { amortPayment } from "../lib/payoffSim.js";
@@ -1010,6 +1011,12 @@ export default function CalculatorContent(props) {
   // Locked (Chris 2026-12-15): components/LockedRateCard.jsx takes the card
   // over while the loan is still the one that was locked. A different loan
   // type or term gets the ordinary card under a note.
+  // The lender's escrow add-on, said where the rates are (Chris 2026-12-23):
+  // a small switch for both bills, and a red note while either one is out.
+  const escrowHit = escrowAvail && escrowAddOn && !isRefi
+   ? (st) => <EscrowHit T={T} Note={Note} addOn={escrowAddOn} fmt={fmt} escTax={escTax} escIns={escIns} lockedBy={escrowLockedBy} canEdit={!rateLockApi || rateLockApi.canPick}
+      onSet={(on) => { if (on) { setIncludeEscrow(true); if (setEscrowInsWaived) setEscrowInsWaived(false); } else setIncludeEscrow(false); }} style={st} />
+   : null;
   const lockOn = !!(rateLockApi && rateLockApi.lock) && !isAio(loanType) && !helocAlone;
   const lockedCard = lockOn && rateLockApi.status.fits;
   const [lockFormOpen, setLockFormOpen] = useState(false);
@@ -2771,7 +2778,8 @@ export default function CalculatorContent(props) {
        2026-10-12) and centers its row in the extra height. */}
    <Card style={isDesktop ? (loanStructureInQuickStart ? { marginBottom: 0, flex: 1, ...(rateRow && !isAio(loanType) ? { display: "flex", flexDirection: "column" } : {}) } : { marginBottom: 12 }) : { marginBottom: 8, padding: "10px 14px" }}>
     {lockOn && !lockedCard && <LockElsewhere T={T} api={rateLockApi} Note={Note} />}
-    {lockedCard ? <LockedRateCard T={T} api={rateLockApi} fmt={fmt} Note={Note} /> : isAio(loanType) ? aioRatePanel() : rateRow ? rateTwoPanel() : (<>
+    {!lockedCard && escrowHit && escrowHit({ marginBottom: 10 })}
+    {lockedCard ? <LockedRateCard T={T} api={rateLockApi} fmt={fmt} Note={Note} extra={escrowHit ? escrowHit({ marginTop: 10 }) : null} /> : isAio(loanType) ? aioRatePanel() : rateRow ? rateTwoPanel() : (<>
     <div style={{ display: "flex", gap: 12, alignItems: isDesktop ? "flex-start" : "flex-end", marginBottom: isDesktop ? 0 : 6 }}>
      <div style={{ flex: 1 }}>
       <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
