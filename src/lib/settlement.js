@@ -312,7 +312,7 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
 
 /** Every scenario field a statement can write (what Undo puts back). */
 export const PATCH_KEYS = [
-  ...FEE_KEYS.filter((k) => k !== "discountAmt"), "discountAmt", "discountPts", "originatorPct",
+  ...FEE_KEYS.filter((k) => k !== "discountAmt"), "discountAmt", "discountPts", "originatorPct", "appraisalPaid",
   "customFees", "hiddenFees", "feeLabels", "feesFrom", "hoaTransferFee", ...CREDIT_KEYS, "sellerCreditPct",
 ];
 
@@ -330,6 +330,8 @@ export function planPatch(plan, statement, current = {}, { now = new Date(), idB
     out[m.key] = plan.fees[m.key] ?? 0;
   });
   if (!keep || plan.fees.originatorComp !== undefined) out.originatorPct = null;
+  // An appraisal in the statement's buyer column is being collected at closing.
+  if (plan.fees.appraisalFee > 0) out.appraisalPaid = false;
   if (plan.points?.pct != null) { out.discountPts = plan.points.pct; out.discountAmt = null; }
   else if (plan.points || !keep) { out.discountPts = 0; out.discountAmt = plan.points?.amt || 0; }
   // Custom credit rows always stay; the lender's own rows stay while its fees are kept.
@@ -406,7 +408,7 @@ export function statementNoteText(statement, plan, now = new Date()) {
 // travel. An origination percent travels as a percent of each loan.
 
 export const SHARED_FEE_KEYS = [
-  ...FEE_KEYS.filter((k) => k !== "discountAmt"), "originatorPct",
+  ...FEE_KEYS.filter((k) => k !== "discountAmt"), "originatorPct", "appraisalPaid",
   "customFees", "hiddenFees", "feeLabels", "feesFrom", "hoaTransferFee",
   "sellerCredit", "sellerCreditPct", "realtorCredit",
   "emd", "emdPct", "emdPaid", "emdLocked", "emdFlat", "buyerPaysComm", "buyerCommPct",

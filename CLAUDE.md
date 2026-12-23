@@ -1551,6 +1551,20 @@
   fee field goes in `liveState`, `loadState`, the autosave deps and the calc
   deps, or it is lost on reload.
 
+## Appraisal paid outside closing (Chris 2026-12-22)
+- "That's the one fee that we typically pay for on a credit card." A small
+  gray switch under Appraisal Fee on Costs, "Paid outside closing"
+  (`PaidOutsideSwitch` in `CostsContent.jsx`; green when on). Keep it
+  discreet: never a full `ToggleRow`, and only the appraisal has one.
+- Stored as `appraisalPaid`, off by default. **The fee stays in closing costs**
+  (it is still a cost of the loan, so a refinance's breakeven and Compare stay
+  honest) and comes back as a credit, like paid earnest money:
+  `appraisalPaidCredit` in `src/lib/feeDefaults.js`, read by the live engine
+  (`calc.appraisalCredit`, inside `totalCredits`) and Compare's estimate. The
+  Credits card and the fees worksheet PDF list it.
+- It travels with the contract's fees to every scenario (`SHARED_FEE_KEYS`).
+  A settlement statement that collects the appraisal turns it off.
+
 ## Settlement statement into Costs (Chris 2026-12-22)
 - "Scans and reads a closing settlement statement and then inputs the fees into Blueprint ... updates the name of the fee and the cost", for files in contract. A strip on top of Costs ("Fees · in contract", `src/components/SettlementFees.jsx`): drop the PDF or a photo, or "Read a statement". Loan officers with a client or scenario open only (`canReadSettlement`): never a borrower, a flyer, a read-only file or the PricePoint scratch copy.
 - **A reader, not an agent** (the tax bill pattern): `api/settlement-read.js` sends the file once to Claude Haiku 5.5, asked only to copy the buyer's columns into a fixed shape (`SETTLEMENT_SCHEMA`; on a combined statement the buyer's pair only, never a person's name). `src/lib/settlement.js` does the rest and is pinned in its test to the fee lines of an ALTA buyer statement (`settlement.sample.js`; **its address is made up: never put a real client's address or name in a fixture**): the lines must add up to the statement's own subtotals, each line is mapped to a Blueprint fee row by `ALIASES` (`classifyLine`) or becomes its own row, and nothing changes until the review is applied. Never give the model a tool or let it decide a figure. The file is never stored. Needs `ANTHROPIC_API_KEY` (`GET` answers `{ on: false }` without it and the link never shows).

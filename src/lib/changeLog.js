@@ -15,7 +15,7 @@ const LABELS = {
   annualIns: "Insurance (yearly)", annualTax: "Property tax (yearly)", hoa: "HOA",
   includeEscrow: "Escrow taxes and insurance", escrowInsWaived: "Insurance escrow waived",
   sellerCredit: "Seller credit", sellerCreditPct: "Seller credit %", emdFlat: "Earnest money",
-  emdPaid: "Earnest money paid", closingYear: "Closing year", closingDate: "Closing date",
+  emdPaid: "Earnest money paid", appraisalPaid: "Appraisal paid outside closing", closingYear: "Closing year", closingDate: "Closing date",
   creditScore: "Credit score", fico: "Credit score", married: "Marital status",
   numBorrowers: "Number of borrowers", borrowerNames: "Borrower names",
   firstTimeBuyer: "First-time buyer", incomes: "Income", otherIncomeItems: "Other income",

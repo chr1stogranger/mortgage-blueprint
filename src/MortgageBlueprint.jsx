@@ -196,7 +196,7 @@ import { getCountyAmi, AMI_YEAR } from "./data/countyAmi.js";
 import { createPortal } from "react-dom";
 import { DOCK_Z, DOCK_LAYER_ID } from "./lib/layers.js";
 import { lookupTitleEscrow } from "./data/titleEscrowFees.js";
-import { FEE_KEYS, PCT_KEYS, feeOnLoan, sheetState, readFeeDefaults, writeFeeDefaults, normalizeSheet, feesMatchSheet, sheetFromScenario, readSyncMarker, writeSyncMarker, reconcileFeeDefaults, fetchAccountFeeDefaults, pushAccountFeeDefaults } from "./lib/feeDefaults.js";
+import { FEE_KEYS, PCT_KEYS, feeOnLoan, appraisalPaidCredit, sheetState, readFeeDefaults, writeFeeDefaults, normalizeSheet, feesMatchSheet, sheetFromScenario, readSyncMarker, writeSyncMarker, reconcileFeeDefaults, fetchAccountFeeDefaults, pushAccountFeeDefaults } from "./lib/feeDefaults.js";
 import FeeDefaultsEditor from "./components/FeeDefaultsEditor.jsx";
 import { syncNativeStatusBar } from "./lib/nativeStatusBar.js";
 import useEscape from "./hooks/useEscape.js";
@@ -2173,6 +2173,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Processing Fee lives in Section B (Services You Cannot Shop For) per the fee worksheet
  const [processingFee, setProcessingFee] = useState(695);
  const [appraisalFee, setAppraisalFee] = useState(850);
+ const [appraisalPaid, setAppraisalPaid] = useState(false); // already paid, outside closing (Chris 2026-12-22)
  const [creditReportFee, setCreditReportFee] = useState(134);
  const [floodCertFee, setFloodCertFee] = useState(8);
  const [mersFee, setMersFee] = useState(25);
@@ -3165,7 +3166,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const liveState = () => ({
   salesPrice, downPct, loanLock, rate, rateCustom, rateAdjs, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, annualInsAuto, includeEscrow, escrowInsWaived, subjectRentalIncome,
   propTaxMode, taxBaseRateOverride, fixedAssessments, fixedAssessmentsAuto, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
-  transferTaxCity, discountPts, discountAmt, originatorComp, originatorPct, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
+  transferTaxCity, discountPts, discountAmt, originatorComp, originatorPct, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, appraisalPaid, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
   ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip, aio, saleAfter, downOpt, dpa, reserveReq,
   customFees, hiddenFees, feeLabels, feesFrom, feesShared,
   prepaidDays, coeDays, closingMonth, closingDay, closingYear, propertyTaxesInstallment, sellersProratedTaxCredit, debts, married, taxState, appreciationRate, taxIncomeOverride,
@@ -3296,6 +3297,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (s.underwritingFee !== undefined) setUnderwritingFee(s.underwritingFee);
   if (s.processingFee !== undefined) setProcessingFee(s.processingFee);
   if (s.appraisalFee !== undefined) setAppraisalFee(s.appraisalFee);
+  setAppraisalPaid(s.appraisalPaid === true);
   if (s.creditReportFee !== undefined) setCreditReportFee(s.creditReportFee);
   if (s.floodCertFee !== undefined) setFloodCertFee(s.floodCertFee);
   if (s.mersFee !== undefined) setMersFee(s.mersFee);
@@ -4665,7 +4667,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   return () => { if (saveTimer.current) clearTimeout(saveTimer.current); pendingSaveRef.current = null; };
  }, [salesPrice, downPct, loanLock, rate, rateCustom, rateAdjs, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, includeEscrow, escrowInsWaived, subjectRentalIncome, rentMode, unitRents, occupiedUnits,
   propTaxMode, taxBaseRateOverride, fixedAssessments, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
-  transferTaxCity, discountPts, discountAmt, originatorComp, originatorPct, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
+  transferTaxCity, discountPts, discountAmt, originatorComp, originatorPct, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, appraisalPaid, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
   ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip, aio, saleAfter, downOpt, dpa, reserveReq,
   customFees, hiddenFees, feeLabels, feesFrom, feesShared,
   prepaidDays, coeDays, debts, married, taxState, appreciationRate, taxIncomeOverride, sellPrice, sellMortgagePayoff,
@@ -6190,7 +6192,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const qEmd = s.emdPaid ? (s.emdLocked === false && (Number(s.emdFlat) || 0) > 0 ? Number(s.emdFlat) : sp * ((s.emdPct === undefined ? 3 : Number(s.emdPct) || 0) / 100)) : 0;
   const qCustomCr = (Array.isArray(s.customFees) ? s.customFees : []).reduce((t, f) => t + (f && f.section === "CR" ? (Number(f.amount) || 0) : 0), 0);
   const qPayoffs = s.debtFree ? 0 : (Array.isArray(s.debts) ? s.debts : []).filter(d => d && d.payoff === "Yes - at Escrow").reduce((t, d) => t + (Number(d.payoffAmount) || Number(d.balance) || 0), 0);
-  const qOtherCr = (s.sellerCredit || 0) + (s.realtorCredit || 0) + qEmd + (Number(s.lenderCredit) || 0) + qCustomCr;
+  const qOtherCr = (s.sellerCredit || 0) + (s.realtorCredit || 0) + qEmd + (Number(s.lenderCredit) || 0) + qCustomCr + appraisalPaidCredit(s);
   const qCredits = qOtherCr + (qCalhfa ? dpaCredit(s.dpa, { loanType: s.loanType, price: sp, otherCosts: closingCosts + prepaids, compAmt: 0, credits: qOtherCr, loanActual: loan, downActual: dp, vaFfRate: baseLoan > 0 ? vaFF / baseLoan : 0 })?.total || 0 : 0);
   const cashToClose = dp + closingCosts + prepaids + qPayoffs - qCredits + (qFlip ? qFlip.cashAdj : 0);
   // simplified DTI (including REO with linked debts)
@@ -9008,7 +9010,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // EMD: a % of price, only credited toward cash-to-close once it's actually been paid to escrow.
   const emdAmt = isRefi ? 0 : (!emdLocked && emdFlat > 0 ? emdFlat : salesPrice * (emdPct / 100));
   const emdCredit = (!isRefi && emdPaid) ? emdAmt : 0;
-  const otherCredits = (isRefi ? lenderCredit : (sellerCredit + realtorCredit + emdCredit + lenderCredit)) + customFeeSum('CR');
+  const appraisalCredit = appraisalPaidCredit({ appraisalPaid, appraisalFee });
+  const otherCredits = (isRefi ? lenderCredit : (sellerCredit + realtorCredit + emdCredit + lenderCredit)) + customFeeSum('CR') + appraisalCredit;
   // CalHFA assistance applied to the loan (lib/calhfa.js, Chris 2026-12-16):
   // MyHome and ZIP / MyAccess come in at closing as a credit, sized on this
   // Blueprint's own loan, down payment and costs, never past what is owed.
@@ -9463,7 +9466,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ttEntry, buyerCityTT, buyerCountyTT, countyTTRate, pointsCost, originatorFee, feeLoanBasis, origCharges, hoaCert, cannotShop, canShop, titleEscrowTotal,
    govCharges, sectionH, buyerCommAmt, hoaTransferActual, totalClosingCosts, dailyInt, prepaidInt, prepaidIns, insRenewalAtClose, insRenewalDays, insRenewalMonth, insDocCondition,
    refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiNewEscrowPortion, sellerProration, autoPrepaidDays,
-   totalPrepaids, initialEscrow, escrowTaxMonths, escrowInsMonths, closeMonth, totalPrepaidExp, totalCredits, otherCredits, dpaApplied, cashToClose, emdAmt, emdCredit,
+   totalPrepaids, initialEscrow, escrowTaxMonths, escrowInsMonths, closeMonth, totalPrepaidExp, totalCredits, otherCredits, dpaApplied, cashToClose, emdAmt, emdCredit, appraisalCredit,
    reserveMonths, reservesReq, reserveBasis, reservesEditable, ficoMin, ficoCheck, dtiCheck: finalDtiCheck, cashCheck: cashCheckAll, resCheck, minDPpct, recDPpct, dpWarning, threePctPath, threePctEligible, homeReadyLimit, homeReadyIncomeOk, amiAnnual, amiSplit: countyAmi.split, amiHighCost, fthbAmiPct, fthbAmiLimit, qualifyingAnnual, homeReadyRelevant: threePctEligible && !firstTimeBuyer && loanType === "Conventional" && homeReadyLimit > 0,
    yearlyInc, qualYearlyInc, taxIncomeOverridden, fedStdDeduction, stStdDeduction, fedPropTax, saltCap, mortIntDeductLimit, totalMortInt, deductibleLoanPct, fedMortInt, fedItemized,
    stateMortInt, stateItemized, schedATax, schedAMortInt, fedTaxBefore, fedTaxAfter, fedSavings,
@@ -9524,7 +9527,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  }, [salesPrice, downPct, rate, term, loanType, nonQm, flip, vaUsage, propType, loanPurpose, firstTimeBuyer, city, propertyState, propertyCounty, countyLimitsFor, hoa, annualIns, includeEscrow, escrowInsWaived, subjectRentalIncome, rentMode, unitRents, occupiedUnits, assessedLand, assessedImprovements, rentalSharePctOverride, schedEVacancyPct, schedEMgmtPct,
 
   propTaxMode, taxBaseRateOverride, fixedAssessments, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
-  transferTaxCity, transferTaxSplit, transferTaxCountySplit, discountPts, discountAmt, originatorComp, originatorPct, buydownType, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
+  transferTaxCity, transferTaxSplit, transferTaxCountySplit, discountPts, discountAmt, originatorComp, originatorPct, buydownType, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, appraisalPaid, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
   customFees, hiddenFees,
   sellerTaxBasis, prepaidDays, coeDays, closingMonth, closingDay, closingYear, debts, married, taxState, appreciationRate, taxIncomeOverride,
   sellPrice, sellMortgagePayoff, sellCommission, sellTTCity,
@@ -10144,6 +10147,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   discountAmt: setDiscountAmtRaw, discountPts: setDiscountPtsRaw,
   customFees: (v) => setCustomFees(Array.isArray(v) ? v : []), hiddenFees: (v) => setHiddenFees(Array.isArray(v) ? v : []),
   feeLabels: (v) => setFeeLabels(normalizeFeeLabels(v)), feesFrom: (v) => setFeesFrom(normalizeFeesFrom(v)),
+  appraisalPaid: (v) => setAppraisalPaid(v === true),
   hoaTransferFee: setHoaTransferFee, sellerCredit: setSellerCredit, sellerCreditPct: setSellerCreditPct,
   realtorCredit: setRealtorCredit, lenderCredit: setLenderCredit,
   emd: setEmd, emdPct: setEmdPct, emdPaid: setEmdPaid, emdLocked: setEmdLocked, emdFlat: setEmdFlat,
@@ -13429,7 +13433,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {tab === "calc" && <CalculatorContent {...{rateLockApi, calhfaApi, T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, flip, setFlip, aio, setAio, aioView, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, vaElig, setVaElig, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), taxBill, taxBillNudge: !!ppTaxNudge && ppTaxNudge === propertyAddress, CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, pmiSource, setPmiSource, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
 {tab === "amort" && <AmortContent {...{T, isDesktop, calc, fmt, payExtra, setPayExtra, extraPayment, setExtraPayment: setExtraPaymentByUser, amortView, setAmortView, term, rate, salesPrice, appreciationRate, setAppreciationRate, isPulse, markTouched, Hero, Card, Inp, Tab, MRow, GuidedNextButton}} />}
 {/* ═══ COSTS ═══ */}
-{tab === "costs" && <CostsContent {...{T, isDesktop, calc, fmt, fmt2, isRefi, downPct, underwritingFee, setUnderwritingFee, processingFee, setProcessingFee, adminFee, setAdminFee, lenderWireFee, setLenderWireFee, discountPts, setDiscountPts, discountAmt, setDiscountAmt, originatorComp, setOriginatorComp, originatorPct, setOriginatorPct, appraisalFee, setAppraisalFee, creditReportFee, setCreditReportFee, floodCertFee, setFloodCertFee, mersFee, setMersFee, taxServiceFee, setTaxServiceFee, escrowFee, setEscrowFee: setEscrowFeeManual, courierFee, setCourierFee, loanTieInFee, setLoanTieInFee, notaryFee, setNotaryFee, envProtectionLien, setEnvProtectionLien, titleInsurance, setTitleInsurance: setTitleInsuranceManual, titleSearch, setTitleSearch, settlementFee, setSettlementFee, transferTaxCity, setTransferTaxCity, transferTaxSplit, setTransferTaxSplit, transferTaxCountySplit, setTransferTaxCountySplit, city, propertyState, propertyCounty, salesPrice, getTTCitiesForState, getTTForCity, recordingFee, setRecordingFee, ownersTitleIns, setOwnersTitleIns, homeWarranty, setHomeWarranty, hoa, hoaTransferFee, setHoaTransferFee, buyerPaysComm, setBuyerPaysComm, buyerCommPct, setBuyerCommPct, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, propertyTaxesInstallment, setPropertyTaxesInstallment, sellersProratedTaxCredit, setSellersProratedTaxCredit, annualIns, setAnnualIns: setAnnualInsManual, includeEscrow, setIncludeEscrow, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, setRefiNewEscrowIns: setRefiNewEscrowInsManual, lenderCredit, setLenderCredit, sellerCredit, setSellerCredit, sellerCreditPct, setSellerCreditPct, realtorCredit, setRealtorCredit, emd, setEmd, emdPct, setEmdPct, emdPaid, setEmdPaid, emdLocked, setEmdLocked, emdFlat, setEmdFlat, customFees, setCustomFees, hiddenFees, setHiddenFees, feeLabels, feeTools: feeToolsEl, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton, skillLevel, isPulse, markTouched, ClusterContinue}} />}
+{tab === "costs" && <CostsContent {...{T, isDesktop, calc, fmt, fmt2, isRefi, downPct, underwritingFee, setUnderwritingFee, processingFee, setProcessingFee, adminFee, setAdminFee, lenderWireFee, setLenderWireFee, discountPts, setDiscountPts, discountAmt, setDiscountAmt, originatorComp, setOriginatorComp, originatorPct, setOriginatorPct, appraisalFee, setAppraisalFee, appraisalPaid, setAppraisalPaid, creditReportFee, setCreditReportFee, floodCertFee, setFloodCertFee, mersFee, setMersFee, taxServiceFee, setTaxServiceFee, escrowFee, setEscrowFee: setEscrowFeeManual, courierFee, setCourierFee, loanTieInFee, setLoanTieInFee, notaryFee, setNotaryFee, envProtectionLien, setEnvProtectionLien, titleInsurance, setTitleInsurance: setTitleInsuranceManual, titleSearch, setTitleSearch, settlementFee, setSettlementFee, transferTaxCity, setTransferTaxCity, transferTaxSplit, setTransferTaxSplit, transferTaxCountySplit, setTransferTaxCountySplit, city, propertyState, propertyCounty, salesPrice, getTTCitiesForState, getTTForCity, recordingFee, setRecordingFee, ownersTitleIns, setOwnersTitleIns, homeWarranty, setHomeWarranty, hoa, hoaTransferFee, setHoaTransferFee, buyerPaysComm, setBuyerPaysComm, buyerCommPct, setBuyerCommPct, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, propertyTaxesInstallment, setPropertyTaxesInstallment, sellersProratedTaxCredit, setSellersProratedTaxCredit, annualIns, setAnnualIns: setAnnualInsManual, includeEscrow, setIncludeEscrow, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, setRefiNewEscrowIns: setRefiNewEscrowInsManual, lenderCredit, setLenderCredit, sellerCredit, setSellerCredit, sellerCreditPct, setSellerCreditPct, realtorCredit, setRealtorCredit, emd, setEmd, emdPct, setEmdPct, emdPaid, setEmdPaid, emdLocked, setEmdLocked, emdFlat, setEmdFlat, customFees, setCustomFees, hiddenFees, setHiddenFees, feeLabels, feeTools: feeToolsEl, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton, skillLevel, isPulse, markTouched, ClusterContinue}} />}
 {/* ═══ INCOME ═══ */}
 {tab === "income" && <LockedSection locked={!!borrowerLocks.incomes} T={T} label="Income"><IncomeContent {...{T, isDesktop, calc, fmt, fmt2, incomes, addIncome, updateIncome, removeIncome, removeBorrower, otherIncome, setOtherIncome, otherIncome2, setOtherIncome2, numBorrowers, setNumBorrowers, borrowerNames, setBorrowerNames, otherIncomeByBorrower, setOtherIncomeByBorrower, otherIncomeItems, setOtherIncomeItems, Hero, Card, Sec, TextInp, Inp, Sel, Note, Progress, VARIABLE_PAY_TYPES, PAY_TYPES, loanType, isPulse, GuidedNextButton, ClusterContinue, isBorrower, assets, term, nonQm, isRefi}} /></LockedSection>}
 {/* ═══ ASSETS ═══ */}
@@ -14079,7 +14083,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    adminFee, setAdminFee, lenderWireFee, setLenderWireFee,
    discountPts, setDiscountPts, discountAmt, setDiscountAmt, originatorComp, setOriginatorComp, originatorPct, setOriginatorPct,
    buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy,
-   appraisalFee, setAppraisalFee, creditReportFee, setCreditReportFee,
+   appraisalFee, setAppraisalFee, appraisalPaid, setAppraisalPaid, creditReportFee, setCreditReportFee,
    floodCertFee, setFloodCertFee, mersFee, setMersFee, taxServiceFee, setTaxServiceFee,
    /* Manual setters flag the fee as LO-edited so the refi tier schedule
       stops auto-applying (see titleEscrowTouchedRef). */

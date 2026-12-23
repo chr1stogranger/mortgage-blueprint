@@ -122,6 +122,11 @@ describe("planPatch", () => {
     expect(patch.discountPts).toBe(1.25);
     expect(patch.discountAmt).toBe(null);
   });
+  it("turns the paid-outside switch off only when the statement collects the appraisal", () => {
+    expect("appraisalPaid" in patch).toBe(false);
+    const p = { ...buildPlan(s) };
+    expect(planPatch({ ...p, fees: { ...p.fees, appraisalFee: 850 } }, s, { appraisalPaid: true }).appraisalPaid).toBe(false);
+  });
   it("replaces custom fees and keeps custom credits", () => {
     expect(patch.customFees).toEqual([
       { id: 100, section: "H", label: "County Taxes 12/15/26 to 01/01/27", amount: 240 },

@@ -64,6 +64,14 @@ export const FEE_KEYS = FEE_META.map((m) => m.key);
 export const PCT_KEYS = FEE_META.filter((m) => m.pct).map((m) => m.key);
 export const PCT_MAX = 10;
 
+/**
+ * The appraisal is usually paid on a credit card weeks before closing (Chris
+ * 2026-12-22). Marked paid, it stays in the closing costs (it was still a cost
+ * of the loan) and comes back off cash to close as a credit, the way earnest
+ * money does. The live engine and Compare's estimate both read this.
+ */
+export const appraisalPaidCredit = (s) => (s?.appraisalPaid === true ? Math.max(0, Number(s.appraisalFee) || 0) : 0);
+
 /** What a fee costs on this loan: its percent when it has one, else dollars. */
 export function feeOnLoan(pct, dollars, loan) {
   return pct == null ? Number(dollars) || 0 : Math.round((Number(loan) || 0) * (Number(pct) || 0)) / 100;

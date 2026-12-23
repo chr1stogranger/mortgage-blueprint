@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sheetState,
+import { sheetState, appraisalPaidCredit,
   FEE_META, feeMetaFor, feeSectionsFor, standardSheet, normalizeSheet, parseFeeDefaults,
   readFeeDefaults, writeFeeDefaults, sheetTotal, feesMatchSheet, sheetFromScenario, FEE_DEFAULTS_KEY,
   sheetPctTotal, feeOnLoan, canonFeeDefaults, reconcileFeeDefaults, readSyncMarker, writeSyncMarker, fetchAccountFeeDefaults, pushAccountFeeDefaults,
@@ -238,5 +238,15 @@ describe("sheetState: a sheet as a new scenario's state", () => {
     expect(st.discountAmt).toBe(2500);
     expect(st.discountPts).toBe(0);
     expect("titleInsurance" in st).toBe(false);
+  });
+});
+
+describe("appraisal paid outside closing", () => {
+  it("credits the fee back only once it is marked paid", () => {
+    expect(appraisalPaidCredit({ appraisalPaid: true, appraisalFee: 850 })).toBe(850);
+    expect(appraisalPaidCredit({ appraisalPaid: false, appraisalFee: 850 })).toBe(0);
+    expect(appraisalPaidCredit({ appraisalFee: 850 })).toBe(0);
+    expect(appraisalPaidCredit({ appraisalPaid: true, appraisalFee: 0 })).toBe(0);
+    expect(appraisalPaidCredit(null)).toBe(0);
   });
 });
