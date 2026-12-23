@@ -157,6 +157,8 @@ export default function SettlementFees({
 
 function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, statement, feeLabels, current, blueprint, onClose, onApply }) {
   const [picks, setPicks] = useState({});
+  // The lender's fees (A and B): null until picked, when the statement decides.
+  const [lender, setLender] = useState(null);
   const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.innerWidth < 720);
   useEffect(() => {
     const f = () => setPhone(window.innerWidth < 720);
@@ -172,7 +174,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, statement, feeLabels, c
   const type = isRefi ? "refi" : "purchase";
   const meta = useMemo(() => feeMetaFor(type).filter((m) => m.key !== "discountAmt"), [type]);
   const sections = feeSectionsFor(type);
-  const plan = useMemo(() => buildPlan(statement, { isRefi, hoa, picks }), [statement, isRefi, hoa, picks]);
+  const plan = useMemo(() => buildPlan(statement, { isRefi, hoa, picks, lender: lender || undefined }), [statement, isRefi, hoa, picks, lender]);
   const feeLines = statement.lines.filter((l) => l.role === "fee" || l.role === "points" || l.role === "credit");
   const infoByRole = {};
   plan.info.forEach((i) => { infoByRole[i.role] = Math.round(((infoByRole[i.role] || 0) + i.amount) * 100) / 100; });
@@ -192,8 +194,8 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, statement, feeLabels, c
       <select aria-label={`Where ${l.label} goes`} value={value} disabled={!used(l)}
         onChange={(e) => { const v = e.target.value; setPick(l.id, v.startsWith("k:") ? { key: v.slice(2), sec: undefined } : { key: null, sec: v.slice(2) }); }}
         style={{ width: "100%", minWidth: 0, fontFamily: FONT, fontSize: 12.5, padding: "6px 8px", borderRadius: 8, border: `1px solid ${T.inputBorder}`, background: T.inputBg, color: T.text }}>
-        <optgroup label="A row of its own, under">
-          {sections.map((s) => <option key={s.id} value={`s:${s.id}`}>{s.id}. {s.title}</option>)}
+        <optgroup label="A new row, in section">
+          {sections.map((s) => <option key={s.id} value={`s:${s.id}`}>New row · {s.id}. {s.title}</option>)}
         </optgroup>
         <optgroup label="A standard row">
           {meta.map((m) => <option key={m.key} value={`k:${m.key}`}>{m.label}</option>)}
@@ -262,7 +264,27 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, statement, feeLabels, c
             </Note>
           )}
           <div style={{ fontSize: 12.5, color: T.textSecondary, lineHeight: 1.5, marginBottom: 12 }}>
-            Read by software: check it against the statement. Untick a line to leave it out, or change the row it goes to. Nothing changes until you apply.
+            Read by software: check it against the statement. Untick a line to leave it out. Under "Goes to", pick the standard row a line fills, or the section (A, B, C, E, H) a new row goes under. Nothing changes until you apply.
+          </div>
+
+          <div style={{ display: "flex", flexDirection: phone ? "column" : "row", alignItems: phone ? "stretch" : "center", gap: phone ? 8 : 14, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "10px 14px", marginBottom: 14 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 700 }}>Lender fees (sections A and B)</div>
+              <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.45, marginTop: 2 }}>
+                {plan.keepLender
+                  ? (plan.hasLender ? "The statement's lender lines are written; a lender row it does not list stays as it is." : "This statement lists none, so yours stay as they are: origination, points, underwriting, appraisal and the rest.")
+                  : (plan.hasLender ? "Sections A and B become the statement's. A lender row it does not list is taken off." : "This statement lists none, so every lender row and the points would be taken off.")}
+              </div>
+            </div>
+            <span role="radiogroup" aria-label="What happens to the lender fees" style={{ display: "inline-flex", alignSelf: phone ? "flex-start" : "center", padding: 2, borderRadius: 9999, background: T.inputBg, border: `1px solid ${T.inputBorder}`, flexShrink: 0 }}>
+              {[[true, "Keep mine"], [false, "Use the statement's"]].map(([k, label]) => {
+                const active = plan.keepLender === k;
+                return (
+                  <button key={label} type="button" role="radio" aria-checked={active} onClick={active ? undefined : () => setLender(k ? "keep" : "replace")}
+                    style={{ border: "none", borderRadius: 9999, padding: "6px 13px", minHeight: 32, fontSize: 12.5, fontWeight: 700, fontFamily: FONT, cursor: active ? "default" : "pointer", whiteSpace: "nowrap", background: active ? T.blue : "transparent", color: active ? "#fff" : T.textSecondary }}>{label}</button>
+                );
+              })}
+            </span>
           </div>
 
           {!phone && (
@@ -306,7 +328,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, statement, feeLabels, c
             );
           })}
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "10px 0 4px", fontSize: 14, fontWeight: 700 }}>
-            <span>Fees and points after applying</span><span>{fmt2(plan.feeTotal)}</span>
+            <span>{plan.keepLender && !plan.hasLender ? "Fees on this statement" : "Fees and points after applying"}</span><span>{fmt2(plan.feeTotal)}</span>
           </div>
 
           {gone.length > 0 && (

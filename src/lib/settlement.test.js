@@ -175,3 +175,66 @@ describe("the same fees on every scenario", () => {
     expect(sharedFeesSig(once)).toBe(sharedFeesSig({ ...src, customFees: [{ id: 1, section: "C", label: "Recording Service", amount: 33 }] }));
   });
 });
+
+describe("an escrow-only fee sheet (no lender fees on it)", () => {
+  const reading = {
+    kind: "settlement_statement", estimated: true, side: "buyer", address: "12 Sample Lane, Anytown, CA 90000", date: "2026-12-15",
+    lines: [
+      L("Title Charges", "Title - Escrow Fee", 1500),
+      L("Title Charges", "Title - Lender's Policy", 900),
+      L("Recording Charges", "Deed", 40),
+      L("Recording Charges", "Deed of Trust", 110),
+      L("Miscellaneous", "Natural Hazard Report", 99),
+    ],
+  };
+  const s = statementFromReading(reading, "12 Sample Ln").statement;
+  const current = {
+    adminFee: 795, appraisalFee: 850, discountPts: 0.5, discountAmt: null, originatorPct: 1,
+    hiddenFees: ["mersFee", "courierFee"], feeLabels: { adminFee: "Lender Admin", escrowFee: "Old name" },
+    customFees: [{ id: 1, section: "B", label: "Condo Questionnaire", amount: 300 }, { id: 2, section: "C", label: "Old title fee", amount: 75 }, { id: 3, section: "CR", label: "Builder credit", amount: 500 }],
+  };
+  it("files Deed and Deed of Trust under Recording Fees, added up", () => {
+    const plan = buildPlan(s);
+    expect(plan.fees.recordingFee).toBe(150);
+    expect(plan.custom).toEqual([{ section: "H", label: "Natural Hazard Report", amount: 99 }]);
+  });
+  it("keeps sections A and B, the points and the origination fee by default", () => {
+    const plan = buildPlan(s);
+    expect(plan.keepLender).toBe(true);
+    expect(plan.hidden.some((k) => ["adminFee", "underwritingFee", "appraisalFee", "processingFee", "originatorComp"].includes(k))).toBe(false);
+    const patch = planPatch(plan, s, current, { idBase: 100 });
+    ["adminFee", "appraisalFee", "originatorComp", "discountPts", "discountAmt", "originatorPct"].forEach((k) => expect(k in patch).toBe(false));
+    expect(patch.escrowFee).toBe(1500);
+    expect(patch.hiddenFees).toContain("mersFee");
+    expect(patch.hiddenFees).toContain("homeWarranty");
+    expect(patch.feeLabels.adminFee).toBe("Lender Admin");
+    expect(patch.feeLabels.escrowFee).toBeUndefined();
+    expect(patch.customFees.map((f) => f.label)).toEqual(["Natural Hazard Report", "Condo Questionnaire", "Builder credit"]);
+  });
+  it("a new fee filed under B is added and still keeps the lender's rows", () => {
+    const id = s.lines.find((l) => l.description === "Natural Hazard Report").id;
+    const plan = buildPlan(s, { picks: { [id]: { key: null, sec: "B" } } });
+    expect(plan.keepLender).toBe(true);
+    expect(plan.custom).toEqual([{ section: "B", label: "Natural Hazard Report", amount: 99 }]);
+    const patch = planPatch(plan, s, current, { idBase: 100 });
+    expect("adminFee" in patch).toBe(false);
+    expect(patch.customFees.map((f) => f.label)).toEqual(["Natural Hazard Report", "Condo Questionnaire", "Builder credit"]);
+  });
+  it("Use the statement's takes the lender rows and points off, as before", () => {
+    const plan = buildPlan(s, { lender: "replace" });
+    expect(plan.hidden).toContain("adminFee");
+    const patch = planPatch(plan, s, current, { idBase: 100 });
+    expect(patch.adminFee).toBe(0);
+    expect(patch.discountPts).toBe(0);
+    expect(patch.originatorPct).toBe(null);
+    expect(patch.customFees.map((f) => f.label)).toEqual(["Natural Hazard Report", "Builder credit"]);
+  });
+  it("a full statement replaces the lender's fees unless told to keep them", () => {
+    const full = read();
+    expect(buildPlan(full).keepLender).toBe(false);
+    const kept = buildPlan(full, { lender: "keep" });
+    expect(kept.hidden).not.toContain("appraisalFee");
+    expect(kept.points).toEqual({ amt: 2500, pct: 1.25 });
+    expect("appraisalFee" in planPatch(kept, full, current)).toBe(false);
+  });
+});

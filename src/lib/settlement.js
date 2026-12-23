@@ -140,6 +140,9 @@ export function classifyLine(line, { isRefi = false } = {}) {
   if (/\bpoints?\b|discount|% of loan amount|buy[- ]?down/.test(d)) return { role: "points" };
   if (/\b(hoa|association)\b.*transfer|transfer.*\b(hoa|association)\b/.test(d)) return { role: "fee", key: "hoaTransferFee" };
   const keys = feeMetaFor(isRefi ? "refi" : "purchase").map((m) => m.key);
+  // Under a "Recording charges" heading escrow lists the documents by name
+  // ("Deed", "Deed of Trust"): they are the Recording Fees row, added up.
+  if (/record/.test(s) && !/service|e-?record|electronic/.test(d) && keys.includes("recordingFee")) return { role: "fee", key: "recordingFee" };
   for (const [re, key, ok] of ALIASES) {
     if (!re.test(d) || (ok && !ok(d, s))) continue;
     if (key && keys.includes(key)) return { role: "fee", key };
@@ -212,7 +215,31 @@ const sameName = (a, b) => String(a).toLowerCase().replace(/[^a-z0-9]/g, "") ===
  * Lines sharing a built-in row are added together; the row takes the
  * statement's name only when one line fills it.
  */
-export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {} } = {}) {
+/** Sections A and B: the lender's own fees and the services it orders. */
+const LENDER_SECTIONS = ["A", "B"];
+const SECTION_OF = Object.fromEntries(FEE_META.map((m) => [m.key, m.section]));
+export const isLenderKey = (key) => LENDER_SECTIONS.includes(SECTION_OF[key]);
+const lenderRow = (f) => LENDER_SECTIONS.includes(f?.section);
+
+/** Is this line a lender fee (A, B or points) as it is mapped now? */
+export function isLenderLine(line, pick = {}) {
+  if (line.role === "points") return true;
+  if (line.role !== "fee") return false;
+  const key = pick.key !== undefined ? pick.key : line.key;
+  if (key) return isLenderKey(key);
+  return LENDER_SECTIONS.includes(pick.sec !== undefined ? pick.sec : line.sec);
+}
+
+/**
+ * `lender`: "keep" never takes a lender row (A, B), the points or the
+ * origination fee off: a lender line the statement does list, or one the
+ * review files under A or B, is still written. "replace" makes A and B the
+ * statement's, so a row it does not list comes off. Left off, it is keep when
+ * the statement as read lists no lender fee at all: escrow's first fee sheet
+ * has only escrow's and title's own fees, and reading it must not wipe the
+ * lender's (Chris 2026-12-22).
+ */
+export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lender } = {}) {
   const type = isRefi ? "refi" : "purchase";
   const meta = feeMetaFor(type);
   const fees = {};
@@ -224,7 +251,13 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {} } = {
   let points = null;
   let hoaTransferFee = null;
 
-  (statement?.lines || []).forEach((l) => {
+  const lines = statement?.lines || [];
+  // As read, before any line is moved in the review: filing a new fee under B
+  // must not flip the answer.
+  const hasLender = lines.some((l) => isLenderLine(l));
+  const keepLender = lender === "keep" || (lender !== "replace" && !hasLender);
+
+  lines.forEach((l) => {
     const p = picks[l.id] || {};
     if (p.use === false) return;
     const key = p.key !== undefined ? p.key : l.key;
@@ -255,10 +288,11 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {} } = {
 
   const labels = {};
   Object.keys(fees).forEach((k) => { if (count[k] === 1 && names[k] && !sameName(names[k], LABELS[k])) labels[k] = names[k]; });
-  // A built-in row the statement does not list comes off the sheet.
-  const hidden = meta.filter((m) => !m.keep && fees[m.key] === undefined).map((m) => m.key);
+  // A built-in row the statement does not list comes off the sheet: never a
+  // lender row while the lender's fees are being kept.
+  const hidden = meta.filter((m) => !m.keep && fees[m.key] === undefined && !(keepLender && LENDER_SECTIONS.includes(m.section))).map((m) => m.key);
   const feeTotal = cents(Object.values(fees).reduce((t, v) => t + v, 0) + custom.reduce((t, f) => t + f.amount, 0) + (points?.amt || 0) + (hoaTransferFee || 0));
-  return { type, fees, labels, custom, hidden, points, credits, hoaTransferFee, info, feeTotal };
+  return { type, fees, labels, custom, hidden, points, credits, hoaTransferFee, info, feeTotal, keepLender, hasLender };
 }
 
 // ── A plan → scenario fields ────────────────────────────────────────────────
@@ -275,14 +309,25 @@ export const PATCH_KEYS = [
  */
 export function planPatch(plan, statement, current = {}, { now = new Date(), idBase = Date.now() } = {}) {
   const out = {};
-  feeMetaFor(plan.type).forEach((m) => { if (m.key !== "discountAmt") out[m.key] = plan.fees[m.key] ?? 0; });
-  out.originatorPct = null;
+  const keep = !!plan.keepLender;
+  const list = (v) => (Array.isArray(v) ? v : []);
+  feeMetaFor(plan.type).forEach((m) => {
+    if (m.key === "discountAmt") return;
+    if (keep && LENDER_SECTIONS.includes(m.section) && plan.fees[m.key] === undefined) return;
+    out[m.key] = plan.fees[m.key] ?? 0;
+  });
+  if (!keep || plan.fees.originatorComp !== undefined) out.originatorPct = null;
   if (plan.points?.pct != null) { out.discountPts = plan.points.pct; out.discountAmt = null; }
-  else { out.discountPts = 0; out.discountAmt = plan.points?.amt || 0; }
-  const keptCredits = (Array.isArray(current.customFees) ? current.customFees : []).filter((f) => f?.section === "CR");
-  out.customFees = [...plan.custom.map((f, i) => ({ id: idBase + i, section: f.section, label: f.label, amount: f.amount })), ...keptCredits];
-  out.hiddenFees = plan.hidden;
-  out.feeLabels = plan.labels;
+  else if (plan.points || !keep) { out.discountPts = 0; out.discountAmt = plan.points?.amt || 0; }
+  // Custom credit rows always stay; the lender's own rows stay while its fees are kept.
+  // A kept lender row the statement names again is replaced, not doubled.
+  const again = (f) => plan.custom.some((n) => n.section === f.section && sameName(n.label, f.label));
+  const keptRows = list(current.customFees).filter((f) => f?.section === "CR" || (keep && lenderRow(f) && !again(f)));
+  out.customFees = [...plan.custom.map((f, i) => ({ id: idBase + i, section: f.section, label: f.label, amount: f.amount })), ...keptRows];
+  out.hiddenFees = keep ? [...plan.hidden, ...list(current.hiddenFees).filter((k) => isLenderKey(k) && plan.fees[k] === undefined)] : plan.hidden;
+  out.feeLabels = keep
+    ? { ...Object.fromEntries(Object.entries(current.feeLabels || {}).filter(([k]) => isLenderKey(k))), ...plan.labels }
+    : plan.labels;
   if (plan.hoaTransferFee != null) out.hoaTransferFee = plan.hoaTransferFee;
   CREDIT_KEYS.forEach((k) => { if (plan.credits[k] != null) out[k] = plan.credits[k]; });
   if (plan.credits.sellerCredit != null) out.sellerCreditPct = null;
@@ -334,7 +379,7 @@ export function statementNoteText(statement, plan, now = new Date()) {
     `${statementName(statement)}${street ? `: ${street}` : ""}`,
     [statement.date && `Settlement date ${mdy(statement.date)}`, `read ${now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`].filter(Boolean).join(" · "),
     [statement.loan && `Loan ${usd0(statement.loan)}`, statement.price && `Price ${usd0(statement.price)}`].filter(Boolean).join(" · "),
-    `Fees and points ${usd(plan.feeTotal)}`,
+    plan.keepLender && !plan.hasLender ? `Fees on the statement ${usd(plan.feeTotal)} (the lender's fees were left as they were)` : `Fees and points ${usd(plan.feeTotal)}`,
     statement.funds > 0 ? `Funds from the buyer, deposits included ${usd(statement.funds)}` : "",
   ].filter(Boolean).join("\n");
 }
