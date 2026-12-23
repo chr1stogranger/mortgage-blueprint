@@ -94,7 +94,8 @@ export default function RefiSendComposer({
   const messageRef = useRef(null);
   const [showFigures, setShowFigures] = useState(true);
   // The down payment recap from Compare (Chris 2026-12-22): only when added.
-  const [showRecap, setShowRecap] = useState(false);
+  // On unless switched off (Chris 2026-12-22); it only shows where there are why lines.
+  const [showRecap, setShowRecap] = useState(true);
   const shownRecap = showRecap ? recap : "";
   const [usingSaved, setUsingSaved] = useState(seed.saved);
   const [savedNote, setSavedNote] = useState("");
@@ -165,7 +166,7 @@ export default function RefiSendComposer({
         htmlBody: buildRefiEmailHtml(emailArgs),
         fromName: loInfo.loanOfficer || undefined,
         cc: !test && cc.length ? cc.join(", ") : undefined,
-        bcc: test ? undefined : (loInfo.loEmail || undefined),
+        bcc: test ? undefined : (testTo || undefined),
         attachments: attachments.map(({ filename, mimeType, contentBase64 }) => ({ filename, mimeType, contentBase64 })),
         log: test ? undefined : {
           borrowerEmail: recipients.join(", "),
@@ -189,7 +190,7 @@ export default function RefiSendComposer({
   // Mail-app path: plain text, and a mailto: can't carry the PDF.
   const handleMailApp = () => {
     const ccParam = cc.length ? `&cc=${cc.map(encodeURIComponent).join(",")}` : "";
-    const bccParam = loInfo.loEmail ? `&bcc=${encodeURIComponent(loInfo.loEmail)}` : "";
+    const bccParam = testTo ? `&bcc=${encodeURIComponent(testTo)}` : "";
     const body = buildRefiEmailText({ message, figures: shownFigures, loInfo, blueprintLink, recap: shownRecap });
     window.open(`mailto:${recipients.map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(subjectLine)}&body=${encodeURIComponent(body)}${ccParam}${bccParam}`, "_self");
   };
@@ -264,6 +265,18 @@ export default function RefiSendComposer({
           <div style={{ marginBottom: 14 }}>
             <CcPicker T={T} borrowerId={borrowerId} authEmail={authEmail} exclude={ccExclude} extra={ccExtra} onChange={setCc} />
           </div>
+          {/* The sender is always blind-copied (Chris 2026-12-22): said in the form, not only in the preview. */}
+          {testTo && (
+            <div style={{ marginBottom: 14 }}>
+              <span style={label}>BCC</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span title="You are always blind-copied on what you send" style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: 9999, border: `1px solid ${T.border}`, background: T.pillBg, fontFamily: FONT, fontSize: 13, fontWeight: 600, color: T.textSecondary, overflowWrap: "anywhere" }}>
+                  <Icon name="lock" size={12} />{testTo}
+                </span>
+                <span style={{ fontFamily: FONT, fontSize: 12, color: T.textTertiary }}>You always get a copy.</span>
+              </div>
+            </div>
+          )}
 
           <div style={{ marginBottom: 14 }}>
             <label style={label} htmlFor="refi-send-subject">Subject</label>
@@ -389,8 +402,8 @@ export default function RefiSendComposer({
               {cc.length > 0 && (
                 <div style={{ fontFamily: FONT, fontSize: 12, color: "#6B7280", marginTop: 2, overflowWrap: "anywhere" }}>CC {cc.join(", ")}</div>
               )}
-              {loInfo.loEmail && (
-                <div style={{ fontFamily: FONT, fontSize: 12, color: "#6B7280", marginTop: 2, overflowWrap: "anywhere" }}>BCC {loInfo.loEmail}</div>
+              {testTo && (
+                <div style={{ fontFamily: FONT, fontSize: 12, color: "#6B7280", marginTop: 2, overflowWrap: "anywhere" }}>BCC {testTo}</div>
               )}
             </div>
             <EmailPreview html={previewHtml} />
