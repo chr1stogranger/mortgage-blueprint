@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { megabyteCounty, parseStreet, situsTerms, matchSitus, parseMegabyteBill, zillowTaxYear, taxYearLabel, billToFields, alamedaTerm, alamedaTerms, matchAlameda, parseAlamedaBill, contraCostaQuery, contraCostaApn, parseContraCostaBill, billFromReading, BILL_READING_SCHEMA, billNoteText, upsertBillNote, revertBillNote } from "./taxBill.js";
+import { megabyteCounty, parseStreet, situsTerms, matchSitus, parseMegabyteBill, zillowTaxYear, taxYearLabel, billToFields, alamedaTerm, alamedaTerms, matchAlameda, parseAlamedaBill, contraCostaQuery, contraCostaApn, parseContraCostaBill, paidWord, paidLine, billFromReading, BILL_READING_SCHEMA, billNoteText, upsertBillNote, revertBillNote } from "./taxBill.js";
 
 const line = (code, desc, rate, total) => `
   <dl class="dl-horizontal">
@@ -164,7 +164,7 @@ describe("Alameda County", () => {
       <td>TOTAL AD VALOREM TAX (AV TAX)</td><td>1.2313%</td><td>$45,281.98</td>
       <td>Total Fixed Charges and/or Special Assessments</td><td>$41,554.96</td>
       <td>TOTAL AD VALOREM TAX</td><td>$3,677,576.00</td><td>1.2313%</td><td>$45,281.98</td><td>Total Amount Billed</td><td>$99,999.00</td>`;
-    expect(parseAlamedaBill(html)).toEqual({ lines: [], total: 86836.94, ratePct: 1.2313, fixed: 41554.96, taxable: 3677576, situs: "2000 SHATTUCK AVE", cityLine: "BERKELEY", year: 2026, apn: "57-2025-1" });
+    expect(parseAlamedaBill(html)).toEqual({ paid: { first: null, second: null }, lines: [], total: 86836.94, ratePct: 1.2313, fixed: 41554.96, taxable: 3677576, situs: "2000 SHATTUCK AVE", cityLine: "BERKELEY", year: 2026, apn: "57-2025-1" });
     expect(parseAlamedaBill("<html>Session expired</html>")).toBeNull();
   });
 });
@@ -188,7 +188,7 @@ describe("Contra Costa County", () => {
       <th>Net taxable value as of Jan 1, 2026</th><td>$475,217</td>
       <td>Total special taxes and assessments:</td><td>$3,317.80</td>
       <td>Total ad valorem taxes (Tax rate: 1.0833):</td><td>$5,148.02</td><td>Total amount due</td><td>$9,312.40</td>`;
-    expect(parseContraCostaBill(html)).toEqual({ lines: [], total: 8465.82, ratePct: 1.0833, fixed: 3317.8, taxable: 475217, situs: "3500 MT DIABLO BLVD", cityLine: "LAFAYETTE CA", year: 2026, apn: "243-020-038-2" });
+    expect(parseContraCostaBill(html)).toEqual({ paid: { first: null, second: null }, lines: [], total: 8465.82, ratePct: 1.0833, fixed: 3317.8, taxable: 475217, situs: "3500 MT DIABLO BLVD", cityLine: "LAFAYETTE CA", year: 2026, apn: "243-020-038-2" });
     expect(parseContraCostaBill("<html>403 Forbidden</html>")).toBeNull();
   });
 });
@@ -329,5 +329,64 @@ describe("a street spelled another way than the county writes it", () => {
     const record = { source: "zillow", year: 2025, total: 2447.54, assessed: 110987 };
     expect(billToFields(record, { cityRatePct: 1.1384 }).fixed).toBe(1180);
     expect(billToFields({ ...record, countyMiss: "Alameda" }, { cityRatePct: 1.1384 })).toEqual({ sellerTaxes: 2447.54, fixed: null, ratePct: null, estimate: true });
+  });
+});
+
+// Paid or not, each installment (Chris 2026-12-23). The page shapes are the
+// counties' own, read 2026-12-23; every figure and date here is made up.
+describe("paid or not, read off the bill", () => {
+  const inst = (nth, sup, status, extra) => `<p class="h4">${nth}<sup>${sup}</sup> Installment</p><div class="separator-2"></div>
+    <dl class="dl-horizontal"><dt>Paid Status</dt><dd>${status}</dd>${extra}<dt>Total Due</dt><dd>$1.00</dd><dt>Total Paid</dt><dd>$1.00</dd><dt>Balance</dt><dd>$0.00</dd></dl>`;
+  it("reads a status word and nothing else", () => {
+    expect(paidWord("PAID")).toBe("paid");
+    expect(paidWord("PAID NOV 03, 2026 ")).toBe("paid");
+    expect(paidWord("DUE")).toBe("unpaid");
+    expect(paidWord("PAY BY 04/10/2027 ")).toBe("unpaid");
+    expect(paidWord("NOT PAID")).toBe("unpaid");
+    expect(paidWord("Unpaid")).toBe("unpaid");
+    expect(paidWord("DELINQUENT")).toBe("unpaid");
+    expect(paidWord("")).toBeNull();
+    expect(paidWord("CALL TAX COLLECTOR")).toBeNull();
+    expect(paidWord(null)).toBeNull();
+  });
+  it("the shared county system: Paid Status under each installment", () => {
+    const page = `${inst(1, "st", "PAID", "<dt>Paid Date</dt><dd>11/3/2026</dd>")}${inst(2, "nd", "DUE", '<dt><span class="sr-only">Delinquent</span><span aria-hidden="true">Delinq.</span> Date</dt><dd>4/10/2027</dd>')}${BILL}`;
+    expect(parseMegabyteBill(page).paid).toEqual({ first: "paid", second: "unpaid" });
+    expect(parseMegabyteBill(`${inst(1, "st", "PAID", "")}${inst(2, "nd", "PAID", "")}${BILL}`).paid).toEqual({ first: "paid", second: "paid" });
+    // A page with no status says nothing: the level lines' own "1st Installment" labels are not one.
+    expect(parseMegabyteBill(BILL).paid).toEqual({ first: null, second: null });
+  });
+  it("Alameda: the words before each installment's amount", () => {
+    const html = (a, b) => `<td>TOTAL AD VALOREM TAX (AV TAX)</td><td>1.2313%</td><td>$5,000.00</td>
+      <th>First Installment</th><th>Second Installment</th><th>Total Amount Billed</th><td>${a}</td><td>$2,500.00</td><td>${b}</td><td>$2,500.00</td><td>$5,000.00</td>`;
+    expect(parseAlamedaBill(html("PAID NOV 03, 2026", "PAY BY 04/10/2027")).paid).toEqual({ first: "paid", second: "unpaid" });
+    expect(parseAlamedaBill(html("PAID NOV 03, 2026", "PAID MAR 02, 2027")).paid).toEqual({ first: "paid", second: "paid" });
+    expect(parseAlamedaBill(html("PAY BY 12/10/2026", "PAY BY 04/10/2027")).paid).toEqual({ first: "unpaid", second: "unpaid" });
+    expect(parseAlamedaBill(html("", "")).paid).toEqual({ first: null, second: null });
+  });
+  it("Contra Costa: the word after Status", () => {
+    const html = (a, b) => `<td>Total ad valorem taxes (Tax rate: 1.0833):</td><td>$5,148.02</td><h3>Installments</h3>
+      <h4>First installment</h4><th>Status</th><td>${a}</td><th>Notice</th><td>X</td><th>Amount paid</th><td>$1.00</td><th>Paid date</th><td>11/03/2026</td>
+      <h4>Second installment</h4><th>Status</th><td>${b}</td><th>Notice</th><td>X</td>`;
+    expect(parseContraCostaBill(html("PAID", "PAID")).paid).toEqual({ first: "paid", second: "paid" });
+    expect(parseContraCostaBill(html("PAID", "DUE")).paid).toEqual({ first: "paid", second: "unpaid" });
+    expect(parseContraCostaBill(html("PAID", "NOT PAID")).paid).toEqual({ first: "paid", second: "unpaid" });
+    expect(parseContraCostaBill(html("PAID", "PENDING")).paid).toEqual({ first: "paid", second: null });
+  });
+  it("a dropped bill: only what the reader says the page states", () => {
+    const base = { kind: "annual_secured", tax_year_start: 2026, county: "Marin", situs: "12 Oak St", city: "Mill Valley", apn: "1", net_taxable_value: null, lines: [], ad_valorem_rate_pct: null, ad_valorem_tax: null, fixed_charges: null, total_tax: 5000 };
+    expect(billFromReading({ ...base, first_installment_status: "paid", second_installment_status: "unpaid" }, "12 Oak St").bill.paid).toEqual({ first: "paid", second: "unpaid" });
+    expect(billFromReading({ ...base, first_installment_status: "not_stated", second_installment_status: "not_stated" }, "12 Oak St").bill.paid).toEqual({ first: null, second: null });
+    expect(billFromReading(base, "12 Oak St").bill.paid).toEqual({ first: null, second: null });
+    expect(billFromReading({ ...base, first_installment_status: "probably", second_installment_status: 1 }, "12 Oak St").bill.paid).toEqual({ first: null, second: null });
+    expect(BILL_READING_SCHEMA.required).toContain("first_installment_status");
+  });
+  it("goes on the note, and never off a listing record", () => {
+    const bill = { source: "county", county: "Napa", year: 2026, situs: "12 OAK ST", apn: "1", total: 5000, fixed: 100, paid: { first: "paid", second: "unpaid" } };
+    const f = billToFields(bill);
+    expect(paidLine(bill.paid)).toBe("1st installment paid · 2nd installment not paid");
+    expect(billNoteText(bill, f)).toContain("1st installment paid · 2nd installment not paid (as the bill showed it that day)");
+    expect(billNoteText({ ...bill, paid: { first: null, second: null } }, f)).not.toContain("installment");
+    expect(billNoteText({ ...bill, source: "zillow", assessed: 400000 }, billToFields({ ...bill, source: "zillow", assessed: 400000 }))).not.toContain("installment");
   });
 });

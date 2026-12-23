@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { FONT } from "../lib/fonts.js";
 import Icon from "../Icon";
-import { taxYearLabel } from "../lib/taxBill.js";
+import { taxYearLabel, paidLine } from "../lib/taxBill.js";
 
 // ── "Pull the tax bill" (Chris 2026-12-04) ──
 // One quiet link at the foot of the Tax breakdown (and beside the seller's
@@ -128,6 +128,7 @@ export default function TaxBillPull({ T, taxBill, isRefi, compact = false }) {
             : bill.countyMiss
               ? <span style={{ color: T.orange }}>{` ${bill.countyMiss} County has no bill under this address as it is typed, so this is the listing record, not the bill. The tax rate and fixed assessments were left alone. Check the address${canRead ? ", or add the bill" : ""}.`}</span>
               : ` ${fields.fixed !== null ? "The fixed assessments are worked out from the total, not read off a bill" : "This record does not show the fixed assessments"}: check them against ${whose} bill.`}
+          {read2 && paidLine(bill.paid) ? ` ${county ? "The county shows the" : "The bill shows the"} ${paidLine(bill.paid).replace(" · ", ", the ")}: marked below.` : ""}
           {noted ? " Kept on the Notes page." : ""}
         </div>
         <div style={{ display: "flex", gap: 12, marginTop: 4, flexWrap: "wrap" }}>

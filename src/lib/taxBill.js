@@ -124,6 +124,26 @@ const money = (s) => {
 const text = (s) => String(s || "").replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
 const round2 = (n) => Math.round(n * 100) / 100;
 
+// ── Paid or not, each installment (Chris 2026-12-23) ──
+// Every county page states it per installment in its own words ("PAID",
+// "DUE", "PAY BY 04/10/2027"). Only a word the page prints is read: anything
+// else is null, "the page does not say", never a guess.
+/** A status as a bill prints it → "paid" | "unpaid" | null. */
+export function paidWord(s) {
+  const t = String(s || "").toUpperCase().replace(/\s+/g, " ").trim();
+  if (/\b(NOT PAID|UNPAID|DUE|PAY BY|PAYABLE|DELINQ|LATE|OPEN)/.test(t)) return "unpaid";
+  return /\bPAID\b/.test(t) ? "paid" : null;
+}
+const NO_PAID = Object.freeze({ first: null, second: null });
+const paidMark = (v) => (v === "paid" || v === "unpaid" ? v : null);
+/** { first, second } → the same with anything but a real mark as null. */
+export const cleanPaid = (p) => ({ first: paidMark(p?.first), second: paidMark(p?.second) });
+/** "1st installment paid · 2nd installment not paid", "" when neither is stated. */
+export function paidLine(p) {
+  const say = (v, n) => (v === "paid" ? `${n} installment paid` : v === "unpaid" ? `${n} installment not paid` : "");
+  return [say(p?.first, "1st"), say(p?.second, "2nd")].filter(Boolean).join(" · ");
+}
+
 /** A Megabyte bill page → its lines and what they add up to, or null when the
  *  page has no tax lines (not a bill). */
 export function parseMegabyteBill(html) {
@@ -142,7 +162,10 @@ export function parseMegabyteBill(html) {
   const base = adValorem.find((l) => Math.abs(l.rate - 1) < 1e-6);
   const addr = /<dt>\s*Address\s*<\/dt>\s*<dd>([^<]*)<\/dd>(?:\s*<dt>\s*<\/dt>\s*<dd>([^<]*)<\/dd>)?/i.exec(page);
   const year = /<dt>\s*Tax Year\s*<\/dt>\s*<dd>\s*(\d{4})\s*<\/dd>/i.exec(page);
+  // "1st Installment" heading, then its own list: Paid Status = PAID | DUE.
+  const status = (nth) => new RegExp(`${nth}\\s*<sup>[^<]*<\\/sup>\\s*Installment\\s*<\\/p>[\\s\\S]{0,400}?<dt>\\s*Paid Status\\s*<\\/dt>\\s*<dd>([^<]*)<\\/dd>`, "i").exec(page);
   return {
+    paid: { first: paidWord(status(1)?.[1]), second: paidWord(status(2)?.[1]) },
     lines,
     total,
     ratePct,
@@ -227,11 +250,15 @@ export function parseAlamedaBill(html) {
   const loc = /Location of Property:\s*(.*?)\s*Date of Assess/i.exec(t);
   const val = /TOTAL AD VALOREM TAX\s*\$\s*([\d,.]+)\s*[\d.]+\s*%/i.exec(t);
   const apn = /Parcel Number:\s*(\d[\dA-Z-]*)/i.exec(t);
+  // "First Installment Second Installment Total Amount Billed PAID NOV 3, 2026
+  // $x PAY BY 04/10/2027 $x $x": the words before each installment's amount.
+  const inst = /First Installment\s+Second Installment\s+Total Amount Billed\s+([^$]{0,40})\$\s*[\d,.]+\s+([^$]{0,40})\$/i.exec(t);
   const [situs = "", cityLine = ""] = (loc ? loc[1] : "").split(",").map((x) => x.trim());
   const adValorem = money(av[2]);
   const fixed = fx ? money(fx[1]) : 0;
   return {
     lines: [], total: round2(adValorem + fixed), ratePct: money(av[1]), fixed: round2(fixed),
+    paid: inst ? { first: paidWord(inst[1]), second: paidWord(inst[2]) } : { ...NO_PAID },
     taxable: val ? Math.round(money(val[1])) : null,
     situs, cityLine, year: year ? Number(year[1]) : null, apn: apn ? apn[1] : "",
   };
@@ -277,11 +304,14 @@ export function parseContraCostaBill(html) {
   const addr = /Property address\s+(.*?)\s+Assessor parcel number/i.exec(t);
   const net = /Net taxable value as of Jan 1, (\d{4})\s*\$\s*([\d,]+)/i.exec(t);
   const apn = /Assessor parcel number \(APN\)\s*([\d-]+)/i.exec(t);
+  // "First installment Status PAID Notice ...": the word after Status.
+  const status = (nth) => new RegExp(`${nth} installment\\s+Status\\s+(NOT\\s+PAID|[A-Z-]+)`, "i").exec(t)?.[1];
   const [situs = "", cityLine = ""] = (addr ? addr[1] : "").split(",").map((x) => x.trim());
   const adValorem = money(av[2]);
   const fixed = fx ? money(fx[1]) : 0;
   return {
     lines: [], total: round2(adValorem + fixed), ratePct: money(av[1]), fixed: round2(fixed),
+    paid: { first: paidWord(status("First")), second: paidWord(status("Second")) },
     taxable: net ? Math.round(money(net[2])) : null,
     situs, cityLine, year: net ? Number(net[1]) : null, apn: apn ? apn[1] : "",
   };
@@ -304,7 +334,7 @@ export function zillowTaxYear(taxHistory) {
 export const BILL_READING_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["kind", "tax_year_start", "county", "situs", "city", "apn", "net_taxable_value", "lines", "ad_valorem_rate_pct", "ad_valorem_tax", "fixed_charges", "total_tax"],
+  required: ["kind", "tax_year_start", "county", "situs", "city", "apn", "net_taxable_value", "lines", "ad_valorem_rate_pct", "ad_valorem_tax", "fixed_charges", "total_tax", "first_installment_status", "second_installment_status"],
   properties: {
     kind: { type: "string", enum: ["annual_secured", "supplemental", "other_tax_bill", "not_a_tax_bill"], description: "annual_secured = the regular yearly secured property tax bill. supplemental = a supplemental or escape bill. other_tax_bill = unsecured, delinquent or redemption notice, or a payment receipt without the breakdown." },
     tax_year_start: { type: ["integer", "null"], description: "First calendar year of the fiscal tax year: 2026 for 2026-27" },
@@ -329,6 +359,8 @@ export const BILL_READING_SCHEMA = {
     ad_valorem_tax: { type: ["number", "null"], description: "Total ad valorem (rate-based) tax for the year, as printed. null if not printed." },
     fixed_charges: { type: ["number", "null"], description: "Total fixed charges, special assessments and parcel taxes for the year, as printed. null if not printed." },
     total_tax: { type: ["number", "null"], description: "Total tax for the full year (both installments), before penalties, costs or payments." },
+    first_installment_status: { type: "string", enum: ["paid", "unpaid", "not_stated"], description: "paid only when the page itself prints that the first installment was paid: a PAID stamp or status, a paid date, or a payment received for it. unpaid when the page prints it as due, unpaid or delinquent, or shows a balance still owed on it. not_stated when the page does not say either way: a bill as first mailed, with only amounts and due dates, is not_stated." },
+    second_installment_status: { type: "string", enum: ["paid", "unpaid", "not_stated"], description: "The same, for the second installment." },
   },
 };
 
@@ -390,6 +422,7 @@ export function billFromReading(reading, address) {
       year, apn: String(r.apn || "").replace(/[^0-9A-Za-z-]/g, "").slice(0, 24),
       county: cleanCounty(String(r.county || "").replace(/[^A-Za-z .'-]/g, "")).slice(0, 40),
       situsMatch: want && got ? got[1] === want.number : null,
+      paid: cleanPaid({ first: r.first_installment_status, second: r.second_installment_status }),
     },
   };
 }
@@ -457,9 +490,11 @@ export function billNoteText(bill, fields, now = new Date()) {
   const from = bill.source === "county" ? `${bill.county} County's bill`
     : bill.source === "upload" ? "a bill added here, read by software (check it against the bill)"
     : "the listing record's tax history";
+  const paid = record ? "" : paidLine(bill.paid);
   return [
     head,
     figures,
+    paid ? `${paid} (as the bill showed it that day)` : "",
     `Source: ${from}, pulled ${day}`,
     bill.source === "county" && bill.billUrl ? bill.billUrl : "",
   ].filter(Boolean).join("\n");

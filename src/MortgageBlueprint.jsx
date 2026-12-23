@@ -11501,12 +11501,19 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   address: propertyTBD ? "" : propertyAddress, city, county: propertyCounty, state: propertyState,
   enabled: !scenarioReadOnly && appMode === "blueprint",
   cityRatePct: (calc.autoTaxRate || 0) * 100,
-  snapshot: () => ({ fixedAssessments, fixedAssessmentsAuto, taxRateLocked, taxBaseRateOverride, sellerTaxes: sideNotes.sellerTaxes, refiAnnualTax }),
+  snapshot: () => ({ fixedAssessments, fixedAssessmentsAuto, taxRateLocked, taxBaseRateOverride, sellerTaxes: sideNotes.sellerTaxes, refiAnnualTax, taxPaid: sideNotes.taxPaid }),
   apply: (f, bill) => {
    if (f.fixed !== null) setFixedAssessmentsManual(f.fixed);
    if (f.ratePct) { setTaxRateLocked(false); setTaxBaseRateOverride(f.ratePct); }
    if (isRefi) setRefiAnnualTax(f.sellerTaxes);
-   else setSideNotes(prev => normalizeSideNotes({ ...prev, sellerTaxes: f.sellerTaxes }));
+   // Paid or not, each installment, when the bill says (Chris 2026-12-23):
+   // what it states goes on the marks; what it does not state is left alone.
+   const said = bill?.paid || {};
+   setSideNotes(prev => normalizeSideNotes({
+    ...prev,
+    ...(isRefi ? {} : { sellerTaxes: f.sellerTaxes }),
+    taxPaid: { first: said.first || prev.taxPaid?.first, second: said.second || prev.taxPaid?.second },
+   }));
    taxNoteRef.current = null;
    const text = isCloud && !isBorrower && !notesApi.readOnly && notesApi.status === "ready" ? billNoteText(bill, f) : "";
    if (!text) return { noted: false };
@@ -11522,7 +11529,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    setFixedAssessments(b.fixedAssessments); setFixedAssessmentsAuto(b.fixedAssessmentsAuto);
    setTaxRateLocked(b.taxRateLocked); setTaxBaseRateOverride(b.taxBaseRateOverride);
    if (isRefi) setRefiAnnualTax(b.refiAnnualTax);
-   else setSideNotes(prev => normalizeSideNotes({ ...prev, sellerTaxes: b.sellerTaxes }));
+   setSideNotes(prev => normalizeSideNotes({ ...prev, ...(isRefi ? {} : { sellerTaxes: b.sellerTaxes }), ...(b.taxPaid ? { taxPaid: b.taxPaid } : {}) }));
    const note = taxNoteRef.current;
    taxNoteRef.current = null;
    if (note) notesApi.update(n => ({ ...n, blocks: revertBillNote(n.blocks, note.was, note.text) }));

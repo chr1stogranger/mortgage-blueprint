@@ -23,7 +23,7 @@ import { CA_CITY_COUNTY } from "../src/data/caCityCounty.js";
 import { CA_TAX_BILL_LOOKUP } from "../src/data/caTaxBillLookup.js";
 import {
   megabyteCounty, situsTerms, matchSitus, parseMegabyteBill, parseStreet, zillowTaxYear, cleanCounty,
-  alamedaTerms, matchAlameda, parseAlamedaBill, contraCostaQuery, contraCostaApn, parseContraCostaBill,
+  alamedaTerms, matchAlameda, parseAlamedaBill, contraCostaQuery, contraCostaApn, parseContraCostaBill, cleanPaid,
 } from "../src/lib/taxBill.js";
 
 export const config = { maxDuration: 30 };
@@ -342,6 +342,8 @@ export default async function handler(req, res) {
       year: b.year, situs: [b.situs, b.cityLine].filter(Boolean).join(", "), apn: b.apn,
       total: b.total, ratePct: b.ratePct, fixed: b.fixed, taxable: b.taxable,
       lines: b.lines.map((l) => ({ desc: l.desc, rate: l.rate, total: l.total })),
+      // Paid or not, each installment, as the county's page says today.
+      paid: cleanPaid(b.paid),
       billUrl: b.billUrl,
     });
   };
