@@ -256,3 +256,29 @@ describe("householdCoEmail", () => {
     expect(householdCoEmail("", "", {})).toBe("");
   });
 });
+
+import { householdTeam } from "./arivePrefill.js";
+describe("householdTeam", () => {
+  const file = {
+    borrower: { name: "Lee Home", email: "lee@home.example", phone: "5550100" },
+    coborrower: { name: "Sam Home", email: "sam@home.example" },
+    deal_team: [{ role: "escrow", name: "Escrow Co" }, { role: "coborrower", name: "Sam Home", email: "sam@home.example", source: "arive" }],
+  };
+  const co = (t) => t.find((e) => e.role === "coborrower");
+  it("a client under the primary keeps the file's co-borrower", () => {
+    expect(co(householdTeam("lee@home.example", [], file)).name).toBe("Sam Home");
+  });
+  it("a client found under the co-borrower gets the primary in that seat", () => {
+    const seat = co(householdTeam("sam@home.example", [], file));
+    expect([seat.name, seat.email, seat.phone]).toEqual(["Lee Home", "lee@home.example", "5550100"]);
+  });
+  it("replaces a seat holding the client's own email or none, keeps anyone else", () => {
+    expect(co(householdTeam("sam@home.example", [{ role: "coborrower", name: "Sam Home", email: "SAM@home.example" }], file)).name).toBe("Lee Home");
+    expect(co(householdTeam("sam@home.example", [{ role: "coborrower", name: "Sam Home" }], file)).name).toBe("Lee Home");
+    expect(co(householdTeam("sam@home.example", [{ role: "coborrower", name: "Kin", email: "kin@home.example" }], file)).name).toBe("Kin");
+  });
+  it("other roles: existing entries win", () => {
+    const t = householdTeam("lee@home.example", [{ role: "escrow", name: "Mine" }], file);
+    expect(t.find((e) => e.role === "escrow").name).toBe("Mine");
+  });
+});

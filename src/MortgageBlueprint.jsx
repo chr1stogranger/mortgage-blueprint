@@ -68,7 +68,7 @@ import { quickIncomeMonthly, miModeFor, borrowCostSeries, refiNetSavingsSeries }
 import { gmailSendAvailable, warmGmailToken } from "./lib/gmailAuth.js";
 import { DARK, LIGHT, tintOver, isTranslucentColor, themeFor, readBrand, BRAND_KEY, PLAID_EDGE } from "./lib/theme.js";
 import { canvasCta, canvasGhost, washOn } from "./lib/onColor.js";
-import { normalizeArivePrefill, withAriveLoan, withCurrentMortgage, householdCoEmail } from "./lib/arivePrefill.js";
+import { normalizeArivePrefill, withAriveLoan, withCurrentMortgage, householdCoEmail, householdTeam } from "./lib/arivePrefill.js";
 import { useBlueprintAuth } from "./BlueprintAuth";
 import { DEFAULT_APPLY_URL, getApplyUrl, applyHref } from "./lib/applyUrl.js";
 import { readLoCode, identityFromLoCard } from "./lib/loLink.js";
@@ -5007,10 +5007,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    if (b._deduplicated) {
     try { const cur = await fetchDealTeam(b.id, false); existing = cur.deal_team || []; existingCo = cur.coborrower_email || ''; } catch { /* fresh */ }
    }
-   const merged = [...existing];
-   for (const e of (payload.deal_team || [])) {
-    if (!merged.some(x => x.role === e.role)) merged.push(e);
-   }
+   const merged = householdTeam(b.email, existing, payload);
    const coEmail = householdCoEmail(b.email, existingCo, payload);
    if (merged.length || coEmail) await saveDealTeam(b.id, merged, coEmail);
   } catch { /* deal team is best-effort — the client + scenario still land */ }

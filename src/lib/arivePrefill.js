@@ -296,3 +296,28 @@ export function householdCoEmail(clientEmail, existingCo, payload) {
   if (primary && !same(primary, own)) return primary;
   return "";
 }
+
+/**
+ * The deal team a client gets from an imported file: existing entries win,
+ * role by role. The co-borrower seat is the OTHER person: when the client was
+ * found under the file's co-borrower, that seat is the file's primary
+ * borrower, and a seat already holding the client's own email (or no email,
+ * left by an earlier import) is replaced by it.
+ */
+export function householdTeam(clientEmail, existing, payload) {
+  const low = (v) => String(v || "").trim().toLowerCase();
+  const own = low(clientEmail);
+  const underCo = !!own && own === low(payload?.coborrower?.email) && own !== low(payload?.borrower?.email);
+  const fromFile = (payload?.deal_team || []).map((e) => {
+    if (e?.role !== "coborrower" || !underCo) return e;
+    const p = payload.borrower || {};
+    return { ...e, name: p.name || "", email: p.email || "", phone: p.phone || "" };
+  });
+  const merged = [...(Array.isArray(existing) ? existing : [])];
+  for (const e of fromFile) {
+    const i = merged.findIndex((x) => x.role === e.role);
+    if (i < 0) merged.push(e);
+    else if (e.role === "coborrower" && underCo && (!low(merged[i].email) || low(merged[i].email) === own)) merged[i] = e;
+  }
+  return merged;
+}
