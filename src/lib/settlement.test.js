@@ -471,7 +471,7 @@ describe("the statement's own figures", () => {
   });
   it("carry no strings other than dates and enums, whatever the statement says", () => {
     const words = read({ ...BUYER, lines: [...BUYER.lines, L("Payoffs", "Payoff to Pat Sample at Made Up Credit Union acct 4455", 10), L("Financial", "Gift from Aunt Sample", null, 10)] });
-    const s2 = buildPlan(words, { loanType: "VA - First Use" }).settled;
+    const s2 = buildPlan(words, { loanType: "VA - First Use", lock: true }).settled; // the extra lines no longer add up, so it is asked for
     const dirty = { ...stampSettled(s2, { loanType: "VA", vaUsage: "First Use", rate: 6, debts: [{ name: "Made Up Credit Union", payoff: "Yes - at Escrow", balance: 10 }] }), note: "Pat Sample", payee: "x" };
     const strings = (o, at = "") => Object.entries(o).flatMap(([k, v]) => (typeof v === "string" ? [[at + k, v]] : v && typeof v === "object" ? strings(v, at + k + ".") : []));
     [normalizeSettled(dirty), normalizeSettled({ ...dirty, loanType: "Pat Sample", vaUsage: "Pat Sample", date: "Pat Sample" }), s2].forEach((x) => {
@@ -607,5 +607,23 @@ describe("an estimate says it is one", () => {
     expect(text).toContain("Estimated closing date 12/15/2026");
     expect(text).toContain("this estimate's figures");
     expect(statementNoteText(read(), buildPlan(read()))).toContain("this statement's own figures");
+  });
+});
+
+describe("a Closing Disclosure's loan line under Payoffs and Payments", () => {
+  it("is the loan, never money off the payoff", () => {
+    expect(classifyLine({ section: "Payoffs and Payments", description: "Loan Amount", credit: 300000 }, { isRefi: true }).role).toBe("loan");
+    expect(classifyLine({ section: "Payoffs and Payments", description: "Payoff to Sample Bank for Mortgage Loan", debit: 250000 }, { isRefi: true }).role).toBe("payoff");
+    expect(classifyLine({ section: "Payoffs and Payments", description: "Refund of escrow balance", credit: 900 }, { isRefi: true }).role).toBe("payoff");
+  });
+});
+
+describe("a final statement whose lines do not add up", () => {
+  it("starts on Keep mine; one that adds up takes over", () => {
+    expect(buildPlan(read()).settled).toBeTruthy();
+    const off = read({ ...BUYER, lines: [...BUYER.lines, { section: "Other", description: "Made up extra charge", debit: 500, credit: null }] });
+    expect(off.dueOk === false || off.sumsOk === false).toBe(true);
+    expect(buildPlan(off).settled).toBeFalsy();
+    expect(buildPlan(off, { lock: true }).settled).toBeTruthy();
   });
 });

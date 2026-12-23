@@ -225,7 +225,10 @@ export function classifyLine(line, { isRefi = false } = {}) {
   // Under a Payoffs heading everything is the payoff: its interest, its
   // reconveyance fee, a refund of the old impounds. A cure or a principal
   // reduction given back to the borrower there is a credit.
-  if (/pay-? ?off/.test(s) && !(onlyCredit && LENDER_CURE.test(d))) return { role: "payoff" };
+  // A Closing Disclosure prints the new loan as the first line of "Payoffs
+  // and Payments": that credit is the loan, never money off the payoff.
+  const newLoanLine = onlyCredit && /^(new |total )?loan amount\b|^new loan\b|^loan proceeds\b/.test(d.trim());
+  if (/pay-? ?off/.test(s) && !newLoanLine && !(onlyCredit && LENDER_CURE.test(d))) return { role: "payoff" };
   if (onlyCredit && /loan amount|new loan|principal amount|loan proceeds|(first|second|1st|2nd) (trust )?(deed|loan|mortgage)|loan from|deed of trust|heloc|line of credit/.test(d)) return { role: "loan" };
   if ((/impound|reserve|initial escrow|escrow account/.test(s) && !/hoa|association/.test(s)) || /aggregate adj/.test(d)) return { role: "impound" };
   const isMi = /mortgage insurance|\bmip\b|\bpmi\b|funding fee|guarantee fee/.test(d);
@@ -467,7 +470,7 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
   const keepLender = lender === "keep" || (lender !== "replace" && !hasLender);
   // A fix and flip's loan is sized by its deal, never by the statement.
   const canLock = loanType !== "Fix & Flip" && (isRefi ? statement?.loan > 0 : statement?.price > 0);
-  const locked = canLock && (typeof lock === "boolean" ? lock : isFinal(statement));
+  const locked = canLock && (typeof lock === "boolean" ? lock : addsUp(statement));
   // An FHA, VA or USDA fee is rolled into a purchase's loan. Anywhere else
   // mortgage insurance paid at closing is a charge with its own row in B.
   const financesFee = (l) => !isRefi && (loanType ? FINANCED_FEE_LOANS.includes(loanType) : /funding|guarantee|\bmip\b|up-?front/i.test(l.description));
@@ -535,11 +538,13 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
   plan.settled = locked ? settledFrom(statement, plan, { isRefi, picks, loanType, financesFee }) : null;
   const stated = statedMonthly(statement);
   plan.monthly = ["ins", "tax"].filter((k) => stated[k] !== null && !(typeof monthlyNow[k] === "number" && cents(monthlyNow[k]) === stated[k]))
-    .map((k) => ({ key: k, amount: stated[k], use: typeof monthly[k] === "boolean" ? monthly[k] : locked && isFinal(statement) }));
+    .map((k) => ({ key: k, amount: stated[k], use: typeof monthly[k] === "boolean" ? monthly[k] : locked && addsUp(statement) }));
   return plan;
 }
 
 /** Only a final statement or a final Closing Disclosure is used without being asked. */
+/** A final statement takes over by itself only when its lines add up: one that was misread starts on "Keep mine". */
+export const addsUp = (s) => isFinal(s) && s.dueOk !== false && s.sumsOk !== false;
 export const isFinal = (s) => (s?.kind === "settlement_statement" || s?.kind === "closing_disclosure") && s.estimated === false;
 
 // ── The monthly insurance and tax ───────────────────────────────────────────
