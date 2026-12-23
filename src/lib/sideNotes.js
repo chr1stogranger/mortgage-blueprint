@@ -19,7 +19,15 @@ export const SIDE_NOTES_DEFAULTS = Object.freeze({
   lockOwn: false,    // true = use the typed dates even when Arive has the lock
   sheet: Object.freeze({}), // the Calculator card's cells, { A1: "typed text" } (lib/miniSheet.js)
   insCoverage: null, // dwelling coverage (rebuild cost) typed on the Home insurance card; blank until typed
+  taxPaid: Object.freeze({ first: null, second: null }), // this year's tax bill, each installment: "paid" | "unpaid" | null (not marked)
 });
+
+const paidMark = (v) => (v === "paid" || v === "unpaid" ? v : null);
+/** One line for the two installment marks, or "" when neither is marked. */
+export function taxPaidText(taxPaid) {
+  const say = (v, n) => (v === "paid" ? `${n} installment paid` : v === "unpaid" ? `${n} installment not paid` : "");
+  return [say(taxPaid?.first, "1st"), say(taxPaid?.second, "2nd")].filter(Boolean).join(" · ");
+}
 
 // ── The panel's cards: which, in what order, which are folded shut ──
 // A person's own arrangement, kept on the device (never in the scenario):
@@ -92,6 +100,7 @@ export function normalizeSideNotes(v) {
     lockOwn: s.lockOwn === true,
     sheet: normalizeSheet(s.sheet),
     insCoverage: Number(s.insCoverage) > 0 ? Math.round(Number(s.insCoverage)) : null,
+    taxPaid: { first: paidMark(s.taxPaid?.first), second: paidMark(s.taxPaid?.second) },
   };
 }
 

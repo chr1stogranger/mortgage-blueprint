@@ -1,6 +1,6 @@
 import { ariveLockDates } from "./sideNotes.js";
 import { describe, it, expect } from "vitest";
-import { SIDE_NOTES_DEFAULTS, SIDE_CARD_IDS, cardLayout, moveCard, normalizeSideNotes, parseYmd, toYmd, addDays, daysBetween, escrowSchedule, supplementalEstimate, keyDates, inDays, pmiByDown, pmiDropOff } from "./sideNotes.js";
+import { taxPaidText, SIDE_NOTES_DEFAULTS, SIDE_CARD_IDS, cardLayout, moveCard, normalizeSideNotes, parseYmd, toYmd, addDays, daysBetween, escrowSchedule, supplementalEstimate, keyDates, inDays, pmiByDown, pmiDropOff } from "./sideNotes.js";
 
 const cents = (n) => Math.round(n * 100) / 100;
 
@@ -11,7 +11,7 @@ describe("normalizeSideNotes", () => {
   });
   it("keeps good values and drops bad ones", () => {
     const n = normalizeSideNotes({ sellerTaxes: "5000", ratified: "2026-12-01", apprDays: 12, loanDays: -3, lockDate: "2026-02-31", lockDays: 45 });
-    expect(n).toEqual({ sellerTaxes: 5000, ratified: "2026-12-01", apprDays: 12, loanDays: 17, lockDate: "", lockDays: 45, lockOwn: false, sheet: {}, insCoverage: null });
+    expect(n).toEqual({ sellerTaxes: 5000, ratified: "2026-12-01", apprDays: 12, loanDays: 17, lockDate: "", lockDays: 45, lockOwn: false, sheet: {}, insCoverage: null, taxPaid: { first: null, second: null } });
   });
   it("keeps a typed dwelling coverage, drops a blank or negative one", () => {
     expect(normalizeSideNotes({ insCoverage: "1310000" }).insCoverage).toBe(1310000);
@@ -243,5 +243,16 @@ describe("ariveLockDates", () => {
     expect(ariveLockDates(at({ lock_date: null, lock_expiration: "2027-01-08" }), false)).toBe(null);
     expect(ariveLockDates(at({ lock_date: "2026-12-15", lock_expiration: "2026-12-15" }), false)).toBe(null);
     expect(ariveLockDates(at({ lock_date: "2026-12-15", lock_expiration: "2027-01-08" }), true)).toBe(null);
+  });
+});
+
+describe("tax bill paid marks", () => {
+  it("keeps paid / unpaid per installment and drops anything else", () => {
+    expect(normalizeSideNotes({}).taxPaid).toEqual({ first: null, second: null });
+    expect(normalizeSideNotes({ taxPaid: { first: "paid", second: "yes" } }).taxPaid).toEqual({ first: "paid", second: null });
+  });
+  it("says them in one line", () => {
+    expect(taxPaidText({ first: "paid", second: "unpaid" })).toBe("1st installment paid · 2nd installment not paid");
+    expect(taxPaidText({ first: null, second: null })).toBe("");
   });
 });

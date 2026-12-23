@@ -11497,7 +11497,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // (figures, the fixed assessments as one subtotal, source and date). Undo takes
  // it back. Nobody else can write Notes, so their pulls leave nothing there.
  const taxNoteRef = useRef(null);
- const taxBill = useTaxBill({
+ const taxBillPull = useTaxBill({
   address: propertyTBD ? "" : propertyAddress, city, county: propertyCounty, state: propertyState,
   enabled: !scenarioReadOnly && appMode === "blueprint",
   cityRatePct: (calc.autoTaxRate || 0) * 100,
@@ -11528,6 +11528,15 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    if (note) notesApi.update(n => ({ ...n, blocks: revertBillNote(n.blocks, note.was, note.text) }));
   },
  });
+ // Paid or not, per installment (Chris 2026-12-22): a mark on the scenario
+ // (`sideNotes.taxPaid`), so it stays after the pull's own line is gone and a
+ // follower sees it. Tapping the mark that is on clears it.
+ const taxBill = {
+  ...taxBillPull,
+  paid: sideNotes.taxPaid,
+  hasBill: isRefi ? refiAnnualTax > 0 : sideNotes.sellerTaxes != null,
+  setPaid: (which, v) => setSideNotes(prev => normalizeSideNotes({ ...prev, taxPaid: { ...prev.taxPaid, [which]: prev.taxPaid?.[which] === v ? null : v } })),
+ };
  // ── PricePoint → Blueprint (Chris 2026-12-04) ──
  // One home from PricePoint onto the calculator: price, address, ZIP (and so
  // the county), property type, and the HOA dues when the listing states them.

@@ -765,6 +765,7 @@
   store the file, which can carry the seller's name. Only someone who can
   write Notes gets a block, so a borrower's or visitor's pull leaves none.
   With "Visible to client" on, the client sees it like any other note.
+- **Paid or not, per installment (Chris 2026-12-22).** Under the pull link (Tax breakdown and the Side Notes Property tax card) each installment has Paid | Not paid, shown once there is a bill (pulled, added, or the seller's taxes typed) or a mark. A tap on the mark that is on clears it. Stored on the scenario as `sideNotes.taxPaid` (`{ first, second }`, "paid" / "unpaid" / null), so a follower and the client see it; someone who can only read gets one line in Side Notes (`taxPaidText`). It is a mark a person sets: nothing reads it off the bill yet, and it moves no figure.
 - Marin, San Francisco, Los Angeles and San Diego block automated lookups. Do
   not work around a CAPTCHA: those counties are what the dropped bill is for.
 

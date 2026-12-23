@@ -30,7 +30,7 @@ const usd = (n) => `$${Math.round(Number(n) || 0).toLocaleString("en-US")}`;
 
 export default function TaxBillPull({ T, taxBill, isRefi, compact = false }) {
   if (!taxBill?.canPull) return null;
-  const { status, bill, fields, candidates, pull, undo, canUndo, canRead, read, confirm, why, noted } = taxBill;
+  const { status, bill, fields, candidates, pull, undo, canUndo, canRead, read, confirm, why, noted, paid, setPaid, hasBill } = taxBill;
   const picker = useRef(null);
   const [over, setOver] = useState(false);
   const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 11, fontWeight: 600, fontFamily: FONT, color: T.blue, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 4, textDecoration: "none" };
@@ -44,6 +44,29 @@ export default function TaxBillPull({ T, taxBill, isRefi, compact = false }) {
   } : {};
   const wrap = { ...box, ...drop, ...(over ? { outline: `2px dashed ${T.blue}`, outlineOffset: 2, borderRadius: 8 } : {}) };
   const whose = isRefi ? "the owner's" : "the seller's";
+  // Paid or not, each installment (Chris 2026-12-22): shown once there is a
+  // bill (pulled, added or typed) or a mark. Kept on the scenario.
+  const marked = !!(paid?.first || paid?.second);
+  const mark = (which, v, label) => {
+    const on = paid?.[which] === v;
+    const tone = v === "paid" ? T.green : T.orange;
+    return (
+      <button type="button" role="radio" aria-checked={on} title={on ? "Tap to clear" : undefined} onClick={() => setPaid(which, v)}
+        style={{ border: "none", borderRadius: 9999, padding: "5px 11px", minHeight: 28, fontSize: 11, fontWeight: 700, fontFamily: FONT, cursor: "pointer", whiteSpace: "nowrap", background: on ? tone : "transparent", color: on ? "#fff" : T.textSecondary }}>{label}</button>
+    );
+  };
+  const paidRow = setPaid && (status === "done" || hasBill || marked) ? (
+    <div style={{ display: "flex", gap: "6px 14px", flexWrap: "wrap", alignItems: "center", marginTop: 6 }}>
+      {[["first", "1st installment"], ["second", "2nd installment"]].map(([which, name]) => (
+        <span key={which} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <span style={{ ...line, fontWeight: 600, color: paid?.[which] ? T.text : T.textSecondary }}>{name}</span>
+          <span role="radiogroup" aria-label={`${name} of this year's tax bill`} style={{ display: "inline-flex", padding: 2, borderRadius: 9999, background: T.inputBg, border: `1px solid ${T.inputBorder}` }}>
+            {mark(which, "paid", "Paid")}{mark(which, "unpaid", "Not paid")}
+          </span>
+        </span>
+      ))}
+    </div>
+  ) : null;
 
   if (status === "loading") {
     return <div style={wrap}><span style={{ ...line, color: T.textTertiary }}>Looking up the tax bill…</span></div>;
@@ -113,6 +136,7 @@ export default function TaxBillPull({ T, taxBill, isRefi, compact = false }) {
           )}
           {canUndo && <button type="button" onClick={undo} style={{ ...link, color: T.textTertiary }}>Undo</button>}
         </div>
+        {paidRow}
       </div>
     );
   }
@@ -133,6 +157,7 @@ export default function TaxBillPull({ T, taxBill, isRefi, compact = false }) {
           </>
         )}
       </div>
+      {paidRow}
       {status === "unread" && <div style={{ ...line, color: T.orange, marginTop: 3 }}>{WHY[why] || WHY.unclear}</div>}
       {status === "miss" && <div style={{ ...line, color: T.orange, marginTop: 3 }}>No tax bill found for this address. {canRead ? "Add the bill here, or read it off the county's site and type it in." : "Read it off the county's site and type it in."}</div>}
       {status === "error" && <div style={{ ...line, color: T.orange, marginTop: 3 }}>The lookup did not answer. Try again in a moment.</div>}

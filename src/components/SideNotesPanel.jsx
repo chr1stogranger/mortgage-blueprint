@@ -2,7 +2,7 @@ import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMem
 import { createPortal } from "react-dom";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon";
-import { toYmd, parseYmd, inDays, SIDE_CARDS_KEY, cardLayout, moveCard, SIDE_PANEL_MIN_W, SIDE_PANEL_MAX_W, SIDE_PANEL_W_KEY } from "../lib/sideNotes.js";
+import { taxPaidText, toYmd, parseYmd, inDays, SIDE_CARDS_KEY, cardLayout, moveCard, SIDE_PANEL_MIN_W, SIDE_PANEL_MAX_W, SIDE_PANEL_W_KEY } from "../lib/sideNotes.js";
 import { evalCalcLines, formatCalc } from "../lib/noteCalc.js";
 import { SHEET_COLS, evalSheet, sheetRows } from "../lib/miniSheet.js";
 import { DOCK_Z, dockHost } from "../lib/layers.js";
@@ -445,6 +445,7 @@ export default function SideNotesPanel({
      )}
     </Row>
     {!readOnly && tax.bill && <TaxBillPull T={T} taxBill={tax.bill} isRefi={false} compact />}
+    {readOnly && taxPaidText(notes.taxPaid) && <Row l="This year's bill">{taxPaidText(notes.taxPaid)}</Row>}
     {sup ? (<>
      <Row l="Supplemental owed" sub="first 12 months" strong>{fmt2(sup.total)}</Row>
      <Row l="Bill 1 of 2" sub="date set by the county">{fmt2(sup.each)}</Row>
