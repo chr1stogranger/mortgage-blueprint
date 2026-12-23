@@ -1,5 +1,6 @@
 import { FONT, MONO } from "../lib/fonts.js";
 import React, { useEffect, useRef, useState } from "react";
+import { refiGapNote } from "../lib/refiGap.js";
 import { REFI_STEPS } from "../lib/refiSteps.js";
 
 // RefiSteps — the refi as four steps with a live verdict (Refi Hunter Phase 3,
@@ -89,13 +90,13 @@ export default function RefiSteps({ T, isDesktop, step, onStep, calc = {}, fmt, 
       </nav>
 
       <div style={{ display: "flex", alignItems: "center", columnGap: wide ? 16 : 12, rowGap: 6, marginLeft: wide ? "auto" : 0, flexWrap: wide ? "nowrap" : "wrap", minWidth: 0, flex: wide ? "0 1 auto" : "1 1 100%" }} aria-label="Refinance verdict">
-        <div title={known ? `${passed} of 3 refi tests pass` : "Enter the current loan to run the 3-Point Test"} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div title={calc.refiGap ? refiGapNote(calc.refiGap) : known ? `${passed} of 3 refi tests pass` : "Enter the current loan to run the 3-Point Test"} style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <span style={{ display: "inline-flex", gap: 3 }}>
             {tests.map((t, i) => (
               <span key={i} style={{ width: 9, height: 9, borderRadius: "50%", display: "inline-block", background: t === true ? T.green : t === false ? T.red : T.ringTrack, opacity: t === false ? 0.55 : 1 }} />
             ))}
           </span>
-          <span style={figure(passed === 3 ? T.green : T.text)}>{known ? `${passed}/3` : "–/3"}</span>
+          <span style={figure(passed === 3 ? T.green : T.text)}>{known && !calc.refiGap ? `${passed}/3` : "–/3"}</span>
         </div>
         <div>
           <div style={label}>Savings</div>

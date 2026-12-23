@@ -114,6 +114,9 @@ export function RefiSummaryDoc(p) {
   // blended rate — beating the first's rate alone understates the win
   // (Christo 2026-08-04).
   const secondInPayoff = (c.refiCurTotalDebt ?? 0) > (c.refiEffBalance || 0);
+  // No current payment entered (lib/refiGap.js): the new column and "--", never
+  // a loan that costs $0 a month.
+  const noPay = c.refiGap === "payment";
   const cur = {
     loan: c.refiCurTotalDebt ?? (c.refiEffBalance || 0),
     rate: secondInPayoff && c.refiBlendedRate > 0 ? c.refiBlendedRate : (Number(p.refiCurrentRate) || 0),
@@ -153,7 +156,7 @@ export function RefiSummaryDoc(p) {
   });
   const hasMi = cur.mi > 0 || nw.mi > 0;
   const lienLabel = c.refiLienLabel || "1st + 2nd";
-  const rows1 = [
+  const rowsAll = [
     [secondInPayoff ? `Loan Amount (${lienLabel})` : "Loan Amount", usd2(cur.loan), usd2(nw.loan), signed2(nw.loan - cur.loan)],
     [secondInPayoff ? `Blended Rate (${lienLabel})` : "Rate", cur.rate.toFixed(3) + "%", nw.rate.toFixed(3) + "%", (nw.rate - cur.rate > 0 ? "+" : "") + (nw.rate - cur.rate).toFixed(3) + "%"],
     ["Principal", usd2(cur.prin), usd2(nw.prin), signed2(nw.prin - cur.prin)],
@@ -168,6 +171,7 @@ export function RefiSummaryDoc(p) {
     ...(paidDebts.length ? [[`Other Debts (${paidDebts.length} paid off)`, usd2(debtPmtSaved), usd2(0), signed2(-debtPmtSaved)]] : []),
     ...(showTI ? [["HOA", usd2(cur.hoa), usd2(nw.hoa), signed2(nw.hoa - cur.hoa)]] : []),
   ];
+  const rows1 = noPay ? rowsAll.map((r) => (r[0] === "Principal" || r[0] === "Interest" ? [r[0], "--", r[2], "--"] : r)) : rowsAll;
 
   // ── Option 2 — long term ──
   const maturity = (() => {
@@ -405,9 +409,9 @@ export function RefiSummaryDoc(p) {
         ))}
         <View style={s.trTotal}>
           <Text style={[s.cLabel, s.bold, { color: INK }]}>{showTI ? "Monthly Payment" : "Monthly P&I + MI"}</Text>
-          <Text style={[s.cNum, s.bold]}>{usd2(cur.total)}</Text>
+          <Text style={[s.cNum, s.bold]}>{noPay ? "--" : usd2(cur.total)}</Text>
           <Text style={[s.cNum, s.bold]}>{usd2(nw.total)}</Text>
-          <Text style={[s.cNum, s.bold, { color: savings >= 0 ? GREEN : RED }]}>{savings >= 0 ? usd2(savings) + " saved" : signed2(nw.total - cur.total)}</Text>
+          <Text style={[s.cNum, s.bold, { color: noPay ? SUB : savings >= 0 ? GREEN : RED }]}>{noPay ? "--" : savings >= 0 ? usd2(savings) + " saved" : signed2(nw.total - cur.total)}</Text>
         </View>
         {/* The breakeven sum: savings, cost, months. The send composer's
             Breakeven chip takes all three off together (Chris 2026-12-09): the
@@ -416,7 +420,7 @@ export function RefiSummaryDoc(p) {
         {p.hideBreakeven ? null : <>
         <View style={[s.line, { borderBottomWidth: 0, marginTop: 3 }]}>
           <Text style={[s.lineLabel, s.bold, { color: INK }]}>{retiredPmtSaved > 0 ? "Monthly Savings (P&I + MI + retired debts; taxes/ins/HOA unchanged)" : "Monthly Savings (P&I + MI; taxes/ins/HOA unchanged)"}</Text>
-          <Text style={[s.lineValue, s.bold, { color: piMiSavings >= 0 ? GREEN : RED }]}>{piMiSavings >= 0 ? usd2(piMiSavings) : signed2(-piMiSavings)}</Text>
+          <Text style={[s.lineValue, s.bold, { color: noPay ? SUB : piMiSavings >= 0 ? GREEN : RED }]}>{noPay ? "--" : piMiSavings >= 0 ? usd2(piMiSavings) : signed2(-piMiSavings)}</Text>
         </View>
         <View style={[s.line, { borderBottomWidth: 0 }]}>
           <Text style={[s.lineLabel, s.bold, { color: INK }]}>Refi Cost (closing costs only)</Text>
@@ -434,7 +438,7 @@ export function RefiSummaryDoc(p) {
         <View style={s.secHead}><Text style={s.secHeadText}>Option 2 · Long-Term Difference (Reinvest the Savings)</Text></View>
         {[
           ["Current loan maturity date", maturity || "—"],
-          ["Savings from doing the refinance", usd2(Math.max(0, savings)) + "/mo"],
+          ["Savings from doing the refinance", noPay ? "--" : usd2(Math.max(0, savings)) + "/mo"],
           ["Keep the same payment. Pays off when?", accelPayoffDate || "—"],
           ["How many fewer payments?", fewerPayments > 0 ? String(fewerPayments) : "—"],
           ["Monthly payment (P&I, same-payment plan)", usd2(samePayment)],

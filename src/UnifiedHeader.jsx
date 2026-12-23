@@ -4,6 +4,7 @@ import { Roll, useDelta } from "./components/Motion.jsx";
 import { createPortal } from "react-dom";
 import Icon from "./Icon";
 import { repayPillar } from "./lib/nonQm.js";
+import { refiGapNote } from "./lib/refiGap.js";
 import useEscape from "./hooks/useEscape.js";
 import SharedBlueprints from "./components/SharedBlueprints";
 import useDeployVersion from "./hooks/useDeployVersion.js";
@@ -132,10 +133,10 @@ export default function UnifiedHeader({
   // ── Format helpers ──
   const fmt = (v) => {
     if (v == null || !isFinite(v) || isNaN(v)) return "$0";
-    const neg = v < 0 ? "-" : "", av = Math.abs(v); // the minus goes before the dollar sign
+    const neg = Math.round(v) < 0 ? "−" : "", av = Math.abs(v); // the minus goes before the dollar sign
     if (av >= 1e6) return neg + "$" + (av / 1e6).toFixed(1) + "M";
     if (av >= 1e4) return neg + "$" + (av / 1e3).toFixed(0) + "K";
-    return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(v);
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(av).replace(/^/, neg);
   };
   const pct = (v, d = 1) => ((v || 0) * 100).toFixed(d) + "%";
   // Bar width, for the numbers row's three desktop sizes (see `roomy`).
@@ -151,7 +152,7 @@ export default function UnifiedHeader({
   const roomy = isDesktop && barW >= 1080;
   const tight = isDesktop && barW < 640;
   const fmtFull = (v) => (v == null || !isFinite(v) || isNaN(v)) ? "$0"
-    : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(v);
+    : (Math.round(v) < 0 ? "−" : "") + new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.abs(v));
   const fmtBar = (v) => (isDesktop && !tight ? fmtFull(v) : fmt(v));
 
   // "Whose file am I in?" — for a signed-in LO with a client open, the active
@@ -193,11 +194,11 @@ export default function UnifiedHeader({
       const dp = Math.max(0, salesPrice - (calc.baseLoan || 0));
       return { title: "Loan Info", section: "overview-payment", rows: [
         [isRefi ? "Home Value" : "Purchase Price", fmt(salesPrice)],
-        ["Loan Amount", fmt(calc.loan)],
+        [isRefi ? "New Loan" : "Loan Amount", fmt(isRefi ? calc.refiNewLoanAmt : calc.loan)],
         ...(!isRefi ? [["Down Payment", `${fmt(dp)} (${(downPct || 0).toFixed(0)}%)`]] : []),
-        ...(calc.fhaUp > 0 ? [["Financed UFMIP", fmt(calc.fhaUp)]] : []),
-        ...(calc.vaFundingFee > 0 ? [["Financed VA Fee", fmt(calc.vaFundingFee)]] : []),
-        ["__t", "LTV", pct(calc.ltv, 1)],
+        ...(!isRefi && calc.fhaUp > 0 ? [["Financed UFMIP", fmt(calc.fhaUp)]] : []),
+        ...(!isRefi && calc.vaFundingFee > 0 ? [["Financed VA Fee", fmt(calc.vaFundingFee)]] : []),
+        ["__t", "LTV", pct(isRefi ? calc.refiNewLTV : calc.ltv, 1)],
       ] };
     }
     if (key === "loan") {
@@ -255,6 +256,12 @@ export default function UnifiedHeader({
         ["__t", "Cash to Close", fmt(calc.cashToClose)],
       ] };
     }
+    if (key === "savings" && calc.refiGap === "payment") {
+      return { title: "Monthly Savings", tab: "setup", rows: [
+        ["New Payment", fmt(calc.refiNewTotalPmt)],
+        ["__n", refiGapNote(calc.refiGap)],
+      ] };
+    }
     if (key === "savings") {
       return { title: "Monthly Savings", section: "overview-payment", rows: [
         // Comparison basis: bills-priced current total (refiCurCmpTotalPmt),
@@ -297,7 +304,10 @@ export default function UnifiedHeader({
       if ((insV || 0) > 0) rows.push(["Insurance", fmt(insV)]);
       if ((miV || 0) > 0) rows.push([loanType === "FHA" ? "MIP" : "PMI", fmt(miV)]);
       if ((hoa || 0) > 0) rows.push(["HOA", fmt(hoa)]);
-      const rest = (allInPayment || 0) - [piV, taxV, insV, miV, hoa].reduce((a, v) => a + (Number(v) || 0), 0);
+      // A lien with its own payment: the HELOC beside a purchase, or one a
+      // refinance keeps. Named from the engine, never from what is left over.
+      if (isRefi && (calc.refiLienPmtKept || 0) > 0) rows.push(["Second lien (kept)", fmt(calc.refiLienPmtKept)]);
+      const rest = isRefi ? 0 : (allInPayment || 0) - [piV, taxV, insV, miV, hoa].reduce((a, v) => a + (Number(v) || 0), 0);
       if (rest > 1) rows.push(["Second lien", fmt(rest)]);
       rows.push(["__t", "Total Monthly", fmt(allInPayment)]);
       if (Math.round(calc.displayPayment || 0) !== Math.round(allInPayment || 0)) rows.push(["Mortgage payment (to servicer)", fmt(calc.displayPayment)]);
@@ -305,7 +315,8 @@ export default function UnifiedHeader({
     }
     if (key === "dti") {
       const income = calc.qualifyingIncome || 0;
-      const housing = calc.housingPayment || calc.displayPayment || 0;
+      // On a refinance a kept lien can sit on the Debts tab; it counts once.
+      const housing = (calc.housingPayment || calc.displayPayment || 0) - (isRefi ? calc.refiLienPmtOnDebts || 0 : 0);
       const otherDebt = calc.monthlyDebts || calc.totalMonthlyDebts || 0;
       const front = income > 0 ? housing / income : 0;
       return { title: "DTI Ratio", section: "overview-dti", rows: [
@@ -416,22 +427,27 @@ export default function UnifiedHeader({
   // (Pre-Qualified / Almost There / N/5 / Action Needed); taps to Qualify.
   // Good news reads green: while it pulses the pill takes the cleared color.
   const chipColor = pulse ? T.green : badgeColor;
+  // Five figures and "2/3 Pillars" do not fit one phone row (the refinance
+  // strip ran into itself, 2026-12-23), so there the pill is its count.
+  const countOnly = !isDesktop && isRefi && barW < 480;
   const qualBadge = (
     <div
       data-stat-trigger=""
       onClick={openQual}
       title={pulseTitle}
+      aria-label={countOnly ? `Qualification: ${badgeLabel}, ${passedPillars} of ${totalPillars} met` : undefined}
       className={pulse ? "bp-pillar-pulse" : undefined}
       style={{
         "--pp": chipColor,
         display: "flex", alignItems: "center", gap: 5,
         background: navyBar ? "rgba(255,255,255,0.12)" : `${chipColor}18`, borderRadius: 9999,
-        padding: isDesktop ? "5px 12px" : "4px 9px",
+        padding: isDesktop ? "5px 12px" : countOnly ? "4px 8px" : "4px 9px",
+        minHeight: isDesktop ? undefined : countOnly ? 36 : undefined, minWidth: countOnly ? 36 : undefined, boxSizing: "border-box", justifyContent: "center",
         cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap",
       }}
     >
-      <div style={{ width: 7, height: 7, borderRadius: "50%", background: chipColor, flexShrink: 0 }} />
-      <span style={{ fontSize: isDesktop ? 12 : 10, fontWeight: 700, color: chipColor, fontFamily: FONT }}>{pulse ? pulseLabel(allGood) : badgeLabel}</span>
+      {!countOnly && <div style={{ width: 7, height: 7, borderRadius: "50%", background: chipColor, flexShrink: 0 }} />}
+      <span style={{ fontSize: isDesktop ? 12 : 10, fontWeight: 700, color: chipColor, fontFamily: FONT }}>{countOnly ? `${passedPillars}/${totalPillars}` : pulse ? pulseLabel(allGood) : badgeLabel}</span>
     </div>
   );
 
@@ -471,7 +487,7 @@ export default function UnifiedHeader({
   // ── Stat cell (responsive sizing) ──
   // Under 380px the five uppercase labels plus their carets overflow the
   // strip, so step the label down and drop the caret glyph.
-  const isNarrow = !isDesktop && typeof window !== "undefined" && window.innerWidth < 380;
+  const isNarrow = !isDesktop && barW < 380;
   // Five stats + the badge on a phone (refi, or purchase once DTI shows) ran
   // the labels into each other ("DOWN CASH CLOSEPAYMENT", Christo
   // 2026-09-23): crowded mode uses the short label, tighter tracking and no
@@ -491,16 +507,16 @@ export default function UnifiedHeader({
     <div
       data-stat-trigger={statKey ? "" : undefined}
       onClick={statKey ? (e) => { const r = e.currentTarget.getBoundingClientRect(); setStatPop(pv => pv && pv.key === statKey ? null : { key: statKey, x: r.left + r.width / 2, y: r.bottom }); } : undefined}
-      style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minWidth: 0, flex: isDesktop ? 1 : "1 1 auto", cursor: statKey ? "pointer" : "default", borderRadius: 8, padding: "2px 0", background: (statPop && statPop.key === statKey) ? T.pillBg : "transparent", transition: "background 0.15s" }}
+      style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minWidth: 0, minHeight: isDesktop ? undefined : 36, flex: isDesktop ? 1 : "1 1 auto", cursor: statKey ? "pointer" : "default", borderRadius: 8, padding: "2px 0", background: (statPop && statPop.key === statKey) ? T.pillBg : "transparent", transition: "background 0.15s" }}
     >
       <div style={{
         fontSize: isDesktop ? 10 : isNarrow ? "0.55rem" : 9, color: T.textTertiary, fontWeight: 600,
-        letterSpacing: crowded ? 0.6 : 1.2, fontFamily: FONT, textTransform: "uppercase",
+        letterSpacing: crowded ? (barW < 350 ? 0.2 : 0.6) : 1.2, fontFamily: FONT, textTransform: "uppercase",
         marginBottom: isDesktop ? 3 : 2, whiteSpace: "nowrap", textAlign: "center",
         display: "flex", alignItems: "center", gap: 3,
       }}>{(crowded || isNarrow) && short ? short : label}{statKey && !isNarrow && !crowded && <span style={{ fontSize: 8, opacity: 0.65 }}>▾</span>}</div>
       <div style={{
-        fontSize: isDesktop ? 17 : 13, fontWeight: 700,
+        fontSize: isDesktop ? 17 : isNarrow && isRefi ? 12 : 13, fontWeight: 700,
         color: color || T.text, fontFamily: FONT,
         letterSpacing: "-0.02em", whiteSpace: "nowrap", textAlign: "center",
       }}><span style={{ position: "relative", display: "inline-block" }}>{typeof value === "string" ? <Roll text={value} /> : value}{dir && <span aria-hidden="true" className="bp-tick" style={{ color: !judged ? T.textTertiary : dir === "up" ? T.red : T.green, "--ty": dir === "up" ? "4px" : "-4px" }}>{dir === "up" ? "▲" : "▼"}</span>}</span>{sub && isDesktop && !tight && <span style={{ fontSize: 11, fontWeight: 600, color: T.textTertiary, marginLeft: 5, letterSpacing: 0 }}>{sub}</span>}</div>
@@ -547,8 +563,8 @@ export default function UnifiedHeader({
     <Stat label="CLTV" value={pct(calc.heloc.line.cltv, 0)} color={calc.heloc.line.cltv > 0.9 + 1e-9 ? T.red : T.text} statKey="qualbadge" />
   </>) : isRefi ? (<>
     <Stat label="Value" value={fmtBar(salesPrice)} statKey="price" />
-    <Stat label="Loan Amount" short="Loan" value={fmtBar(calc.refiNewLoanAmt || 0)} sub={barW >= 1200 && (calc.refiNewLoanAmt || 0) > 0 ? `${pct(calc.refiNewLTV || calc.ltv, 0)} LTV` : null} statKey="price" />
-    <Stat label="Savings" value={`${(calc.refiMonthlyTotalSavings || 0) < 0 ? "−" : ""}${fmtBar(Math.abs(Math.round(calc.refiMonthlyTotalSavings || 0)))}/mo`} color={(calc.refiMonthlyTotalSavings || 0) >= 0 ? T.green : T.red} statKey="savings" />
+    <Stat label="Loan Amount" short="Loan" value={fmtBar(calc.refiNewLoanAmt || 0)} sub={barW >= 1200 && (calc.refiNewLoanAmt || 0) > 0 ? `${pct(calc.refiNewLTV, 0)} LTV` : null} statKey="price" />
+    <Stat label="Savings" value={calc.refiGap === "payment" ? "--" : `${(calc.refiMonthlyTotalSavings || 0) < 0 ? "−" : ""}${fmtBar(Math.abs(Math.round(calc.refiMonthlyTotalSavings || 0)))}${isDesktop ? "/mo" : ""}`} color={calc.refiGap === "payment" ? T.textTertiary : (calc.refiMonthlyTotalSavings || 0) >= 0 ? T.green : T.red} statKey="savings" />
     <Stat label={roomy ? "Monthly Payment" : "Payment"} value={fmtBar(allInPayment)} statKey="payment" />
     <Stat label="Net Cash" value={`${(calc.refiNetCashInHand || 0) < 0 ? "−" : ""}${fmtBar(Math.abs(Math.round(calc.refiNetCashInHand || 0)))}`} color={(calc.refiNetCashInHand || 0) >= 0 ? T.green : T.red} statKey="netcash" />
   </>) : (<>
@@ -618,6 +634,9 @@ export default function UnifiedHeader({
 
   // The book pill needs its room on a narrow desktop bar: the wordmark goes
   // short, the client's name sooner, and Side Notes is its icon (index.css).
+  // A phone row that also carries the PDF and "+" buttons keeps the brand
+  // short, so the client's name has the room (2026-12-23).
+  const shortMark = !isDesktop && barW < 480 && (!!headerActions || !!onCreateNewBlueprint);
   const bookTight = isDesktop && !!bookLabel && barW > 0 && barW < 960;
   return (
     <div ref={headerRef} className={navyBar ? "bp-navy-grid" : undefined} data-tight={bookTight ? "" : undefined} style={{
@@ -646,7 +665,7 @@ export default function UnifiedHeader({
       <div style={{
         display: "flex",
         alignItems: "center",
-        padding: isDesktop ? (embed ? "0 12px 0 16px" : "0 32px") : "0 14px",
+        padding: isDesktop ? (embed ? "0 12px 0 16px" : "0 32px") : barW < 350 ? "0 10px" : "0 14px",
         paddingTop: isDesktop ? 0 : "max(0px, env(safe-area-inset-top))",
         // Breathing room below the controls so the avatar / theme toggle don't
         // sit flush against the bottom border. Needed because in standalone-PWA
@@ -654,12 +673,12 @@ export default function UnifiedHeader({
         // squeezes the content box and pushes the row's contents to the very
         // bottom edge (the account circle was touching the divider). (2026-07-03)
         paddingBottom: isDesktop ? 0 : 7,
-        gap: isDesktop ? 16 : 8,
+        gap: isDesktop ? 16 : barW < 430 ? 6 : 8,
         minHeight: isDesktop ? 44 : 48,
         position: "relative",
       }}>
         {/* Left: Hamburger (mobile) + Logo + Sync */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, minWidth: 0, zIndex: 1 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: isDesktop ? 0 : 1, minWidth: 0, zIndex: 1 }}>
           {/* Blueprint wordmark + tab breadcrumb. When the user is on the
               Overview tab the wordmark stands alone. On any other tab a
               subtle separator and the tab label appear after it
@@ -679,15 +698,15 @@ export default function UnifiedHeader({
             <>
             <button type="button" onClick={() => (onOpenApp ? setAppPickerOpen(o => !o) : onOpenMobileMenu?.())} aria-label="Switch app"
               aria-expanded={onOpenApp ? appPickerOpen : mobileMenuOpen} aria-haspopup="dialog"
-              style={{ background: "transparent", border: "none", padding: 0, margin: 0, cursor: "pointer", textAlign: "left", display: "flex", flexDirection: "column", gap: 2, minHeight: 36, justifyContent: "center", WebkitTapHighlightColor: "transparent" }}>
+              style={{ background: "transparent", border: "none", padding: 0, margin: 0, cursor: "pointer", textAlign: "left", display: "flex", flexDirection: "column", gap: 2, minHeight: 36, minWidth: 0, overflow: "hidden", justifyContent: "center", WebkitTapHighlightColor: "transparent" }}>
               {/* "Blueprint ▾" + "3 apps" chip: the wordmark finally looks like the
                   door it is (Christo 2026-10-01). */}
               <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
                 <span style={{ fontSize: 15, fontWeight: 800, letterSpacing: "-0.03em", color: T.text, whiteSpace: "nowrap", lineHeight: 1, fontFamily: FONT }}>Blueprint</span>
                 {onOpenApp && <span style={{ fontSize: 10, color: T.textSecondary, lineHeight: 1 }}>▾</span>}
-                {onOpenApp && <span style={{ position: "relative", fontSize: 9.5, fontWeight: 700, color: T.blue, background: `${T.blue}15`, borderRadius: 9999, padding: "2px 6px", lineHeight: 1.2, fontFamily: FONT }}>3 apps{!ppSeen && <span style={{ position: "absolute", top: -2, right: -3, width: 6, height: 6, borderRadius: "50%", background: "#ef4444" }} />}</span>}
+                {onOpenApp && !shortMark && <span style={{ position: "relative", fontSize: 9.5, fontWeight: 700, color: T.blue, background: `${T.blue}15`, borderRadius: 9999, padding: "2px 6px", lineHeight: 1.2, fontFamily: FONT }}>3 apps{!ppSeen && <span style={{ position: "absolute", top: -2, right: -3, width: 6, height: 6, borderRadius: "50%", background: "#ef4444" }} />}</span>}
               </span>
-              <span style={{ fontFamily: MONO, fontSize: 8.5, fontWeight: 500, letterSpacing: "0.15em", textTransform: "uppercase", color: bookLabel ? T.blue : T.textTertiary, lineHeight: 1, whiteSpace: "nowrap" }}>{bookLabel || "Powered by RealStack"}</span>
+              <span style={{ fontFamily: MONO, fontSize: 8.5, fontWeight: 500, letterSpacing: "0.15em", textTransform: "uppercase", color: bookLabel ? T.blue : T.textTertiary, lineHeight: 1.1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: shortMark ? 96 : undefined }}>{bookLabel || (shortMark ? "RealStack" : "Powered by RealStack")}</span>
             </button>
             {onOpenApp && appPickerOpen && (<>
               <div onClick={() => setAppPickerOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 950, background: "rgba(15,23,41,0.25)" }} />
@@ -765,13 +784,13 @@ export default function UnifiedHeader({
         </div>
 
         {/* Spacer */}
-        <div style={{ flex: isDesktop ? 1 : "0 1 0px", minWidth: isDesktop ? 4 : 0 }} />
+        {isDesktop && <div style={{ flex: 1, minWidth: 4 }} />}
 
         {/* Mobile: scenario switcher rides on Row 1, right-aligned next to the
             controls (Christo 2026-09-22) — it had its own row, which cost the
             borrower's share view ~40px of phone screen. Truncates to fit. */}
         {!isDesktop && (
-          <div style={{ display: "flex", justifyContent: "flex-end", minWidth: 0, flex: "1 1 auto" }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", minWidth: 88, flex: "1 1 0px" }}>
             <ScenarioPill compact
               T={T} P={P} scenarioName={scenarioName} scenarioList={scenarioList || []}
               clientLabel={(!isBorrower && activeBorrower && (activeBorrower.name || "").trim()) ? activeBorrower.name.trim() : ""}
@@ -829,7 +848,7 @@ export default function UnifiedHeader({
                 onClick={onOpenAccountSheet}
                 title={selfAccount.email || 'My account'}
                 style={{
-                  width: 28, height: 28, borderRadius: "50%", border: "none",
+                  width: isDesktop ? 28 : 36, height: isDesktop ? 28 : 36, borderRadius: "50%", border: "none",
                   background: "linear-gradient(135deg, #3B6BF5, #2B4FCE)",
                   color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer",
                   display: "flex", alignItems: "center", justifyContent: "center",
@@ -843,7 +862,7 @@ export default function UnifiedHeader({
                 onClick={onOpenAccountSheet}
                 title="Save your Blueprint to an account"
                 style={{
-                  padding: isDesktop ? "4px 12px" : "4px 10px",
+                  padding: isDesktop ? "4px 12px" : "4px 10px", minHeight: isDesktop ? undefined : 36,
                   borderRadius: 9999,
                   border: `1px solid ${navyBar ? "rgba(255,255,255,0.3)" : "rgba(59,107,245,0.35)"}`,
                   background: navyBar ? "rgba(255,255,255,0.12)" : "rgba(59,107,245,0.08)",
@@ -864,7 +883,7 @@ export default function UnifiedHeader({
               title="Create New Blueprint"
               aria-label="Create New Blueprint"
               style={{
-                width: 26, height: 26, borderRadius: 9999, border: "none",
+                width: isDesktop ? 26 : 36, height: isDesktop ? 26 : 36, borderRadius: 9999, border: "none",
                 background: "#3B6BF5", color: "#fff",
                 fontSize: 18, fontWeight: 600, lineHeight: 1,
                 display: "inline-flex", alignItems: "center", justifyContent: "center",
@@ -907,10 +926,9 @@ export default function UnifiedHeader({
         <div style={{
           display: "flex", alignItems: "center",
           justifyContent: "space-around",
-          padding: "4px 14px 6px",
+          padding: isNarrow ? "4px 10px 6px" : "4px 14px 6px",
           borderTop: `1px solid ${T.separator}`,
-          // 10px keeps "CASH CLOSE" and "PAYMENT" from touching at 375px.
-          columnGap: 10,
+          columnGap: isRefi ? (isNarrow ? 5 : 8) : 10,
         }}>
           {statRow}
           {hideQual ? null : qualBadge}
@@ -956,7 +974,7 @@ export default function UnifiedHeader({
                   </div>
                 );
               })}
-              <div onClick={() => { const sec = c.section; setStatPop(null); if (onJumpToSection && sec) onJumpToSection(sec); else if (setTab) setTab("overview"); }} style={{ marginTop: 8, fontSize: 11, fontWeight: 600, color: P.blue, cursor: "pointer", fontFamily: FONT }}>View details →</div>
+              <div onClick={() => { const sec = c.section; setStatPop(null); if (c.tab && setTab) setTab(c.tab); else if (onJumpToSection && sec) onJumpToSection(sec); else if (setTab) setTab("overview"); }} style={{ marginTop: 8, fontSize: 11, fontWeight: 600, color: P.blue, cursor: "pointer", fontFamily: FONT }}>View details →</div>
             </div>
           </>,
           document.body
@@ -1018,7 +1036,7 @@ function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, sw
   useEscape(open, close);
   const nextName = () => { let n = scenarioList.length + 1; while (scenarioList.includes(`Scenario ${n}`)) n++; return `Scenario ${n}`; };
   const pillStyle = {
-    display: "flex", alignItems: "center", gap: lo ? 4 : compact ? 5 : 6, minHeight: compact ? 30 : 32,
+    display: "flex", alignItems: "center", gap: lo ? 4 : compact ? 5 : 6, minHeight: compact ? 36 : 32,
     maxWidth: compact ? "100%" : 250, minWidth: 0,
     padding: compact ? (lo ? "4px 7px 4px 11px" : "5px 9px 5px 9px") : "6px 12px 6px 10px", borderRadius: 9999, boxSizing: "border-box",
     background: open ? "rgba(59,107,245,0.15)" : (T.glass || T.pillBg),

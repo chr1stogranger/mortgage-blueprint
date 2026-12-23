@@ -660,12 +660,15 @@ export default function CalculatorContent(props) {
   const outTax = !helocAlone && !escTax && dispTax > 0 ? dispTax : 0;
   const outIns = !helocAlone && !escIns && dispIns > 0 ? dispIns : 0;
   const outHoa = !helocAlone && hoa > 0 ? hoa : 0;
-  const outsideTotal = outTax + outIns + outHoa;
+  // A second lien that stays on a refinance keeps its own payment (2026-12-23).
+  const outLien = !helocAlone && isRefi && calc.refiLienPmtKept > 0 ? calc.refiLienPmtKept : 0;
+  const outsideTotal = outTax + outIns + outHoa + outLien;
   const ringSegs = [
    ...paySegs,
    ...(outTax ? [{ v: outTax, c: T.orange, l: "Tax" }] : []),
    ...(outIns ? [{ v: outIns, c: INS_COLOR, l: "Insurance" }] : []),
    ...(outHoa ? [{ v: outHoa, c: HOA_COLOR, l: "HOA" }] : []),
+   ...(outLien ? [{ v: outLien, c: T.pink, l: "Second lien" }] : []),
   ];
   const ringProps = outsideTotal > 0
    ? { segments: ringSegs, total: calc.displayPayment + outsideTotal, label: "TOTAL MONTHLY", sub: `Mortgage ${fmt(calc.displayPayment)}` }
@@ -673,7 +676,7 @@ export default function CalculatorContent(props) {
   // Total Payment band: same number as the ring, with the mortgage payment
   // and what's paid outside it named underneath.
   const bandTotal = (calc.displayPayment || 0) + outsideTotal;
-  const bandOutside = [outTax ? `${fmt(outTax)} tax` : null, outIns ? `${fmt(outIns)} insurance` : null, outHoa ? `${fmt(outHoa)} HOA` : null].filter(Boolean);
+  const bandOutside = [outTax ? `${fmt(outTax)} tax` : null, outIns ? `${fmt(outIns)} insurance` : null, outHoa ? `${fmt(outHoa)} HOA` : null, outLien ? `${fmt(outLien)} second lien` : null].filter(Boolean);
   const bandNote = helocAlone || !bandOutside.length ? "" : `Mortgage ${fmt(calc.displayPayment)} + ${bandOutside.join(" + ")} paid yourself`;
   const legendRows = [
     { k: "prin", label: "Principal", value: dispPrin, color: T.blue },
@@ -689,6 +692,7 @@ export default function CalculatorContent(props) {
     // mortgage, so its row carries the "separate" tag, but it is still in
     // the ring and the all-in total (Christo 2026-11-30).
     ...(hoa > 0 ? [{ label: "HOA", value: hoa, color: HOA_COLOR, separate: true }] : []),
+    ...(outLien ? [{ label: "Second lien", value: outLien, color: T.pink, separate: true }] : []),
   ];
   // The payment card (components/PaymentShow.jsx). Over time needs a plain
   // amortizing first mortgage: the loan is read back off this month's
@@ -737,7 +741,7 @@ export default function CalculatorContent(props) {
     sub2: outsideTotal > 0 ? `+ ${fmt(outsideTotal)} you pay yourself\n${fmt(showTotal)} all in` : (calc.apr > 0 && !helocAlone ? `APR ${calc.apr.toFixed(2)}%` : ""),
     loan: showLoan, rate: showRate, months: showMonths, mi: showMi,
     other: Math.max(0, showTotal - dispPI - dispMI),
-    others: legendRows.filter((r) => r.value > 0.5 && ["Tax", "Insurance", "Escrow", "HOA"].includes(r.label)).map((r) => ({ label: r.label, value: r.value, color: r.color })),
+    others: legendRows.filter((r) => r.value > 0.5 && ["Tax", "Insurance", "Escrow", "HOA", "Second lien"].includes(r.label)).map((r) => ({ label: r.label, value: r.value, color: r.color })),
     firstPay: calc.firstPayDate ? new Date(calc.firstPayDate) : null,
     timeOk: showTimeOk, empty: noPrice, dark: isDarkTheme(T),
   };

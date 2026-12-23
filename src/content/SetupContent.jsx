@@ -712,7 +712,7 @@ export default function SetupContent(props) {
        </div>
        <div>
         <div style={PLAID_K}>Total interest remaining{calc.refiArmWorst ? " (ARM worst case)" : ""}</div>
-        <div style={{ fontSize: 20, fontWeight: 700, fontFamily: FONT }}>{fmt(calc.refiCurRemainingInt)}</div>
+        <div style={{ fontSize: 20, fontWeight: 700, fontFamily: FONT }}>{calc.refiGap ? "--" : fmt(calc.refiCurRemainingInt)}</div>
        </div>
       </div>
      </div>

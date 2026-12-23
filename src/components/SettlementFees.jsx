@@ -6,7 +6,7 @@ import { apiUrl } from "../apiBase";
 import { useWidth } from "../lib/useWidth.js";
 import { toBase64, shrinkPhoto } from "../lib/useTaxBill.js";
 import { FEE_SECTIONS, feeMetaFor, feeSectionsFor } from "../lib/feeDefaults.js";
-import { buildPlan, planPatch, monthlyFields, statementName, statementDate, prorationText, feeLabel, statementFromReading, sectionOfKey, partName } from "../lib/settlement.js";
+import { buildPlan, planPatch, monthlyFields, statementName, statementDate, prorationText, feeLabel, statementFromReading, sectionOfKey, partName, unsplitMonthly } from "../lib/settlement.js";
 
 /**
  * SettlementFees: the strip at the top of Costs for a file in contract (Chris
@@ -241,6 +241,13 @@ function taxNote(f, current, isRefi, fmt2) {
   return `${typed ? `The tax rate set on this scenario, ${pctText(current.taxBaseRateOverride)}, becomes` : "The tax rate becomes"} ${pctText(f.taxBaseRateOverride)}${!had ? "." : f.fixedAssessments ? `; the ${fmt2(had)} a year of fixed assessments stays.` : `; the ${fmt2(had)} a year of fixed assessments comes off, since it is more than this bill.`}`;
 }
 
+const inPayment = ({ tax, ins }) => (tax && ins ? "both in the payment" : tax ? "only the tax in the payment" : ins ? "only the insurance in the payment" : "both out of the payment");
+/** What the document says about the escrow account, in one sentence. */
+function escrowText(e, statement, paper) {
+  if (!e.tax && !e.ins) return statement.escrow?.account === false ? `The ${paper} says there is no escrow account: tax and insurance are paid by the owner, outside the payment.` : `The ${paper} collects no impounds: tax and insurance are paid by the owner, outside the payment.`;
+  return `The ${paper} ${e.lines ? "collects impounds" : "says there is an escrow account"}, with ${inPayment(e)}.`;
+}
+
 function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statement, feeLabels, current, blueprint, onClose, onApply }) {
   const [picks, setPicks] = useState({});
   // The lender's fees (A and B): null until picked, when the statement decides.
@@ -249,6 +256,9 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
   const [lock, setLock] = useState(null);
   // Monthly insurance and tax off the impound lines: { ins, tax }, unset until ticked or unticked.
   const [monthly, setMonthly] = useState({});
+  // The old loan's balance and what is in the payment: null until picked, when a final document's are used.
+  const [balance, setBalance] = useState(null);
+  const [escrow, setEscrow] = useState(null);
   const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.innerWidth < 720);
   useEffect(() => {
     const f = () => setPhone(window.innerWidth < 720);
@@ -270,7 +280,11 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
   const type = isRefi ? "refi" : "purchase";
   const meta = useMemo(() => feeMetaFor(type).filter((m) => m.key !== "discountAmt"), [type]);
   const sections = feeSectionsFor(type);
-  const plan = useMemo(() => buildPlan(statement, { isRefi, hoa, picks, loanType, lender: lender || undefined, lock: lock ?? undefined, monthly, monthlyNow: { ins: terms.ins, tax: terms.tax } }), [statement, isRefi, hoa, picks, loanType, lender, lock, monthly, terms.ins, terms.tax]);
+  const plan = useMemo(() => buildPlan(statement, { isRefi, hoa, picks, loanType, lender: lender || undefined, lock: lock ?? undefined, monthly, monthlyNow: { ins: terms.ins, tax: terms.tax },
+    balance: balance ?? undefined, balanceNow: terms.balance ?? null, escrow: escrow ?? undefined, escrowNow: { tax: !!terms.escrow?.tax, ins: !!terms.escrow?.ins } }),
+  [statement, isRefi, hoa, picks, loanType, lender, lock, monthly, terms.ins, terms.tax, balance, terms.balance, escrow, terms.escrow?.tax, terms.escrow?.ins]);
+  const unsplit = unsplitMonthly(statement);
+  const paper = statement.kind === "closing_disclosure" ? "Closing Disclosure" : "statement";
   const inInfo = new Set(plan.info.map((i) => i.id));
   const feeLines = statement.lines.filter((l) => l.role === "fee" || l.role === "points" || l.role === "credit" || l.role === "other" || (l.role === "mi" && !inInfo.has(l.id)) || l.role === "proration");
   const back = (l) => (l.role === "proration" || l.role === "other") && l.credit > l.debit; // money that comes back to the buyer
@@ -449,6 +463,36 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
             </div>
             <TwoWay T={T} phone={phone} label="What happens to the lender fees" on={!plan.keepLender} off="Keep mine" yes="Use the statement's" set={(v) => setLender(v ? "replace" : "keep")} />
           </div>
+
+          {plan.balance && (
+            <div style={{ display: "flex", flexDirection: phone ? "column" : "row", alignItems: phone ? "stretch" : "center", gap: phone ? 8 : 14, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "10px 14px", marginBottom: 14 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700 }}>Current loan balance</div>
+                <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.45, marginTop: 2 }}>
+                  Current loan balance is {fmt2(plan.balance.now)}; the {paper} paid off {fmt2(plan.balance.payoff)}. That is too far apart to be interest and fees. {plan.balance.use
+                    ? `The payoff becomes the current balance, which the savings, the debts and the tax pages read.${terms.payment > 0 ? " Check the current payment too: it stays as entered." : " No current payment is entered, so the savings stay blank until it is."}`
+                    : "The balance stays as it is, and the savings are worked out on it."}
+                </div>
+              </div>
+              <TwoWay T={T} phone={phone} label="Which current loan balance to use" on={plan.balance.use} off="Keep mine" yes="Use the payoff" set={setBalance} />
+            </div>
+          )}
+          {plan.escrow && (
+            <div style={{ display: "flex", flexDirection: phone ? "column" : "row", alignItems: phone ? "stretch" : "center", gap: phone ? 8 : 14, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "10px 14px", marginBottom: 14 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700 }}>Tax and insurance in the payment</div>
+                <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.45, marginTop: 2 }}>
+                  {escrowText(plan.escrow, statement, paper)} {plan.escrow.use ? "The Blueprint follows it." : `The Blueprint keeps ${inPayment(plan.escrow.was)}.`}
+                </div>
+              </div>
+              <TwoWay T={T} phone={phone} label="Whose escrow answer to use" on={plan.escrow.use} off="Keep mine" yes={`Use the ${statement.kind === "closing_disclosure" ? "disclosure" : "statement"}'s`} set={setEscrow} />
+            </div>
+          )}
+          {unsplit !== null && (
+            <div style={{ fontSize: 12.5, color: T.textSecondary, lineHeight: 1.5, marginBottom: 14 }}>
+              The {paper} puts taxes, insurance and assessments at <strong style={{ color: T.text }}>{fmt2(unsplit)}</strong> a month together and does not print the split, so the monthly tax and insurance here ({fmt2(Number(terms.tax) || 0)} and {fmt2(Number(terms.ins) || 0)}, {fmt2((Number(terms.tax) || 0) + (Number(terms.ins) || 0))} together) stay as they are.
+            </div>
+          )}
 
           {monthlyRows.length > 0 && (
             <div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "10px 14px", marginBottom: 14 }}>

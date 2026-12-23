@@ -36,7 +36,7 @@ const money = { type: ["number", "null"] };
 export const SETTLEMENT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["kind", "estimated", "property_address", "settlement_date", "disbursement_date", "date_issued", "sale_price", "loan_amount", "lines", "subtotal_debit", "subtotal_credit", "due_from_buyer", "due_to_buyer"],
+  required: ["kind", "estimated", "property_address", "settlement_date", "disbursement_date", "date_issued", "sale_price", "loan_amount", "lines", "subtotal_debit", "subtotal_credit", "due_from_buyer", "due_to_buyer", "escrow_account", "tax_in_escrow", "insurance_in_escrow", "monthly_taxes_insurance"],
   properties: {
     kind: { type: "string", enum: ["settlement_statement", "closing_disclosure", "seller_only", "not_a_statement"], description: "settlement_statement = an escrow or title company's settlement statement (ALTA, HUD-1, estimated or final closing statement) that has a buyer / borrower column. closing_disclosure = the lender's Closing Disclosure or a Loan Estimate. seller_only = a statement with only the seller's figures. not_a_statement = anything else." },
     estimated: { type: ["boolean", "null"], description: "true when the statement says Estimated or Preliminary, false when it (or a stamp on it) says Final or Certified. null if it says neither. A Loan Estimate is always true." },
@@ -63,8 +63,17 @@ export const SETTLEMENT_SCHEMA = {
     subtotal_credit: { ...money, description: "The buyer column's printed total of credits before the balancing line. null if not printed." },
     due_from_buyer: { ...money, description: "The balancing line, only when it is printed as due FROM the buyer / borrower (they still owe it; it sits in the credit column, because debits are larger than credits). On a Closing Disclosure, Cash to Close marked From Borrower. null when the balance is due TO them." },
     due_to_buyer: { ...money, description: "The balancing line, only when it is printed as due TO the buyer / borrower (a refund; it sits in the debit column, because credits are larger than debits). On a Closing Disclosure, Cash to Close marked To Borrower. null when the balance is due FROM them." },
+    // Page 1's Projected Payments and page 4's Escrow Account (2026-12-23).
+    // Words, not nullable booleans: the reader's schema has room for only so
+    // many nullable fields. A reading saved before these has none of them.
+    escrow_account: { type: "string", enum: ["yes", "no", "not_printed"], description: "Closing Disclosure only: will the loan have an escrow (impound) account? not_printed on anything else." },
+    tax_in_escrow: { type: "string", enum: ["yes", "no", "not_printed"], description: "Closing Disclosure, Projected Payments, 'In escrow?' beside Property Taxes. not_printed when it says neither, or only some." },
+    insurance_in_escrow: { type: "string", enum: ["yes", "no", "not_printed"], description: "The same beside Homeowner's Insurance." },
+    monthly_taxes_insurance: { ...money, description: "Closing Disclosure, Projected Payments, 'Estimated Taxes, Insurance & Assessments': the one monthly total as printed. null when it is not printed." },
   },
 };
+const YES_NO = { yes: true, no: false };
+const yesNo = (v) => (v in YES_NO ? YES_NO[v] : null);
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : 0);
 const cents = (v) => Math.round(v * 100) / 100;
@@ -397,6 +406,8 @@ export function statementFromReading(reading, address = "", { isRefi = false } =
       // Everything the buyer brings, deposits included.
       funds: cents(deposits + dueFrom - dueTo),
       addressMatch: want && got ? got.number === want.number : null,
+      // What a disclosure says about the escrow account; null where it is silent.
+      escrow: { account: yesNo(r.escrow_account), tax: yesNo(r.tax_in_escrow), ins: yesNo(r.insurance_in_escrow), monthly: disclosure ? num(r.monthly_taxes_insurance) || null : null },
     },
   };
 }
@@ -452,8 +463,12 @@ export function isLenderLine(line, pick = {}) {
  * or tax for the payment. Left off, yes on a final statement in use, no on an
  * estimate. `monthlyNow` is what the scenario has; a figure already the same is
  * not offered.
+ *
+ * `balanceNow` is the current first mortgage's balance on a refinance and
+ * `escrowNow` what is in the payment ({ tax, ins }); `balance` and `escrow`
+ * true or false take the statement's. Left off, they follow `monthly`'s rule.
  */
-export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lender, lock, loanType, monthly = {}, monthlyNow = {} } = {}) {
+export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lender, lock, loanType, monthly = {}, monthlyNow = {}, balance, balanceNow = null, escrow, escrowNow = null } = {}) {
   const type = isRefi ? "refi" : "purchase";
   const meta = feeMetaFor(type);
   const fees = {};
@@ -541,7 +556,66 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
   const stated = statedMonthly(statement);
   plan.monthly = ["ins", "tax"].filter((k) => stated[k] !== null && !(typeof monthlyNow[k] === "number" && cents(monthlyNow[k]) === stated[k]))
     .map((k) => ({ key: k, amount: stated[k], use: typeof monthly[k] === "boolean" ? monthly[k] : locked && addsUp(statement) }));
+  const pick = (v) => (typeof v === "boolean" ? v : addsUp(statement));
+  const old = plan.settled && balanceNow !== null ? balanceOffer(plan.settled, balanceNow) : null;
+  plan.balance = old && { ...old, use: pick(balance) };
+  const esc = plan.settled && escrowNow ? escrowOffer(statement, plan.settled, escrowNow, loanType) : null;
+  plan.escrow = esc && { ...esc, use: pick(escrow) };
   return plan;
+}
+
+/**
+ * The current loan's balance beside what the statement paid off, or null when
+ * they are the same loan. A payoff runs a little over the balance (up to two
+ * months of interest, a few fees) and a balance typed months ago runs a little
+ * over the payoff, so a gap is only a gap past 3% of the payoff and $2,000.
+ */
+export function balanceOffer(settled, now) {
+  if (!settled?.isRefi || !(now > 0)) return null;
+  const payoff = firstPayoff(settled);
+  return payoff > 0 && Math.abs(payoff - now) > Math.max(2000, payoff * 0.03) ? { now: cents(now), payoff } : null;
+}
+
+/**
+ * Whether tax and insurance are in the new payment, by the document: what a
+ * disclosure says outright, else its impound lines. { tax, ins, was, lines } or
+ * null when it says nothing or nothing would change. An item it does not
+ * settle stays as it is. FHA and VA always escrow in the Blueprint.
+ */
+export function escrowOffer(statement, settled, now, loanType) {
+  if (["FHA", "VA"].includes(programOf(loanType)) || loanType === "HELOC") return null;
+  const said = statement?.escrow || {};
+  const lines = (statement?.lines || []).filter((l) => l.role === "impound" && l.debit > l.credit && !/aggregate/i.test(l.description));
+  const isMi = (d) => /mortgage insurance|\bmip\b|\bpmi\b/.test(d);
+  const is = { tax: (d) => PROP_TAX.test(d) && !NOT_PROP_TAX.test(d), ins: (d) => !isMi(d) && /insurance|hazard/.test(d) };
+  const of = lines.map((l) => l.description.toLowerCase()).filter((d) => !isMi(d));
+  // One line for the whole account, with nothing said about what is in it.
+  const lump = of.some((d) => !is.tax(d) && !is.ins(d));
+  // Escrow's own fee sheet lists no lender charges: it is silent, not zero.
+  const none = said.account === false || (said.account === null || said.account === undefined ? !of.length && settled.impounds !== null : false);
+  const want = (k) => {
+    if (typeof said[k] === "boolean") return said[k];
+    if (of.some(is[k]) || lump || (said.account === true && !of.length)) return true;
+    return none ? false : !!now[k];
+  };
+  const tax = want("tax"); let ins = want("ins");
+  // A purchase has insurance in the payment only along with the tax.
+  if (!settled.isRefi && !tax) ins = false;
+  return tax === !!now.tax && ins === !!now.ins ? null : { tax, ins, was: { tax: !!now.tax, ins: !!now.ins }, lines: of.length > 0 };
+}
+
+/** The scenario fields behind an escrow offer that was taken. */
+export function escrowFields(plan) {
+  if (!plan.escrow?.use) return {};
+  const { tax, ins } = plan.escrow;
+  return plan.type === "refi" ? { refiNewEscrowTax: tax, refiNewEscrowIns: ins } : { includeEscrow: tax, escrowInsWaived: tax && !ins };
+}
+
+/** A disclosure's one monthly total when it does not print the split: told, never divided up. */
+export function unsplitMonthly(statement) {
+  const total = statement?.escrow?.monthly || 0;
+  const { ins, tax } = statedMonthly(statement);
+  return total > 0 && (ins === null || tax === null) ? total : null;
 }
 
 /** Only a final statement or a final Closing Disclosure is used without being asked. */
@@ -660,7 +734,7 @@ function settledFrom(statement, plan, { isRefi, picks, loanType, financesFee }) 
     price: isRefi ? 0 : parts.price || statement.price, loan, loan2: cents(total - loan), financed: parts.mi,
     interest: at("interest"), premium: at("premium"), impounds: at("impounds"), taxInstallment: parts.taxInstallment,
     transferCity: cents(parts.transferTax - countyTax), transferCounty: countyTax, commission: parts.commission,
-    payoffs: parts.payoffs, payoff2: split.second, payoff3: split.third, payoffDebts: split.debts, funds: cents(-parts.funds), due: statement.balance,
+    payoffs: parts.payoffs, payoff2: split.second, payoff3: split.third, payoffDebts: split.debts, funds: cents(0 - parts.funds), due: statement.balance,
     parts: Object.fromEntries(PARTS.map(([k]) => [k, at(k)])),
   };
 }
@@ -768,7 +842,9 @@ export const firstPayoff = (s) => cents(s.payoffs - s.payoff2 - s.payoff3 - s.pa
  * The refinance fields a statement's payoffs fill: only a loan the scenario
  * does not have. A balance already there came off the servicer's statement and
  * runs the savings; the payoff (interest and fees on top) is not that figure,
- * so it is never written over it. The locked math shows the payoff either way.
+ * so it is not written over it here. One too far off to be the same loan is
+ * offered in the review instead (balanceOffer). The locked math shows the
+ * payoff either way.
  */
 export function payoffFields(s, current = {}, { heloc = false } = {}) {
   const n = (v) => Number(v) || 0;
@@ -844,6 +920,7 @@ export const PATCH_KEYS = [
   "annualIns", "annualInsAuto", "taxBaseRateOverride", "taxRateLocked", "fixedAssessments", "fixedAssessmentsAuto", "refiAnnualIns", "refiAnnualTax", "refiTaxAssessedMode",
   "refiHasStatement", "refiCurrentBalance", "refiPayoffFees", "refiCashOut",
   "refiSecondLien", "refiSecondKind", "refiSecondBalance", "refiSecondPlan", "refiThirdLien", "refiThirdBalance", "refiThirdPlan",
+  "includeEscrow", "escrowInsWaived", "refiNewEscrowTax", "refiNewEscrowIns",
 ];
 /** What planPatch reads off the scenario: those, and two it never writes. */
 export const CURRENT_KEYS = [...PATCH_KEYS, "refiPurpose", "refiOriginalAmount"];
@@ -889,7 +966,8 @@ export function planPatch(plan, statement, current = {}, { now = new Date(), idB
     out.sellerCreditPct = null;
     out.hoaTransferFee = plan.hoaTransferFee || 0;
     // The closed loan's rate stops following the market.
-    Object.assign(out, settledTerms(plan.settled), { rateCustom: true }, payoffFields(plan.settled, current, { heloc: payoffSplit(statement.lines).heloc }));
+    Object.assign(out, settledTerms(plan.settled), { rateCustom: true }, payoffFields(plan.settled, current, { heloc: payoffSplit(statement.lines).heloc }),
+      plan.balance?.use ? { refiHasStatement: true, refiCurrentBalance: plan.balance.payoff, refiPayoffFees: 0 } : {}, escrowFields(plan));
   }
   Object.assign(out, monthlyFields(plan, current, { exemption }));
   // Reading another statement always replaces the last one's figures.

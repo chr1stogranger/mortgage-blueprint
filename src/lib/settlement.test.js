@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   statementFromReading, classifyLine, buildPlan, planPatch, cleanLabel, statementNoteText, statementName,
   withSharedFees, sharedFeesSig, SHARED_FEE_KEYS, feeLabel, normalizeFeeLabels, settledOff, settledTerms, normalizeSettled, stampSettled, paidByScenario, withoutSettled, settledTotals, PATCH_KEYS,
-  prorationLabel, prorationText, monthlyOf, statedMonthly, monthlyFields, statementDate, payoffSplit, payoffFields,
+  prorationLabel, prorationText, monthlyOf, statedMonthly, monthlyFields, statementDate, payoffSplit, payoffFields, balanceOffer, escrowFields, unsplitMonthly,
 } from "./settlement.js";
 import { BUYER_SAMPLE as BUYER } from "./settlement.sample.js";
 
@@ -629,5 +629,74 @@ describe("a final statement whose lines do not add up", () => {
     expect(off.dueOk === false || off.sumsOk === false).toBe(true);
     expect(buildPlan(off).settled).toBeFalsy();
     expect(buildPlan(off, { lock: true }).settled).toBeTruthy();
+  });
+});
+
+// Every name, address and figure below is made up.
+describe("the old loan and the escrow account follow a final document", () => {
+  const refi = (o = {}) => statementFromReading({ ...CD, ...o }, "", { isRefi: true }).statement;
+  const plan = (s, o = {}) => buildPlan(s, { isRefi: true, loanType: "Conventional", balanceNow: 299000, escrowNow: { tax: true, ins: true }, ...o });
+  const BOTH = { tax: true, ins: true };
+  it("offers the payoff as the balance only when they can't be the same loan", () => {
+    expect(plan(refi()).balance).toBe(null); // 1,000 apart: interest and a fee
+    expect(plan(refi(), { balanceNow: 291500 }).balance).toBe(null); // under 3%
+    expect(plan(refi(), { balanceNow: 250000 }).balance).toEqual({ now: 250000, payoff: 300000, use: true });
+    expect(plan(refi(), { balanceNow: 250000, balance: false }).balance.use).toBe(false);
+    expect(plan(refi(), { balanceNow: 0 }).balance).toBe(null); // none on file: payoffFields fills it
+    expect(balanceOffer({ isRefi: true, payoffs: 21500, payoff2: 0, payoff3: 0, payoffDebts: 0 }, 20000)).toBe(null); // small loan, 1,500 of fees
+  });
+  it("is not ticked for an estimate, and not there when the statement's figures are not used", () => {
+    expect(plan(refi({ estimated: true }), { balanceNow: 250000 })).toMatchObject({ balance: null, escrow: null });
+    const est = plan(refi({ estimated: true }), { balanceNow: 250000, lock: true });
+    expect([est.balance.use, est.escrow.use]).toEqual([false, false]);
+  });
+  it("writes both, and leaves them alone when they are not taken", () => {
+    const s = refi(); const now = { refiHasStatement: true, refiCurrentBalance: 250000, refiPayoffFees: 300 };
+    expect(planPatch(plan(s, { balanceNow: 250000 }), s, now)).toMatchObject({ refiHasStatement: true, refiCurrentBalance: 300000, refiPayoffFees: 0, refiNewEscrowTax: false, refiNewEscrowIns: false });
+    const kept = planPatch(plan(s, { balanceNow: 250000, balance: false, escrow: false }), s, now);
+    ["refiCurrentBalance", "refiNewEscrowTax", "refiNewEscrowIns"].forEach((k) => expect(kept[k]).toBe(undefined));
+    ["refiCurrentBalance", "refiPayoffFees", "refiNewEscrowTax", "refiNewEscrowIns", "includeEscrow", "escrowInsWaived"].forEach((k) => expect(PATCH_KEYS).toContain(k));
+  });
+  it("no impounds takes them out of the payment, impounds put them in", () => {
+    const G = (d, debit) => L("G. Initial Escrow Payment at Closing", d, debit);
+    const tax = G("Property Taxes $300.00 per month for 4 mo.", 1200), ins = G("Homeowner's Insurance $90.00 per month for 3 mo.", 270);
+    const of = (lines, now, o) => plan(refi({ lines: [...CD.lines, ...lines], due_from_buyer: null, ...o }), { escrowNow: now }).escrow;
+    expect(of([], BOTH)).toMatchObject({ tax: false, ins: false, use: true });
+    expect(of([], { tax: false, ins: false })).toBe(null);
+    expect(of([tax, ins], { tax: false, ins: false })).toMatchObject({ tax: true, ins: true, lines: true });
+    expect(of([tax], { tax: false, ins: false })).toMatchObject({ tax: true, ins: false }); // the other is left alone
+    expect(of([tax], BOTH)).toBe(null);
+  });
+  it("what a disclosure says outright wins over its lines, and a silent one is not a no", () => {
+    expect(plan(refi({ escrow_account: "yes" })).escrow).toBe(null);
+    expect(plan(refi({ escrow_account: "yes" }), { escrowNow: { tax: false, ins: false } }).escrow).toMatchObject({ tax: true, ins: true });
+    expect(plan(refi({ escrow_account: "yes", tax_in_escrow: "yes", insurance_in_escrow: "no" })).escrow).toMatchObject({ tax: true, ins: false });
+    expect(plan(refi({ escrow_account: "no" })).escrow).toMatchObject({ tax: false, ins: false });
+    // Escrow's own fee sheet, with no lender charges on it.
+    const sheet = { ...BUYER, lines: BUYER.lines.filter((l) => !/^(Loan Charges|Impounds)$/.test(l.section)), subtotal_debit: null, subtotal_credit: null, due_to_buyer: null };
+    expect(buildPlan(statementFromReading(sheet).statement, { lock: true, loanType: "Conventional", escrowNow: BOTH }).escrow).toBe(null);
+  });
+  it("FHA and VA always escrow; a purchase has insurance in only along with tax", () => {
+    expect(plan(refi(), { loanType: "FHA" }).escrow).toBe(null);
+    const s = read(); const p = (now) => buildPlan(s, { loanType: "Conventional", escrowNow: now });
+    expect(p(BOTH).escrow).toBe(null);
+    expect(planPatch(p({ tax: false, ins: false }), s, {})).toMatchObject({ includeEscrow: true, escrowInsWaived: false });
+    expect(escrowFields({ type: "purchase", escrow: { tax: true, ins: false, use: true } })).toEqual({ includeEscrow: true, escrowInsWaived: true });
+    expect(escrowFields({ type: "purchase", escrow: { tax: false, ins: false, use: true } })).toEqual({ includeEscrow: false, escrowInsWaived: false });
+  });
+  it("tells a disclosure's one monthly total and never divides it up", () => {
+    const s = refi({ escrow_account: "no", monthly_taxes_insurance: 812.4 });
+    expect(unsplitMonthly(s)).toBe(812.4);
+    const p = plan(s); expect(p.monthly).toEqual([]);
+    const patch = planPatch(p, s, {});
+    ["refiAnnualTax", "refiAnnualIns", "annualIns"].forEach((k) => expect(patch[k]).toBe(undefined));
+    expect(unsplitMonthly(refi())).toBe(null);
+    expect(refi().escrow).toEqual({ account: null, tax: null, ins: null, monthly: null }); // a reading from before
+    expect(unsplitMonthly({ lines: [] })).toBe(null);
+    expect(Object.values(p.settled).every((v) => typeof v !== "string" || /^[\w &-]*$/.test(v))).toBe(true);
+    expect("escrow" in p.settled || "balance" in p.settled).toBe(false);
+  });
+  it("no money received is 0, never a negative zero", () => {
+    expect(Object.is(plan(refi()).settled.funds, 0)).toBe(true);
   });
 });

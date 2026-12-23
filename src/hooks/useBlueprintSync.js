@@ -131,6 +131,7 @@ export default function useBlueprintSync({
   shareToken = null,   // for borrower access
   enabled = true,
   readOnly = false,    // borrower on a view-only scenario/link: never write
+  buildSummary = buildCalcSummary, // (state) => calc_summary; the app adds what its engine worked out
   onReadOnly = null,   // (info) => void — the share-sync PATCH came back 403
 }) {
   const [status, setStatus] = useState('idle');        // idle, saving, saved, error
@@ -138,6 +139,8 @@ export default function useBlueprintSync({
   const [onlineUsers, setOnlineUsers] = useState([]);
   const [lastSavedAt, setLastSavedAt] = useState(null);
 
+  const buildSummaryRef = useRef(buildSummary);
+  buildSummaryRef.current = buildSummary;
   const debounceRef = useRef(null);
   const baseRef = useRef(null);        // last state known to be in the DB
   const sentSigsRef = useRef([]);      // signatures of our recent writes
@@ -346,7 +349,7 @@ export default function useBlueprintSync({
     setStatus('saving');
 
     try {
-      const calcSummary = buildCalcSummary(currentState);
+      const calcSummary = buildSummaryRef.current(currentState);
 
       // Register before the request so the realtime echo is recognized even
       // if it beats the HTTP response back.

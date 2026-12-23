@@ -290,7 +290,9 @@ export function buildVaResidualView({ calc, isRefi, propertyState, married, taxS
   const maintKnown = maintIsOverride || (+V.sqft || 0) > 0;
   const maintUtil = (V.maintUtilOverride !== null && V.maintUtilOverride !== undefined && V.maintUtilOverride !== "") ? Math.max(0, +V.maintUtilOverride || 0) : maintAuto;
 
-  const appDebts = Math.max(0, (c.totalMonthlyDebts || 0) + (c.reoNegativeDebt || 0));
+  // A second lien that stays on a refinance, unless it is already a Debts row.
+  const keptLien = Math.max(0, (c.refiLienPmtKept || 0) - (c.refiLienPmtOnDebts || 0));
+  const appDebts = Math.max(0, (c.totalMonthlyDebts || 0) + (c.reoNegativeDebt || 0) + keptLien);
   const debts = V.debtMode === "manual" ? Math.max(0, +V.debtsManual || 0) : appDebts;
 
   const result = computeVaResidual({

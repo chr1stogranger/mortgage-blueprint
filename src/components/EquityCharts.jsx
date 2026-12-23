@@ -21,8 +21,8 @@ export default function EquityCharts({ T, calc, fmt, salesPrice, appreciationRat
   const uid = useId().replace(/:/g, "");
   const appPct = appreciationPct(appreciationRate);
   const rows = useMemo(
-    () => equitySeries({ yearly: calc.yearlyData, price: salesPrice, loan: calc.loan, appPct, downPayment: calc.dp }),
-    [calc.yearlyData, salesPrice, calc.loan, appPct, calc.dp],
+    () => equitySeries({ yearly: calc.yearlyData, price: salesPrice, loan: calc.amortLoan ?? calc.loan, appPct, downPayment: calc.amortDown ?? calc.dp }),
+    [calc.yearlyData, salesPrice, calc.amortLoan, calc.loan, appPct, calc.amortDown, calc.dp],
   );
   // The shapes glide to new figures; the readouts count on their own.
   const flat = useMemo(() => rows.flatMap((r) => [r.homeVal, r.bal, r.int, r.prin]), [rows]);

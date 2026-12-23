@@ -27,6 +27,28 @@ export function isRefiSubjectLien(d, reos = []) {
   return isSubjectReo(reo);
 }
 
+const near = (a, b) => a > 0 && b > 0 && Math.abs(a - b) <= Math.max(a, b) * 0.02;
+
+/**
+ * The monthly payment of the second and third liens a refinance KEEPS that the
+ * Debts tab already counts, so DTI adds each one once. A row is the same lien
+ * when it was put there as one (subjectLien second / third), or is a lien on
+ * the subject home within 2% of its balance, the rule householdRate.js uses.
+ *   liens: calc.refiLiens ({ pos, bal, pmt, plan }); debts: the rows DTI counts.
+ */
+export function keptLienOnDebts({ liens = [], debts = [], reos = [] }) {
+  const used = new Set();
+  let sum = 0;
+  for (const l of liens) {
+    if (l.plan === "payoff" || !(l.pmt > 0)) continue;
+    const tag = l.pos === "3rd" ? "third" : "second";
+    const row = debts.find((d) => !used.has(d) && Number(d.monthly) > 0 && isRefiSubjectLien(d, reos)
+      && (d.subjectLien ? d.subjectLien === tag : near(Number(d.balance) || 0, l.bal)));
+    if (row) { used.add(row); sum += l.pmt; }
+  }
+  return sum;
+}
+
 const subjectOccupancy = (loanPurpose) =>
   /Investment/.test(loanPurpose || "") ? "Invest. (Subj)"
     : /2nd Home|Second/.test(loanPurpose || "") ? "Second (Subj)"

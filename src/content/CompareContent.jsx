@@ -387,11 +387,15 @@ function buildVerdict({ entries, refiMode, fmt, privacy }) {
   if (refiMode) {
     const ok = entries.filter(e => M(e).isRefi);
     if (ok.length < 2) return null;
-    const bestSav = winnerBy(ok, e => M(e).savings, "max");
+    // An option with no current payment entered has no savings to rank.
+    const priced = ok.filter(e => M(e).savings != null);
+    const bestSav = winnerBy(priced, e => M(e).savings, "max");
     const fastBE = winnerBy(ok.filter(e => M(e).breakeven > 0), e => M(e).breakeven, "min");
     const mostCash = winnerBy(ok.filter(e => (M(e).cashOut || 0) > 0), e => M(e).cashOut, "max");
-    if (!bestSav || !(M(bestSav).savings > 0)) {
-      const least = winnerBy(ok, e => M(e).savings, "max");
+    if (!bestSav) {
+      parts.push({ t: "Enter the current loan's payment to see which option saves the most. " });
+    } else if (!(M(bestSav).savings > 0)) {
+      const least = winnerBy(priced, e => M(e).savings, "max");
       parts.push({ t: "None of these options lowers the payment. " }, { t: least.name, b: 1 }, { t: " adds the least: " }, { t: `${$(M(least).savings)}/mo`, c: "orange" }, { t: " more than the current loan." });
       pills.push({ t: `Smallest increase · ${least.name}`, c: "green" });
     } else {

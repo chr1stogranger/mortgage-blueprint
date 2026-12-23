@@ -901,6 +901,10 @@ function EscrowCalendar({
 // CashToCloseSummary moved to ../components/CashToCloseSummary so the Calculator
 // tab can use the same card. Imported at the top of this file.
 
+// A credit's subtotal: a minus in front, and plain $0.00 for nothing (a zero
+// that had been negated printed as "−-$0.00").
+const takenOff = (fmt2, v) => { const n = Math.round((Number(v) || 0) * 100) / 100; return n === 0 ? fmt2(0) : `${n > 0 ? "−" : "+"}${fmt2(Math.abs(n))}`; };
+
 export default function CostsContent(props) {
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
   if (import.meta.env.DEV) devCheckProps("CostsContent", props, ["T", "isDesktop", "calc", "fmt", "fmt2", "isRefi", "downPct", "underwritingFee", "setUnderwritingFee", "processingFee", "setProcessingFee", "adminFee", "setAdminFee", "lenderWireFee", "setLenderWireFee", "discountPts", "setDiscountPts", "discountAmt", "setDiscountAmt", "originatorComp", "setOriginatorComp", "originatorPct", "setOriginatorPct", "appraisalFee", "setAppraisalFee", "creditReportFee", "setCreditReportFee", "floodCertFee", "setFloodCertFee", "mersFee", "setMersFee", "taxServiceFee", "setTaxServiceFee", "escrowFee", "setEscrowFee", "courierFee", "setCourierFee", "loanTieInFee", "setLoanTieInFee", "notaryFee", "setNotaryFee", "envProtectionLien", "setEnvProtectionLien", "titleInsurance", "setTitleInsurance", "titleSearch", "setTitleSearch", "settlementFee", "setSettlementFee", "transferTaxCity", "setTransferTaxCity", "transferTaxSplit", "setTransferTaxSplit", "transferTaxCountySplit", "setTransferTaxCountySplit", "city", "propertyState", "propertyCounty", "salesPrice", "getTTCitiesForState", "getTTForCity", "recordingFee", "setRecordingFee", "ownersTitleIns", "setOwnersTitleIns", "homeWarranty", "setHomeWarranty", "hoa", "hoaTransferFee", "setHoaTransferFee", "buyerPaysComm", "setBuyerPaysComm", "buyerCommPct", "setBuyerCommPct", "closingMonth", "setClosingMonth", "closingDay", "setClosingDay", "closingYear", "setClosingYear", "propertyTaxesInstallment", "setPropertyTaxesInstallment", "sellersProratedTaxCredit", "setSellersProratedTaxCredit", "annualIns", "setAnnualIns", "includeEscrow", "setIncludeEscrow", "lenderCredit", "setLenderCredit", "sellerCredit", "setSellerCredit", "sellerCreditPct", "setSellerCreditPct", "realtorCredit", "setRealtorCredit", "emd", "setEmd", "emdPct", "setEmdPct", "emdPaid", "setEmdPaid", "customFees", "setCustomFees", "hiddenFees", "setHiddenFees", "feeLabels", "feeTools", "emdLocked", "setEmdLocked", "emdFlat", "setEmdFlat", "Hero", "Card", "Sec", "Inp", "Sel", "Note", "MRow", "GuidedNextButton", "skillLevel", "isPulse", "markTouched", "ClusterContinue"]);
@@ -1659,7 +1663,7 @@ export default function CostsContent(props) {
       <div data-field="credits" className={isPulse ? isPulse("credits") : ""} style={{ borderRadius: 16 }}>
       <CollapsibleBox
         title="Credits to Buyer"
-        total={`−${fmt2(calc.totalCredits + (stl ? calc.fundsIn : 0))}`}
+        total={takenOff(fmt2, calc.totalCredits + (stl ? calc.fundsIn : 0))}
         totalColor={T.green}
         inset
       >
@@ -1667,12 +1671,12 @@ export default function CostsContent(props) {
             No letters: these aren't LE sections. Deposit + Credits subtotals
             sum to calc.totalCredits. */}
         {stl && (
-        <LetterSection title="Money Received" total={`−${fmt2(calc.fundsIn)}`} totalColor={T.green}>
+        <LetterSection title="Money Received" total={takenOff(fmt2, calc.fundsIn)} totalColor={T.green}>
           <FeeRow label="Funds Received by Escrow" value={calc.fundsIn} readOnly escrow explainer="Earnest money, wires and funds to close, as printed on the settlement statement. It counts as already paid, so cash to close is what is left to bring." />
         </LetterSection>
         )}
         {!isRefi && !stl && (
-        <LetterSection title="Deposit" total={`−${fmt2(calc.emdCredit || 0)}`} totalColor={T.green}>
+        <LetterSection title="Deposit" total={takenOff(fmt2, calc.emdCredit)} totalColor={T.green}>
         <FeeRow
           label="Earnest Money Deposit (EMD)"
           value={isRefi ? 0 : calc.emdCredit}
@@ -1711,7 +1715,7 @@ export default function CostsContent(props) {
         )}
         </LetterSection>
         )}
-        <LetterSection title="Credits" total={`−${fmt2((calc.totalCredits || 0) - (isRefi ? 0 : (calc.emdCredit || 0)))}`} totalColor={T.green}>
+        <LetterSection title="Credits" total={takenOff(fmt2, (calc.totalCredits || 0) - (isRefi ? 0 : (calc.emdCredit || 0)))} totalColor={T.green}>
         {!isRefi && (
           <FeeRow label="Seller Credit"   value={sellerCredit}  onChange={setSellerCredit}  alwaysEdit
             readOnly={sellerCreditPct != null}

@@ -23,7 +23,8 @@ function summaryLine(state) {
   const s = buildCalcSummary(state);
   const bits = [];
   if (s.salesPrice > 0) bits.push(money(s.salesPrice));
-  if (s.salesPrice > 0) bits.push(`${Number(s.downPct) || 0}% down`);
+  if (s.isRefi) { if (s.loanAmount > 0) bits.push(`${money(s.loanAmount)} loan`); }
+  else if (s.salesPrice > 0) bits.push(`${Number(s.downPct) || 0}% down`);
   if (s.rate > 0) bits.push(`${Number(s.rate).toFixed(3).replace(/0$/, "")}%`);
   if (s.monthlyPI > 0) bits.push(`P&I $${Math.round(s.monthlyPI).toLocaleString("en-US")}`);
   return bits.join(" · ");

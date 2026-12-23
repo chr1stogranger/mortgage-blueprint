@@ -13,6 +13,7 @@ import React from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
 import { blueFill } from "../lib/onColor.js";
+import { refiGapNote } from "../lib/refiGap.js";
 import { useWidth } from "../lib/useWidth.js";
 
 export default function RefiVerdict({
@@ -47,13 +48,15 @@ export default function RefiVerdict({
   };
   const over = { fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: "0.15em", textTransform: "uppercase", color: "rgba(255,255,255,0.72)" };
 
-  if (!known) {
+  const gap = calc.refiGap;
+  if (!known || gap === "payment") {
     return (
       <div ref={ref} style={band}>
         <div style={over}>Refinance verdict</div>
-        <div style={{ fontFamily: FONT, fontSize: wide ? 26 : 21, fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.2, marginTop: 8 }}>Enter the current loan to see what this refinance saves.</div>
+        <div style={{ fontFamily: FONT, fontSize: wide ? 26 : 21, fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.2, marginTop: 8 }}>{known && gap ? refiGapNote(gap) : "Enter the current loan to see what this refinance saves."}</div>
+        {known && gap && Math.abs(due) > 0.5 && <div style={{ fontFamily: FONT, fontSize: 14, fontWeight: 500, color: "rgba(255,255,255,0.88)", marginTop: 8 }}>{due < 0 ? "Cash to close" : "Cash back at closing"} {money(due)}.</div>}
         {onSetup && (
-          <button type="button" onClick={onSetup} style={{ marginTop: 16, padding: "10px 20px", borderRadius: 9999, border: "none", background: "#fff", color: "#0B2545", fontFamily: FONT, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>Add the current loan</button>
+          <button type="button" onClick={onSetup} style={{ marginTop: 16, padding: "10px 20px", borderRadius: 9999, border: "none", background: "#fff", color: "#0B2545", fontFamily: FONT, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>{known && gap ? "Add the payment" : "Add the current loan"}</button>
         )}
       </div>
     );
@@ -77,7 +80,7 @@ export default function RefiVerdict({
       : due > 0.5
         ? { label: "Cash back", value: money(due), sub: Math.abs(cash - due) >= 0.5 ? `net ${fmt(Math.abs(Math.round(cash)))} in hand` : "at closing", good: true }
         : { label: cash >= 0 ? "Net cash in hand" : "Cash to close", value: money(cash), sub: cash >= 0 ? "after closing" : "due at signing", good: cash > 0 },
-    { label: "3-Point Test", value: `${passed} of 3`, sub: passed === 3 ? "all clear" : `${3 - passed} to review`, good: passed === 3 },
+    { label: "3-Point Test", value: gap ? "--" : `${passed} of 3`, sub: gap ? "check the current payment" : passed === 3 ? "all clear" : `${3 - passed} to review`, good: passed === 3 },
   ].filter(Boolean);
 
   return (
