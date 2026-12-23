@@ -46,6 +46,10 @@ describe("classifyLine", () => {
     expect(role("Financial", "Sale Price", 900000).role).toBe("price");
     expect(role("Financial", "Deposit", null, 100).role).toBe("deposit");
     expect(role("Financial", "Loan Amount", null, 200000).role).toBe("loan");
+    // A title company's own wording, under its "New Loans" heading.
+    expect(role("New Loans", "1st from New lender (Loan ID# 0000000000)", null, 200000).role).toBe("loan");
+    expect(role("Financial", "1st from New lender", null, 200000).role).toBe("loan");
+    expect(role("New Loans", "Anything at all", null, 200000).role).toBe("loan");
     expect(role("Loan Charges", "Prepaid Interest 12/15/26 to 01/01/27", 612).role).toBe("interest");
     expect(role("Impounds", "Aggregate Adjustment", null, 2400).role).toBe("impound");
     expect(role("Impounds", "County Property Taxes 4 mo(s)", 4600).role).toBe("impound");

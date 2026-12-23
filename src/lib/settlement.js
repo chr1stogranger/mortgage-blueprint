@@ -229,7 +229,9 @@ export function classifyLine(line, { isRefi = false } = {}) {
   // and Payments": that credit is the loan, never money off the payoff.
   const newLoanLine = onlyCredit && /^(new |total )?loan amount\b|^new loan\b|^loan proceeds\b/.test(d.trim());
   if (/pay-? ?off/.test(s) && !newLoanLine && !(onlyCredit && LENDER_CURE.test(d))) return { role: "payoff" };
-  if (onlyCredit && /loan amount|new loan|principal amount|loan proceeds|(first|second|1st|2nd) (trust )?(deed|loan|mortgage)|loan from|deed of trust|heloc|line of credit/.test(d)) return { role: "loan" };
+  // Old Republic prints it as "1st from New lender (Loan ID# ...)" under a
+  // "New Loans" heading: the heading alone says it is the loan.
+  if (onlyCredit && (/^new loans?$/.test(s.trim()) || /loan amount|new loan|principal amount|loan proceeds|(first|second|1st|2nd) (trust )?(deed|loan|mortgage)|(1st|2nd|first|second) from (the )?new lender|loan from|deed of trust|heloc|line of credit/.test(d))) return { role: "loan" };
   if ((/impound|reserve|initial escrow|escrow account/.test(s) && !/hoa|association/.test(s)) || /aggregate adj/.test(d)) return { role: "impound" };
   const isMi = /mortgage insurance|\bmip\b|\bpmi\b|funding fee|guarantee fee/.test(d);
   const isIns = HOME_INS.test(d) && !/title|disclos/.test(d);
