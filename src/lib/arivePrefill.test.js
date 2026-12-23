@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeArivePrefill, summarizePrefill, toBorrowerSlot, safeName } from "./arivePrefill.js";
+import { normalizeArivePrefill, withAriveLoan, withCurrentMortgage, dashZip, summarizePrefill, toBorrowerSlot, safeName } from "./arivePrefill.js";
 
 describe("safeName", () => {
   it("strips account-number fragments", () => {
@@ -186,5 +186,54 @@ describe("summarizePrefill", () => {
       monthlyIncome: 0, incomeCount: 0, assetsTotal: 0,
       assetsCount: 0, monthlyDebts: 0, debtsCount: 0, borrowers: 1,
     });
+  });
+});
+
+describe("withAriveLoan: the scenario is the loan Arive has", () => {
+  const today = new Date(2026, 11, 1);
+  const buy = { isRefi: false, salesPrice: 1300000, downPct: 38.46, rate: 6.125, loanType: "Conventional" };
+  const go = (pf, loan) => withAriveLoan(pf, loan, { today });
+  it("keeps the note rate and the loan to the dollar", () => {
+    const out = go(buy, { base_loan_amount: 800000 });
+    expect(out.rateCustom).toBe(true);
+    expect(out.salesPrice * (1 - out.downPct / 100)).toBeCloseTo(800000, 4);
+    expect(go({ ...buy, salesPrice: 225000 }, { base_loan_amount: 180000 }).downPct).toBeCloseTo(20, 9);
+    expect(go(buy, { base_loan_amount: 1300000 }).downPct).toBe(0); // 100% financing
+    expect(go({ ...buy, rate: undefined }, {}).rateCustom).toBeUndefined();
+    expect(go(buy, null).downPct).toBe(38.46);
+  });
+  it("takes the funded date, else the closing date, but not a lead's old target", () => {
+    expect(go(buy, { funded_date: "2026-10-09", closing_date: "2026-10-08", status: "LOAN_FUNDED" })).toMatchObject({ closingYear: 2026, closingMonth: 10, closingDay: 9 });
+    expect(go(buy, { closing_date: "2027-01-15", status: "PREAPPROVED" })).toMatchObject({ closingYear: 2027, closingMonth: 1, closingDay: 15 });
+    expect("closingDay" in go(buy, { funded_date: "2026-10-09", status: "PREAPPROVED" })).toBe(false);
+    expect("closingDay" in go(buy, {})).toBe(false);
+  });
+  it("a refinance's amount is the new loan, never the old one's balance", () => {
+    const refi = { isRefi: true, salesPrice: 900000, refiCurrentBalance: 410000, rate: 6 };
+    const out = go(refi, { base_loan_amount: 410000 });
+    expect(out.refiNewLoanAmtOverride).toBe(410000);
+    expect("refiCurrentBalance" in out).toBe(false);
+    expect(go(refi, { base_loan_amount: 410000, current_balance: 398000 }).refiCurrentBalance).toBe(398000);
+  });
+  it("a Non-QM file is Non-QM", () => {
+    expect(go(buy, { mortgage_type: "NonQM" }).loanType).toBe("Non-QM");
+    expect(go(buy, { mortgage_type: "Conventional" }).loanType).toBe("Conventional");
+  });
+  it("puts the dash back in a ZIP+4", () => {
+    expect(normalizeArivePrefill({ propertyAddress: "9 Sample St, Anytown, CA, 900001234" })).toMatchObject({ propertyAddress: "9 Sample St, Anytown, CA, 90000-1234", addressInput: "9 Sample St, Anytown, CA, 90000-1234" });
+    expect(dashZip("9 Sample St, Anytown, CA, 90000")).toBe("9 Sample St, Anytown, CA, 90000");
+  });
+});
+
+describe("withCurrentMortgage: a new refinance lists the loan it replaces", () => {
+  const refi = { isRefi: true, refiCurrentBalance: 300000, refiCurrentPayment: 2100, refiCurrentRate: 7, debts: [{ id: 1, type: "Installment" }] };
+  it("adds one row, marked paid at escrow, once", () => {
+    const out = withCurrentMortgage(refi, 9);
+    expect(out.debts).toHaveLength(2);
+    expect(out.debts[1]).toMatchObject({ id: 9, name: "Current Mortgage", type: "Mortgage", balance: 300000, monthly: 2100, rate: 7, payoff: "Yes - at Escrow", subjectLien: "first" });
+    expect(withCurrentMortgage(out)).toBe(out);
+  });
+  it("adds nothing on a purchase or with no balance known", () => {
+    [{ ...refi, isRefi: false }, { isRefi: true, debts: [] }, { isRefi: true }].forEach((s) => expect(withCurrentMortgage(s)).toBe(s));
   });
 });

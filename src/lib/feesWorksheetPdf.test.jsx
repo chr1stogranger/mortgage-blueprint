@@ -43,6 +43,12 @@ describe("FeesWorksheetDoc", () => {
     expect(buf.subarray(0, 5).toString()).toBe("%PDF-");
   });
 
+  it("renders a scenario on a final statement's own figures", async () => {
+    const calc = { ...baseCalc, settledFig: { interest: 512.4, impounds: 1800.25, taxInstallment: 4000, funds: 285500 }, balanceDue: -117.05, prepaidInt: 512.4 };
+    const buf = await renderToBuffer(React.createElement(FeesWorksheetDoc, { ...baseProps, calc }));
+    expect(buf.subarray(0, 5).toString()).toBe("%PDF-");
+  });
+
   it("renders a refinance worksheet PDF", async () => {
     const refiCalc = {
       ...baseCalc,

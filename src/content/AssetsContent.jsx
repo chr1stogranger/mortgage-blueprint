@@ -391,7 +391,7 @@ export default function AssetsContent(props) {
             { label: "Cash to Close",
               rows: [["Total Allocated", fmt(totalForClosing)], ["Funds Need for Transaction", fmt(calc.cashToClose)]],
               total: { key: "Difference", value: closingDiff >= 0 ? fmt(closingDiff) : `−${fmt(Math.abs(closingDiff))}`, tone: closingDiff >= 0 ? "good" : "bad" },
-              bar: { value: totalForClosing, max: calc.cashToClose, tone: totalForClosing >= calc.cashToClose ? "good" : "warn" },
+              bar: { value: totalForClosing, max: Math.max(0, calc.cashToClose), tone: totalForClosing >= calc.cashToClose ? "good" : "warn" },
               foot: { tone: closingDiff >= 0 ? "good" : "warn", text: closingDiff >= 0 ? `Funded · ${fmt(closingDiff)} surplus` : `Need ${fmt(Math.abs(closingDiff))} more` } },
             { label: "Reserves",
               action: canSetReserves ? { text: reservesOpen ? "Done" : "Edit", open: reservesOpen, onClick: () => setReservesOpen(o => !o), title: "Set the reserves the AUS asks for" } : null,

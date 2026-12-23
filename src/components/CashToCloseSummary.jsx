@@ -40,6 +40,9 @@ export default function CashToCloseSummary({
   // lifted like Payment Breakdown's. The Monthly Payment section's copy stays
   // rounded to the dollar.
   cents = false,
+  // On a settlement statement's own figures (Chris 2026-12-23): what escrow has
+  // already received, and the balance that leaves. null = a plain estimate.
+  received = null,
 }) {
   const money = (v) => {
     const s = fmt(v);
@@ -73,11 +76,17 @@ export default function CashToCloseSummary({
   const totalLabel = isRefi
     ? (total >= 0 ? "Estimated Cash Out" : "Estimated Cash to Close")
     : "Estimated Cash To Close";
+  // Due from the borrower, or to them when negative.
+  const due = received === null ? 0 : Math.round(((isRefi ? -total : total) - received) * 100) / 100;
   const totalColor = isRefi ? (total >= 0 ? (T.green || ACCENT) : ACCENT) : ACCENT;
 
   const gross = isRefi ? 0 : rows.reduce((a, r) => a + (r.credit ? 0 : Math.max(0, r.value)), 0);
   const stackOn = !isRefi && !empty && gross > 0;
-  const shownTotal = useCount(total, shown, 1100);
+  const shownTotal = useCount(received === null ? total : Math.abs(due), shown, 1100);
+  const settledRows = received === null ? [] : [
+    { label: isRefi ? (total >= 0 ? "Cash out" : "Cash to close") : "Total cash needed", value: Math.abs(total) },
+    { label: "Funds received by escrow", sign: "−", value: received, credit: true },
+  ].slice(received > 0 ? 0 : 2);
 
   const card = (
     <TabCard T={T} title="Cash To Close Summary" style={{
@@ -102,7 +111,7 @@ export default function CashToCloseSummary({
             {credits > 0 && <i className="bp-bite" style={{ width: shown ? `${Math.min(100, (credits / gross) * 100)}%` : 0, transitionDelay: "1000ms", background: `repeating-linear-gradient(45deg, ${T.card} 0 3px, ${T.green} 3px 6px)` }} />}
           </div>
         )}
-        {rows.map((r) => (
+        {[...rows, ...settledRows].map((r) => (
           <div key={r.label} style={{
             display: "flex",
             justifyContent: "space-between",
@@ -153,7 +162,7 @@ export default function CashToCloseSummary({
           textTransform: "uppercase",
           fontFamily: FONT,
         }}>
-          {totalLabel}
+          {received === null ? totalLabel : due === 0 ? "Balance Due" : due > 0 ? "Due From Borrower" : "Due To Borrower"}
         </div>
         <div style={{
           fontFamily: FONT,
@@ -161,7 +170,7 @@ export default function CashToCloseSummary({
           fontWeight: 800,
           color: !T.plaid ? totalColor : totalColor === ACCENT ? "#fff" : "#B4FBE2",
           letterSpacing: "-0.02em",
-        }}>{empty ? "--" : isRefi && total < 0 ? <>−{money(Math.abs(shownTotal))}</> : money(shownTotal)}</div>
+        }}>{empty ? "--" : received === null && isRefi && total < 0 ? <>−{money(Math.abs(shownTotal))}</> : money(shownTotal)}</div>
       </div>
       {/* Reserve matching Payment Breakdown's Advanced expander so the total
           bands align at rest. Transparent — nothing to show here. */}

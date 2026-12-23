@@ -233,11 +233,18 @@ describe("sheetState: a sheet as a new scenario's state", () => {
     expect(st.discountAmt).toBe(null);
     expect(st.customFees).toEqual([{ id: 100, section: "B", label: "HOA cert", amount: 150 }]);
   });
-  it("dollar points stay dollars, and a refinance leaves tiered title to the schedule", () => {
+  it("dollar points stay dollars, and a refinance starts with no purchase title lines", () => {
     const st = sheetState("refi", { fees: { discountAmt: 2500 }, pcts: { discountAmt: null } }, 1);
     expect(st.discountAmt).toBe(2500);
     expect(st.discountPts).toBe(0);
-    expect("titleInsurance" in st).toBe(false);
+    // Title and escrow are left out, over a blank state's purchase figures too:
+    // opening a refinance without them is what prices them on the schedule.
+    const saved = JSON.parse(JSON.stringify({ titleInsurance: 2000, escrowFee: 2400, ...st }));
+    expect("titleInsurance" in saved || "escrowFee" in saved).toBe(false);
+    expect(st).toMatchObject({ courierFee: 0, loanTieInFee: 0, notaryFee: 0, envProtectionLien: 0 });
+  });
+  it("a refinance sheet with its own title and escrow keeps them", () => {
+    expect(sheetState("refi", { fees: { titleInsurance: 700, escrowFee: 1200 } }, 1)).toMatchObject({ titleInsurance: 700, escrowFee: 1200 });
   });
 });
 

@@ -101,15 +101,15 @@ const LockCtx = createContext({ unlocked: false, letter: null });
 
 // Small uppercase mono badge used to flag rows that are auto-derived (e.g. transfer tax,
 // HOA cert, prepaid interest) so users see they're calculated, not editable.
-function AutoBadge() {
+function AutoBadge({ text = "AUTO", title }) {
   const { T } = useContext(CostsCtx);
   return (
-    <span style={{
+    <span title={title} style={{
       fontSize: 9, fontWeight: 700, color: T.textTertiary, fontFamily: FONT,
       letterSpacing: 1, padding: "2px 5px", border: `1px solid ${T.separator}`,
       borderRadius: 4, lineHeight: 1, whiteSpace: "nowrap",
       display: "inline-flex", alignItems: "center",
-    }}>AUTO</span>
+    }}>{text}</span>
   );
 }
 
@@ -577,6 +577,7 @@ function FeeRow({
   calc, explainer,
   explainerMore = null,          // { label, onClick }: a second button in the ⓘ bubble
   calcFirst = false,             // math + ⓘ ride line 1 next to the label; prefixEditor drops to line 2
+  escrow = false,                // the figure is the settlement statement's own (calc.settledFig)
   editorInline = false,          // with calcFirst: a small prefixEditor stays on line 1, after the ⓘ
 }) {
   const { T, fmt2, Inp } = useContext(CostsCtx);
@@ -660,7 +661,7 @@ function FeeRow({
           )}
         </div>
         <div style={{ display: "flex", alignItems: "center", flexShrink: 0, gap: 6, marginLeft: 6 }}>
-          {autoBadge && <AutoBadge />}
+          {escrow ? <AutoBadge text="ESCROW" title="From the settlement statement" /> : autoBadge && <AutoBadge />}
           {showInlineNumberInput ? (
             <DashedInline value={value} onChange={onChange} prefix={prefix} suffix={suffix} max={max} />
           ) : (
@@ -945,7 +946,7 @@ export default function CostsContent(props) {
   emdFlat, setEmdFlat,
   propertyTaxesInstallment, setPropertyTaxesInstallment,
   sellersProratedTaxCredit, setSellersProratedTaxCredit,
-  annualIns, setAnnualIns,
+  setAnnualIns,
   includeEscrow, setIncludeEscrow,
   setRefiNewEscrowTax, setRefiNewEscrowIns,
   lenderCredit, setLenderCredit,
@@ -1097,8 +1098,10 @@ export default function CostsContent(props) {
     fmt2, Inp, sectionLocks, toggleLock,
   }), [T, ACCENT, HEAD_BG, HEAD_BORDER, BODY_BORDER, fmt2, Inp, sectionLocks]);
 
-  // Live-computed buyer commission (defensive — don't trust calc if stale)
-  const liveBuyerComm = buyerPaysComm ? salesPrice * (buyerCommPct / 100) : 0;
+  // Figures taken off a final settlement statement stand in for our own math and
+  // are read only; null while there is none, or the scenario has moved off it.
+  const stl = calc.settledFig || null;
+  const liveBuyerComm = calc.buyerCommAmt || 0;
 
   // Derived numbers
   // Per-component escrow (refi) vs the purchase master toggle. Refi reserves
@@ -1112,11 +1115,7 @@ export default function CostsContent(props) {
   const proposedTax_atClosing = includeEscrow ? calc.monthlyTax * calc.escrowTaxMonths : 0;
 
   // H. Other (purchase only) — Owner's Title, Warranty, HOA Transfer, Buyer Comm
-  const otherCostsTotal = isRefi ? 0 : (
-    ownersTitleIns + homeWarranty +
-    (hoa > 0 ? (hoaTransferFee > 0 ? hoaTransferFee : hoa) : 0) +
-    liveBuyerComm
-  );
+  const otherCostsTotal = calc.sectionH || 0;
 
   // D. Total Loan Costs = A + B + C
   const totalLoanCosts = calc.origCharges + calc.cannotShop + calc.canShop;
@@ -1292,6 +1291,9 @@ export default function CostsContent(props) {
               { v: "split50", label: "Split" }, // was "Split 50/50" — wrapped to 2 lines when selected (Christo 2026-09-23)
               { v: "buyer",   label: "Buyer" },
             ];
+            if (stl) return [["City", stl.transferCity], ["County", stl.transferCounty]].filter(([, v]) => v).map(([k, v]) => (
+              <FeeRow key={k} label={`Transfer Tax: ${k}`} value={v} readOnly escrow explainer="The buyer's transfer tax, as printed on the settlement statement." />
+            ));
             const renderToggle = (current, setter) => !isRefi ? (
               <div style={{ display: "inline-flex", background: T.pillBg, border: `1px solid ${T.separator}`, borderRadius: 9999, padding: 2, gap: 0 }}>
                 {splitOpts.map(opt => (
@@ -1377,7 +1379,7 @@ export default function CostsContent(props) {
           <LetterSection letter="H" title="Other" total={fmt2(otherCostsTotal)} lockable>
             <FeeRow label={L("ownersTitleIns", "Owner's Title Insurance")} value={ownersTitleIns} onChange={setOwnersTitleIns} hidden={isHidden("ownersTitleIns")} onDelete={() => deleteBuiltin("ownersTitleIns")} explainer="Optional: protects buyer's ownership rights from title defects" />
             <FeeRow label={L("homeWarranty", "Home Warranty")}           value={homeWarranty}   onChange={setHomeWarranty}   hidden={isHidden("homeWarranty")} onDelete={() => deleteBuiltin("homeWarranty")} explainer="One-year coverage on major home systems" />
-            {hoa > 0 && (
+            {hoa > 0 && (!stl || hoaTransferFee > 0) && (
               <FeeRow
                 label="HOA Transfer Fee"
                 value={hoaTransferFee > 0 ? hoaTransferFee : hoa}
@@ -1387,13 +1389,15 @@ export default function CostsContent(props) {
                 explainer="HOA's fee to transfer ownership records"
               />
             )}
-            <ToggleRow
+            {stl ? stl.commission !== 0 && (
+              <FeeRow label="Buyer Agent Commission" value={stl.commission} readOnly escrow explainer="Charged to the buyer on the settlement statement. A seller credit for it, if there is one, is under Credits." />
+            ) : <ToggleRow
               label="Buyer Pays Agent Commission"
               hint="Buyer covers their agent's fee"
               on={buyerPaysComm}
               onChange={setBuyerPaysComm}
-            />
-            {buyerPaysComm && (
+            />}
+            {!stl && buyerPaysComm && (
               <FeeRow
                 label="Buyer Agent Commission"
                 value={liveBuyerComm}
@@ -1448,7 +1452,7 @@ export default function CostsContent(props) {
             label="Prepaid Interest"
             value={calc.prepaidInt}
             readOnly
-            autoBadge
+            autoBadge escrow={stl?.interest != null}
             prefixEditor={(() => {
               const iso = `${closingYear || new Date().getFullYear()}-${String(closingMonth).padStart(2, "0")}-${String(closingDay).padStart(2, "0")}`;
               // First payment = 1st of the SECOND month after closing (prepaid
@@ -1512,7 +1516,7 @@ export default function CostsContent(props) {
                 </span>
               );
             })()}
-            calc={`${calc.autoPrepaidDays} days × ${fmt2(calc.dailyInt)}/day`}
+            calc={stl?.interest != null ? undefined : `${calc.autoPrepaidDays} days × ${fmt2(calc.dailyInt)}/day`}
             calcFirst
             explainer="Interest from your closing date through end of month. Pick the closing date and everything recalculates. First payment is the 1st of the second month after closing: the prepaid interest covers your closing month, the next month's interest accrues, and it's paid in arrears with that first payment."
           />
@@ -1525,10 +1529,10 @@ export default function CostsContent(props) {
               collection (Christo 2026-07-22). */}
           <FeeRow
             label={isRefi ? "Homeowner's Insurance, Renewal" : "Homeowner's Insurance, 1st Year"}
-            value={isRefi ? calc.prepaidIns : annualIns}
+            value={calc.prepaidIns}
             readOnly
-            autoBadge
-            note={!isRefi ? undefined
+            autoBadge escrow={stl?.premium != null}
+            note={!isRefi || stl?.premium != null ? undefined
               : calc.prepaidIns > 0 ? `Policy renews ${calc.insRenewalDays != null ? `${calc.insRenewalDays} days after closing` : "near closing"}: premium collected at closing; escrow starts a fresh 12-month cycle.`
               : calc.insDocCondition ? "Escrow waived and the policy renews near closing. Nothing collected; paid receipt for the renewal is a docs condition."
               : "Policy renews outside the 60-day window. Nothing collected at closing."}
@@ -1538,6 +1542,9 @@ export default function CostsContent(props) {
           />
 
           {/* 3. Property Taxes — Installment (hidden by default; revealed when section unlocked) */}
+          {stl ? stl.taxInstallment !== 0 && (
+            <FeeRow label="Property Taxes: Paid at Closing" value={stl.taxInstallment} readOnly escrow explainer="The property tax bill escrow paid out of the closing, as printed on the settlement statement." />
+          ) : <>
           <FeeRow
             label="Property Taxes: Installment"
             value={propertyTaxesInstallment}
@@ -1558,6 +1565,7 @@ export default function CostsContent(props) {
             color={T.green}
             explainer="Credit from seller for property taxes they prepaid covering the buyer's ownership period after closing. Subtracted from total prepaids."
           />
+          </>}
 
           {/* 5. Mortgage Insurance Premium — FHA/USDA only, last in section.
               The Include Escrow Impounds toggle moved to the BOTTOM of Section G
@@ -1578,7 +1586,9 @@ export default function CostsContent(props) {
             (mirrors how Buyer Pays Agent Commission anchors the bottom of Section H).
             Toggle stays visible whether escrow is on or off so users can flip it back. */}
         <LetterSection letter="G" title="Initial Escrow Payment at Closing">
-          {!gEscTax && !gEscIns ? (
+          {stl && stl.impounds !== null ? (
+            <FeeRow label="Impounds, Net of Escrow's Adjustment" value={stl.impounds} readOnly escrow explainer="What the statement collects for the tax and insurance account, less the aggregate adjustment that keeps the account inside the legal cushion." />
+          ) : !gEscTax && !gEscIns ? (
             <div style={{ padding: "8px 0", fontSize: 12, color: T.textSecondary }}>
               Escrow waived: taxes and insurance paid separately by borrower.
             </div>
@@ -1624,7 +1634,7 @@ export default function CostsContent(props) {
             </>
           )}
           {/* Toggle anchored at the bottom of Section G */}
-          <ToggleRow
+          {(!stl || stl.impounds === null) && <ToggleRow
             label="Include Escrow Impounds"
             hint="OFF = waive escrow impounds"
             // Refi: the new loan's escrow lives in refiNewEscrowTax/Ins, so the
@@ -1632,7 +1642,7 @@ export default function CostsContent(props) {
             // refi never reads, so nothing happened; Christo 2026-11-24).
             on={isRefi ? (gEscTax || gEscIns) : includeEscrow}
             onChange={isRefi && setRefiNewEscrowTax ? (v) => { setRefiNewEscrowTax(v); setRefiNewEscrowIns(v); } : setIncludeEscrow}
-          />
+          />}
         </LetterSection>
       </CollapsibleBox>
       </div>
@@ -1645,14 +1655,19 @@ export default function CostsContent(props) {
       <div data-field="credits" className={isPulse ? isPulse("credits") : ""} style={{ borderRadius: 16 }}>
       <CollapsibleBox
         title="Credits to Buyer"
-        total={`−${fmt2(calc.totalCredits)}`}
+        total={`−${fmt2(calc.totalCredits + (stl ? calc.fundsIn : 0))}`}
         totalColor={T.green}
         inset
       >
         {/* Same inset section cards as Closing Costs (Christo 2026-10-21).
             No letters: these aren't LE sections. Deposit + Credits subtotals
             sum to calc.totalCredits. */}
-        {!isRefi && (
+        {stl && (
+        <LetterSection title="Money Received" total={`−${fmt2(calc.fundsIn)}`} totalColor={T.green}>
+          <FeeRow label="Funds Received by Escrow" value={calc.fundsIn} readOnly escrow explainer="Earnest money, wires and funds to close, as printed on the settlement statement. It counts as already paid, so cash to close is what is left to bring." />
+        </LetterSection>
+        )}
+        {!isRefi && !stl && (
         <LetterSection title="Deposit" total={`−${fmt2(calc.emdCredit || 0)}`} totalColor={T.green}>
         <FeeRow
           label="Earnest Money Deposit (EMD)"
@@ -1744,7 +1759,8 @@ export default function CostsContent(props) {
         prepaids={calc.totalPrepaidExp || 0}
         payoffs={calc.payoffAtClosing || 0}
         credits={calc.totalCredits || 0}
-        newLoan={calc.refiNewLoanAmt || 0}
+        received={stl ? calc.fundsIn : null}
+        newLoan={calc.refiNetNewLoan || 0}
         oldLoanPayoff={calc.refiNetPayoff || 0}
         isRefi={isRefi}
       />

@@ -142,12 +142,19 @@ export function normalizeSheet(type, raw) {
 /**
  * A sheet as scenario state, for a scenario that is built before it is
  * loaded (a new client's first scenario, an Arive import). The same result
- * as applyFeeSheet in MortgageBlueprint.jsx: a null fee (refinance title /
- * escrow) is left out so the tiered schedule fills it.
+ * as picking the type by hand in MortgageBlueprint.jsx. A refinance carries no
+ * itemized title lines. Its title and escrow, unless the sheet sets them, are
+ * left out of the state (undefined, so a blank state's purchase figures under it
+ * go too): a refinance opened without them is priced on the tiered schedule
+ * (loadState). One that has them is never re-priced by opening it.
  */
 export function sheetState(type, raw, idBase = Date.now()) {
   const sheet = normalizeSheet(type, raw);
   const out = {};
+  if (isRefiType(type)) {
+    FEE_META.filter((m) => m.purchaseOnly && m.section === "C").forEach((m) => { out[m.key] = 0; });
+    out.titleInsurance = undefined; out.escrowFee = undefined;
+  }
   Object.entries(sheet.fees).forEach(([k, v]) => { if (typeof v === "number") out[k] = v; });
   const op = sheet.pcts.originatorComp;
   out.originatorPct = op ?? null;

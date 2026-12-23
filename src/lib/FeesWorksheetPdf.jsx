@@ -124,10 +124,10 @@ const Box = ({ title, total, children, grow }) => (
 
 const Spacer = () => <View style={{ flexGrow: 1 }} />;
 
-const TotalBar = ({ label, value }) => (
+const TotalBar = ({ label, value, cents }) => (
   <View style={s.totalBar}>
     <Text style={s.totalLabel}>{label}</Text>
-    <Text style={s.totalValue}>{usd(value)}</Text>
+    <Text style={s.totalValue}>{cents ? usd2(value) : usd(value)}</Text>
   </View>
 );
 
@@ -197,12 +197,22 @@ export function FeesWorksheetPage(p) {
     { label: "County Transfer Tax (buyer share)", value: c.buyerCountyTT },
     ...custom("E"),
   ]);
+  // A final settlement statement's own figures (lib/settlement.js), to the cent.
+  const stl = c.settledFig || null;
+  const due = c.balanceDue || 0;
+  const received = stl ? (
+    <>
+      {stl.funds >= 0.01 && <Row label="Funds Received by Escrow" value={-stl.funds} color={GREEN} cents />}
+      <Spacer />
+      <TotalBar label={due < 0 ? "Due To Borrower" : "Due From Borrower"} value={Math.abs(due)} cents />
+    </>
+  ) : null;
   const prepaidRows = rows([
-    { label: `Prepaid Interest (${c.autoPrepaidDays || 0} days @ ${usd2(c.dailyInt)}/day)`, value: c.prepaidInt, cents: true },
+    stl && stl.interest !== null ? { label: "Prepaid Interest", value: c.prepaidInt, cents: true } : { label: `Prepaid Interest (${c.autoPrepaidDays || 0} days @ ${usd2(c.dailyInt)}/day)`, value: c.prepaidInt, cents: true },
     { label: "Homeowner's Insurance, 1st Year", value: c.prepaidIns },
-    { label: "Property Taxes (installment due at close)", value: p.propertyTaxesInstallment },
-    p.sellersProratedTaxCredit > 0 && { label: "Seller's Prorated Tax Credit", value: -p.sellersProratedTaxCredit, color: GREEN },
-    { label: `Initial Escrow (${c.escrowTaxMonths || 0} mo tax + ${c.escrowInsMonths || 0} mo ins)`, value: c.initialEscrow },
+    { label: "Property Taxes (installment due at close)", value: stl ? stl.taxInstallment : p.propertyTaxesInstallment },
+    !stl && p.sellersProratedTaxCredit > 0 && { label: "Seller's Prorated Tax Credit", value: -p.sellersProratedTaxCredit, color: GREEN },
+    stl && stl.impounds !== null ? { label: "Initial Escrow, net of adjustment", value: c.initialEscrow } : { label: `Initial Escrow (${c.escrowTaxMonths || 0} mo tax + ${c.escrowInsMonths || 0} mo ins)`, value: c.initialEscrow },
   ]);
 
   return (
@@ -347,8 +357,8 @@ export function FeesWorksheetPage(p) {
                     ))}
                   </>
                 )}
-                <Spacer />
-                <TotalBar label="Estimated Cash to Close" value={c.cashToClose} />
+                {stl && <Row label="Total Cash Needed" value={c.cashNeeded} bold cents />}
+                {received || <><Spacer /><TotalBar label="Estimated Cash to Close" value={c.cashToClose} /></>}
               </Box>
             ) : (
               <Box title="Net Cash Out" grow>
@@ -364,11 +374,10 @@ export function FeesWorksheetPage(p) {
                 />
                 {c.refiSkipPmtAmt >= 0.5 && <Row label={`Skip ${p.refiSkipMonths} Payment(s)`} value={c.refiSkipPmtAmt} color={GREEN} />}
                 {c.refiEscrowRefund >= 0.5 && <Row label="Escrow Balance Refund" value={c.refiEscrowRefund} color={GREEN} />}
-                <Spacer />
-                <TotalBar
+                {received || <><Spacer /><TotalBar
                   label={c.refiNetCashInHand >= 0 ? "Net Cash in Hand" : "Cash to Close at Signing"}
                   value={Math.abs(c.refiNetCashInHand || 0)}
-                />
+                /></>}
               </Box>
             )}
           </View>

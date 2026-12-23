@@ -2869,7 +2869,8 @@ export default function CalculatorContent(props) {
     prepaids={calc.totalPrepaidExp || 0}
     payoffs={calc.payoffAtClosing || 0}
     credits={calc.totalCredits || 0}
-    newLoan={calc.refiNewLoanAmt || 0}
+    received={calc.settledOn ? calc.fundsIn : null}
+    newLoan={calc.refiNetNewLoan || 0}
     oldLoanPayoff={calc.refiNetPayoff || 0}
     isRefi={isRefi}
    />

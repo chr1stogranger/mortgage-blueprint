@@ -11,11 +11,17 @@
 //      line is, and buildPlan / planPatch turn the lines the loan officer
 //      ticked into scenario fields.
 //
-// What a statement fills: the fee rows (sections A, B, C, E, H), their names,
-// points, and the seller / lender / realtor credits. What it never fills:
-// prepaid interest, impounds, prorations and the insurance premium, which the
-// Blueprint works out from the closing date and the rate. Those are shown
-// beside the Blueprint's own figure and left alone.
+// Every statement fills the fee rows (sections A, B, C, E, H), their names,
+// points, prorations and the credits.
+//
+// A FINAL statement is the truth (Chris 2026-12-22): it also writes one
+// `settled` object holding the figures the Blueprint otherwise works out by
+// itself (price, loan, prepaid interest, premium, impounds, tax paid, transfer
+// tax, commission, payoffs, the financed fee, money received) and the printed
+// balance. The closing math reads those in place of its own, so cash to close
+// comes to the statement's balance to the cent. An ESTIMATE is advice: its
+// figures are shown beside the Blueprint's own and only used when the loan
+// officer picks "Use the statement's figures".
 //
 // Pinned in settlement.test.js to the fee lines of an ALTA buyer statement
 // (settlement.sample.js; its address and transaction figures are made up).
@@ -51,8 +57,8 @@ export const SETTLEMENT_SCHEMA = {
     },
     subtotal_debit: { ...money, description: "The buyer column's printed total of debits BEFORE the balancing 'due to / due from buyer' line (Subtotals). null if not printed." },
     subtotal_credit: { ...money, description: "The buyer column's printed total of credits before the balancing line. null if not printed." },
-    due_from_buyer: { ...money, description: "Balance due from the buyer / borrower at closing (cash to close), if printed" },
-    due_to_buyer: { ...money, description: "Balance due to the buyer / borrower (a refund), if printed" },
+    due_from_buyer: { ...money, description: "The balancing line, only when it is printed as due FROM the buyer / borrower (they still owe it; it sits in the credit column, because debits are larger than credits). null when the balance is due TO them." },
+    due_to_buyer: { ...money, description: "The balancing line, only when it is printed as due TO the buyer / borrower (a refund; it sits in the debit column, because credits are larger than debits). null when the balance is due FROM them." },
   },
 };
 
@@ -62,9 +68,12 @@ const sum = (list, f) => cents(list.reduce((t, x) => t + f(x), 0));
 
 // ── What a line is ──────────────────────────────────────────────────────────
 // role: fee | points | credit | price | deposit | loan | interest | impound |
-// premium | mi | proration | transferTax | commission | payoff | other
+// premium | mi | taxInstallment | proration | transferTax | commission |
+// payoff | other
 // A fee carries `key` (a built-in row) or `sec` (the section its own row goes
 // in). A credit carries `key` (sellerCredit, lenderCredit, realtorCredit).
+// deposit = any money the buyer has sent in (earnest money, wires, funds to
+// close). other = a credit with no name we know: its own row in Credits.
 
 const LENDER_SEC = /loan|lender|origination/;
 const TITLE_SEC = /title|escrow|settlement/;
@@ -72,8 +81,15 @@ const GOV_SEC = /government|recording|transfer|taxes and/;
 // Third-party services a lender orders: section B when they have no row of their own.
 const THIRD_PARTY = /apprais|credit|flood|tax service|mers|registration|inspect|verif|condo|hoa|survey|pest|certif/;
 
+// "3.000 Months at $90.00 per Month", "4 mo @ $120/mo": money held for the
+// impound account, wherever escrow prints it.
+const PER_MONTH = /(months?|\bmos?\b\.?|mo\(s\))\s*(at|@)|(\/|\bper )\s*mo/;
+const HOME_INS = /(homeowner|hazard|fire|flood|earthquake|wind|property).*(insurance|premium)|insurance premium/;
+const PROP_TAX = /\btax(es)?\b/;
+const NOT_PROP_TAX = /service|transfer|documentary|certificate|research|search|report|disclos/;
+
 const ALIASES = [
-  [/origination|broker fee|loan originator/, "originatorComp"],
+  [/origination|broker fee|broker compensation|loan originator/, "originatorComp"],
   [/underwrit/, "underwritingFee"],
   [/process/, "processingFee"],
   [/admin/, "adminFee"],
@@ -120,24 +136,38 @@ export function classifyLine(line, { isRefi = false } = {}) {
   const credit = num(line.credit);
   const onlyCredit = credit > 0 && !debit;
 
-  if (/sale price|sales price|contract price|purchase price/.test(d)) return { role: "price" };
+  if (/sales? price|contract price|purchase price/.test(d)) return { role: "price" };
+  if (/transfer tax|documentary/.test(d)) return { role: "transferTax" };
   if (onlyCredit && /seller credit|credit from seller|seller concession|seller paid|closing cost credit/.test(d)) return { role: "credit", key: "sellerCredit" };
   if (onlyCredit && /lender credit|credit from lender/.test(d)) return { role: "credit", key: "lenderCredit" };
   if (onlyCredit && /(realtor|agent|broker).*credit|credit.*(realtor|agent|broker)|commission credit/.test(d)) return { role: "credit", key: "realtorCredit" };
-  if (onlyCredit && /deposit|earnest|funds from (buyer|borrower)|wire received/.test(d)) return { role: "deposit" };
-  if (onlyCredit && /loan amount|new loan|principal amount|loan proceeds|first (trust )?deed|loan from/.test(d)) return { role: "loan" };
-  if (/prepaid interest|interest (from|to|\d)|per diem/.test(d) && !/payoff|demand/.test(d)) return { role: "interest" };
-  if (/mortgage insurance|\bmip\b|\bpmi\b|funding fee|guarantee fee/.test(d)) return { role: "mi" };
-  if (/impound|reserve|initial escrow|escrow account/.test(s) || /aggregate adjust/.test(d)) return { role: "impound" };
-  if (/(homeowner|hazard|fire|flood|earthquake).*(insurance|premium)|insurance premium/.test(d) && !/title/.test(d)) return { role: "premium" };
-  if (/proration|adjustment/.test(s) || /(county|property|city) tax(es)?\b.*\d.*\bto\b/.test(d)) return { role: "proration" };
-  if (/transfer tax|documentary/.test(d)) return { role: "transferTax" };
-  if (/commission|broker compensation/.test(d)) return { role: "commission" };
-  if (/payoff|principal balance|per demand/.test(d) || /payoff/.test(s)) return { role: "payoff" };
+  if (onlyCredit && !/credit|refund|proration/.test(d) && /deposit|earnest|\bemd\b|\bwires?\b|cashier|(buyer|borrower)'?s?'? (funds|money|cash)|(funds|money|cash|proceeds) (from|by) (the )?(buyer|borrower)|(funds|cash) (to|for|at) clos|funds received|(additional|closing) funds/.test(d)) return { role: "deposit" };
+  // Under a Payoffs heading everything is the payoff: its interest, its
+  // reconveyance fee, a refund of the old impounds.
+  if (/pay-? ?off/.test(s)) return { role: "payoff" };
+  if (onlyCredit && /loan amount|new loan|principal amount|loan proceeds|(first|second|1st|2nd) (trust )?(deed|loan|mortgage)|loan from|deed of trust|heloc|line of credit/.test(d)) return { role: "loan" };
+  if ((/impound|reserve|initial escrow|escrow account/.test(s) && !/hoa|association/.test(s)) || /aggregate adj/.test(d)) return { role: "impound" };
+  const isMi = /mortgage insurance|\bmip\b|\bpmi\b|funding fee|guarantee fee/.test(d);
+  const isIns = HOME_INS.test(d) && !/title|disclos/.test(d);
+  const isTax = PROP_TAX.test(d) && !NOT_PROP_TAX.test(d);
+  const months = /(\d+(?:\.\d+)?)\s*(months?|mos?\b|mo\(s\))/.exec(d);
+  // A policy is a year's premium; "3 months of premium" is the impound account's.
+  if (PER_MONTH.test(d) && (isMi || isTax || (isIns && !(/premium/.test(d) && !(months && Number(months[1]) < 12))))) return { role: "impound" };
+  if (/prepaid interest|daily interest|odd days|interest (from|to|\d)|per diem/.test(d) && !/payoff|demand/.test(d)) return { role: "interest" };
+  if (isMi) return { role: "mi" };
+  if (/proration|adjustment/.test(s) || /prorat/.test(d) || (!/install/.test(d) && /(county|property|city) tax(es)?\b.*\d.*\bto\b/.test(d))) return { role: "proration" };
+  // Among the lender's charges, tax or insurance with no premium named is the
+  // impound account's; anywhere else it is a bill being paid.
+  if (LENDER_SEC.test(s) && (isTax || (isIns && !/premium/.test(d)))) return { role: "impound" };
+  if (isIns) return { role: "premium" };
+  if (isTax) return { role: "taxInstallment" };
+  if (/commission/.test(d) || (/broker compensation|agent compensation/.test(d) && !LENDER_SEC.test(s))) return { role: "commission" };
+  if (/pay-? ?off|principal balance|per demand|additional payment|pay-? ?down/.test(d)) return { role: "payoff" };
   if (onlyCredit) return { role: "other" };
   if (!debit) return { role: "other" };
 
-  if (/\bpoints?\b|discount|% of loan amount|buy[- ]?down/.test(d)) return { role: "points" };
+  // Title companies print the discount they gave on a policy: that is not points.
+  if (/\bpoints?\b|discount|% of loan amount|buy[- ]?down/.test(d) && !/title (insurance|policy)|\bpolicy\b|\bcoverage\b/.test(d)) return { role: "points" };
   if (/\b(hoa|association)\b.*transfer|transfer.*\b(hoa|association)\b/.test(d)) return { role: "fee", key: "hoaTransferFee" };
   const keys = feeMetaFor(isRefi ? "refi" : "purchase").map((m) => m.key);
   // Under a "Recording charges" heading escrow lists the documents by name
@@ -162,24 +192,44 @@ export function classifyLine(line, { isRefi = false } = {}) {
  * for another house number, null when either side has none.
  * sumsOk is true only when the lines add up to the statement's own printed
  * subtotals, to the cent: a dropped or misread line shows up there.
+ * `balance` is what is due from the buyer (negative: due to them). dueOk says
+ * whether the lines come to the printed balance, dueFlipped that the reader had
+ * its direction backwards and it was put right.
  */
 export function statementFromReading(reading, address = "", { isRefi = false } = {}) {
   const r = reading && typeof reading === "object" ? reading : {};
   if (r.kind === "seller_only") return { reason: "seller_only" };
   if (r.kind !== "settlement_statement" && r.kind !== "closing_disclosure") return { reason: "not_statement" };
   const lines = (Array.isArray(r.lines) ? r.lines : [])
-    .map((l) => ({ section: String(l?.section || "").trim(), description: String(l?.description || "").replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 140), debit: num(l?.debit), credit: num(l?.credit) }))
+    .map((l) => {
+      // A figure printed in parentheses is the other column's: (50.00) charged is 50.00 back.
+      const back = (v) => (typeof v === "number" && v < 0 ? num(-v) : 0);
+      return {
+        section: String(l?.section || "").trim(), description: String(l?.description || "").replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 140),
+        debit: cents(num(l?.debit) + back(l?.credit)), credit: cents(num(l?.credit) + back(l?.debit)), moved: back(l?.debit) > 0 || back(l?.credit) > 0,
+      };
+    })
     .filter((l) => l.description && (l.debit || l.credit))
-    .map((l, i) => ({ id: `l${i}`, ...l, label: cleanLabel(l.description), ...classifyLine(l, { isRefi }) }));
+    .map(({ moved, ...l }, i) => ({ id: `l${i}`, ...l, ...(moved ? { moved } : {}), label: cleanLabel(l.description), ...classifyLine(l, { isRefi }) }));
   if (!lines.some((l) => l.role === "fee" || l.role === "points")) return { reason: "unclear" };
 
   const debit = sum(lines, (l) => l.debit);
   const credit = sum(lines, (l) => l.credit);
   const pDebit = num(r.subtotal_debit) || null;
   const pCredit = num(r.subtotal_credit) || null;
-  const sumsOk = pDebit === null || pCredit === null ? null : debit === pDebit && credit === pCredit;
-  const dueFrom = num(r.due_from_buyer);
-  const dueTo = num(r.due_to_buyer);
+  const sumsOk = pDebit === null || pCredit === null ? null
+    : (debit === pDebit && credit === pCredit) || (lines.some((l) => l.moved) && cents(debit - credit) === cents(pDebit - pCredit));
+  // Which way the balance goes is arithmetic: charges past the credits are owed,
+  // credits past the charges come back. The printed balance is the check. A
+  // reading that has the amount right and the direction wrong is put right (a
+  // real refund was once read as money owed); any other disagreement is shown.
+  const lineBalance = cents(debit - credit);
+  const printed = r.due_from_buyer == null && r.due_to_buyer == null ? null : cents(num(r.due_from_buyer) - num(r.due_to_buyer));
+  const dueFlipped = printed !== null && printed !== 0 && printed === -lineBalance;
+  const balance = printed === null || dueFlipped ? lineBalance : printed;
+  const dueOk = printed === null ? null : balance === lineBalance;
+  const dueFrom = Math.max(0, balance);
+  const dueTo = Math.max(0, -balance);
   const deposits = sum(lines.filter((l) => l.role === "deposit"), (l) => l.credit);
   const want = parseStreet(address);
   const got = parseStreet(r.property_address);
@@ -193,7 +243,7 @@ export function statementFromReading(reading, address = "", { isRefi = false } =
       loan: num(r.loan_amount) || sum(lines.filter((l) => l.role === "loan"), (l) => l.credit) || 0,
       lines,
       debit, credit, printedDebit: pDebit, printedCredit: pCredit, sumsOk,
-      dueFrom, dueTo, deposits,
+      dueFrom, dueTo, balance, lineBalance, dueOk, dueFlipped, deposits,
       // Everything the buyer brings, deposits included.
       funds: cents(deposits + dueFrom - dueTo),
       addressMatch: want && got ? got.number === want.number : null,
@@ -204,7 +254,9 @@ export function statementFromReading(reading, address = "", { isRefi = false } =
 // ── Lines → what changes ────────────────────────────────────────────────────
 
 export const CREDIT_KEYS = ["sellerCredit", "lenderCredit", "realtorCredit"];
-const INFO_ROLES = ["interest", "impound", "premium", "mi", "proration", "transferTax", "commission", "payoff"];
+// Figures the Blueprint works out by itself unless the statement's are used.
+const INFO_ROLES = ["price", "loan", "interest", "impound", "premium", "mi", "taxInstallment", "transferTax", "commission", "payoff", "deposit"];
+const FINANCED_FEE_LOANS = ["FHA", "VA", "USDA"];
 
 const sameName = (a, b) => String(a).toLowerCase().replace(/[^a-z0-9]/g, "") === String(b).toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -240,8 +292,13 @@ export function isLenderLine(line, pick = {}) {
  * the statement as read lists no lender fee at all: escrow's first fee sheet
  * has only escrow's and title's own fees, and reading it must not wipe the
  * lender's (Chris 2026-12-22).
+ *
+ * `lock`: use the statement's own figures for what the Blueprint works out
+ * (plan.settled). Left off, that is a FINAL settlement statement only; true
+ * takes an estimate's too. It needs a whole statement (canLock): a purchase's
+ * price or a refinance's new loan, never a bare fee sheet.
  */
-export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lender } = {}) {
+export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lender, lock, loanType } = {}) {
   const type = isRefi ? "refi" : "purchase";
   const meta = feeMetaFor(type);
   const fees = {};
@@ -258,6 +315,13 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
   // must not flip the answer.
   const hasLender = lines.some((l) => isLenderLine(l));
   const keepLender = lender === "keep" || (lender !== "replace" && !hasLender);
+  // A fix and flip's loan is sized by its deal, never by the statement.
+  const canLock = loanType !== "Fix & Flip" && (isRefi ? statement?.loan > 0 : statement?.price > 0);
+  const locked = canLock && (typeof lock === "boolean" ? lock : isFinal(statement));
+  // An FHA, VA or USDA fee is rolled into a purchase's loan. Anywhere else
+  // mortgage insurance paid at closing is a charge with its own row in B.
+  const financesFee = (l) => !isRefi && (loanType ? FINANCED_FEE_LOANS.includes(loanType) : /funding|guarantee|\bmip\b|up-?front/i.test(l.description));
+  const own = isRefi ? "C" : "H";
 
   lines.forEach((l) => {
     const p = picks[l.id] || {};
@@ -268,11 +332,23 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
       const m = /(\d+(?:\.\d+)?)\s*%/.exec(l.description);
       const pct = m ? Number(m[1]) : null;
       const amt = cents((points?.amt || 0) + l.debit);
-      const fits = pct !== null && !points && statement.loan > 0 && Math.abs(Math.round(statement.loan * pct) / 100 - l.debit) < 0.011;
+      const fits = pct !== null && !points && statement.loan > 0 && Math.abs(Math.round(statement.loan * pct) / 100 - l.debit) < (locked ? 0.005 : 0.011);
       points = { amt, pct: fits ? pct : null };
       return;
     }
-    if (l.role === "credit") { const k = key || l.key; if (CREDIT_KEYS.includes(k)) credits[k] = cents((credits[k] || 0) + l.credit); return; }
+    if (l.role === "credit") {
+      const k = key || l.key;
+      // A refinance only has a row for the lender's credit.
+      if (isRefi && k !== "lenderCredit") custom.push({ section: "CR", label: l.label, amount: l.credit });
+      else if (CREDIT_KEYS.includes(k)) credits[k] = cents((credits[k] || 0) + l.credit);
+      return;
+    }
+    if (l.role === "other") {
+      const net = cents(l.credit - l.debit);
+      if (net > 0) custom.push({ section: "CR", label: l.label, amount: net });
+      return;
+    }
+    if (l.role === "mi" && locked && !financesFee(l)) { custom.push({ section: "B", label: l.label, amount: cents(l.debit - l.credit), part: "mi" }); return; }
     // A tax proration is money between buyer and seller at closing: a credit
     // row when it comes back to the buyer, a row under H when the buyer owes
     // it (Chris 2026-12-22). Never left as a figure the Blueprint works out.
@@ -280,13 +356,13 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
       const net = cents(l.credit - l.debit);
       const label = (String(l.description || l.label || "").replace(/\s+/g, " ").split(/,|@/)[0].trim() || "Tax proration").slice(0, 60);
       if (net > 0) custom.push({ section: "CR", label, amount: net, proration: true });
-      else if (net < 0) custom.push({ section: isRefi ? "C" : "H", label, amount: -net, proration: true });
+      else if (net < 0) custom.push({ section: own, label, amount: -net, proration: true });
       return;
     }
     if (l.role !== "fee") { if (INFO_ROLES.includes(l.role)) info.push({ id: l.id, role: l.role, label: l.label, amount: cents(l.debit - l.credit) }); return; }
     if (key === "hoaTransferFee") {
-      if (hoa > 0) hoaTransferFee = cents((hoaTransferFee || 0) + l.debit);
-      else custom.push({ section: isRefi ? "C" : "H", label: l.label, amount: l.debit });
+      if (hoa > 0 && !isRefi) hoaTransferFee = cents((hoaTransferFee || 0) + l.debit);
+      else custom.push({ section: own, label: l.label, amount: l.debit });
       return;
     }
     if (key && meta.some((m) => m.key === key)) {
@@ -296,7 +372,7 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
       return;
     }
     // A row of its own takes the statement's name, or the one typed in the review.
-    custom.push({ section: sec || (isRefi ? "C" : "H"), label: String(p.name || "").trim().slice(0, 60) || l.label, amount: l.debit });
+    custom.push({ section: sec || (own), label: String(p.name || "").trim().slice(0, 60) || l.label, amount: l.debit });
   });
 
   const labels = {};
@@ -305,7 +381,208 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
   // lender row while the lender's fees are being kept.
   const hidden = meta.filter((m) => !m.keep && fees[m.key] === undefined && !(keepLender && LENDER_SECTIONS.includes(m.section))).map((m) => m.key);
   const feeTotal = cents(Object.values(fees).reduce((t, v) => t + v, 0) + custom.reduce((t, f) => t + (f.section === "CR" || f.proration ? 0 : f.amount), 0) + (points?.amt || 0) + (hoaTransferFee || 0));
-  return { type, fees, labels, custom, hidden, points, credits, hoaTransferFee, info, feeTotal, keepLender, hasLender };
+  const plan = { type, fees, labels, custom, hidden, points, credits, hoaTransferFee, info, feeTotal, keepLender, hasLender, canLock: !!canLock, lock: !!locked };
+  plan.settled = locked ? settledFrom(statement, plan, { isRefi, picks, loanType, financesFee }) : null;
+  return plan;
+}
+
+/** Only a statement that calls itself Final is used without being asked. */
+export const isFinal = (s) => s?.kind === "settlement_statement" && s.estimated === false;
+
+// ── The statement's own figures (`settled`) ─────────────────────────────────
+
+/** Every part of a borrower's column, in the order it is shown. */
+export const PARTS = [
+  ["price", "Sale price"], ["loan", "New loan"], ["mi", "Financed mortgage insurance or funding fee"], ["payoffs", "Payoffs"],
+  ["points", "Points"], ["A", "Section A fees"], ["B", "Section B fees"], ["C", "Section C fees"], ["E", "Recording and government fees"], ["H", "Section H fees"],
+  ["transferTax", "Transfer tax"], ["commission", "Buyer's agent commission"],
+  ["interest", "Prepaid interest"], ["premium", "Insurance premium"], ["taxInstallment", "Property tax paid at closing"], ["impounds", "Impounds"],
+  ["credits", "Credits"], ["funds", "Funds received"],
+];
+export const partName = (key) => (PARTS.find(([k]) => k === key) || [])[1] || key;
+const LENDER_PARTS = ["points", "A", "B", "interest", "premium", "impounds"];
+const ROLE_PART = { price: "price", loan: "loan", deposit: "funds", interest: "interest", impound: "impounds", premium: "premium", taxInstallment: "taxInstallment", transferTax: "transferTax", commission: "commission", payoff: "payoffs", points: "points", credit: "credits", other: "credits" };
+
+/** The part of the column a line belongs to, as it is mapped now. */
+export function partOf(line, { isRefi = false, pick = {}, financed = true } = {}) {
+  if (line.role === "proration") return line.credit > line.debit ? "credits" : isRefi ? "C" : "H";
+  if (line.role === "mi") return financed ? "mi" : "B";
+  if (line.role !== "fee") return ROLE_PART[line.role] || "credits";
+  const key = pick.key !== undefined ? pick.key : line.key;
+  const sec = pick.sec !== undefined ? pick.sec : line.sec;
+  if (key === "hoaTransferFee") return isRefi ? "C" : "H";
+  return SECTION_OF[key] || sec || (isRefi ? "C" : "H");
+}
+
+function settledFrom(statement, plan, { isRefi, picks, loanType, financesFee }) {
+  const parts = Object.fromEntries(PARTS.map(([k]) => [k, 0]));
+  const seen = new Set();
+  let countyTax = 0;
+  statement.lines.forEach((l) => {
+    const k = partOf(l, { isRefi, pick: picks[l.id], financed: financesFee(l) });
+    seen.add(k);
+    parts[k] = cents(parts[k] + l.debit - l.credit);
+    if (k === "transferTax" && !/city/i.test(l.description)) countyTax = cents(countyTax + l.debit - l.credit);
+  });
+  // With no lender fee on it, a statement is silent about the lender's side, not zero.
+  const silent = plan.hasLender ? [] : LENDER_PARTS.filter((k) => !seen.has(k));
+  const at = (k) => (silent.includes(k) ? null : parts[k]);
+  const total = -parts.loan || statement.loan || 0;
+  const loan = statement.loan > 0 && statement.loan <= total ? statement.loan : total;
+  return {
+    ...UNSTAMPED,
+    isRefi, estimated: statement.estimated, date: statement.date || "", loanType: programOf(loanType),
+    price: isRefi ? 0 : parts.price || statement.price, loan, loan2: cents(total - loan), financed: parts.mi,
+    interest: at("interest"), premium: at("premium"), impounds: at("impounds"), taxInstallment: parts.taxInstallment,
+    transferCity: cents(parts.transferTax - countyTax), transferCounty: countyTax, commission: parts.commission,
+    payoffs: parts.payoffs, funds: cents(-parts.funds), due: statement.balance,
+    parts: Object.fromEntries(PARTS.map(([k]) => [k, at(k)])),
+  };
+}
+
+// The programs a lock may name. Anything else is saved as "", so no free text can.
+const PROGRAMS = ["Conventional", "Jumbo", "FHA", "VA", "USDA", "Non-QM", "DSCR", "Fix & Flip", "Asset Qualifier", "HELOC", "All In One"];
+const VA_USES = ["First Use", "Subsequent", "Disabled"];
+const programOf = (v) => { const s = /^VA\b/.test(String(v || "")) ? "VA" : String(v || ""); return PROGRAMS.includes(s) ? s : ""; };
+// Conventional turns to Jumbo by itself at the county limit: the same loan here.
+const family = (v) => { const p = programOf(v); return p === "Jumbo" ? "Conventional" : p; };
+
+/**
+ * What the scenario would pay off by its own figures: debts marked paid at
+ * escrow and, on a refinance, the old loans. One total, so a guest's copy with
+ * its debts folded into one unnamed line still reads the same.
+ */
+export function paidByScenario(s) {
+  const n = (v) => Number(v) || 0;
+  const debts = s.debtFree || !Array.isArray(s.debts) ? 0
+    : s.debts.filter((d) => d && d.payoff === "Yes - at Escrow").reduce((t, d) => t + (n(d.payoffAmount) || n(d.balance)), 0);
+  if (!s.isRefi) return cents(debts);
+  const second = s.refiSecondLien ? (s.refiSecondPlan === "sub" ? 0 : n(s.refiSecondBalance)) : 0;
+  const third = s.refiSecondLien && s.refiThirdLien ? (s.refiThirdPlan === "sub" ? 0 : n(s.refiThirdBalance)) : 0;
+  return cents(debts + n(s.refiCurrentBalance) + (s.refiHasStatement === false ? n(s.refiOriginalAmount) : 0) + n(s.refiPayoffFees) + second + third);
+}
+
+const vaFeeOf = (s) => (programOf(s.loanType) === "VA" && s.vaFundingFeeLocked === false && Number(s.vaFundingFeeOverride) > 0 ? Number(s.vaFundingFeeOverride) : 0);
+const vaUseOf = (s) => (programOf(s.loanType) === "VA" && VA_USES.includes(s.vaUsage) ? s.vaUsage : "");
+
+// What the scenario had when the statement was applied (null = not applied yet).
+const UNSTAMPED = { rate: null, paid: null, vaFee: null, vaUsage: "" };
+/** Note the rate, program and payoffs the figures were matched at. One already noted is left alone. */
+export function stampSettled(settled, state) {
+  if (!settled || settled.rate !== null) return settled;
+  return { ...settled, rate: Number(state.rate) || 0, paid: paidByScenario(state), vaFee: vaFeeOf(state), vaUsage: vaUseOf(state), loanType: programOf(state.loanType) || settled.loanType };
+}
+
+const SETTLED_SUMS = ["loan2", "financed", "taxInstallment", "transferCity", "transferCounty", "commission", "payoffs", "funds", "due"];
+/** A saved `settled`, or null when it is not one. Figures only: never a name. */
+export function normalizeSettled(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const n = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const orNull = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const isRefi = raw.isRefi === true;
+  if (typeof raw.due !== "number" || !(isRefi ? n(raw.loan) > 0 : n(raw.price) > 0)) return null;
+  return {
+    isRefi, estimated: typeof raw.estimated === "boolean" ? raw.estimated : null,
+    date: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || "")) ? raw.date : "", loanType: programOf(raw.loanType),
+    rate: orNull(raw.rate), paid: orNull(raw.paid), vaFee: orNull(raw.vaFee), vaUsage: VA_USES.includes(raw.vaUsage) ? raw.vaUsage : "",
+    price: n(raw.price), loan: n(raw.loan),
+    ...Object.fromEntries(SETTLED_SUMS.map((k) => [k, n(raw[k])])),
+    interest: orNull(raw.interest), premium: orNull(raw.premium), impounds: orNull(raw.impounds),
+    parts: Object.fromEntries(PARTS.map(([k]) => [k, orNull(raw.parts?.[k])])),
+  };
+}
+
+/** What a purchase borrows before the financed fee, second loan left out. */
+export const settledBase = (s) => cents(s.loan - s.financed);
+/** The down payment behind it. */
+export const settledDown = (s) => cents(s.price - settledBase(s) - s.loan2);
+
+/**
+ * Why the statement's figures are not in use right now, or null when they are.
+ * They describe one closing: the moment the scenario has another price, loan,
+ * closing date, program, rate or payoff, every figure goes back to the
+ * Blueprint's own math, and comes back if the change is undone. `state` is a
+ * scenario's own fields, live or saved.
+ */
+export function settledOff(settled, state) {
+  const { isRefi, salesPrice, downPct, refiNewLoanAmtOverride, closingYear, closingMonth, closingDay } = state;
+  if (!settled) return "none";
+  if (settled.isRefi !== !!isRefi) return "type";
+  if (settled.isRefi) { if (Math.abs((Number(refiNewLoanAmtOverride) || 0) - settled.loan) >= 0.01) return "loan"; } else {
+    if (Math.abs((Number(salesPrice) || 0) - settled.price) >= 0.005) return "price";
+    if (Math.abs(salesPrice * (Number(downPct) || 0) / 100 - settledDown(settled)) >= 1) return "loan";
+  }
+  if (settled.loanType && family(settled.loanType) !== family(state.loanType)) return "loanType";
+  if (settled.date) {
+    const [y, m, d] = settled.date.split("-").map(Number);
+    if (y !== Number(closingYear) || m !== Number(closingMonth) || d !== Number(closingDay)) return "date";
+  }
+  if (settled.rate === null) return null;
+  if (Math.abs(settled.rate - (Number(state.rate) || 0)) >= 0.0005) return "rate";
+  if (settled.vaUsage !== vaUseOf(state) || Math.abs((settled.vaFee || 0) - vaFeeOf(state)) >= 0.005) return "vaFee";
+  if (Math.abs((settled.paid || 0) - paidByScenario(state)) >= 0.005) return "paid";
+  return null;
+}
+
+/** The same totals Compare shows, straight off a matched statement; null when it is silent on some. */
+export function settledTotals(s) {
+  const p = s.parts;
+  if (LENDER_PARTS.some((k) => p[k] === null)) return null;
+  const add = (...ks) => cents(ks.reduce((t, k) => t + (p[k] || 0), 0));
+  return {
+    closingCosts: add("points", "A", "B", "C", "E", "H", "transferTax", "commission"), prepaids: add("interest", "premium", "taxInstallment", "impounds"),
+    // Money already received counts like a deposit marked paid: what is left to bring.
+    payoffs: s.payoffs, credits: cents(s.funds - (p.credits || 0)), cashToClose: s.due,
+  };
+}
+
+/** The scenario fields that put the statement's terms on screen. The payoffs are taken as they are now (restampPaid). */
+export function settledTerms(s) {
+  const [y, m, d] = (s.date || "").split("-").map(Number);
+  return {
+    ...(s.isRefi ? { refiNewLoanAmtOverride: s.loan } : { salesPrice: s.price, downPct: (settledDown(s) / s.price) * 100, loanLock: null }),
+    ...(d ? { closingYear: y, closingMonth: m, closingDay: d } : {}),
+    ...(s.rate !== null ? { rate: s.rate, rateCustom: true } : {}),
+    ...(s.rate !== null && s.loanType ? { loanType: s.loanType } : {}),
+    ...(s.rate !== null && s.loanType === "VA" ? { ...(s.vaUsage ? { vaUsage: s.vaUsage } : {}), vaFundingFeeLocked: !(s.vaFee > 0), vaFundingFeeOverride: s.vaFee || 0 } : {}),
+  };
+}
+/** The debts changed and the statement's payoffs are wanted all the same. */
+export const restampPaid = (settled, state) => ({ ...settled, paid: paidByScenario(state) });
+
+/** A copy of a scenario is for trying another rate or program: it never carries the lock. */
+export function withoutSettled(state) {
+  if (!state || state.settled === undefined) return state;
+  const { settled: _s, ...rest } = state;
+  return rest;
+}
+
+/** The Blueprint's column in the same parts, off the closing math's own figures. */
+export function blueprintParts(calc, { isRefi = false, salesPrice = 0 } = {}) {
+  const transfer = calc.buyerCityTT + calc.buyerCountyTT;
+  const financed = isRefi ? 0 : calc.fhaUp + calc.vaFundingFee + calc.usdaFee;
+  const raw = {
+    price: isRefi ? 0 : salesPrice, loan: isRefi ? -calc.refiNetNewLoan : -(salesPrice - calc.dp + financed), mi: financed,
+    payoffs: isRefi ? calc.refiNetPayoff + calc.payoffAtClosing : calc.payoffAtClosing,
+    points: calc.pointsCost, A: calc.origCharges - calc.pointsCost, B: calc.cannotShop, C: calc.canShop,
+    E: calc.govCharges - transfer, H: calc.sectionH - calc.buyerCommAmt, transferTax: transfer, commission: calc.buyerCommAmt,
+    interest: calc.prepaidInt, premium: calc.prepaidIns, taxInstallment: calc.totalPrepaids - calc.prepaidInt - calc.prepaidIns,
+    impounds: calc.initialEscrow, credits: -(calc.totalCredits - (calc.emdCredit || 0)), funds: -((calc.emdCredit || 0) + (calc.fundsIn || 0)),
+  };
+  return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, cents(v || 0)]));
+}
+
+/**
+ * Does the Blueprint come to the statement's balance? `diff` is how much more
+ * cash the Blueprint asks for; `off` names the parts that differ.
+ */
+export function settledCheck(settled, calc, opts) {
+  const mine = blueprintParts(calc, opts);
+  const bottom = cents(calc.balanceDue);
+  const off = PARTS.filter(([k]) => settled.parts[k] !== null && cents(mine[k] - settled.parts[k]) !== 0)
+    .map(([key, name]) => ({ key, name, statement: settled.parts[key], blueprint: mine[key], diff: cents(mine[key] - settled.parts[key]) }));
+  const diff = cents(bottom - settled.due);
+  return { due: settled.due, bottom, diff, off, match: diff === 0 && !off.length };
 }
 
 // ── A plan → scenario fields ────────────────────────────────────────────────
@@ -314,11 +591,15 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
 export const PATCH_KEYS = [
   ...FEE_KEYS.filter((k) => k !== "discountAmt"), "discountAmt", "discountPts", "originatorPct", "appraisalPaid",
   "customFees", "hiddenFees", "feeLabels", "feesFrom", "hoaTransferFee", ...CREDIT_KEYS, "sellerCreditPct",
+  "salesPrice", "downPct", "loanLock", "closingYear", "closingMonth", "closingDay", "refiNewLoanAmtOverride", "rateCustom", "settled",
 ];
 
 /**
  * The fields to write for a plan. `current` is the scenario as it is now: its
- * custom credit rows are kept, its custom fee rows are replaced.
+ * custom credit rows are kept, its custom fee rows are replaced. When the
+ * statement's own figures are used (plan.settled) it is the whole column, so a
+ * credit it does not show comes off too, and the price, loan and closing date
+ * become the statement's.
  */
 export function planPatch(plan, statement, current = {}, { now = new Date(), idBase = Date.now() } = {}) {
   const out = {};
@@ -339,7 +620,7 @@ export function planPatch(plan, statement, current = {}, { now = new Date(), idB
   const again = (f) => plan.custom.some((n) => n.section === f.section && sameName(n.label, f.label));
   // An earlier read's proration credit gives way to this statement's.
   const oldProration = (f) => plan.custom.some((n) => n.proration) && /proration/i.test(f.label || "");
-  const keptRows = list(current.customFees).filter((f) => (f?.section === "CR" && !again(f) && !oldProration(f)) || (keep && lenderRow(f) && !again(f)));
+  const keptRows = list(current.customFees).filter((f) => (f?.section === "CR" && !plan.settled && !again(f) && !oldProration(f)) || (keep && lenderRow(f) && !again(f)));
   out.customFees = [...plan.custom.map((f, i) => ({ id: idBase + i, section: f.section, label: f.label, amount: f.amount })), ...keptRows];
   out.hiddenFees = keep ? [...plan.hidden, ...list(current.hiddenFees).filter((k) => isLenderKey(k) && plan.fees[k] === undefined)] : plan.hidden;
   out.feeLabels = keep
@@ -348,6 +629,15 @@ export function planPatch(plan, statement, current = {}, { now = new Date(), idB
   if (plan.hoaTransferFee != null) out.hoaTransferFee = plan.hoaTransferFee;
   CREDIT_KEYS.forEach((k) => { if (plan.credits[k] != null) out[k] = plan.credits[k]; });
   if (plan.credits.sellerCredit != null) out.sellerCreditPct = null;
+  if (plan.settled) {
+    CREDIT_KEYS.forEach((k) => { out[k] = plan.credits[k] || 0; });
+    out.sellerCreditPct = null;
+    out.hoaTransferFee = plan.hoaTransferFee || 0;
+    // The closed loan's rate stops following the market.
+    Object.assign(out, settledTerms(plan.settled), { rateCustom: true });
+  }
+  // Reading another statement always replaces the last one's figures.
+  out.settled = plan.settled || null;
   out.feesFrom = {
     kind: statement.kind, estimated: statement.estimated, date: statement.date || "",
     loan: statement.loan || 0, price: statement.price || 0, at: now.toISOString(),
@@ -398,6 +688,8 @@ export function statementNoteText(statement, plan, now = new Date()) {
     [statement.loan && `Loan ${usd0(statement.loan)}`, statement.price && `Price ${usd0(statement.price)}`].filter(Boolean).join(" · "),
     plan.keepLender && !plan.hasLender ? `Fees on the statement ${usd(plan.feeTotal)} (the lender's fees were left as they were)` : `Fees and points ${usd(plan.feeTotal)}`,
     statement.funds > 0 ? `Funds from the buyer, deposits included ${usd(statement.funds)}` : "",
+    statement.balance ? `Balance due ${statement.balance > 0 ? "from" : "to"} the borrower ${usd(Math.abs(statement.balance))}` : "",
+    plan.settled ? "The Blueprint uses this statement's own figures" : "",
   ].filter(Boolean).join("\n");
 }
 
@@ -405,7 +697,8 @@ export function statementNoteText(statement, plan, now = new Date()) {
 // The contract's fees are the same whatever the loan: escrow, title,
 // recording, the lender's flat fees, the seller's credit, the earnest money.
 // Points and the lender credit follow each scenario's own rate, so they never
-// travel. An origination percent travels as a percent of each loan.
+// travel. An origination percent travels as a percent of each loan. `settled`
+// (a final statement's own figures) is one scenario's closing: never copied.
 
 export const SHARED_FEE_KEYS = [
   ...FEE_KEYS.filter((k) => k !== "discountAmt"), "originatorPct", "appraisalPaid",
@@ -432,6 +725,8 @@ export const sharedFeesSig = (state) => canon(SHARED_FEE_KEYS.map((k) => state?.
  */
 export function withSharedFees(target, source, idBase = Date.now()) {
   if (!target || typeof target !== "object") return target;
+  // A scenario matched to its own final statement keeps that statement's fees.
+  if (normalizeSettled(target.settled)) return target;
   const shared = sharedFees(source);
   if (sharedFeesSig({ ...target, ...shared }) === sharedFeesSig(target) && target.feesShared === true) return target;
   const next = { ...target, ...shared, feesShared: true };

@@ -68,7 +68,7 @@ import { quickIncomeMonthly, miModeFor, borrowCostSeries, refiNetSavingsSeries }
 import { gmailSendAvailable, warmGmailToken } from "./lib/gmailAuth.js";
 import { DARK, LIGHT, tintOver, isTranslucentColor, themeFor, readBrand, BRAND_KEY, PLAID_EDGE } from "./lib/theme.js";
 import { canvasCta, canvasGhost, washOn } from "./lib/onColor.js";
-import { normalizeArivePrefill } from "./lib/arivePrefill.js";
+import { normalizeArivePrefill, withAriveLoan, withCurrentMortgage } from "./lib/arivePrefill.js";
 import { useBlueprintAuth } from "./BlueprintAuth";
 import { DEFAULT_APPLY_URL, getApplyUrl, applyHref } from "./lib/applyUrl.js";
 import { readLoCode, identityFromLoCard } from "./lib/loLink.js";
@@ -180,7 +180,7 @@ import ImportAriveModal from "./components/ImportAriveModal";
 import Mismo34ImportModal from "./components/Mismo34ImportModal";
 import Mismo34ExportModal from "./components/Mismo34ExportModal";
 import SettlementFees from "./components/SettlementFees.jsx";
-import { PATCH_KEYS, normalizeFeeLabels, normalizeFeesFrom, statementNoteText, sharedFees, sharedFeesSig, withSharedFees } from "./lib/settlement.js";
+import { PATCH_KEYS, normalizeFeeLabels, normalizeFeesFrom, statementNoteText, sharedFees, sharedFeesSig, withSharedFees, normalizeSettled, settledOff, settledTerms, settledCheck, settledTotals, settledBase, settledDown, stampSettled, restampPaid, withoutSettled } from "./lib/settlement.js";
 import { buildMismo34 } from "./lib/mismo34Export.js";
 import { loanPeople } from "./lib/assetOwners.js";
 import SidebarSwitcher from "./components/SidebarSwitcher";
@@ -2203,6 +2203,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // scenario of this client.
  const [feeLabels, setFeeLabels] = useState({});
  const [feesFrom, setFeesFrom] = useState(null);
+ // A final statement's own figures, read by the closing math in place of its own
+ // while the price, loan and closing date are still the statement's.
+ const [settled, setSettled] = useState(null);
+ // Saved only once there has been one, so opening an older scenario is not a
+ // change; after that a cleared one is written as null, which takes it off the row.
+ const settledKeptRef = useRef(false);
  const [feesShared, setFeesShared] = useState(false);
  const [lenderCredit, setLenderCredit] = useState(0);
  const [sellerCredit, setSellerCredit] = useState(0);
@@ -3163,7 +3169,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (next.unlock) setLoanLock(null);
   else { setDownPct(next.downPct); if (unevenPct(next.downPct)) setDownMode("dollar"); }
  }, [salesPrice, downPct, loanLock, isRefi, loanType]);
+ const settledKept = (settledKeptRef.current = settledKeptRef.current || settled !== null);
  const liveState = () => ({
+  ...(settledKept ? { settled } : {}),
   salesPrice, downPct, loanLock, rate, rateCustom, rateAdjs, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, annualInsAuto, includeEscrow, escrowInsWaived, subjectRentalIncome,
   propTaxMode, taxBaseRateOverride, fixedAssessments, fixedAssessmentsAuto, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, discountAmt, originatorComp, originatorPct, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, appraisalPaid, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
@@ -3306,22 +3314,32 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (s.titleSearch !== undefined) setTitleSearch(s.titleSearch);
   if (s.settlementFee !== undefined) setSettlementFee(s.settlementFee);
   if (s.escrowFee !== undefined) setEscrowFee(s.escrowFee);
-  // Each loaded scenario starts back on the tiered schedule (refi only —
-  // purchase never auto-applies). Deliberate: the pre-schedule refi UI stored
-  // one combined flat fee + an unused $2,000 title default, so stored values
-  // are stale for the entire existing population and indistinguishable from
-  // custom ones. A custom fee holds within the session it was typed.
+  // A saved title and escrow fee are the scenario's own: opening it never
+  // re-prices them (it did until 2026-12-23, over hand-typed ones too). The
+  // tiered refi schedule takes over once the loan or the state is changed. A
+  // new refinance arrives without them and is priced right away.
   titleEscrowTouchedRef.current = false;
+  if (s.isRefi === true && (s.titleInsurance === undefined || s.escrowFee === undefined)) {
+   if (s.titleInsurance === undefined) setTitleInsurance(0);
+   if (s.escrowFee === undefined) setEscrowFee(1995);
+   tierHoldRef.current = { held: false };
+  } else tierHoldRef.current = { held: true, sig: null };
+  setTierLoad((n) => n + 1);
   // Fees read off a settlement statement are escrow's own: never re-tiered.
   if (s.feesFrom) titleEscrowTouchedRef.current = true;
   if (s.courierFee !== undefined) setCourierFee(s.courierFee);
   if (s.loanTieInFee !== undefined) setLoanTieInFee(s.loanTieInFee);
   if (s.notaryFee !== undefined) setNotaryFee(s.notaryFee);
   if (s.envProtectionLien !== undefined) setEnvProtectionLien(s.envProtectionLien);
+  // These rows exist only on a purchase. A refinance saved with purchase figures
+  // in them would count fees nobody can see.
+  if (s.isRefi === true) { setCourierFee(0); setLoanTieInFee(0); setNotaryFee(0); setEnvProtectionLien(0); }
   if (s.recordingFee !== undefined) setRecordingFee(s.recordingFee);
   if (s.customFees !== undefined) setCustomFees(Array.isArray(s.customFees) ? s.customFees : []);
   if (s.hiddenFees !== undefined) setHiddenFees(Array.isArray(s.hiddenFees) ? s.hiddenFees : []);
   setFeeLabels(normalizeFeeLabels(s.feeLabels)); setFeesFrom(normalizeFeesFrom(s.feesFrom)); setFeesShared(s.feesShared === true);
+  settledKeptRef.current = s.settled !== undefined;
+  setSettled(normalizeSettled(s.settled));
   if (s.lenderCredit !== undefined) setLenderCredit(s.lenderCredit);
   if (s.sellerCredit !== undefined) setSellerCredit(s.sellerCredit);
   // Older scenarios saved dollars only; a credit without a percent stays dollars.
@@ -4584,21 +4602,21 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   await saveScenarioVersion(id, "Before restore");
   commitUndoPoint();
   sync.noteUserInput?.();
-  loadState({ ...getState(), ...v.state_data });
+  loadState({ ...getState(), ...(settled ? { settled: null } : {}), ...v.state_data }); // an older version without a lock clears it
   flashUndoToast(`Restored the version from ${whenLabel(v.as_of || v.created_at)}`);
  };
  const openVersionCopy = async (v) => {
   if (!v?.state_data) return;
   const name = `${v.name || versionSheet?.name || scenarioName} (${whenLabel(v.as_of || v.created_at)})`;
   if (isBorrower) {
-   const nid = await borrowerCreateScenario(name, v.state_data, v.type);
+   const nid = await borrowerCreateScenario(name, withoutSettled(v.state_data), v.type);
    if (nid) { await borrowerOpenScenario(nid); flashUndoToast(`Opened a copy: ${name}`); }
    return;
   }
   if (!scenariosAreCloud || !activeBorrower) return;
   await flushActiveScenario();
   try {
-   const created = await apiCreateScenario({ borrower_id: activeBorrower.id, name, type: v.type || 'purchase', status: 'draft', created_by: 'lo', state_data: v.state_data, calc_summary: {}, ...nextSortOrderField() });
+   const created = await apiCreateScenario({ borrower_id: activeBorrower.id, name, type: v.type || 'purchase', status: 'draft', created_by: 'lo', state_data: withoutSettled(v.state_data), calc_summary: {}, ...nextSortOrderField() });
    const row = Array.isArray(created) ? created[0] : created;
    if (!row?.id || openClientIdRef.current !== activeBorrower.id) return;
    setBorrowerScenarios(prev => [...prev, row]);
@@ -4612,7 +4630,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   let name = v.name || 'Restored scenario';
   if (existing.has(name)) name = `${name} (restored)`;
   try {
-   const created = await apiCreateScenario({ borrower_id: activeBorrower.id, name, type: v.type || 'purchase', status: 'draft', created_by: 'lo', state_data: v.state_data, calc_summary: {}, ...nextSortOrderField() });
+   const created = await apiCreateScenario({ borrower_id: activeBorrower.id, name, type: v.type || 'purchase', status: 'draft', created_by: 'lo', state_data: withoutSettled(v.state_data), calc_summary: {}, ...nextSortOrderField() });
    const row = Array.isArray(created) ? created[0] : created;
    if (row?.id) { if (openClientIdRef.current === activeBorrower.id) setBorrowerScenarios(prev => [...prev, row]); flashUndoToast(`Brought back ${name}`); }
   } catch (e) { console.warn('[Blueprint] Recover deleted scenario failed:', e.message); setCloudSyncStatus('error'); setTimeout(() => setCloudSyncStatus(''), 3000); }
@@ -4669,7 +4687,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   propTaxMode, taxBaseRateOverride, fixedAssessments, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, discountAmt, originatorComp, originatorPct, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, appraisalPaid, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
   ownersTitleIns, homeWarranty, hoaTransferFee, buyerPaysComm, buyerCommPct, sellerTaxBasis, sideNotes, flip, aio, saleAfter, downOpt, dpa, reserveReq,
-  customFees, hiddenFees, feeLabels, feesFrom, feesShared,
+  customFees, hiddenFees, feeLabels, feesFrom, settled, feesShared,
+  closingMonth, closingDay, closingYear, propertyTaxesInstallment, sellersProratedTaxCredit, transferTaxSplit, transferTaxCountySplit,
   prepaidDays, coeDays, debts, married, taxState, appreciationRate, taxIncomeOverride, sellPrice, sellMortgagePayoff,
   sellCommission, sellTTCity, sellTTCityPicked, sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct,
   sellProration, sellCostBasis, sellImprovements, sellPrimaryRes, sellYearsOwned,
@@ -4734,7 +4753,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     // The loan officer's own fee sheet, as "New scenario" gets (Chris
     // 2026-12-15: a new client's first scenario started on the standard fees).
     const sheetType = prefillState.isRefi === true ? "refi" : "purchase";
-    const freshState = { ...blankStateRef.current, ...sheetState(sheetType, feeDefaults[sheetType]), ...prefillState };
+    const freshState = withCurrentMortgage({ ...blankStateRef.current, ...sheetState(sheetType, feeDefaults[sheetType]), ...prefillState });
     // No prefilled rate → leave the key off so the rate lock stays open and
     // live rates can populate the new file (same rule loadState applies).
     if (prefillState.rate === undefined) delete freshState.rate;
@@ -4940,8 +4959,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // back as a default, not as the last client's value. This object is both what
   // loadState receives and what gets persisted as state_data, so reopening the
   // imported scenario later behaves like any other saved one.
-  const sheetType = asRefi ? "refi" : "purchase";
-  const prefill = { ...blankStateRef.current, ...sheetState(sheetType, feeDefaults[sheetType]), ...(asRefi ? toRefiPrefill(basePrefill, payload.loan || {}) : basePrefill), ...(extraState || {}) };
+  const sheetType = asRefi || basePrefill.isRefi === true ? "refi" : "purchase";
+  const prefill = withCurrentMortgage({ ...blankStateRef.current, ...sheetState(sheetType, feeDefaults[sheetType]), ...(asRefi ? toRefiPrefill(basePrefill, payload.loan || {}) : withAriveLoan(basePrefill, payload.loan)), ...(extraState || {}) });
 
   // 1. Client record (POST dedupes by email and returns the existing row).
   //    Lead-stage Arive files (Application / Qualification / Pre-Approved)
@@ -5335,7 +5354,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     if (!h?.name) throw new Error('That closed loan was not found');
     const key = hk || cleanHunterKey(h.loan_key);
     if (await reopenRecentRefi({ email: h.email, name: h.email ? '' : h.name }, key)) return;
-    const prefill = { ...blankStateRef.current, ...refiPrefillFromHandoff(h), ...(key ? { refiHunterKey: key } : {}) };
+    const prefill = withCurrentMortgage({ ...blankStateRef.current, ...sheetState("refi", feeDefaults.refi), ...refiPrefillFromHandoff(h), ...(key ? { refiHunterKey: key } : {}) });
     const createBody = { name: h.name, status: 'active', source: 'blueprint-refi-hunter' };
     if (h.email) createBody.email = h.email;
     if (h.phone) createBody.phone = h.phone;
@@ -5761,6 +5780,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   PCT_KEYS.forEach((k) => { if (sheet.pcts[k] != null) FEE_PCT_SETTERS[k](sheet.pcts[k]); });
   setCustomFees(sheet.customFees.map((f, i) => ({ ...f, id: Date.now() + i })));
   setHiddenFees(sheet.hiddenFees);
+  return sheet;
  };
  const saveFeeSheet = (type, sheet) => {
   const next = { ...feeDefaults, [type]: sheet };
@@ -5775,15 +5795,67 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Quick Start's Purchase / Refinance choice. Only swaps the fee sheet when
  // the scenario still carries the other type's sheet exactly, so numbers the
  // LO typed on Costs are never overwritten.
+ // Section C + appraisal follow the transaction type: a refinance has no
+ // itemized title lines and takes a flat escrow fee until the tiered schedule
+ // prices it; a purchase gets the itemized lines back. The figures come from
+ // the LO's fee sheet for that type (lib/feeDefaults.js), which is the
+ // standard sheet until they edit it in Settings.
+ function applySectionC(refi, hidden = hiddenFees) {
+  const type = refi ? "refi" : "purchase";
+  const f = normalizeSheet(type, feeDefaults[type]).fees;
+  setTitleSearch(0);   // retired fee (2026-07-05)
+  setSettlementFee(0); // retired fee (2026-07-05)
+  if (refi) {
+   setTitleInsurance(f.titleInsurance ?? 0);
+   setEscrowFee(f.escrowFee ?? 1995);
+   setAppraisalFee(f.appraisalFee);
+   setCourierFee(0);
+   setLoanTieInFee(0);
+   setNotaryFee(0);
+   setEnvProtectionLien(0);
+  } else {
+   // A fee the LO removed on this scenario stays removed.
+   const v = (k) => (hidden.includes(k) ? 0 : f[k]);
+   setTitleInsurance(v("titleInsurance"));
+   setEscrowFee(v("escrowFee"));
+   setAppraisalFee(v("appraisalFee"));
+   setCourierFee(v("courierFee"));
+   setLoanTieInFee(v("loanTieInFee"));
+   setNotaryFee(v("notaryFee"));
+   setEnvProtectionLien(v("envProtectionLien"));
+  }
+ }
+ // What switching to the other type sets, once, by the person's own click.
+ // Never on load: a saved scenario opens exactly as it was saved.
+ // `hidden`: the rows a sheet applied in the same click takes off, not yet in state.
+ const applyTypeDefaults = (refi, hidden = hiddenFees) => {
+  applySectionC(refi, hidden);
+  if (!refi) return;
+  // A refinance starts on a 30-day close from today.
+  const d = new Date();
+  d.setDate(d.getDate() + 30);
+  setClosingMonth(d.getMonth() + 1);
+  setClosingDay(d.getDate());
+  setClosingYear(d.getFullYear());
+  // The current mortgage joins Debts when it is already known and not listed.
+  if (!debts.some((x) => x.type === "Mortgage") && (refiCurrentBalance > 0 || refiCurrentPayment > 0)) {
+   setDebts((prev) => [...prev, {
+    id: Date.now(), name: "Current Mortgage", type: "Mortgage", balance: refiCurrentBalance || 0, monthly: refiCurrentPayment || 0,
+    rate: refiCurrentRate || 0, months: refiRemainingMonths || 0, payoff: "Yes - at Escrow", linkedReoId: "", subjectLien: "first",
+   }]);
+  }
+ };
  const pickTransactionType = (val) => {
   const from = isRefi ? "refi" : "purchase";
   const to = val ? "refi" : "purchase";
+  let sheet = null;
   if (!isBorrower && from !== to) {
    // "Untouched" = still on the LO's sheet for the old type, or on the
    // standard one (a scenario started before they edited their sheet).
    const cur = currentFeeState();
-   if (feesMatchSheet(cur, from, feeDefaults[from]) || feesMatchSheet(cur, from, null)) applyFeeSheet(to);
+   if (feesMatchSheet(cur, from, feeDefaults[from]) || feesMatchSheet(cur, from, null)) sheet = applyFeeSheet(to);
   }
+  if (from !== to) applyTypeDefaults(!!val, sheet?.hiddenFees);
   setIsRefi(val);
  };
  // What a fresh scenario starts as.
@@ -5799,7 +5871,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // numbers laid over their file, so nothing half-carries from the old one.
   if (isBorrower) {
    const { darkMode: _d, themeMode: _t, ...fresh } = freshScenarioState();
-   const st = opts.fresh ? { ...getState(), ...fresh } : getState();
+   const st = withoutSettled(opts.fresh ? { ...getState(), ...fresh } : getState());
    const id = await borrowerCreateScenario(name, st, !opts.fresh && isRefi ? 'refi' : 'purchase');
    if (id) { await borrowerOpenScenario(id); setShowCompareHint(true); }
    return;
@@ -5844,6 +5916,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // With the same fees on every scenario, a new one starts on them too.
   if (feesShared && !isRefi && scenariosAreCloud) { applyFeePatch(sharedFees(liveState())); setFeesShared(true); }
   else { setFeeLabels({}); setFeesFrom(null); setFeesShared(false); }
+  setSettled(null); settledKeptRef.current = false;
   // Reset completed tabs so new scenario starts fresh (fixes checkbox bug)
   saveCompletedTabs({});
   // Save the new scenario defaults immediately so Compare can read them
@@ -5922,7 +5995,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   let newName = baseName + " Copy", i = 2;
   while (existing.has(newName)) { newName = baseName + " Copy " + i; i++; }
   try {
-   const created = await apiCreateScenario({ borrower_id: activeBorrower.id, name: newName, type: srcType || 'purchase', status: 'draft', created_by: 'lo', state_data: stateData || {}, calc_summary: {}, ...nextSortOrderField() });
+   const created = await apiCreateScenario({ borrower_id: activeBorrower.id, name: newName, type: srcType || 'purchase', status: 'draft', created_by: 'lo', state_data: withoutSettled(stateData) || {}, calc_summary: {}, ...nextSortOrderField() });
    const s = Array.isArray(created) ? created[0] : created;
    if (s?.id && openClientIdRef.current === activeBorrower.id) setBorrowerScenarios(prev => [...prev, s]);
   } catch (e) { console.warn('[Blueprint] Cloud duplicate scenario failed:', e.message); setCloudSyncStatus('error'); setTimeout(() => setCloudSyncStatus(''), 3000); }
@@ -5936,7 +6009,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   try { selfSync.clearTombstone?.(newName); } catch(e) {}
   const newList = [...scenarioList, newName];
   setScenarioList(newList);
-  try { await LS.set("scenario:" + newName, JSON.stringify(getState())); } catch(e) {}
+  try { await LS.set("scenario:" + newName, JSON.stringify(withoutSettled(getState()))); } catch(e) {}
+  setSettled(null); settledKeptRef.current = false; // the copy is what is on screen now
   setScenarioName(newName);
   try { await LS.set("active-scenario", newName); } catch(e) {}
   setShowCompareHint(true);
@@ -5952,7 +6026,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const existing = new Set((borrowerScenariosRef.current || []).map(s => s.name || 'Scenario 1'));
    let newName = (row.name || name) + " Copy", i = 2;
    while (existing.has(newName)) { newName = (row.name || name) + " Copy " + i; i++; }
-   await borrowerCreateScenario(newName, stateData, row.type);
+   await borrowerCreateScenario(newName, withoutSettled(stateData), row.type);
    setShowCompareHint(true);
    return;
   }
@@ -5975,7 +6049,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const newList = [...scenarioList];
   newList.splice(idx < 0 ? newList.length : idx + 1, 0, newName);
   setScenarioList(newList);
-  try { await LS.set("scenario:" + newName, JSON.stringify(stateData)); } catch(e) {}
+  try { await LS.set("scenario:" + newName, JSON.stringify(withoutSettled(stateData))); } catch(e) {}
   try { await LS.set("scenario-list", JSON.stringify(newList)); } catch(e) {}
   setShowCompareHint(true);
  };
@@ -6148,16 +6222,20 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const qFlip = isFlip(s.loanType) && !s.isRefi ? flipSizing({ price: sp, flip: s.flip, state: s.propertyState || propertyState, rate: s.rate || 0 }) : null;
   // 0% down (VA, USDA) is 0%; only a scenario with no down payment saved reads 20%.
   const qDown = s.downPct == null || s.downPct === "" ? 20 : Number(s.downPct) || 0;
-  const dp = qFlip ? qFlip.down : sp * qDown / 100;
+  // A scenario matched to its final statement shows that statement's figures.
+  const qSettled = normalizeSettled(s.settled);
+  const qStl = qSettled && !settledOff(qSettled, s) ? qSettled : null;
+  const qTotals = qStl && !qStl.isRefi ? settledTotals(qStl) : null;
+  const dp = qTotals ? settledDown(qStl) : qFlip ? qFlip.down : sp * qDown / 100;
   // 1st + HELOC: same split and estimated-rate rule as the live engine.
   const qNonQm = { ...NONQM_DEFAULTS, ...(s.nonQm || {}) };
   const qHelocRate = Number(qNonQm.helocRate) > 0 ? Number(qNonQm.helocRate) : (s.rate || 6.5) + HELOC_RATE_EST_SPREAD;
   const qPiggy = s.loanType === "HELOC" && !s.isRefi ? computePiggyback({ price: sp, downPct: qDown, firstLtv: Math.min(80, Number(qNonQm.helocFirstLtv) || 80) / 100 }) : null;
   const helocPmt = qPiggy ? qPiggy.heloc * qHelocRate / 100 / 12 : 0;
-  const baseLoan = qPiggy ? qPiggy.first : qFlip ? qFlip.base : sp - dp;
+  const baseLoan = qTotals ? settledBase(qStl) : qPiggy ? qPiggy.first : qFlip ? qFlip.base : sp - dp;
   const ltv = sp > 0 ? baseLoan / sp : 0;
   const { fhaUp, vaFF, usdaFee: qUsdaFee } = financedFeesOf(s, baseLoan, qDown);
-  const loan = baseLoan + fhaUp + vaFF + qUsdaFee + (qFlip ? qFlip.holdback : 0);
+  const loan = qTotals ? qStl.loan : baseLoan + fhaUp + vaFF + qUsdaFee + (qFlip ? qFlip.holdback : 0);
   const n = (s.term || 30) * 12;
   const pi = (isFlip(s.loanType) && !s.isRefi) || isAio(s.loanType) ? loan * (s.rate || 6.5) / 1200 : calcPI(loan, s.rate || 6.5, s.term || 30); // shared engine (re-audit L-1, was inline dup)
   const qAutoRate = getAutoTaxRate(s.propertyState || propertyState, s.city || city);
@@ -6175,7 +6253,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const monthlyPayment = pi + monthlyTax + ins + mi + hoaM + helocPmt;
   const totalInt = pi * n - loan;
   // simplified cash to close
-  const closingCosts = costsFor(loan, false);
+  const closingCosts = qTotals ? qTotals.closingCosts : costsFor(loan, false);
   const qCalhfa = calhfaOption({ dpa: s.dpa, loanType: s.loanType, isRefi: s.isRefi, state: s.propertyState || propertyState });
   // Prepaids: the quick formula, scaled to the on-screen option's real prepaid
   // total so an option with the same price and loan lands on the same figure
@@ -6183,7 +6261,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // named a winner by $4,176 that did not exist). A different price or rate
   // still moves it in proportion.
   const quickPrepaids = yearlyTax * 0.4 + (s.annualIns || 1500) + (loan * (s.rate || 6.5) / 100 / 365 * 15);
-  const prepaids = (basis && basis.isRefi === false && basis.prepaids > 0 && basis.quickPrepaids > 0)
+  const prepaids = qTotals ? qTotals.prepaids : (basis && basis.isRefi === false && basis.prepaids > 0 && basis.quickPrepaids > 0)
    ? basis.prepaids * quickPrepaids / basis.quickPrepaids : quickPrepaids;
   // Every credit and payoff the live engine counts (Chris 2026-12-22: the open
   // option had its paid earnest money taken off and the others did not, so
@@ -6191,9 +6269,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // is marked paid, the lender credit, credits added by hand, debts paid at escrow.
   const qEmd = s.emdPaid ? (s.emdLocked === false && (Number(s.emdFlat) || 0) > 0 ? Number(s.emdFlat) : sp * ((s.emdPct === undefined ? 3 : Number(s.emdPct) || 0) / 100)) : 0;
   const qCustomCr = (Array.isArray(s.customFees) ? s.customFees : []).reduce((t, f) => t + (f && f.section === "CR" ? (Number(f.amount) || 0) : 0), 0);
-  const qPayoffs = s.debtFree ? 0 : (Array.isArray(s.debts) ? s.debts : []).filter(d => d && d.payoff === "Yes - at Escrow").reduce((t, d) => t + (Number(d.payoffAmount) || Number(d.balance) || 0), 0);
+  const qPayoffs = qTotals ? qTotals.payoffs : s.debtFree ? 0 : (Array.isArray(s.debts) ? s.debts : []).filter(d => d && d.payoff === "Yes - at Escrow").reduce((t, d) => t + (Number(d.payoffAmount) || Number(d.balance) || 0), 0);
   const qOtherCr = (s.sellerCredit || 0) + (s.realtorCredit || 0) + qEmd + (Number(s.lenderCredit) || 0) + qCustomCr + appraisalPaidCredit(s);
-  const qCredits = qOtherCr + (qCalhfa ? dpaCredit(s.dpa, { loanType: s.loanType, price: sp, otherCosts: closingCosts + prepaids, compAmt: 0, credits: qOtherCr, loanActual: loan, downActual: dp, vaFfRate: baseLoan > 0 ? vaFF / baseLoan : 0 })?.total || 0 : 0);
+  const qCredits = qTotals ? qTotals.credits : qOtherCr + (qCalhfa ? dpaCredit(s.dpa, { loanType: s.loanType, price: sp, otherCosts: closingCosts + prepaids, compAmt: 0, credits: qOtherCr, loanActual: loan, downActual: dp, vaFfRate: baseLoan > 0 ? vaFF / baseLoan : 0 })?.total || 0 : 0);
   const cashToClose = dp + closingCosts + prepaids + qPayoffs - qCredits + (qFlip ? qFlip.cashAdj : 0);
   // simplified DTI (including REO with linked debts)
   // Same income rules as the live engine (was summing a nonexistent
@@ -6815,7 +6893,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    `• Total monthly payment: ${fmt(isRefi ? calc.refiNewTotalPmt : calc.housingPayment)}`,
    isRefi
     ? `• Monthly savings (P&I + MI): ${fmt(calc.refiPiMiSavings)}`
-    : `• Estimated cash to close: ${fmt(calc.cashToClose)}`,
+    : calc.settledOn && calc.cashToClose < 0 ? `• Due back to you at closing: ${fmt(-calc.cashToClose)}` : `• Estimated cash to close: ${fmt(calc.cashToClose)}`,
    ...(isRefi ? [`• Net cash in hand after closing: ${fmt(calc.refiNetCashInHand)}`] : []),
    `• Rate: ${rate}% (${calc.loanTypeName}, ${term}-year)`,
    "",
@@ -7311,6 +7389,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    // the sequence from the top — but keep the user's real data (FICO,
    // ZIP, price, down, assets, income) intact; they probably don't want
    // to re-enter all of that just to flip into guided mode.
+   if (isRefi) applyTypeDefaults(false);
    setIsRefi(null);
    setFirstTimeBuyer(null);
    // Listed properties are real data and still count in DTI: keep the
@@ -8071,26 +8150,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Auto-switch to Jumbo when loan amount exceeds high-balance limit for unit count
  // Auto-sync refiHomeValue from salesPrice when in refi mode
  useEffect(() => { if (isRefi) setRefiHomeValue(salesPrice); }, [isRefi, salesPrice]);
- // Auto-inject current mortgage into Debts when switching to refi mode
- useEffect(() => {
-  if (!isRefi) return;
-  // Only add if no mortgage debt already exists
-  const hasMortgage = debts.some(d => d.type === "Mortgage");
-  if (!hasMortgage && (refiCurrentBalance > 0 || refiCurrentPayment > 0)) {
-   setDebts(prev => [...prev, {
-    id: Date.now(),
-    name: "Current Mortgage",
-    type: "Mortgage",
-    balance: refiCurrentBalance || 0,
-    monthly: refiCurrentPayment || 0,
-    rate: refiCurrentRate || 0,
-    months: refiRemainingMonths || 0,
-    payoff: "Yes - at Escrow",
-    linkedReoId: "",
-    subjectLien: "first"
-   }]);
-  }
- }, [isRefi]);
  // Auto-fill refi tax and insurance from setup values
  useEffect(() => {
   if (!isRefi) return;
@@ -8126,46 +8185,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (!isRefi) return;
   setRefiSkipMonths(closingDay <= 15 ? 2 : 1);
  }, [isRefi, closingDay]);
- // Auto-set closing date to today + 30 days for refi
- useEffect(() => {
-  if (!isRefi) return;
-  const d = new Date();
-  d.setDate(d.getDate() + 30);
-  setClosingMonth(d.getMonth() + 1);
-  setClosingDay(d.getDate());
-  setClosingYear(d.getFullYear());
- }, [isRefi]);
- // Section C + appraisal follow the transaction type: a refinance has no
- // itemized title lines and takes a flat escrow fee until the tiered schedule
- // prices it; a purchase gets the itemized lines back. The figures come from
- // the LO's fee sheet for that type (lib/feeDefaults.js), which is the
- // standard sheet until they edit it in Settings.
- useEffect(() => {
-  const type = isRefi ? "refi" : "purchase";
-  const f = normalizeSheet(type, feeDefaults[type]).fees;
-  setTitleSearch(0);   // retired fee (2026-07-05)
-  setSettlementFee(0); // retired fee (2026-07-05)
-  if (isRefi) {
-   setTitleInsurance(f.titleInsurance ?? 0);
-   setEscrowFee(f.escrowFee ?? 1995);
-   setAppraisalFee(f.appraisalFee);
-   setCourierFee(0);
-   setLoanTieInFee(0);
-   setNotaryFee(0);
-   setEnvProtectionLien(0);
-  } else {
-   // A fee the LO removed on this scenario stays removed.
-   const v = (k) => (hiddenFees.includes(k) ? 0 : f[k]);
-   setTitleInsurance(v("titleInsurance"));
-   setEscrowFee(v("escrowFee"));
-   setAppraisalFee(v("appraisalFee"));
-   setCourierFee(v("courierFee"));
-   setLoanTieInFee(v("loanTieInFee"));
-   setNotaryFee(v("notaryFee"));
-   setEnvProtectionLien(v("envProtectionLien"));
-  }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
- }, [isRefi]);
+ // Purchase / Refinance defaults live in applyTypeDefaults and run when a person
+ // switches (pickTransactionType). They were effects on isRefi until 2026-12-23,
+ // so opening a saved scenario ran them too and wrote over its fees and its
+ // closing date. Never key a default on isRefi in an effect.
+ // First paint only, before anything is loaded: a blank page starts on the loan
+ // officer's own purchase sheet.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ useEffect(() => { applySectionC(false); }, []);
  // County-aware FHFA limits, with a deliberately PERMISSIVE fallback.
  //
  // When we don't actually know the county we keep the old national-ceiling
@@ -8196,6 +8223,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Auto-Jumbo lives BELOW the calc memo — it needs calc.refiNewLoanAmt, which
  // does not exist until calc runs. See the effect after calc.
  const calcBase = useMemo(() => {
+  // A final statement's own figures (lib/settlement.js), while the scenario is
+  // still the closing it describes; null puts every figure back on our math.
+  const settledWhy = settledOff(settled, {
+   isRefi, salesPrice, downPct, loanType, refiNewLoanAmtOverride, closingYear, closingMonth, closingDay, rate, vaUsage, vaFundingFeeLocked, vaFundingFeeOverride,
+   debts, debtFree, refiCurrentBalance, refiHasStatement, refiOriginalAmount, refiPayoffFees, refiSecondLien, refiSecondPlan, refiSecondBalance, refiThirdLien, refiThirdPlan, refiThirdBalance,
+  });
+  const stl = settledWhy ? null : settled;
   // Fix & Flip (lib/flip.js): the deal sizes the loan. The rehab budget is
   // held back for draws, so the down payment is price − the money at closing,
   // and the loan is that advance plus the holdback.
@@ -8205,7 +8239,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const aioOn = isAio(loanType);
   const flipSize = flipOn ? flipSizing({ price: salesPrice, flip, state: propertyState, rate }) : null;
   const flipHoldback = flipSize ? flipSize.holdback : 0;
-  const dp = flipSize ? flipSize.down : salesPrice * downPct / 100;
+  const dp = stl && !isRefi ? settledDown(stl) : flipSize ? flipSize.down : salesPrice * downPct / 100;
   // 1st + HELOC (purchase): the first lien stops at helocFirstLtv (capped at
   // 80%, so never any PMI) and the HELOC finances the rest, fully drawn at
   // closing. On a refi, HELOC means a standalone line behind the current first.
@@ -8214,7 +8248,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const piggy = helocPiggy ? computePiggyback({ price: salesPrice, downPct, firstLtv: Math.min(80, Number(nonQm.helocFirstLtv) || 80) / 100 }) : null;
   // A flip's base is the sizing's own: the purchase advance, or on a flip
   // refinance the payoff + cash out (the price there is the as-is value).
-  const baseLoan = piggy ? piggy.first : flipSize ? flipSize.base : salesPrice - dp;
+  const baseLoan = stl && !isRefi ? settledBase(stl) : piggy ? piggy.first : flipSize ? flipSize.base : salesPrice - dp;
   // HELOCs are prime-based and aren't in the live feed. Until the LO enters a
   // quote the rate is an estimate off the first-lien rate, and the UI says so.
   const helocRateEstimated = !(Number(nonQm.helocRate) > 0);
@@ -8222,12 +8256,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const piggyHeloc = piggy && piggy.heloc > 0 ? computeHelocPayments({ line: piggy.heloc, drawn: piggy.heloc, rate: helocRate }) : null;
   const piggyHelocPmt = piggyHeloc ? piggyHeloc.ioPayment : 0;
   const ltv = computeLTV(baseLoan, salesPrice);
-  const fhaUp = loanType === "FHA" ? baseLoan * 0.0175 : 0;
+  const financedFee = stl && !isRefi ? stl.financed : null;
+  const fhaUp = loanType === "FHA" ? financedFee ?? baseLoan * 0.0175 : 0;
   const vaFFRate = vaFundingFeeRate(vaUsage, downPct);
   const autoVAFF = loanType === "VA" ? baseLoan * vaFFRate : 0;
   // A typed funding fee only counts on a VA loan (a saved override must not ride along to another loan type).
-  const vaFundingFee = (loanType === "VA" && !vaFundingFeeLocked && vaFundingFeeOverride > 0) ? vaFundingFeeOverride : autoVAFF;
-  const usdaFee = loanType === "USDA" ? baseLoan * 0.01 : 0;
+  const vaFundingFee = loanType === "VA" && financedFee !== null ? financedFee : (loanType === "VA" && !vaFundingFeeLocked && vaFundingFeeOverride > 0) ? vaFundingFeeOverride : autoVAFF;
+  const usdaFee = loanType === "USDA" ? financedFee ?? baseLoan * 0.01 : 0;
   const loan = baseLoan + fhaUp + vaFundingFee + usdaFee + flipHoldback;
   const mr = rate / 100 / 12, np = term * 12;
   // Fix & Flip is interest-only on the whole loan from closing.
@@ -8372,7 +8407,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // the refi payoff walk ("Old Loan Payoff"), so they never count here too:
   // that double count put step 2's cash to close hundreds of thousands
   // negative (2026-11-24). Liens on OTHER properties still count.
-  const payoffAtClosing = debtFree ? 0 : debts.filter(d => d.payoff === "Yes - at Escrow" && !refiPaidDebtIds.has(d.id) && !(isRefi && isRefiSubjectLien(d, reos))).reduce((s, d) => s + (Number(d.payoffAmount) || Number(d.balance) || 0), 0);
+  const payoffAtClosing = stl ? (isRefi ? 0 : stl.payoffs) : debtFree ? 0 : debts.filter(d => d.payoff === "Yes - at Escrow" && !refiPaidDebtIds.has(d.id) && !(isRefi && isRefiSubjectLien(d, reos))).reduce((s, d) => s + (Number(d.payoffAmount) || Number(d.balance) || 0), 0);
   // For investment properties, 75% rent offsets housing payment in DTI
   const effectiveHousingForDTI = isInvestment ? Math.max(0, housingPayment - subjectRent75) : housingPayment;
   const totalPayment = effectiveHousingForDTI + totalMonthlyDebts + reoNegativeDebt;
@@ -8928,14 +8963,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // CA Documentary Transfer Tax: $1.10 per $1,000 of sale price, except SF
   // (city-county — its tiers already are the whole tax). Other states 0 for now.
   const countyTTRate = countyTTRateFor(propertyState, transferTaxCity);
-  const buyerCityTT = isRefi ? 0 : ttEntry.amount * cityBuyerShare;
-  const buyerCountyTT = isRefi ? 0 : (salesPrice / 1000 * countyTTRate) * countyBuyerShare;
+  const buyerCityTT = stl ? stl.transferCity : isRefi ? 0 : ttEntry.amount * cityBuyerShare;
+  const buyerCountyTT = stl ? stl.transferCounty : isRefi ? 0 : (salesPrice / 1000 * countyTTRate) * countyBuyerShare;
   // Custom LO fees roll into their section subtotals.
   const customFeeSum = (sec) => (customFees || []).reduce((t, f) => t + (f.section === sec ? (f.amount || 0) : 0), 0);
-  const pointsCost = discountAmt ?? feeLoanBasis * (discountPts / 100);
+  const pointsFull = discountAmt ?? feeLoanBasis * (discountPts / 100);
+  const pointsCost = stl ? Math.round(pointsFull * 100) / 100 : pointsFull;
   const originatorFee = feeOnLoan(originatorPct, originatorComp, feeLoanBasis);
   const origCharges = underwritingFee + adminFee + lenderWireFee + pointsCost + originatorFee + customFeeSum('A');
-  const hoaCert = (!isRefi && (propType === "Condo" || propType === "Townhouse")) ? 500 : 0;
+  // The certificate and a month of dues are our estimates: never beside a statement.
+  const hoaCert = (!stl && !isRefi && (propType === "Condo" || propType === "Townhouse")) ? 500 : 0;
   const cannotShop = appraisalFee + creditReportFee + floodCertFee + mersFee + processingFee + taxServiceFee + customFeeSum('B');
   // Title Search + Settlement Agent Fee removed from defaults (Christo
   // 2026-07-05) — state vars remain for old saved scenarios but no longer
@@ -8943,8 +8980,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const titleEscrowTotal = titleInsurance + escrowFee + courierFee + loanTieInFee + notaryFee + envProtectionLien;
   const canShop = titleEscrowTotal + hoaCert + customFeeSum('C');
   const govCharges = buyerCityTT + buyerCountyTT + recordingFee + customFeeSum('E');
-  const buyerCommAmt = buyerPaysComm ? salesPrice * (buyerCommPct / 100) : 0;
-  const hoaTransferActual = hoa > 0 ? (hoaTransferFee > 0 ? hoaTransferFee : hoa) : 0;
+  const buyerCommAmt = stl ? stl.commission : buyerPaysComm ? salesPrice * (buyerCommPct / 100) : 0;
+  const hoaTransferActual = hoa > 0 ? (hoaTransferFee > 0 ? hoaTransferFee : stl ? 0 : hoa) : 0;
   const sectionH = (isRefi ? 0 : ownersTitleIns) + (isRefi ? 0 : homeWarranty) + (isRefi ? 0 : hoaTransferActual) + buyerCommAmt + customFeeSum('H');
   const totalClosingCosts = origCharges + cannotShop + canShop + govCharges + sectionH;
   const closeYear = closingYear || new Date().getFullYear();
@@ -8953,7 +8990,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const daysToMonthEnd = daysInCloseMonth - closingDay;
   const autoPrepaidDays = daysToMonthEnd + 1;
   const dailyInt = (feeLoanBasis * rate / 100) / 365;
-  const prepaidInt = dailyInt * autoPrepaidDays;
+  const prepaidInt = stl?.interest ?? dailyInt * autoPrepaidDays;
   // Prepaid homeowner's insurance.
   // PURCHASE — a new policy always starts at closing: 12 months due. Unchanged.
   // REFI — the trigger is the CLOSING DATE relative to the policy renewal
@@ -8985,16 +9022,18 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const insRenewalMonth = isRefi && insEffectiveDate ? (Number(insEffectiveDate.slice(5, 7)) || null) : null;
   // Docs condition, not a dollar: waived-escrow insurance renewing inside the window.
   const insDocCondition = isRefi && !refiNewEscrowIns && insRenewalAtClose;
-  const prepaidIns = isRefi
+  const prepaidIns = stl?.premium ?? (isRefi
    ? (refiNewEscrowIns && insRenewalAtClose ? (refiAnnualIns || annualIns) : 0)
-   : annualIns;
+   : annualIns);
   const daysToYearEnd = Math.ceil((new Date(closeDate.getFullYear(), 11, 31) - closeDate) / (1000 * 60 * 60 * 24));
   const sellerProration = 0;
   // Section F now includes: prepaid interest + 12mo insurance + property tax installment
   // − sellers prorated tax credit (stored as positive, applied as negative).
   // Old single "Property Taxes" row in Section F was display-only (already counted in
   // initialEscrow / Section G), so removing it doesn't affect totals.
-  const totalPrepaids = prepaidInt + prepaidIns + propertyTaxesInstallment - sellersProratedTaxCredit;
+  // (A statement's proration is a row of its own, so its tax figure stands alone.)
+  const taxAtClosing = stl ? stl.taxInstallment : propertyTaxesInstallment - sellersProratedTaxCredit;
+  const totalPrepaids = prepaidInt + prepaidIns + taxAtClosing;
   const closeMonth = closingMonth;
   const escrowTaxMonths = (closeMonth >= 3 && closeMonth <= 9) ? closeMonth : 7;
   const escrowInsMonths = 3;
@@ -9003,25 +9042,32 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // component only funds reserves when the NEW loan escrows it.
   const refiEscrowTaxMo = refiAnnualTax > 0 ? refiAnnualTax / 12 : monthlyTax;
   const refiEscrowInsMo = refiAnnualIns > 0 ? refiAnnualIns / 12 : ins;
-  const initialEscrow = isRefi
+  const initialEscrow = stl?.impounds ?? (isRefi
    ? (refiNewEscrowTax ? refiEscrowTaxMo * escrowTaxMonths : 0) + (refiNewEscrowIns ? refiEscrowInsMo * escrowInsMonths : 0)
-   : (purchEscTax ? monthlyTax * escrowTaxMonths : 0) + (purchEscIns ? ins * escrowInsMonths : 0);
+   : (purchEscTax ? monthlyTax * escrowTaxMonths : 0) + (purchEscIns ? ins * escrowInsMonths : 0));
   const totalPrepaidExp = totalPrepaids + initialEscrow;
   // EMD: a % of price, only credited toward cash-to-close once it's actually been paid to escrow.
   const emdAmt = isRefi ? 0 : (!emdLocked && emdFlat > 0 ? emdFlat : salesPrice * (emdPct / 100));
-  const emdCredit = (!isRefi && emdPaid) ? emdAmt : 0;
+  // On a statement the deposits are in the money received (fundsIn) instead.
+  const emdCredit = (!isRefi && emdPaid && !stl) ? emdAmt : 0;
   const appraisalCredit = appraisalPaidCredit({ appraisalPaid, appraisalFee });
   const otherCredits = (isRefi ? lenderCredit : (sellerCredit + realtorCredit + emdCredit + lenderCredit)) + customFeeSum('CR') + appraisalCredit;
   // CalHFA assistance applied to the loan (lib/calhfa.js, Chris 2026-12-16):
   // MyHome and ZIP / MyAccess come in at closing as a credit, sized on this
   // Blueprint's own loan, down payment and costs, never past what is owed.
-  const dpaApplied = (!isRefi && propertyState === "California" && DPA_LOAN_TYPES.includes(loanType))
+  const dpaApplied = (!stl && !isRefi && propertyState === "California" && DPA_LOAN_TYPES.includes(loanType))
    ? dpaCredit(dpa, { loanType, price: salesPrice, otherCosts: totalClosingCosts + totalPrepaidExp, compPct: null, compAmt: 0, credits: otherCredits, loanActual: loan, downActual: dp, vaFfRate: vaFFRate })
    : null;
   const totalCredits = otherCredits + (dpaApplied ? dpaApplied.total : 0);
   // Fix & Flip: the interest reserve the lender holds comes in at closing, and a
   // flip refinance's cash out goes back to the investor (lib/flip.js cashAdj).
-  const cashToClose = (isRefi ? 0 : dp) + totalClosingCosts + totalPrepaidExp + payoffAtClosing - totalCredits + (flipSize ? flipSize.cashAdj : 0);
+  const cashNeeded = (isRefi ? 0 : dp) + totalClosingCosts + totalPrepaidExp + payoffAtClosing - totalCredits + (flipSize ? flipSize.cashAdj : 0);
+  // What the borrower has already sent in, per the statement. It counts the way
+  // a deposit marked paid does, so cashToClose is what is left to bring on every
+  // screen (negative = money back to them). cashNeeded leaves it out: what the
+  // purchase takes in all, for returns and rent vs buy. The same without a statement.
+  const fundsIn = stl ? stl.funds : 0;
+  const cashToClose = isRefi ? cashNeeded : cashNeeded - fundsIn;
   // 3% down conventional — two Fannie Mae paths, both 1-unit primary purchase
   // on a conforming (NOT high-balance) loan (Christo 2026-09-24):
   //   • Standard 97% LTV: a first-time buyer. No income limit.
@@ -9269,15 +9315,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const refiIntSavings = refiCurRemainingInt - refiNewTotalInt;
   const refiBreakevenMonths = refiPiMiSavings > 0 ? Math.ceil(totalClosingCosts / refiPiMiSavings) : 0;
   // ── Net Cash Out ──
-  const refiNetNewLoan = refiNewLoanAmt;
+  const refiNetNewLoan = stl ? stl.loan + stl.loan2 : refiNewLoanAmt;
   const refiNetClosingCosts = totalClosingCosts;
   const refiNetPrepaids = totalPrepaidExp;
-  const refiNetPayoff = refiPayoffAmount + refiSecondPayoffAmt + refiThirdPayoffAmt + refiDebtPayoffTotal;
+  const refiNetPayoff = stl ? stl.payoffs : refiPayoffAmount + refiSecondPayoffAmt + refiThirdPayoffAmt + refiDebtPayoffTotal;
   // Credits (lender credit + custom CR lines) belong in here too. Leaving them
   // out made this disagree with the Cash to Close Summary card, which nets
   // totalCredits, by exactly the credit (CMG test file: $30,712 vs $43,189).
   const refiNetCredits = totalCredits;
   const refiEstCashOut = refiNetNewLoan - refiNetClosingCosts - refiNetPrepaids - refiNetPayoff + refiNetCredits;
+  const balanceDue = isRefi ? -refiEstCashOut - fundsIn : cashToClose;
   // The skipped months skip the WHOLE outlay: when the second (or a
   // consolidated consumer debt) is being paid off at closing, its carry
   // stops too (Christo 2026-08-05).
@@ -9466,7 +9513,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ttEntry, buyerCityTT, buyerCountyTT, countyTTRate, pointsCost, originatorFee, feeLoanBasis, origCharges, hoaCert, cannotShop, canShop, titleEscrowTotal,
    govCharges, sectionH, buyerCommAmt, hoaTransferActual, totalClosingCosts, dailyInt, prepaidInt, prepaidIns, insRenewalAtClose, insRenewalDays, insRenewalMonth, insDocCondition,
    refiCurEscrowTax, refiCurEscrowIns, refiNewEscrowTax, refiNewEscrowIns, refiNewEscrowPortion, sellerProration, autoPrepaidDays,
-   totalPrepaids, initialEscrow, escrowTaxMonths, escrowInsMonths, closeMonth, totalPrepaidExp, totalCredits, otherCredits, dpaApplied, cashToClose, emdAmt, emdCredit, appraisalCredit,
+   totalPrepaids, initialEscrow, escrowTaxMonths, escrowInsMonths, closeMonth, totalPrepaidExp, totalCredits, otherCredits, dpaApplied, cashToClose, cashNeeded, fundsIn, balanceDue, taxAtClosing, settledOn: !!stl, settledFig: stl, settledWhy, emdAmt, emdCredit, appraisalCredit,
    reserveMonths, reservesReq, reserveBasis, reservesEditable, ficoMin, ficoCheck, dtiCheck: finalDtiCheck, cashCheck: cashCheckAll, resCheck, minDPpct, recDPpct, dpWarning, threePctPath, threePctEligible, homeReadyLimit, homeReadyIncomeOk, amiAnnual, amiSplit: countyAmi.split, amiHighCost, fthbAmiPct, fthbAmiLimit, qualifyingAnnual, homeReadyRelevant: threePctEligible && !firstTimeBuyer && loanType === "Conventional" && homeReadyLimit > 0,
    yearlyInc, qualYearlyInc, taxIncomeOverridden, fedStdDeduction, stStdDeduction, fedPropTax, saltCap, mortIntDeductLimit, totalMortInt, deductibleLoanPct, fedMortInt, fedItemized,
    stateMortInt, stateItemized, schedATax, schedAMortInt, fedTaxBefore, fedTaxAfter, fedSavings,
@@ -9528,7 +9575,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 
   propTaxMode, taxBaseRateOverride, fixedAssessments, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, transferTaxSplit, transferTaxCountySplit, discountPts, discountAmt, originatorComp, originatorPct, buydownType, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, appraisalPaid, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
-  customFees, hiddenFees,
+  customFees, hiddenFees, settled, buyerPaysComm, buyerCommPct, hoaTransferFee, ownersTitleIns, homeWarranty, propertyTaxesInstallment, sellersProratedTaxCredit,
   sellerTaxBasis, prepaidDays, coeDays, closingMonth, closingDay, closingYear, debts, married, taxState, appreciationRate, taxIncomeOverride,
   sellPrice, sellMortgagePayoff, sellCommission, sellTTCity,
   sellEscrow, sellTitle, sellOther, sellSellerCredit, sellSellerCreditPct, sellProration,
@@ -10136,6 +10183,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Keying off session edits is what lets the schedule seed those correctly
  // while still never overwriting a number the LO just typed.
  const titleEscrowTouchedRef = useRef(false);
+ // Holds the title and escrow a scenario was opened with until something the
+ // schedule is priced on changes. sig: those inputs, noted on the first pass.
+ const tierHoldRef = useRef({ held: false });
+ const [tierLoad, setTierLoad] = useState(0);
  const setTitleInsuranceManual = (v) => { titleEscrowTouchedRef.current = true; setTitleInsurance(v); };
  const setEscrowFeeManual = (v) => { titleEscrowTouchedRef.current = true; setEscrowFee(v); };
 
@@ -10147,6 +10198,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   discountAmt: setDiscountAmtRaw, discountPts: setDiscountPtsRaw,
   customFees: (v) => setCustomFees(Array.isArray(v) ? v : []), hiddenFees: (v) => setHiddenFees(Array.isArray(v) ? v : []),
   feeLabels: (v) => setFeeLabels(normalizeFeeLabels(v)), feesFrom: (v) => setFeesFrom(normalizeFeesFrom(v)),
+  settled: (v) => setSettled(stampSettled(normalizeSettled(v), liveState())), rate: _setRateRaw, rateCustom: (v) => setRateCustom(v === true),
+  loanType: (v) => { userLoanTypeRef.current = v === "Jumbo" ? "Conventional" : v; setAutoJumboSwitch(v === "Jumbo"); setLoanType(v); },
+  vaUsage: setVaUsage, vaFundingFeeLocked: setVaFundingFeeLocked, vaFundingFeeOverride: setVaFundingFeeOverride, salesPrice: setSalesPrice, loanLock: setLoanLock, refiNewLoanAmtOverride: setRefiNewLoanAmtOverride,
+  downPct: (v) => { setDownPct(v); if (unevenPct(v)) setDownMode("dollar"); },
+  closingYear: setClosingYear, closingMonth: setClosingMonth, closingDay: setClosingDay,
   appraisalPaid: (v) => setAppraisalPaid(v === true),
   hoaTransferFee: setHoaTransferFee, sellerCredit: setSellerCredit, sellerCreditPct: setSellerCreditPct,
   realtorCredit: setRealtorCredit, lenderCredit: setLenderCredit,
@@ -10168,7 +10224,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [feeUndo, setFeeUndo] = useState(null); // { id, before, note } for the open scenario
  const applySettlement = (patch, statement, plan) => {
   const live = liveState();
-  const before = Object.fromEntries(PATCH_KEYS.map((k) => [k, live[k]]));
+  // Only what this read writes: undoing an estimate must not move the price.
+  const before = Object.fromEntries(PATCH_KEYS.filter((k) => patch[k] !== undefined).map((k) => [k, k === "settled" ? live.settled ?? null : live[k]]));
   applyFeePatch(patch);
   const note = { was: null, text: "" };
   if (!notesApi.readOnly && notesApi.status === "ready") {
@@ -10177,7 +10234,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    notesApi.update((n) => { const r = upsertBillNote(n.blocks, note.text, id); note.was = r.was; return { ...n, blocks: r.blocks }; });
   }
   setFeeUndo({ id: activeScenarioId, before, note });
-  flashUndoToast("Fees updated from the settlement statement");
+  flashUndoToast(plan.settled ? "Matched to the settlement statement" : "Fees updated from the settlement statement");
  };
  const undoSettlement = () => {
   if (!feeUndo || feeUndo.id !== activeScenarioId) return;
@@ -10186,6 +10243,19 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (was) notesApi.update((n) => ({ ...n, blocks: revertBillNote(n.blocks, was, text) }));
   setFeeUndo(null);
  };
+ // "Use my own figures": the fees stay, everything else goes back to our math.
+ const releaseSettled = () => setSettled(null);
+ // Something moved off the statement's: put it back.
+ const restoreSettled = () => {
+  if (!settled) return;
+  applyFeePatch(settledTerms(settled));
+  // Changed debts stay as they are; the statement's payoffs are used again.
+  setSettled(restampPaid(settled, liveState()));
+ };
+ const settledView = settled ? {
+  why: calc.settledWhy, estimated: settled.estimated, terms: settled,
+  check: calc.settledOn ? settledCheck(settled, calc, { isRefi: !!isRefi, salesPrice }) : null,
+ } : null;
  // The same fees on every purchase scenario of the client. `all` (the switch
  // being turned on) writes to every one; an edit afterwards only reaches the
  // scenarios still switched to All scenarios. Points and the lender credit
@@ -10238,9 +10308,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const feeToolsEl = canReadSettlement ? (
   <SettlementFees T={T} Note={Note} fmt={fmt} fmt2={fmt2} isRefi={!!isRefi}
    address={propertyTBD ? "" : propertyAddress} hoa={hoa} loan={calc.feeLoanBasis || calc.loan || 0}
-   feesFrom={feesFrom} feeLabels={feeLabels}
+   feesFrom={feesFrom} feeLabels={feeLabels} loanType={loanType}
+   settled={settledView} onRelease={releaseSettled} onRestore={restoreSettled}
+   terms={{ price: salesPrice, loan: isRefi ? calc.refiNewLoanAmt : calc.loan, date: `${closingYear}-${String(closingMonth).padStart(2, "0")}-${String(closingDay).padStart(2, "0")}` }}
    current={{ ...Object.fromEntries(PATCH_KEYS.map((k) => [k, liveState()[k]])) }}
-   blueprint={{ points: calc.pointsCost || 0, interest: calc.prepaidInt, premium: calc.prepaidIns, impound: calc.initialEscrow }}
+   blueprint={{ points: calc.pointsCost || 0, price: salesPrice, loan: isRefi ? calc.refiNetNewLoan : calc.loan, mi: calc.fhaUp + calc.vaFundingFee + calc.usdaFee, interest: calc.prepaidInt, premium: calc.prepaidIns, impound: calc.initialEscrow,
+    taxInstallment: calc.taxAtClosing, transferTax: calc.buyerCityTT + calc.buyerCountyTT, commission: calc.buyerCommAmt, payoff: isRefi ? calc.refiNetPayoff : calc.payoffAtClosing, deposit: calc.emdCredit + calc.fundsIn }}
    onApply={applySettlement} onUndo={feeUndo && feeUndo.id === activeScenarioId ? undoSettlement : null}
    shared={feeShare} demo={settleDemo} state={settleRead} setState={setSettleRead} />
  ) : null;
@@ -10248,11 +10321,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   () => (isRefi ? lookupTitleEscrow(calc.refiNewLoanAmt, propertyState) : null),
   [isRefi, calc.refiNewLoanAmt, propertyState]
  );
+ const tierSig = JSON.stringify([!!isRefi, propertyState, refiNewLoanAmtOverride, refiPurpose, refiCurrentBalance, refiCashOut, refiPayoffDebts, refiSecondLien, refiSecondPlan, refiSecondBalance, refiThirdLien, refiThirdPlan, refiThirdBalance]);
  useEffect(() => {
+  const hold = tierHoldRef.current;
+  if (hold.held && hold.sig === null) { hold.sig = tierSig; return; }
+  if (hold.held && hold.sig === tierSig) return;
   if (!refiTitleEscrow || titleEscrowTouchedRef.current) return;
+  hold.held = false;
   setTitleInsurance(refiTitleEscrow.loanPolicy);
   setEscrowFee(refiTitleEscrow.escrow);
- }, [refiTitleEscrow]);
+ }, [refiTitleEscrow, tierSig, tierLoad]);
 
  // Auto-switch to Jumbo when the loan exceeds the county high-balance limit.
  //
@@ -10273,6 +10351,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // switch (QA 2026-10-27: Jumbo kept the conforming 7.33%, so going over the
   // limit LOWERED the payment). A hand-typed rate is left alone.
   const followLiveRate = (from, to) => {
+   if (settled) return; // a closed loan's rate is not the market's
    const a = liveRateFor(liveRates, from, term), b = liveRateFor(liveRates, to, term);
    if (a != null && b != null && Math.abs(Number(rate) - withAdj(a, adjOf(from, term)?.adj)) < 0.0005) _setRateRaw(withAdj(b, adjOf(to, term)?.adj));
   };
@@ -10355,7 +10434,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const annualCashFlow = noi - annualDebt - (calc.monthlyMI * 12);
   const monthlyCashFlow = annualCashFlow / 12;
   const capRate = salesPrice > 0 ? (noi / salesPrice) * 100 : 0;
-  const cashInvested = calc.cashToClose;
+  const cashInvested = calc.cashNeeded;
   const cashOnCash = cashInvested > 0 ? (annualCashFlow / cashInvested) * 100 : 0;
   const dscr = annualDebt > 0 ? noi / annualDebt : 0;
   const grm = annualRent > 0 ? salesPrice / annualRent : 0;
@@ -10405,12 +10484,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const saleComm = saleGross * invSellerComm / 100;
    const saleClosing = saleGross * invSellClosing / 100;
    const saleNet = saleGross - bal - saleComm - saleClosing;
-   const totalReturn = saleNet + cumCashFlow - calc.cashToClose;
-   const totalReturnPct = calc.cashToClose > 0 ? (totalReturn / calc.cashToClose) * 100 : 0;
+   const totalReturn = saleNet + cumCashFlow - calc.cashNeeded;
+   const totalReturnPct = calc.cashNeeded > 0 ? (totalReturn / calc.cashNeeded) * 100 : 0;
    // IRR calculation - simple Newton's method
    let irr = 0;
    if (yr > 0) {
-    const flows = [-calc.cashToClose];
+    const flows = [-calc.cashNeeded];
     for (let y = 1; y <= yr; y++) {
      const rY = invMonthlyRent * 12 * Math.pow(1 + invRentGrowth / 100, y);
      const vY = rY * invVacancy / 100;
@@ -10496,7 +10575,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   return downOptView({
    price: salesPrice, basePct: downPct, rate, termYears: term, downOpt, appreciation: appreciationRate,
    pmiRateFor, taxFor: calc.yearlyInc > 0 ? calc.taxSavingsFor : null, taxDetailFor: calc.yearlyInc > 0 ? calc.taxDetailFor : null, gainTaxFor: calc.gainTaxFor, saleTaxFor: calc.yearlyInc > 0 ? calc.saleTaxFor : null,
-   cashToClose: calc.cashToClose, income: calc.qualifyingIncome, baseDti: calc.yourDTI, maxDti: calc.maxDTI,
+   cashToClose: calc.cashNeeded, income: calc.qualifyingIncome, baseDti: calc.yourDTI, maxDti: calc.maxDTI,
    confLimit: calc.confLimit, highBalLimit: calc.highBalLimit, interestLimit: calc.mortIntDeductLimit || 750000,
   });
  }, [downOpt, downOptOk, calc, salesPrice, downPct, rate, term, loanType, appreciationRate, pmiChartOverrides, creditScore]);
@@ -10505,7 +10584,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const rbCalc = useMemo(() => computeRentVsBuy({
   rent: rbCurrentRent, rentGrowthPct: rbRentGrowth, investReturnPct: rbInvestReturn,
   salesPrice, appreciationPct: appreciationRate,
-  loan: calc.loan, mr: calc.mr, np: calc.np, dp: calc.dp, cashToClose: calc.cashToClose,
+  loan: calc.loan, mr: calc.mr, np: calc.np, dp: calc.dp, cashToClose: calc.cashNeeded,
   housingPayment: calc.housingPayment, annualTaxSavings: calc.totalTaxSavings,
  }), [rbCurrentRent, rbRentGrowth, rbInvestReturn, salesPrice, appreciationRate, calc]);
  const helocSegTip = "Interest-only during the 10-year draw period, on what's drawn. After that the balance pays off over 20 years.";
@@ -11711,7 +11790,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const keepPpHome = async () => {
   const b = ppBaseRef.current;
   if (!b || !ppHome) return;
-  const live = liveState();
+  const live = withoutSettled(liveState());
   const taken = new Set(scenariosAreCloud || isBorrower ? (borrowerScenariosRef.current || []).map(x => x.name || "Scenario 1") : scenarioList);
   // Named the way every scenario names itself (loan, down payment, address),
   // so it keeps renaming itself as the numbers change.
@@ -12820,7 +12899,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        // The loan officer's own fee sheet, as "New scenario" gets (Chris
        // 2026-12-15: a new client's first scenario started on the standard fees).
        const sheetType = prefillState.isRefi === true ? "refi" : "purchase";
-       const freshState = { ...blankStateRef.current, ...sheetState(sheetType, feeDefaults[sheetType]), ...prefillState };
+       const freshState = withCurrentMortgage({ ...blankStateRef.current, ...sheetState(sheetType, feeDefaults[sheetType]), ...prefillState });
        if (prefillState.rate === undefined) delete freshState.rate;
        const newScenario = await apiCreateScenario({ borrower_id: borrower.id, name: 'Scenario 1', type: 'purchase', state_data: freshState, calc_summary: {} });
        const s = Array.isArray(newScenario) ? newScenario[0] : newScenario;

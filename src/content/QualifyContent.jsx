@@ -562,8 +562,8 @@ function QualifyFor({ T, isDesktop, calc, fmt, loanType, salesPrice, downPct, ra
    // close except the down payment, as a share of price, plus debts paid off
    // at escrow as a fixed amount. No price yet → 3%.
    const ccFixed = Math.max(0, calc.payoffAtClosing || 0);
-   const ccNonDown = (calc.cashToClose || 0) - (calc.dp || 0) - ccFixed;
-   const closingCostPct = salesPrice > 0 && calc.cashToClose > 0 ? Math.max(0, ccNonDown) / salesPrice : 0.03;
+   const ccNonDown = (calc.cashNeeded || 0) - (calc.dp || 0) - ccFixed;
+   const closingCostPct = salesPrice > 0 && calc.cashNeeded > 0 ? Math.max(0, ccNonDown) / salesPrice : 0.03;
    // The scenario's own minimum down (3% first-time buyer Conventional, etc.).
    // A VA loan with part of the entitlement in use: the solver works the down
    // payment out at each price from the entitlement left (lib/vaEntitlement.js

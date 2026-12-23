@@ -28,7 +28,7 @@ export default function RentVsBuyContent(props) {
    <Inp label="Current Monthly Rent" value={rbCurrentRent} onChange={setRbCurrentRent} />
    <Inp label="Annual Rent Increase" value={rbRentGrowth} onChange={setRbRentGrowth} prefix="" suffix="%" />
    <Inp label="Investment Return (if renting)" value={rbInvestReturn} onChange={setRbInvestReturn} prefix="" suffix="%" max={100} />
-   <Note label="Renting · opportunity cost">If you rent, your down payment + closing costs ({fmt(calc.cashToClose)}) could be invested at {rbInvestReturn}% instead.</Note>
+   <Note label="Renting · opportunity cost">If you rent, your down payment + closing costs ({fmt(calc.cashNeeded)}) could be invested at {rbInvestReturn}% instead.</Note>
   </Card>
  </Sec>
  <Sec title="Monthly Cost Comparison">

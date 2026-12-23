@@ -157,6 +157,7 @@ export function normalizeArivePrefill(prefill) {
   // Likewise the address box renders `addressInput || propertyAddress`, and
   // `addressInput` is the one that wins — so a prefill that sets only
   // propertyAddress shows the previously typed address instead.
+  if (pf.propertyAddress) pf.propertyAddress = dashZip(pf.propertyAddress);
   if (pf.propertyAddress && pf.addressInput === undefined) {
     pf.addressInput = pf.propertyAddress;
   }
@@ -179,6 +180,51 @@ export function normalizeArivePrefill(prefill) {
   // Remember where it came from so the Credit Report card can say so.
   if (n(pf.creditScore) > 0) pf.creditScoreFrom = { src: "arive", score: n(pf.creditScore) };
 
+  return pf;
+}
+
+const LEAD_STATUSES = ["APPLICATION_INTAKE", "QUALIFICATION", "PREAPPROVED"];
+const isoDay = (v) => (/^\d{4}-\d{2}-\d{2}/.test(String(v || "")) ? String(v).slice(0, 10) : "");
+const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** Arive writes a ZIP+4 with no dash: "…, CA, 941230456" → "…, CA, 94123-0456". */
+export const dashZip = (s) => String(s ?? "").replace(/(^|[,\s])(\d{5})(\d{4})\s*$/, "$1$2-$3");
+
+/**
+ * The loan the file describes, exactly: its note rate, its loan amount to the
+ * dollar, its closing date and its program. For an import that opens the file
+ * as the loan it is. "Refi in Blueprint" restates a funded file as the loan
+ * being paid off instead, so it never comes through here.
+ *
+ * `loan` is the payload's own block: base_loan_amount and funded_date today;
+ * closing_date, mortgage_type, current_balance and payoff_amount are read when
+ * Ops sends them.
+ */
+export function withAriveLoan(prefill, loan, { today = new Date() } = {}) {
+  const pf = { ...(prefill || {}) };
+  const file = loan || {};
+  // The file's rate is a rate somebody quoted or locked: it must not follow today's market.
+  if (n(pf.rate) > 0) pf.rateCustom = true;
+
+  const base = n(file.base_loan_amount);
+  if (pf.isRefi) {
+    // Ops puts the file's loan amount in the old loan's balance; it is the new loan.
+    const newLoan = base || n(pf.refiCurrentBalance);
+    delete pf.refiCurrentBalance;
+    if (newLoan > 0) pf.refiNewLoanAmtOverride = newLoan;
+    const owed = n(file.current_balance) || n(file.payoff_amount);
+    if (owed > 0) pf.refiCurrentBalance = owed;
+  } else if (base > 0 && base <= n(pf.salesPrice)) {
+    // Never rounded: two decimals of a percent is $100 on a $1,000,000 home.
+    pf.downPct = ((pf.salesPrice - base) / pf.salesPrice) * 100;
+  }
+
+  const day = isoDay(file.funded_date) || isoDay(file.closing_date);
+  // A lead's old target date says nothing about when it will close.
+  if (day && !(LEAD_STATUSES.includes(file.status) && day < localDay(today))) {
+    const [y, m, d] = day.split("-").map(Number);
+    Object.assign(pf, { closingYear: y, closingMonth: m, closingDay: d });
+  }
+  if (/non[\s_-]*qm/i.test(`${file.mortgage_type || ""} ${pf.loanType || ""}`)) pf.loanType = "Non-QM";
   return pf;
 }
 
@@ -216,4 +262,19 @@ export function summarizePrefill(prefill) {
     debtsCount: debts.length,
     borrowers: Math.max(1, n(pf.numBorrowers) || 1),
   };
+}
+
+/**
+ * A new refinance lists the loan it replaces under Debts, when its balance or
+ * payment came with it. For a scenario being created only, never one being
+ * opened: a row somebody deleted stays deleted.
+ */
+export function withCurrentMortgage(state, id = Date.now()) {
+  const balance = Number(state?.refiCurrentBalance) || 0; const monthly = Number(state?.refiCurrentPayment) || 0;
+  const debts = Array.isArray(state?.debts) ? state.debts : [];
+  if (state?.isRefi !== true || !(balance > 0 || monthly > 0) || debts.some((d) => d?.type === "Mortgage")) return state;
+  return { ...state, debts: [...debts, {
+    id, name: "Current Mortgage", type: "Mortgage", balance, monthly, rate: Number(state.refiCurrentRate) || 0, months: Number(state.refiRemainingMonths) || 0,
+    payoff: "Yes - at Escrow", linkedReoId: "", subjectLien: "first",
+  }] };
 }
