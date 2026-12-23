@@ -5029,14 +5029,28 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   return { borrower: b, scenario: s, label, prefill };
  };
 
+ // The scenario list after an import: the new scenario alone at once, then
+ // THIS client's own list when they already existed. It never keeps the list
+ // of whichever client was open before (it did until 2026-12-23: an existing
+ // client then showed the previous client's scenarios until a reload).
+ const showClientScenarios = (b, s, seq) => {
+  setBorrowerScenarios(s?.id ? [s] : []);
+  if (!b?._deduplicated || !b?.id) return;
+  apiFetchScenarios(b.id).then((scens) => {
+   if (openClientSeqRef.current !== seq) return; // another client was opened meanwhile
+   const list = Array.isArray(scens) ? scens : [];
+   setBorrowerScenarios(s?.id && !list.some(x => x.id === s.id) ? [s, ...list] : list);
+  }).catch(() => { /* the new scenario is still shown */ });
+ };
+
  // Sidebar "Import from Arive" modal path: create via the shared core, then
  // open the new client's fresh scenario immediately.
  const handleImportAriveLoan = async (searchRow) => {
   const payload = await fetchAriveImport(searchRow.id);
   const { borrower: b, scenario: s, label, prefill } = await createClientFromArivePayload(payload);
-  openClientSeqRef.current++;
+  const seq = ++openClientSeqRef.current;
   setActiveBorrower(b);
-  setBorrowerScenarios(prev => (s?.id ? [s, ...(b._deduplicated ? prev : [])] : prev));
+  showClientScenarios(b, s, seq);
   if (s?.id) {
    loadState(prefill);
    setActiveScenarioId(s.id);
@@ -5299,9 +5313,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   } catch { return false; /* lookup failed: fall through to a fresh import */ }
  };
  const openNewRefiScenario = (b, s, label, prefill) => {
-  openClientSeqRef.current++;
+  const seq = ++openClientSeqRef.current;
   setActiveBorrower(b);
-  setBorrowerScenarios(prev => (s?.id ? [s, ...(b._deduplicated ? prev : [])] : prev));
+  showClientScenarios(b, s, seq);
   if (s?.id) {
    loadState(prefill);
    setActiveScenarioId(s.id);

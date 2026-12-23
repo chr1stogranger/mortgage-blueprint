@@ -132,8 +132,9 @@ export default function UnifiedHeader({
   // ── Format helpers ──
   const fmt = (v) => {
     if (v == null || !isFinite(v) || isNaN(v)) return "$0";
-    if (Math.abs(v) >= 1e6) return "$" + (v / 1e6).toFixed(1) + "M";
-    if (Math.abs(v) >= 1e4) return "$" + (v / 1e3).toFixed(0) + "K";
+    const neg = v < 0 ? "-" : "", av = Math.abs(v); // the minus goes before the dollar sign
+    if (av >= 1e6) return neg + "$" + (av / 1e6).toFixed(1) + "M";
+    if (av >= 1e4) return neg + "$" + (av / 1e3).toFixed(0) + "K";
     return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(v);
   };
   const pct = (v, d = 1) => ((v || 0) * 100).toFixed(d) + "%";
