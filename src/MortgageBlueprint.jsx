@@ -9749,8 +9749,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // the line under the payment card's switches. Null when it costs nothing.
  const escrowAddOn = useMemo(() => {
   const pts = pricingNow ? escrowPtsNow(rateLadder, pricingNow) : 0;
-  return pts > 0 ? { pts, usd: Math.round(((calc.feeLoanBasis || calc.loan || 0) * pts) / 100), on: !pricingEscrowed } : null;
- }, [rateLadder, pricingNow, pricingEscrowed, calc.feeLoanBasis, calc.loan]);
+  // The red note in the rate section can be cleared by the loan officer, for
+  // everyone on the file (rateLadder.escrowOk holds the add-on it was cleared
+  // at, so a different add-on brings it back). The switch row always stays.
+  const canClear = isCloud && !isBorrower && !showListingBanner && !scenarioReadOnly;
+  return pts > 0 ? { pts, usd: Math.round(((calc.feeLoanBasis || calc.loan || 0) * pts) / 100), on: !pricingEscrowed,
+   cleared: Number(rateLadder?.escrowOk) === pts, clear: canClear ? () => setRateLadder((prev) => ({ ...(prev || {}), escrowOk: pts })) : null } : null;
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [rateLadder, pricingNow, pricingEscrowed, calc.feeLoanBasis, calc.loan, isCloud, isBorrower, showListingBanner, scenarioReadOnly]);
  // Rate sheet | Manual, per scenario (Chris 2026-12-22: "there should be
  // option/button/toggle to pull from the rate sheet or manual pricing"). Only
  // offered where the tab has a sheet for this kind of loan.

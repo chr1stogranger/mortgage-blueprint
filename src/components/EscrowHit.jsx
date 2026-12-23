@@ -7,6 +7,8 @@ import { FONT } from "../lib/fonts.js";
    outside the payment (rateLadder.escrow). Where the rates are, a small
    switch says whether both are in the payment, and a red note says what
    leaving either one out costs. Shown only for a sheet with an add-on.
+   The loan officer can clear the note (addOn.clear, for everyone on the
+   file); the switch row and its "+0.125 pts" stay.
    The switch is the same pick as the Tax / Insurance chips on the payment
    card. Figures: `addOn` (escrowAddOn in MortgageBlueprint.jsx). CSS:
    "Escrow hit" in index.css.
@@ -25,7 +27,7 @@ export default function EscrowHit({ T, Note, addOn, fmt, escTax, escIns, canEdit
         <span className="lb">Tax and insurance in the payment</span>
         <span className="st">{both ? `No escrow hit · saves ${pts} pts` : `+${pts} pts · ${usd}`}</span>
       </div>
-      {!both && <Note label={`Escrows · ${pts} point hit`} color={T.red} title={`Paying ${out} yourself adds ${pts} points to every rate`} fact={{ value: usd, label: "added to points" }} style={{ margin: "8px 0 0" }}>
+      {!both && !addOn.cleared && <Note onDismiss={addOn.clear || undefined} label={`Escrows · ${pts} point hit`} color={T.red} title={`Paying ${out} yourself adds ${pts} points to every rate`} fact={{ value: usd, label: "added to points" }} style={{ margin: "8px 0 0" }}>
         This lender charges it when either tax or insurance is paid outside the payment. Both have to be in the payment to avoid it{can ? ": switch it on above." : "."}
       </Note>}
     </div>
