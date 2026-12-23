@@ -1278,7 +1278,7 @@
 
 ## Send a test to me (Chris 2026-12-22)
 - The send composer (`RefiSendComposer`: refinance summary, fees worksheet, comparison) has a quiet "Send a test to me" link beside Download the PDF. It sends the same email and PDF to the sender alone (`loInfo.loEmail`, i.e. `mailLo`, else the sign-in email) with "Test:" on the subject: no To, CC or BCC from the form, no `log` (so nothing is stamped on the client), and the composer stays open. It works with the To box empty.
-- **The sender is always blind-copied (Chris 2026-12-22):** every real send BCCs `loInfo.loEmail`, else the sign-in email, and the form says so in a locked BCC row under CC (it used to show only in the preview, and not at all without a profile email). A test send copies nobody.
+- **The sender is blind-copied by default (Chris 2026-12-22):** a BCC row under CC holds the sender's address (`loInfo.loEmail`, else the sign-in email) as a ticked chip, "On by default", and a click leaves them off that one email (`bccOn`, never remembered). Never word it as "you always get a copy". A test send copies nobody.
 - The composer is drawn only for `isSignedInLO` (never a borrower, guest or visitor) at all three mounts; they get Keep a copy.
 
 ## Links and videos in every email (Chris 2026-12-11)
