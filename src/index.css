@@ -1867,3 +1867,6 @@ html[data-cents="standard"] .bp-cents, html[data-cents="standard"] .bp-cents-i {
   .bp-cal-row .py { text-align: left; }
   .bp-cal-row .py::before, .bp-cal-row .cs::before { content: attr(data-l) " "; font-weight: 500; color: var(--cal-ink3); }
 }
+
+/* Appraisal "Paid outside closing" stays on the fee's own line: a phone drops the last word. */
+@media (max-width: 899px) { .bp-poc-more { display: none; } }

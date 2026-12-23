@@ -577,6 +577,7 @@ function FeeRow({
   calc, explainer,
   explainerMore = null,          // { label, onClick }: a second button in the ⓘ bubble
   calcFirst = false,             // math + ⓘ ride line 1 next to the label; prefixEditor drops to line 2
+  editorInline = false,          // with calcFirst: a small prefixEditor stays on line 1, after the ⓘ
 }) {
   const { T, fmt2, Inp } = useContext(CostsCtx);
   const { unlocked: sectionUnlocked, inSection } = useContext(LockCtx);
@@ -629,7 +630,7 @@ function FeeRow({
                  the amount column (Prepaid Interest overlap bug, 2026-07-06).
                  calcFirst: the pills take their own full-width line 2, so the
                  row is 2 lines instead of label / pills / math (2026-09-23). */
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0, flexWrap: "wrap", rowGap: 4, marginLeft: calcFirst ? 0 : 8, ...(calcFirst ? { flexBasis: "100%", marginTop: 4 } : {}) }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0, flexWrap: "wrap", rowGap: 4, marginLeft: calcFirst && !editorInline ? 0 : 8, ...(calcFirst && !editorInline ? { flexBasis: "100%", marginTop: 4 } : {}) }}>
                 {prefixEditor}
               </span>
             )}
@@ -689,16 +690,17 @@ function FeeRow({
 }
 
 // The appraisal is usually paid by card before closing (Chris 2026-12-22): a
-// deliberately quiet switch beside the fee's name, gray until it is on.
+// deliberately quiet switch on the fee's own line, gray until it is on.
 function PaidOutsideSwitch({ T, on, onChange }) {
   return (
     <button type="button" role="switch" aria-checked={!!on} aria-label="Appraisal paid outside closing" onClick={() => onChange(!on)}
       title={on ? "Already paid, so it is off cash to close" : "Already paid by card? Takes it off cash to close"}
-      style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "none", border: "none", padding: "9px 10px 9px 0", margin: "-7px 0", cursor: "pointer", fontFamily: FONT, fontSize: 11, fontWeight: 500, whiteSpace: "nowrap", color: on ? T.green : T.textTertiary }}>
+      style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "none", border: "none", padding: "9px 0", margin: "-9px 0", cursor: "pointer", fontFamily: FONT, fontSize: 11, fontWeight: 500, whiteSpace: "nowrap", color: on ? T.green : T.textTertiary }}>
       <span aria-hidden="true" style={{ width: 20, height: 12, borderRadius: 9999, flexShrink: 0, position: "relative", background: on ? T.green : T.separator, transition: "background 0.2s" }}>
         <span style={{ position: "absolute", top: 2, left: on ? 10 : 2, width: 8, height: 8, borderRadius: "50%", background: "#fff", transition: "left 0.2s" }} />
       </span>
-      Paid outside closing
+      {/* A phone's row has no room for the last word beside the fee. */}
+      <span>Paid outside<span className="bp-poc-more"> closing</span></span>
     </button>
   );
 }
@@ -1238,7 +1240,7 @@ export default function CostsContent(props) {
         {/* B. Services You Cannot Shop For — lockable */}
         <LetterSection letter="B" title="Services You Cannot Shop For" total={fmt2(calc.cannotShop)} lockable>
           <FeeRow label={L("appraisalFee", "Appraisal Fee")}          value={appraisalFee}    onChange={setAppraisalFee}    hidden={isHidden("appraisalFee")} onDelete={() => deleteBuiltin("appraisalFee")} explainer="Independent appraiser values the property. Usually paid by card before closing: mark it paid and it comes off cash to close."
-            calcFirst prefixEditor={appraisalFee > 0 && setAppraisalPaid ? <PaidOutsideSwitch T={T} on={appraisalPaid} onChange={setAppraisalPaid} /> : null} />
+            calcFirst editorInline prefixEditor={appraisalFee > 0 && setAppraisalPaid ? <PaidOutsideSwitch T={T} on={appraisalPaid} onChange={setAppraisalPaid} /> : null} />
           <FeeRow label={L("creditReportFee", "Credit Report Fee")}      value={creditReportFee} onChange={setCreditReportFee} hidden={isHidden("creditReportFee")} onDelete={() => deleteBuiltin("creditReportFee")} explainer="Pull tri-merge credit report" />
           <FeeRow label={L("floodCertFee", "Flood Certificate Fee")}  value={floodCertFee}    onChange={setFloodCertFee}    hidden={isHidden("floodCertFee")} onDelete={() => deleteBuiltin("floodCertFee")} explainer="Determines if property is in a flood zone" />
           <FeeRow label={L("mersFee", "MERS Registration Fee")}  value={mersFee}         onChange={setMersFee}         hidden={isHidden("mersFee")} onDelete={() => deleteBuiltin("mersFee")} explainer="Mortgage Electronic Registration System" />

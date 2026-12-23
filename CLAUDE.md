@@ -1554,7 +1554,8 @@
 
 ## Appraisal paid outside closing (Chris 2026-12-22)
 - "That's the one fee that we typically pay for on a credit card." A small
-  gray switch under Appraisal Fee on Costs, "Paid outside closing"
+  gray switch on the Appraisal Fee's own line on Costs (inline, never on a
+  line under it: Chris 2026-12-23), "Paid outside closing"
   (`PaidOutsideSwitch` in `CostsContent.jsx`; green when on). Keep it
   discreet: never a full `ToggleRow`, and only the appraisal has one.
 - Stored as `appraisalPaid`, off by default. **The fee stays in closing costs**
