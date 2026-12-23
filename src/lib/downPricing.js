@@ -21,7 +21,7 @@
 // Pure: no React, no DOM.
 
 import { calcPI } from "./finance.js";
-import { checkRows, priceForBorrower, compSettled } from "./lenderPricing.js";
+import { checkRows, priceForBorrower, compSettled, escrowAdj, escrowShift } from "./lenderPricing.js";
 import { rungFields, sameRate } from "./rateLock.js";
 
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -79,7 +79,8 @@ const cleanPriced = (p) => (p && Number(p.ltv) > 0 && Number(p.loan) > 0
 export function normalizeAlts(v) {
   return (Array.isArray(v) ? v : []).map((a) => {
     const p = cleanPriced(a), rungs = cleanRungs(a?.rungs);
-    return p && rungs.length ? { ...p, product: String(a.product || "").slice(0, 80), rungs } : null;
+    const esc = Number(a?.esc) > 0 && Number(a.esc) <= 5 ? Number(a.esc) : 0; // its escrow add-on, in points
+    return p && rungs.length ? { ...p, product: String(a.product || "").slice(0, 80), rungs, ...(esc ? { esc } : {}) } : null;
   }).filter(Boolean).slice(0, 8);
 }
 
@@ -294,12 +295,15 @@ export function sheetPriced(s) {
 
 /** Each sheet as borrower prices (comp in): every rate on it, never trimmed
  *  around par. Skipped until the comp is settled. */
-export function bookLadders(book) {
+export function bookLadders(book, { escrowed } = {}) {
   return (Array.isArray(book?.sheets) ? book.sheets : []).map((s) => {
     const p = sheetPriced(s);
     if (!p || !compSettled(book.comp, p.loan)) return null;
-    const { rungs } = priceForBorrower(checkRows(s.rows, { loan: p.loan, termYears: Number(s.f.term) || 30 }), { comp: book.comp, loan: p.loan, keep: 0, offRates: true }); // every rate on the sheet (Chris 2026-12-21)
-    return rungs.length ? { ...p, id: s.id, product: String(s.product || "").slice(0, 80), asOf: s.asOf || "", rungs } : null;
+    // A sheet with an escrow add-on is priced for the scenario's own answer:
+    // tax and insurance both in the payment, or not (Chris 2026-12-23).
+    const esc = escrowAdj(s.escrow);
+    const { rungs } = priceForBorrower(checkRows(s.rows, { loan: p.loan, termYears: Number(s.f.term) || 30 }), { comp: book.comp, loan: p.loan, keep: 0, offRates: true, adj: escrowShift(esc, escrowed) }); // every rate on the sheet (Chris 2026-12-21)
+    return rungs.length ? { ...p, id: s.id, product: String(s.product || "").slice(0, 80), asOf: s.asOf || "", rungs, esc: esc ? esc.pts : 0 } : null;
   }).filter(Boolean);
 }
 
@@ -314,22 +318,65 @@ const sameSheet = (a, b) => !!a && !!b && a.loan === b.loan && (a.prog || "") ==
  */
 export function bookForScenario(book, now, current) {
   if (!now) return null;
-  const all = bookLadders(book).filter((l) => l.prog === now.prog);
+  const all = bookLadders(book, { escrowed: now.escrowed }).filter((l) => l.prog === now.prog);
   if (!all.length) return null;
   const fits = all.filter((l) => fitsPricing(l, now));
   const main = (fits.length ? nearest(fits, now) : null) || all.find((l) => sameSheet(l, current?.priced)) || [...all].sort((a, b) => b.down - a.down)[0];
   const pick = ({ loan, ltv, down, cls, prog }) => ({ loan, ltv, down, cls, prog });
+  const alts = all.filter((l) => l !== main).sort((a, b) => b.down - a.down).slice(0, 8);
+  // `escrow` rides on the ladder when any of its sheets has the add-on: what
+  // the rungs are priced for now, so a client's own switch can move them
+  // (escrowReprice) on a device that has no pricing book.
+  const hasEsc = now.escrowed !== undefined && now.escrowed !== null && (main.esc > 0 || alts.some((l) => l.esc > 0));
   return {
     rungs: main.rungs, priced: pick(main), product: main.product, asOf: main.asOf, id: main.id,
-    alts: all.filter((l) => l !== main).sort((a, b) => b.down - a.down).slice(0, 8).map((l) => ({ ...pick(l), product: l.product, rungs: l.rungs })),
+    alts: alts.map((l) => ({ ...pick(l), product: l.product, rungs: l.rungs, ...(l.esc ? { esc: l.esc } : {}) })),
+    escrow: hasEsc ? { pts: main.esc, escrowed: !!now.escrowed } : null,
   };
+}
+
+/** The ladder's escrow add-on, or null: { pts, escrowed }. `pts` is the sheet
+ *  in the matrix's own; `escrowed` is what every rung is priced for now. */
+export function ladderEscrow(L) {
+  const e = L?.escrow;
+  if (!e || typeof e !== "object") return null;
+  const pts = Number(e.pts) > 0 && Number(e.pts) <= 5 ? Number(e.pts) : 0;
+  return { pts, escrowed: !!e.escrowed };
+}
+
+const r3 = (v) => Math.round(v * 1000) / 1000;
+/**
+ * The scenario's escrow answer changed under a ladder that carries the add-on:
+ * every rung moves by its sheet's add-on, off when tax and insurance both go
+ * into the payment, back on when they come out. Null when nothing moves. The
+ * same figures the pricing book gives (bookForScenario), for a device without
+ * the book: the client's.
+ */
+export function escrowReprice(L, escrowed) {
+  const e = ladderEscrow(L);
+  if (!e || e.escrowed === !!escrowed || L.estimated) return null;
+  const move = (rungs, pts) => (pts > 0 ? cleanRungs(rungs).map((r) => ({ rate: r.rate, pts: r3(r.pts + (escrowed ? -pts : pts)) })) : rungs);
+  return {
+    ...L, rungs: move(L.rungs, e.pts), escrow: { pts: e.pts, escrowed: !!escrowed },
+    ...(Array.isArray(L.alts) ? { alts: L.alts.map((a) => (Number(a?.esc) > 0 ? { ...a, rungs: move(a.rungs, Number(a.esc)) } : a)) } : {}),
+  };
+}
+
+/** The add-on the sheet shown at today's loan carries, in points (0 = none). */
+export function escrowPtsNow(L, now) {
+  const e = ladderEscrow(L);
+  if (!e) return 0;
+  const eff = sheetNow(L, now);
+  if (eff.misfit) return 0;
+  return eff.source === "alt" ? (Number(eff.priced?.esc) > 0 ? Number(eff.priced.esc) : 0) : e.pts;
 }
 
 const rungsKey = (list) => (list || []).map((r) => `${+r.rate}:${+r.pts}`).join(",");
 /** Does the ladder already hold exactly this pull? */
 export function sameBookPull(L, next) {
   if (!L || !next) return false;
-  const a = (x) => [x.loan, x.ltv, x.cls, x.prog || "", x.product || "", rungsKey(x.rungs)].join("|");
-  return !!L.book && sameSheet(L.priced, next.priced) && (L.priced?.cls || "") === next.priced.cls && rungsKey(L.rungs) === rungsKey(next.rungs)
+  const a = (x) => [x.loan, x.ltv, x.cls, x.prog || "", x.product || "", x.esc || 0, rungsKey(x.rungs)].join("|");
+  const e = (x) => (x ? `${Number(x.pts) || 0}:${!!x.escrowed}` : "");
+  return !!L.book && e(L.escrow) === e(next.escrow) && sameSheet(L.priced, next.priced) && (L.priced?.cls || "") === next.priced.cls && rungsKey(L.rungs) === rungsKey(next.rungs)
     && (L.product || "") === next.product && normalizeAlts(L.alts).map(a).join(";") === next.alts.map(a).join(";");
 }

@@ -20,7 +20,7 @@ import { SIDEBAR_W, clampSidebarW } from "./lib/layout.js";
 import { backgroundById, readBgChoice, BG_CHOICE_KEY } from "./lib/backgrounds.js";
 import { buildLadderView, ladderPdfData } from "./lib/rateLadder.js";
 import { normalizeRateLock, shortKey, makeRateLock, sheetMoved, rungFields, lockStatus, lockedLadder, lockOptions, sameRate, lockText } from "./lib/rateLock.js";
-import { progKey, downColumns, bookForScenario, sameBookPull, fitsPricing, pricedAt, sheetNow, followSheet, misfitText } from "./lib/downPricing.js";
+import { progKey, downColumns, bookForScenario, sameBookPull, fitsPricing, pricedAt, sheetNow, followSheet, misfitText, escrowReprice, escrowPtsNow } from "./lib/downPricing.js";
 import { usePricingBook } from "./lib/useLenderSheet.js";
 import { computeRentVsBuy } from "./lib/rentVsBuy.js";
 import { STATE_PROPERTY_TAX_RATES, getAutoTaxRate } from "./data/propertyTax.js";
@@ -9676,7 +9676,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // A CalHFA loan is its own kind (its rate is CalHFA's posted one): it never
  // pulls a conventional sheet.
  const pricingKind = useMemo(() => ({ loanType: calc.loanTypeName || loanType, term, occ: loanPurpose, prop: propType }), [calc.loanTypeName, loanType, term, loanPurpose, propType]);
- const pricingNow = useMemo(() => (pricingOk ? pricedAt({ loan: calc.baseLoan || calc.loan, price: salesPrice, limits: pricingLimits, prog: progKey(pricingKind) }) : null), [pricingOk, calc.baseLoan, calc.loan, salesPrice, pricingLimits, pricingKind]);
+ // Tax and insurance both in the payment: what a sheet with an escrow add-on
+ // is priced on (lib/lenderPricing.js `escrowShift`, Chris 2026-12-23). Tax
+ // alone is still a waiver to the lender.
+ const pricingEscrowed = loanType === "FHA" || loanType === "VA" || (includeEscrow && !escrowInsWaived);
+ const pricingNow = useMemo(() => {
+  const p = pricingOk ? pricedAt({ loan: calc.baseLoan || calc.loan, price: salesPrice, limits: pricingLimits, prog: progKey(pricingKind) }) : null;
+  return p ? { ...p, escrowed: pricingEscrowed } : null;
+ }, [pricingOk, calc.baseLoan, calc.loan, salesPrice, pricingLimits, pricingKind, pricingEscrowed]);
  // The file's pricing book (Pricing tab, loan officers only): every lender
  // sheet priced for this client. The open scenario pulls the one that fits,
  // unless its rates were typed in or came from its own sheet (`book` is what
@@ -9704,7 +9711,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const same = sameBookPull(L, next);
   if (!same) {
    const moved = !(L.priced && L.priced.loan === next.priced.loan && L.priced.prog === next.priced.prog);
-   setRateLadder({ ...L, rungs: next.rungs, priced: next.priced, product: next.product, asOf: next.asOf || L.asOf || "", alts: next.alts, book: true, estimated: false, baseAuto: true, baseIdx: 0, ...(moved ? { stars: {} } : {}) });
+   setRateLadder({ ...L, rungs: next.rungs, priced: next.priced, product: next.product, asOf: next.asOf || L.asOf || "", alts: next.alts, escrow: next.escrow, book: true, estimated: false, baseAuto: true, baseIdx: 0, ...(moved ? { stars: {} } : {}) });
   }
   // A locked scenario shows its client the locked sheet: that is this one
   // now. The lock's dates are Arive's or Side Notes' and are not touched.
@@ -9720,6 +9727,30 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (Math.abs(f.lenderCredit - (Number(lenderCredit) || 0)) > 1) setLenderCredit(f.lenderCredit);
  // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [bookDoc, pricingNow, activeScenarioId, rateLadder?.book, rateLadder?.estimated, (rateLadder?.rungs || []).map((r) => `${r.rate}:${r.pts}`).join(","), !!rateLadder?.manual, !!rateLock, scenarioReadOnly, canSeeChanges]);
+ // The escrow add-on where there is no pricing book: the client's device. A
+ // ladder that carries it (`rateLadder.escrow`) moves every rate by the add-on
+ // when Tax or Insurance is switched in or out of the payment, a locked sheet
+ // with it, and the rate in use takes its new points or credit. On a loan
+ // officer's device the pull above does the same from the lender's sheet.
+ const pullOn = !!bookDoc && canSeeChanges && !rateLadder?.manual;
+ useEffect(() => {
+  if (scenarioReadOnly || ppBaseRef.current || !pricingNow || pullOn) return;
+  const next = escrowReprice(rateLadder, pricingEscrowed);
+  if (!next) return;
+  const was = sheetNow(rateLadder, pricingNow), is = sheetNow(next, pricingNow);
+  setRateLadder(next);
+  if (rateLock && !sheetMoved(rateLock, rateLadder.rungs)) setRateLock((prev) => (prev ? { ...prev, sheet: next.rungs } : prev));
+  if (discountAmt != null || was.misfit || is.misfit) return;
+  const f = followSheet({ oldRungs: was.ladder.rungs, rungs: is.ladder.rungs, rate, discountPts, lenderCredit, oldLoan: lockLoan, loan: lockLoan });
+  if (f) { setDiscountPts(f.discountPts); setLenderCredit(f.lenderCredit); }
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [pricingEscrowed, rateLadder?.escrow?.escrowed, rateLadder?.escrow?.pts, activeScenarioId, pullOn, !!pricingNow, scenarioReadOnly]);
+ // What paying tax and insurance outside the payment costs on this sheet, for
+ // the line under the payment card's switches. Null when it costs nothing.
+ const escrowAddOn = useMemo(() => {
+  const pts = pricingNow ? escrowPtsNow(rateLadder, pricingNow) : 0;
+  return pts > 0 ? { pts, usd: Math.round(((calc.feeLoanBasis || calc.loan || 0) * pts) / 100), on: !pricingEscrowed } : null;
+ }, [rateLadder, pricingNow, pricingEscrowed, calc.feeLoanBasis, calc.loan]);
  // Rate sheet | Manual, per scenario (Chris 2026-12-22: "there should be
  // option/button/toggle to pull from the rate sheet or manual pricing"). Only
  // offered where the tab has a sheet for this kind of loan.
@@ -13571,7 +13602,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 <TabIntro id={tab} />
 <Suspense fallback={null}>
 {/* ═══ CALCULATOR ═══ */}
-{tab === "calc" && <CalculatorContent {...{rateLockApi, calhfaApi, T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, flip, setFlip, aio, setAio, aioView, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, vaElig, setVaElig, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), taxBill, taxBillNudge: !!ppTaxNudge && ppTaxNudge === propertyAddress, CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, pmiSource, setPmiSource, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
+{tab === "calc" && <CalculatorContent {...{rateLockApi, calhfaApi, escrowAddOn, T, isDesktop, calc, fmt, fmt2, pct, changedFields, paySegs, nonQm, setNonQm, flip, setFlip, aio, setAio, aioView, setTab, salesPrice, setSalesPrice, city, taxState, isRefi, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, firstTimeBuyer, includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived, loanPurpose, setLoanPurpose, refiCurrentRate, rate, setRate, rateCustom, applyMarketRate, rateAdj, rateAdjReason, rateAdjSetAt, rateAdjBy, rateAdjs, setRateAdjustment, canAdjustRate: isCloud && !isBorrower && !showListingBanner, rateAdjLo: { name: rateAdjBy || loanOfficer, nmls: rateAdjBy ? rateAdjNmls : loNmls }, term, setTerm, refiPurpose, refiCashOut, refiNewLoanAmtOverride, setRefiNewLoanAmtOverride, isPulse, markTouched, fetchRates, ratesLoading, ratesError, liveRates, fredApiKey, userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch, LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, vaElig, setVaElig, getHighBalLimit: getCountyHighBal, UNIT_COUNT, propType, setPropType, PROP_TYPES, subjectRentalIncome, setSubjectRentalIncome, rentMode, setRentMode, unitRents, setUnitRents, occupiedUnits, setOccupiedUnits, rentUnitCount, appreciationRate, setAppreciationRate, propertyState, setPropertyState, setCity, propertyCounty, setPropertyCounty, STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES, propTaxMode, STATE_PROPERTY_TAX_RATES, taxRateLocked, setTaxRateLocked, taxExemptionLocked, setTaxExemptionLocked, taxBaseRateOverride, setTaxBaseRateOverride, propTaxExpanded, setPropTaxExpanded, fixedAssessments, setFixedAssessments: setFixedAssessmentsManual, resetFixedAssessments: () => setFixedAssessmentsAuto(true), taxBill, taxBillNudge: !!ppTaxNudge && ppTaxNudge === propertyAddress, CITY_TAX_RATES, taxExemptionOverride, setTaxExemptionOverride, propTaxCustomize, setPropTaxCustomize, pmiRateLocked, setPmiRateLocked, pmiRateOverride, setPmiRateOverride, pmiChartOverrides, setPmiChartOverrides, pmiSource, setPmiSource, annualIns, setAnnualIns: setAnnualInsManual, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode, refiNewEscrowTax, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, refiNewEscrowIns, setRefiNewEscrowIns: setRefiNewEscrowInsManual, hoa, setHoa, buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy, buydownAutoOpen: showListingBanner && !placeScenarioOn, underwritingFee, processingFee, propertyZip, setPropertyZip, insArea, onInsuranceNotes: sideAllowed && isDesktop ? () => openSideCard("ins") : null, creditScore, StopLight, handlePillarClick, allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck, PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon, GuidedNextButton, ClusterContinue}} />}
 {tab === "amort" && <AmortContent {...{T, isDesktop, calc, fmt, payExtra, setPayExtra, extraPayment, setExtraPayment: setExtraPaymentByUser, amortView, setAmortView, term, rate, salesPrice, appreciationRate, setAppreciationRate, isPulse, markTouched, Hero, Card, Inp, Tab, MRow, GuidedNextButton}} />}
 {/* ═══ COSTS ═══ */}
 {tab === "costs" && <CostsContent {...{T, isDesktop, calc, fmt, fmt2, isRefi, downPct, underwritingFee, setUnderwritingFee, processingFee, setProcessingFee, adminFee, setAdminFee, lenderWireFee, setLenderWireFee, discountPts, setDiscountPts, discountAmt, setDiscountAmt, originatorComp, setOriginatorComp, originatorPct, setOriginatorPct, appraisalFee, setAppraisalFee, appraisalPaid, setAppraisalPaid, creditReportFee, setCreditReportFee, floodCertFee, setFloodCertFee, mersFee, setMersFee, taxServiceFee, setTaxServiceFee, escrowFee, setEscrowFee: setEscrowFeeManual, courierFee, setCourierFee, loanTieInFee, setLoanTieInFee, notaryFee, setNotaryFee, envProtectionLien, setEnvProtectionLien, titleInsurance, setTitleInsurance: setTitleInsuranceManual, titleSearch, setTitleSearch, settlementFee, setSettlementFee, transferTaxCity, setTransferTaxCity, transferTaxSplit, setTransferTaxSplit, transferTaxCountySplit, setTransferTaxCountySplit, city, propertyState, propertyCounty, salesPrice, getTTCitiesForState, getTTForCity, recordingFee, setRecordingFee, ownersTitleIns, setOwnersTitleIns, homeWarranty, setHomeWarranty, hoa, hoaTransferFee, setHoaTransferFee, buyerPaysComm, setBuyerPaysComm, buyerCommPct, setBuyerCommPct, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, propertyTaxesInstallment, setPropertyTaxesInstallment, sellersProratedTaxCredit, setSellersProratedTaxCredit, annualIns, setAnnualIns: setAnnualInsManual, includeEscrow, setIncludeEscrow, setRefiNewEscrowTax: setRefiNewEscrowTaxManual, setRefiNewEscrowIns: setRefiNewEscrowInsManual, lenderCredit, setLenderCredit, sellerCredit, setSellerCredit, sellerCreditPct, setSellerCreditPct, realtorCredit, setRealtorCredit, emd, setEmd, emdPct, setEmdPct, emdPaid, setEmdPaid, emdLocked, setEmdLocked, emdFlat, setEmdFlat, customFees, setCustomFees, hiddenFees, setHiddenFees, feeLabels, feeTools: feeToolsEl, Hero, Card, Sec, Inp, Sel, Note, MRow, GuidedNextButton, skillLevel, isPulse, markTouched, ClusterContinue}} />}
@@ -14167,7 +14198,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    /* Modules */
    showInvestor, setShowInvestor, showRentVsBuy, setShowRentVsBuy,
    showProp19, setShowProp19: pickProp19,
-   showRateLadder, setShowRateLadder, rateLockApi, rateLockText,
+   showRateLadder, setShowRateLadder, rateLockApi, rateLockText, escrowAddOn,
    pricingNow, pricingPrice: salesPrice, pricingLimits, downCompare, openCompare: () => setTab("compare"), openPricingTab: canSeeChanges ? () => setTab("pricing") : null, pricingSwitch,
    // A client's shortlist is the sheet that was locked; their hold slider must
    // never write those rates over the loan officer's working sheet.

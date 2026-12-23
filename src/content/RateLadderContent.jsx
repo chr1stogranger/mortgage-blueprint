@@ -189,7 +189,7 @@ export default function RateLadderContent(props) {
       <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}><PricingSource T={T} sw={sw} /><CompHideButton T={T} />{props.openPricingTab && <Pill T={T} onClick={props.openPricingTab}>Open Pricing</Pill>}</span>
     </div>
   );
-  const pricing = fromBook && !pricingHidden ? sourceLine(<><b style={{ color: T.text }}>Lender pricing</b> · pulled from this file's Pricing tab{rateLadder?.product ? ` · ${rateLadder.product}` : ""}</>)
+  const pricing = fromBook && !pricingHidden ? sourceLine(<><b style={{ color: T.text }}>Lender pricing</b> · pulled from this file's Pricing tab{rateLadder?.product ? ` · ${rateLadder.product}` : ""}{props.escrowAddOn ? (props.escrowAddOn.on ? ` · no escrows: the lender's ${props.escrowAddOn.pts.toFixed(3)} add-on is in these prices` : ` · tax and insurance in the payment: the lender's ${props.escrowAddOn.pts.toFixed(3)} escrow add-on is off`) : ""}</>)
   : sw?.manual && !pricingHidden ? (
     <>
       {sourceLine(<><b style={{ color: T.text }}>Manual pricing</b> · this scenario's rates and points are typed here, not pulled from the Pricing tab</>)}

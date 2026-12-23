@@ -12,7 +12,7 @@ import { useLenderSheet } from "../lib/useLenderSheet.js";
 import { imageToKeep, textToKeep, saveShot, loadShot } from "../lib/sheetShot.js";
 import {
   parsePricingText, rowsFromReading, checkRows, priceForBorrower, compDollars, compPoints,
-  compSettled, lenderPaid, loadComp, saveComp,
+  compSettled, lenderPaid, loadComp, saveComp, escrowAdj, escrowShift,
 } from "../lib/lenderPricing.js";
 import {
   loanClass, progKey, progWords, sheetPriced, bookLadders, bookForScenario, fitsPricing, downLabel, parRung,
@@ -89,7 +89,9 @@ export default function PricingTab({ T, Note, clientName, borrowerId, book: save
   const price = isFinite(typedPrice) && typedPrice > 0 ? typedPrice : (f0?.price || 0);
   const write = (patch) => saved.save({ comp, keep: book?.keep ?? 6, offRates: !!book?.offRates, sheets, ...patch });
 
-  const ladders = useMemo(() => bookLadders(book), [book]);
+  // Priced for the open scenario's own escrow answer where a sheet has the add-on.
+  const ladders = useMemo(() => bookLadders(book, { escrowed: sc.now?.escrowed }), [book, sc.now?.escrowed]);
+  const setEscrow = (id, esc) => write({ sheets: sheets.map((x) => { if (x.id !== id) return x; const { escrow: _old, ...rest } = x; const e = escrowAdj(esc); return e ? { ...rest, escrow: e } : rest; }) });
   const pull = useMemo(() => (book && sc.now ? bookForScenario(book, sc.now, rateLadder) : null), [book, sc.now, rateLadder]);
   const pullFits = !!pull && fitsPricing(pull.priced, sc.now);
   const handLadder = (rateLadder?.rungs || []).length > 0 && !rateLadder?.estimated && !rateLadder?.book;
@@ -295,7 +297,8 @@ export default function PricingTab({ T, Note, clientName, borrowerId, book: save
               const srcOpen = srcId === s.id && !!s.shot, src = shots[s.id] || {};
               const beside = open && srcOpen && boxW >= 980;
               const checked = open ? checkRows(s.rows, { loan: s.sheetLoan, termYears: s.f.term || 30 }) : [];
-              const rows = open ? priceForBorrower(checked, { comp, loan: s.sheetLoan, keep: 0, offRates: true }).rows : [];
+              const esc = escrowAdj(s.escrow), escNow = escrowShift(esc, sc.now?.escrowed);
+              const rows = open ? priceForBorrower(checked, { comp, loan: s.sheetLoan, keep: 0, offRates: true, adj: escNow }).rows : [];
               return (
                 <div key={s.id} style={{ borderTop: `1px solid ${T.separator}`, padding: "10px 0" }}>
                   <div style={{ display: "flex", gap: "4px 12px", alignItems: "baseline", flexWrap: "wrap" }}>
@@ -310,6 +313,27 @@ export default function PricingTab({ T, Note, clientName, borrowerId, book: save
                       <button type="button" onClick={() => setOpenId(open ? null : s.id)} aria-expanded={open} style={link}>{open ? "Hide rates" : "Show rates"}</button>
                       <button type="button" onClick={() => write({ sheets: sheets.filter((x) => x.id !== s.id) })} style={{ ...link, color: T.textTertiary }}>Remove</button>
                     </span>
+                  </div>
+                  {/* The escrow add-on (Chris 2026-12-23): a lender that prices a loan
+                      worse when the borrower pays tax and insurance themselves. */}
+                  <div style={{ display: "flex", gap: "6px 10px", alignItems: "center", flexWrap: "wrap", marginTop: 8, fontSize: 12.5, color: T.textSecondary }}>
+                    <span style={over}>No escrows</span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>adds
+                      <CompBox T={T} value={esc ? esc.pts : 0} decimals={3} width={64} suffix="pts" aria={`Points this lender adds when tax and insurance are not in the payment, ${downLabel(p.down)} sheet`} onCommit={(v) => setEscrow(s.id, { pts: v, basis: esc?.basis || "waived" })} />
+                    </span>
+                    {esc && (<>
+                      <span>this sheet was priced</span>
+                      <span role="group" aria-label="What the sheet's prices were quoted for" style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+                        {chip(esc.basis === "waived", "Without escrows", () => setEscrow(s.id, { ...esc, basis: "waived" }))}
+                        {chip(esc.basis === "escrowed", "With escrows", () => setEscrow(s.id, { ...esc, basis: "escrowed" }))}
+                      </span>
+                      <span style={{ flex: "1 1 220px", minWidth: 0, color: T.textTertiary, fontSize: 12, lineHeight: 1.45 }}>
+                        {sc.now ? (sc.now.escrowed
+                          ? `This scenario has tax and insurance in the payment, so ${esc.basis === "waived" ? `${esc.pts.toFixed(3)} comes off the sheet's price` : "it pays the sheet's price"}.`
+                          : `This scenario pays tax or insurance outside the payment, so ${esc.basis === "waived" ? "it pays the sheet's price" : `${esc.pts.toFixed(3)} is added to the sheet's price`}.`) : "Each scenario is priced for its own Tax and Insurance switches."}
+                      </span>
+                    </>)}
+                    {!esc && <span style={{ color: T.textTertiary, fontSize: 12 }}>Leave at 0 when the lender prices it the same either way.</span>}
                   </div>
                   <div style={beside ? { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 16, alignItems: "start" } : undefined}>
                   {srcOpen && (
@@ -329,7 +353,7 @@ export default function PricingTab({ T, Note, clientName, borrowerId, book: save
                   {open && (
                     <div style={{ overflowX: "auto", marginTop: 8, order: 1, minWidth: 0 }}>
                       <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 12.5 }}>
-                        <thead><tr>{["Rate", "Lender final", byLender ? "Comp" : "+ Comp", "Client pays"].map((h, i) => (
+                        <thead><tr>{["Rate", "Lender final", byLender ? "Comp" : "+ Comp", escNow ? `Client pays (${escNow > 0 ? "+" : "−"}${Math.abs(escNow).toFixed(3)} escrow)` : "Client pays"].map((h, i) => (
                           <th key={h} style={{ textAlign: i === 0 ? "left" : "right", padding: "5px 8px", ...over, borderBottom: `1px solid ${T.separator}` }}>{h}</th>
                         ))}</tr></thead>
                         <tbody>{rows.map((r) => (

@@ -205,3 +205,74 @@ describe("the file's pricing book", () => {
     expect(sameBookPull({ ...L, book: false }, pull)).toBe(false);
   });
 });
+
+/* ── The escrow add-on (Chris 2026-12-23, a NewRez Smart Edge
+   file): 0.125 points worse when the borrower pays tax and insurance
+   themselves; the hit goes away when both are in the payment. ── */
+import { escrowAdj, escrowShift } from "./lenderPricing.js";
+import { escrowReprice, escrowPtsNow, ladderEscrow } from "./downPricing.js";
+
+describe("escrow add-on", () => {
+  const f = { price: 2250000, loanType: "Asset Qualifier", term: 30, occ: "Purchase Primary", prop: "Single Family", cls: "Jumbo" };
+  const rows = [{ rate: 7.375, final: 0.599, dollar: null, pi: 6906 }, { rate: 7.625, final: -0.183, dollar: null, pi: 7077 }, { rate: 7.5, final: 0.217, dollar: null, pi: 6992 }];
+  const book = (escrow) => ({ comp: { mode: "pts", pts: 0, usd: 0, paidBy: "lender" }, sheets: [{ id: "a", rows, sheetLoan: 1000000, f, ...(escrow ? { escrow } : {}) }] });
+  const now = (escrowed) => ({ loan: 1000000, ltv: 44.44, down: 55.56, cls: "Jumbo", prog: progKey(f), escrowed });
+  const at = (pull, rate) => pull.rungs.find((r) => r.rate === rate).pts;
+
+  it("reads a saved add-on, and nothing from a sheet without one", () => {
+    expect(escrowAdj({ pts: 0.125 })).toEqual({ pts: 0.125, basis: "waived" });
+    expect(escrowAdj({ pts: 0.125, basis: "escrowed" }).basis).toBe("escrowed");
+    expect(escrowAdj({ pts: 0 })).toBe(null);
+    expect(escrowAdj(null)).toBe(null);
+    expect(escrowShift(null, true)).toBe(0);
+    expect(escrowShift({ pts: 0.125, basis: "waived" }, undefined)).toBe(0);
+  });
+
+  it("a sheet priced without escrows: the hit comes off when both are in the payment", () => {
+    const b = book({ pts: 0.125, basis: "waived" });
+    expect(at(bookForScenario(b, now(false), null), 7.375)).toBe(0.599);
+    expect(at(bookForScenario(b, now(true), null), 7.375)).toBe(0.474);
+    expect(at(bookForScenario(b, now(true), null), 7.625)).toBe(-0.308);
+    expect(bookForScenario(b, now(true), null).escrow).toEqual({ pts: 0.125, escrowed: true });
+  });
+
+  it("a sheet priced with escrows: the hit goes on when they are waived", () => {
+    const b = book({ pts: 0.125, basis: "escrowed" });
+    expect(at(bookForScenario(b, now(true), null), 7.375)).toBe(0.599);
+    expect(at(bookForScenario(b, now(false), null), 7.375)).toBe(0.724);
+  });
+
+  it("a sheet with no add-on prices the same either way and marks nothing", () => {
+    const a = bookForScenario(book(null), now(true), null), c = bookForScenario(book(null), now(false), null);
+    expect(a.rungs).toEqual(c.rungs);
+    expect(a.escrow).toBe(null);
+  });
+
+  it("the client's own switch lands on the pricing book's figures, both ways", () => {
+    const b = book({ pts: 0.125, basis: "waived" });
+    const off = bookForScenario(b, now(false), null), on = bookForScenario(b, now(true), null);
+    const L = { rungs: off.rungs, priced: off.priced, alts: off.alts, escrow: off.escrow, book: true };
+    const moved = escrowReprice(L, true);
+    expect(moved.rungs).toEqual(on.rungs);
+    expect(moved.escrow).toEqual(on.escrow);
+    expect(sameBookPull({ ...moved, product: "" }, on)).toBe(true);
+    expect(escrowReprice(moved, true)).toBe(null);
+    expect(escrowReprice(moved, false).rungs).toEqual(off.rungs);
+    expect(escrowReprice({ rungs: off.rungs }, true)).toBe(null);
+  });
+
+  it("a new escrow answer is a new pull", () => {
+    const b = book({ pts: 0.125, basis: "waived" });
+    const off = bookForScenario(b, now(false), null);
+    const L = { ...off, book: true };
+    expect(sameBookPull(L, off)).toBe(true);
+    expect(sameBookPull(L, bookForScenario(b, now(true), null))).toBe(false);
+  });
+
+  it("says what the add-on is at today's loan", () => {
+    const off = bookForScenario(book({ pts: 0.125, basis: "waived" }), now(false), null);
+    expect(escrowPtsNow({ ...off, book: true }, now(false))).toBe(0.125);
+    expect(escrowPtsNow({ rungs: off.rungs, priced: off.priced }, now(false))).toBe(0);
+    expect(ladderEscrow({ escrow: { pts: 0.125, escrowed: 1 } })).toEqual({ pts: 0.125, escrowed: true });
+  });
+});

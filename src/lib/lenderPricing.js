@@ -198,10 +198,11 @@ export function compDollars(comp, loan) {
  * (0 = every rate); off-grid rates (5.999) are left out unless asked for.
  * Returns the rows for the loan officer's preview and the rungs for the matrix.
  */
-export function priceForBorrower(checked, { comp, loan, keep = 6, offRates = false }) {
+export function priceForBorrower(checked, { comp, loan, keep = 6, offRates = false, adj = 0 }) {
   const cp = lenderPaid(comp) ? 0 : compPoints(comp, loan);
+  const shift = Number(adj) || 0; // the escrow add-on, put on or taken off (escrowShift)
   let rows = (checked || []).filter((r) => r.ok && (offRates || !offGrid(r.rate)))
-    .map((r) => ({ ...r, comp: cp, pts: round3(r.final + cp) }))
+    .map((r) => ({ ...r, comp: cp, pts: round3(r.final + cp + shift) }))
     .sort((a, b) => b.rate - a.rate);
   let parIdx = -1;
   if (rows.length) {
@@ -214,6 +215,31 @@ export function priceForBorrower(checked, { comp, loan, keep = 6, offRates = fal
     }
   }
   return { rows, par: parIdx >= 0 ? rows[parIdx] : null, compPts: cp, rungs: rows.map((r) => ({ rate: r.rate, pts: r.pts })) };
+}
+
+/* ── The escrow add-on (Chris 2026-12-23) ───────────────────────
+   Some lenders charge for waiving escrows: on a NewRez Smart Edge file the
+   price is 0.125 points worse when the borrower pays tax and insurance
+   themselves, and the hit goes away when both are in the payment. A sheet
+   carries it as `escrow: { pts, basis }`:
+     pts    the add-on, in points of the loan
+     basis  what the sheet's own prices were quoted for: "waived" (the hit is
+            already in them) or "escrowed" (it is not)
+   A sheet with no add-on prices the same either way. */
+
+/** Whatever was saved → { pts, basis }, or null when the sheet has none. */
+export function escrowAdj(v) {
+  const pts = round3(Number(v?.pts) || 0);
+  return pts > 0 && pts <= 5 ? { pts, basis: v.basis === "escrowed" ? "escrowed" : "waived" } : null;
+}
+
+/** Points to add to the sheet's own price for a loan that has (`escrowed`
+ *  true) or has not (false) both tax and insurance in the payment. With
+ *  `escrowed` unknown the sheet is read as quoted. */
+export function escrowShift(esc, escrowed) {
+  const e = escrowAdj(esc);
+  if (!e || escrowed === undefined || escrowed === null) return 0;
+  return e.basis === "waived" ? (escrowed ? -e.pts : 0) : (escrowed ? 0 : e.pts);
 }
 
 /* ── The loan officer's device only ─────────────────────────── */

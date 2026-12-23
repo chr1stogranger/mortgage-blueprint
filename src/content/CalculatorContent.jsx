@@ -337,7 +337,7 @@ export default function CalculatorContent(props) {
   StopLight, handlePillarClick,
   allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck,
   PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon,
-  GuidedNextButton, ClusterContinue, rateLockApi = null,
+  GuidedNextButton, ClusterContinue, rateLockApi = null, escrowAddOn = null,
 } = props;
   // The ARM "as of" view (Current period / next adjustment …) reprices the
   // current loan; this card shows the rate of the view, not the typed one.
@@ -725,7 +725,10 @@ export default function CalculatorContent(props) {
   const showProps = {
     pieces: legendRows.filter((r) => r.value > 0.5).map((r) => ({ k: r.k || r.label, label: r.label, value: r.value, color: r.color, separate: !!r.separate, toggle: escrowToggle(r) })),
     onToggle: pickEscrow, fit: isDesktop,
-    note: escrowAvail && selfBills.length ? `You pay ${selfBills.join(" and ")} yourself. It still counts in DTI.` : "",
+    // A lender that charges for it (the sheet's escrow add-on, Chris
+    // 2026-12-23): said where the switches are, never hidden in the points.
+    note: escrowAvail && selfBills.length ? `You pay ${selfBills.join(" and ")} yourself. It still counts in DTI.${escrowAddOn && escrowAddOn.on && !isRefi ? ` This lender charges ${escrowAddOn.pts.toFixed(3)} points (${fmt(escrowAddOn.usd)}) for that: put both in the payment and it comes off.` : ""}`
+      : escrowAvail && escrowAddOn && !escrowAddOn.on && !isRefi ? `Tax and insurance are in the payment, which saves ${escrowAddOn.pts.toFixed(3)} points (${fmt(escrowAddOn.usd)}) with this lender.` : "",
     // The big figure is what goes to the lender (Chris 2026-12-05); what is
     // paid outside it, and the all-in total, sit on the line under it.
     total: showTotal, head: outsideTotal > 0 ? (calc.displayPayment || 0) : showTotal, label: outsideTotal > 0 ? "Mortgage payment" : "Monthly payment",
