@@ -283,7 +283,7 @@
   with the scenario under `sideNotes.sheet`, so the client sees them; someone
   who can only read gets the card once something is on it.
 - The Income card's rows are `calc.incomeRows`, built by the same
-  `incomeMonthlyOf` that sums qualifying income, so a row can never disagree
+  `incomeRowMonthly` that sums qualifying income, so a row can never disagree
   with the total.
 - **Area median income is FHFA's file, every county** (`src/data/countyAmi.js`,
   2026 figures in effect from 2026-06-13, read through `getCountyAmi(state,
@@ -1778,6 +1778,30 @@
   checks `openClientIdRef` before it touches the page.
 - `authFetch` renews a session that ran out (Supabase session → `lo-session`)
   and asks again, only for the address that was signed in, never after a sign-out.
+- **An import shows the client it joined (2026-12-23).** After an Arive or
+  Refi Hunter import the scenario list is the new scenario at once, then that
+  client's own list when they already existed (`showClientScenarios`, behind
+  the same `openClientSeqRef` check). It never keeps the list of whichever
+  client was open before.
+
+## Arive import: one client per household (2026-12-23)
+- An import sends `match_household` and the file's co-borrower email, and Ops
+  answers with a client already saved under either borrower's email
+  (`_deduplicated`) instead of making a second one. The rule is Ops'
+  (`api/helpers/_borrowerMatch.js` there): never co-borrower to co-borrower,
+  and a client typed in by hand still matches on its own email alone.
+- The co-borrower that client gets is `householdCoEmail` in
+  `src/lib/arivePrefill.js` (pinned in its test): **never the client's own
+  email**. Found under the file's co-borrower, the other borrower is the
+  file's primary; a co-borrower already on the client wins unless it is the
+  client's own address.
+
+## Clicking a scenario opens its Overview (Chris 2026-12-22)
+- Every click on a scenario (sidebar, the top bar's list, Compare's option
+  names) lands on its Overview, the open one included, and at once:
+  `openScenario` in `MortgageBlueprint.jsx`. A new place that lists scenarios
+  takes `openScenario`, never `switchScenario`, which moves the tab only after
+  the outgoing scenario has saved.
 
 ## Gotchas
 - **Mortgage insurance is decided once, in `src/lib/miRate.js` (Chris 2026-12-17).** The live engine (purchase and refinance) and Compare's estimate of a scenario that isn't open (`calcQuickMetrics`) both read it: credit score, rate card, the loan officer's own bands, a typed rate, FHA and USDA schedules. Compare used a flat 0.5% and named savings that were not there. The same file holds the financed FHA / VA / USDA fees for an estimate. An estimate's payment must equal the opened scenario's, and 0% down is 0%, never 20%.
