@@ -1,5 +1,9 @@
 # Mortgage Blueprint — repo-level Claude instructions
 
+## Principles (added 2026-12-24)
+- Three short files hold the rules that keep coming up, so they are not re-derived from the per-feature notes below: `docs/PRODUCT.md` (how we decide what Blueprint does), `docs/DESIGN.md` (the look, the shared parts and when to use which), `docs/SECURITY.md` (what we protect, from whom, and what is deliberately fine). **Read the one that applies before designing a feature, a screen or anything that touches access, saving, sending or a model.** When a decision changes a principle, change the file in the same commit.
+- **Check your work with the `verify` skill** (`.claude/skills/verify/`): tests, build, then the app opened at desktop and phone width.
+
 ## Product naming (adopted 2026-07-24)
 - Consumer products are product-first with a platform badge:
   **Mortgage Blueprint — powered by RealStack** and
