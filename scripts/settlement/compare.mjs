@@ -22,7 +22,8 @@ export function truthToReading(t) {
     date_issued: t.date_issued ?? null,
     sale_price: t.sale_price ?? null,
     loan_amount: t.loan_amount ?? null,
-    lines: (t.lines || []).map((l) => ({ section: l.section || "", description: l.description || "", debit: l.debit ?? null, credit: l.credit ?? null })),
+    lines: (t.lines || []).map((l) => ({ section: l.section || "", description: l.description || "", ...(l.side ? { side: l.side } : {}), debit: l.debit ?? null, credit: l.credit ?? null })),
+    ...Object.fromEntries(["summary_lines", "escrow_account", "tax_in_escrow", "insurance_in_escrow", "monthly_taxes_insurance"].filter((k) => t[k] != null).map((k) => [k, t[k]])),
     subtotal_debit: t.subtotal_debit ?? null,
     subtotal_credit: t.subtotal_credit ?? null,
     due_from_buyer: t.due_from_borrower ?? t.due_from_buyer ?? null,
@@ -35,9 +36,13 @@ export function savedToReading(j) {
   if (Array.isArray(j?.lines)) return truthToReading(j);
   const s = j?.statement;
   if (!s) return null;
+  const said = (v) => (v === true ? "yes" : v === false ? "no" : null);
   return truthToReading({
     kind: s.kind, estimated: s.estimated, property_address: s.address, settlement_date: s.date || null,
-    sale_price: s.price || null, loan_amount: s.loan || null, lines: s.lines,
+    sale_price: s.price || null, loan_amount: s.loan || null,
+    // A figure the reader had in parentheses goes back to the column it was in.
+    lines: s.lines.map((l) => (l.moved && !(l.debit && l.credit) ? { ...l, debit: l.credit ? -l.credit : null, credit: l.debit ? -l.debit : null } : l)),
+    escrow_account: said(s.escrow?.account), tax_in_escrow: said(s.escrow?.tax), insurance_in_escrow: said(s.escrow?.ins), monthly_taxes_insurance: s.escrow?.monthly ?? null,
     subtotal_debit: s.printedDebit, subtotal_credit: s.printedCredit, due_from_buyer: s.dueFrom || null, due_to_buyer: s.dueTo || null,
   });
 }
@@ -63,26 +68,31 @@ export function componentOf(line) {
   const d = String(line.description || "").toLowerCase();
   const s = String(line.section || "").toLowerCase();
   const credit = Number(line.credit) > 0 && !(Number(line.debit) > 0);
-  const impoundish = /impound|reserve|initial escrow|escrow account/.test(s) || /aggregate adj/.test(d);
+  const impoundish = /impound|reserve|initial escrow|escrow account/.test(s) || /aggregate (accounting )?adj/.test(d);
+  const cost = /^[abc]\. /.test(s); // a disclosure's loan costs: services, never taxes
   // "3.000 Months at $90.00 per Month" is reserves; "Premium 12 months" is a policy's term.
   const perMonth = /(months?|\bmos?\b\.?|mo\(s\))\s*(at|@)|(\/|per )\s*mo/.test(d);
-  const taxLine = /\btax(es)?\b/.test(d) && !/tax service|transfer|documentary/.test(d);
+  const taxLine = !cost && /\btax(es)?\b|\bsupplemental\b/.test(d) && !/tax (service|cert)|transfer|documentary/.test(d);
+  const debtLine = /consumer debt|revolving|auto loan|^(bank of america|jpmcb|syncb)/.test(d);
   const insLine = /insurance|hazard/.test(d) && !/title|mortgage insurance|disclos/.test(d);
 
-  if (/sales? price|contract price|purchase price/.test(d)) return "price";
-  if (/transfer tax|documentary/.test(d)) return "transferTax";
+  if (/sales? price|sale of property|contract price|purchase price/.test(d)) return "price";
+  if (/transfer tax|documentary|tax\/stamps/.test(d)) return "transferTax";
   if (impoundish) return "impounds";
-  if (/prorat|adjustment/.test(s) || /prorat/.test(d)) return "proration";
-  if (/prepaid interest|per diem|interest from/.test(d) && !/payoff/.test(d)) return "interest";
+  // Escrow prints deposits and credits under "Prorations/Adjustments" too.
+  const dated = /\d{1,2}\/\d{1,2}(\/\d{2,4})?\s*(to|through|-)\s*\d{1,2}\/\d{1,2}/.test(d);
+  const named = credit && !dated && /deposit|credit|funds/.test(d);
+  if ((/prorat|adjustment/.test(s) && !named) || /prorat/.test(d) || (/summar|^[kl]\./.test(s) && dated)) return "proration";
+  if (/prepaid interest|per diem|interest from|^interest, \d/.test(d) && !/payoff/.test(d + s)) return "interest";
   if (/funding fee|guarantee fee|upfront m|\bmip\b|mortgage insurance/.test(d)) return perMonth ? "impounds" : "fundingFee";
   if (credit) {
-    if (/credit|concession/.test(d)) return "credits";
-    if (/deposit|earnest|funds|wire|proceeds from (buyer|borrower)/.test(d)) return "deposits";
-    if (/loan|principal amount|deed of trust/.test(d)) return "loan";
+    if (/credit|concession|paid outside clos/.test(d)) return "credits";
+    if (/deposit|earnest|funds|gift|wire|proceeds from (buyer|borrower)/.test(d)) return "deposits";
+    if (/loan|principal amount|deed of trust|^(1st|2nd|new)\b.* from/.test(d)) return "loan";
     return "credits";
   }
-  if (/payoff/.test(d + s) || /principal balance|additional payment|pay ?down/.test(d)) return "payoff";
-  if (/commission|broker compensation/.test(d) && !/lender|loan/.test(s)) return "commission";
+  if (debtLine || /payoff/.test(d + s) || /principal (balance|reduction)|additional payment|pay ?down/.test(d)) return "payoff";
+  if ((/commission|broker compensation/.test(d) && !/lender|loan/.test(s)) || (/^commissions?$/.test(s.trim()) && /broker/.test(d)) || /^compensation$/.test(s.trim())) return "commission";
   // The same words mean reserves under the lender's charges and a bill anywhere else.
   if ((taxLine || insLine) && (perMonth || (/loan charge|lender/.test(s) && !/premium/.test(d)))) return "impounds";
   if (insLine) return "premium";
@@ -123,9 +133,11 @@ export function landings(statement, { labels, sections, hoa = 0, plan = null }) 
 
 // ── The ledger ──────────────────────────────────────────────────────────────
 
-/** The statement's side, by component. */
+/** The statement's side, by component. The row that balances the columns is not one of its lines. */
 export function statementLedger(reading) {
-  const lines = (reading.lines || []).filter((l) => Number(l.debit) || Number(l.credit));
+  const lines = (reading.lines || []).filter((l) => (Number(l.debit) || Number(l.credit)) && !/^(proceeds payable|funds to close \(est\)|(balance )?due (to|from)|(\d\d )?closing costs paid at closing)\b/i.test(l.description));
+  // A price the reader gave as a field and not as a line.
+  if (Number(reading.sale_price) > 0 && !lines.some((l) => componentOf(l) === "price")) lines.push({ section: "", description: "Sale Price", debit: reading.sale_price, credit: null });
   const by = Object.fromEntries(COMPONENTS.map(([k]) => [k, 0]));
   lines.forEach((l) => { const c = componentOf(l); by[c] = cents(by[c] + signed(l)); });
   const debit = add(lines, (l) => Number(l.debit)); const credit = add(lines, (l) => Number(l.credit));
@@ -275,7 +287,7 @@ export function syntheticState(reading, truth, { isRefi }) {
 
   let rate = Number(truth?.rate) || null;
   if (!rate && loan) {
-    const perDay = of("interest").map((l) => dollars(/\$([\d,.]+)\s*(?:\/|per )\s*day/i, l.description)).find(Boolean);
+    const perDay = of("interest").map((l) => dollars(/\$([\d,.]+)\s*(?:\/|per )\s*day/i, l.description) || dollars(/\bdays? @ \$([\d,.]+)/i, l.description)).find(Boolean);
     [365, 360].some((year) => {
       const r = perDay ? (perDay * year * 100) / loan : 0;
       const eighth = Math.round(r * 8) / 8;

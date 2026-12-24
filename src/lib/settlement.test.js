@@ -3,6 +3,7 @@ import {
   statementFromReading, classifyLine, buildPlan, planPatch, cleanLabel, statementNoteText, statementName,
   withSharedFees, sharedFeesSig, SHARED_FEE_KEYS, feeLabel, normalizeFeeLabels, settledOff, settledTerms, normalizeSettled, stampSettled, paidByScenario, withoutSettled, settledTotals, PATCH_KEYS,
   prorationLabel, prorationText, monthlyOf, statedMonthly, monthlyFields, statementDate, payoffSplit, payoffFields, balanceOffer, escrowFields, unsplitMonthly, withSubjectDebt, subjectDebtNow,
+  isFinal, checksOut, withoutLine, prorationKind, interestEarly,
 } from "./settlement.js";
 import { BUYER_SAMPLE as BUYER } from "./settlement.sample.js";
 
@@ -141,9 +142,9 @@ describe("planPatch", () => {
     expect(patch.customFees).toEqual(mine);
     expect(patch).toMatchObject({ sellerCredit: 0, lenderCredit: 0, realtorCredit: 0, sellerCreditPct: null });
   });
-  it("an estimate leaves the price, the loan, the date and the credits alone", () => {
+  it("an estimate kept as advice leaves the price, the loan, the date and the credits alone", () => {
     const est = read({ ...BUYER, estimated: true });
-    const p = planPatch(buildPlan(est), est, { customFees: [credit] }, { idBase: 100 });
+    const p = planPatch(buildPlan(est, { lock: false }), est, { customFees: [credit] }, { idBase: 100 });
     expect(p.customFees).toEqual([...mine, credit]);
     ["sellerCredit", "salesPrice", "downPct", "closingDay"].forEach((k) => expect(k in p).toBe(false));
     expect(p.settled).toBe(null);
@@ -318,6 +319,9 @@ describe("classifyLine: what used to be misread", () => {
   });
   it("commission is commission; the broker's compensation from a lender section is not", () => {
     expect(role("Commissions", "Commission - Selling Broker", 9000).role).toBe("commission");
+    expect(role("Commissions", "Broker Fee to Sample Realty", 500).role).toBe("commission");
+    expect(role("COMPENSATION", "To Sample Realty", 500).role).toBe("commission");
+    expect(role("New Loan Charges", "Broker Fee", 500).key).toBe("originatorComp");
     expect(role("Loan Charges", "Broker Compensation", 9000).key).toBe("originatorComp");
   });
 });
@@ -365,13 +369,21 @@ describe("a Closing Disclosure", () => {
     expect(cd({ disbursement_date: null }).date).toBe("2026-04-06");
     expect(statementFromReading({ ...CD, kind: "settlement_statement" }, "", { isRefi: true }).statement.date).toBe("2026-04-06");
   });
-  it("is final when it says so or was issued on closing day; a Loan Estimate or an early one is not", () => {
+  it("is final when it says so or was issued on closing day; an early one is not", () => {
+    const final = (o) => isFinal(cd(o));
+    expect(final({})).toBe(true);
+    expect(final({ estimated: null })).toBe(false);
+    expect(final({ estimated: null, date_issued: "2026-04-01" })).toBe(false);
+    expect(final({ estimated: null, date_issued: "2026-04-06" })).toBe(true);
+    expect(final({ estimated: true })).toBe(false);
+  });
+  it("a Loan Estimate (whole dollars) is never used without being asked, even when it adds up", () => {
     const lock = (o) => !!buildPlan(cd(o), { isRefi: true, loanType: "Conventional" }).settled;
-    expect(lock({})).toBe(true);
-    expect(lock({ estimated: null })).toBe(false);
-    expect(lock({ estimated: null, date_issued: "2026-04-01" })).toBe(false);
-    expect(lock({ estimated: null, date_issued: "2026-04-06" })).toBe(true);
-    expect(lock({ estimated: true })).toBe(false);
+    const whole = CD.lines.map((l) => ({ ...l, debit: l.debit && Math.round(l.debit), credit: l.credit }));
+    const s = cd({ estimated: true, lines: whole, due_from_buyer: 55559 });
+    expect(s.dueOk).toBe(true);
+    expect(buildPlan(s, { isRefi: true }).settled).toBe(null);
+    expect(lock({ estimated: true })).toBe(true); // to the cent: a disclosure that has not closed yet
   });
   it("files each line under the section it is printed in", () => {
     const s = cd();
@@ -422,14 +434,20 @@ describe("payoffSplit", () => {
 describe("the statement's own figures", () => {
   const s = read();
   const plan = buildPlan(s, { loanType: "Conventional" });
-  it("a final statement's or Closing Disclosure's are used, an estimate's only when asked", () => {
+  it("any document's that comes to its own balance are used; an estimate has to prove itself", () => {
     expect(plan.settled).toMatchObject({ price: 900000, loan: 200000, interest: 612, premium: 3000, impounds: 2950, funds: 718400, due: -236.05 });
     const est = read({ ...BUYER, estimated: true });
-    expect(buildPlan(est).settled).toBe(null);
-    expect(buildPlan(est, { lock: true }).settled.due).toBe(-236.05);
-    // A final Closing Disclosure is as good; one that does not say so is asked about.
+    expect(buildPlan(est).settled).toMatchObject({ estimated: true, due: -236.05 });
+    expect(buildPlan(est, { lock: false }).settled).toBe(null);
+    // No printed balance to check against, one that is off, or escrow's own fees alone: asked about.
+    expect(buildPlan(read({ ...BUYER, estimated: true, due_to_buyer: null })).settled).toBe(null);
+    expect(buildPlan(read({ ...BUYER, estimated: true, due_to_buyer: 300 })).settled).toBe(null);
+    const bare = BUYER.lines.filter((l) => l.section !== "Loan Charges");
+    const net = Math.round(bare.reduce((t, l) => t + (l.debit || 0) - (l.credit || 0), 0) * 100) / 100;
+    const sheet = read({ ...BUYER, estimated: true, lines: bare, subtotal_debit: null, subtotal_credit: null, due_from_buyer: net > 0 ? net : null, due_to_buyer: net < 0 ? -net : null });
+    expect([sheet.dueOk, checksOut(sheet)]).toEqual([true, false]);
+    // A final Closing Disclosure is as good.
     expect(buildPlan(read({ ...BUYER, kind: "closing_disclosure" })).settled).toMatchObject({ estimated: false });
-    expect(buildPlan(read({ ...BUYER, kind: "closing_disclosure", estimated: null })).settled).toBe(null);
     expect(buildPlan(s, { lock: false }).settled).toBe(null);
     expect(buildPlan(s, { loanType: "Fix & Flip" }).canLock).toBe(false);
   });
@@ -567,17 +585,18 @@ describe("the monthly insurance and tax", () => {
   });
   it("adds up two of a kind, and one that does not say leaves it unknown", () => {
     const two = [imp("Homeowner's Insurance 3 mo @ $100.00/mo", 300), imp("Flood Insurance 3 mo @ $50.00/mo", 150), imp("County Taxes 4 mo @ $500.00/mo", 2000), imp("Mortgage Insurance 2 mo @ $80.00/mo", 160)];
-    expect(statedMonthly({ lines: two })).toEqual({ ins: 150, tax: 500 });
-    expect(statedMonthly({ lines: [...two, imp("City Taxes", 90)] })).toEqual({ ins: 150, tax: null });
+    expect(statedMonthly({ lines: two })).toMatchObject({ ins: 150, tax: 500 });
+    expect(statedMonthly({ lines: [...two, imp("City Taxes", 90)] })).toMatchObject({ ins: 150, tax: null });
   });
   const s = read();
-  it("is ticked on a final statement, not on an estimate, and not offered when it is already the same", () => {
+  it("is ticked on a statement in use that checks out, and not offered when it is already the same", () => {
     expect(buildPlan(s).monthly).toEqual([{ key: "ins", amount: 250, use: true }, { key: "tax", amount: 1150, use: true }]);
     const est = read({ ...BUYER, estimated: true });
-    expect(buildPlan(est).monthly.map((m) => m.use)).toEqual([false, false]);
-    expect(buildPlan(est, { lock: true }).monthly.map((m) => m.use)).toEqual([false, false]);
-    expect("annualIns" in planPatch(buildPlan(est), est, {})).toBe(false);
-    expect(buildPlan(est, { monthly: { ins: true } }).monthly[0].use).toBe(true);
+    expect(buildPlan(est).monthly.map((m) => m.use)).toEqual([true, true]);
+    const off = read({ ...BUYER, estimated: true, due_to_buyer: 300 });
+    expect(buildPlan(off, { lock: true }).monthly.map((m) => m.use)).toEqual([false, false]);
+    expect("annualIns" in planPatch(buildPlan(off), off, {})).toBe(false);
+    expect(buildPlan(off, { monthly: { ins: true } }).monthly[0].use).toBe(true);
     expect(buildPlan(s, { monthlyNow: { ins: 250, tax: 900 } }).monthly.map((m) => m.key)).toEqual(["tax"]);
   });
   const monthlyTax = (f, price, exemption) => Math.round(((price - exemption) * f.taxBaseRateOverride / 100 + f.fixedAssessments) / 12 * 100) / 100;
@@ -642,13 +661,17 @@ describe("the old loan and the escrow account follow a final document", () => {
     expect(plan(refi(), { balanceNow: 291500 }).balance).toBe(null); // under 3%
     expect(plan(refi(), { balanceNow: 250000 }).balance).toEqual({ now: 250000, payoff: 300000, use: true });
     expect(plan(refi(), { balanceNow: 250000, balance: false }).balance.use).toBe(false);
-    expect(plan(refi(), { balanceNow: 0 }).balance).toBe(null); // none on file: payoffFields fills it
+    expect(plan(refi(), { balanceNow: 0 }).balance).toEqual({ now: 0, payoff: 300000, blank: true, use: true }); // none on file: filled, and said so
+    const s = refi();
+    expect(planPatch(plan(s, { balanceNow: 0 }), s, {})).toMatchObject({ refiHasStatement: true, refiCurrentBalance: 300000 });
     expect(balanceOffer({ isRefi: true, payoffs: 21500, payoff2: 0, payoff3: 0, payoffDebts: 0 }, 20000)).toBe(null); // small loan, 1,500 of fees
   });
-  it("is not ticked for an estimate, and not there when the statement's figures are not used", () => {
-    expect(plan(refi({ estimated: true }), { balanceNow: 250000 })).toMatchObject({ balance: null, escrow: null });
-    const est = plan(refi({ estimated: true }), { balanceNow: 250000, lock: true });
-    expect([est.balance.use, est.escrow.use]).toEqual([false, false]);
+  it("is ticked for an estimate that checks out, and not there when the statement's figures are not used", () => {
+    expect(plan(refi({ estimated: true }), { balanceNow: 250000, lock: false })).toMatchObject({ balance: null, escrow: null });
+    const est = plan(refi({ estimated: true }), { balanceNow: 250000 });
+    expect([est.balance.use, est.escrow.use]).toEqual([true, true]);
+    const off = plan(refi({ estimated: true, due_from_buyer: 55000 }), { balanceNow: 250000, lock: true });
+    expect([off.balance.use, off.escrow.use]).toEqual([false, false]);
   });
   it("writes both, and leaves them alone when they are not taken", () => {
     const s = refi(); const now = { refiHasStatement: true, refiCurrentBalance: 250000, refiPayoffFees: 300 };
@@ -745,5 +768,206 @@ describe("the current mortgage's row under Debts follows the payoff", () => {
     const was = subjectDebtNow(subjectDebt, now.debts);
     const later = [...withSubjectDebt(now.debts, subjectDebt), { id: 9, name: "New card", balance: 50 }];
     expect(withSubjectDebt(later, was)).toEqual([row, card, { id: 9, name: "New card", balance: 50 }]);
+  });
+});
+
+// ── Layouts met on real statements (2026-12-24). Every figure is made up. ───
+describe("one column, everything under New Loans", () => {
+  const NL = "NEW LOANS";
+  const R = (o = {}) => ({
+    kind: "settlement_statement", estimated: false, property_address: "9 Madeup Row, Anytown, CA 90000", settlement_date: "2026-03-05", sale_price: 500000, loan_amount: 400000,
+    lines: [
+      L("", "Sales Price", 500000), L("DEPOSITS", "Deposit", null, 107000),
+      L(NL, "1st from Sample Lender (Loan ID# 000)", null, 400000), L(NL, "Interest, 03/05/26 to 04/01/26, 27 days @ $70.00 (est.)", 1890), L(NL, "Broker", 4000), L(NL, "Underwriting Fee", 900),
+      L(NL, "Hazard Insurance for 3 mos. @ $100.00", 300), L(NL, "Aggregate Accounting Adjustment", null, 50.02),
+      L(NL, "Lender Appraisal Credit", null, 600), L(NL, "includes credit for increase in Closing Costs", null, 110), L(NL, "Paid Outside Closing per Lender", null, 1200),
+      L("MISCELLANEOUS CHARGES", "Hazard Insurance", 1200), L("TITLE CHARGES", "Lenders Title Policy", 800),
+      L("FUNDS TRANSFERRED", "PROCEEDS PAYABLE", 370.02),
+    ],
+    subtotal_debit: 508960.02 + 0, subtotal_credit: 508960.02, due_from_buyer: null, due_to_buyer: null, ...o,
+  });
+  const r = R(); const s = statementFromReading(r).statement;
+  const of = (re) => s.lines.find((l) => re.test(l.description));
+  it("Proceeds Payable is the balance, not a charge, and totals printed with it in are read before it", () => {
+    expect(of(/proceeds/i)).toBe(undefined);
+    expect(s).toMatchObject({ lineBalance: 129.98, balance: -370.02, dueOk: false }); // 500 of charges left off
+    const whole = statementFromReading(R({ lines: r.lines.map((l) => (/deposit/i.test(l.description) ? { ...l, credit: 107500 } : l)), subtotal_debit: 509460.02, subtotal_credit: 509460.02 })).statement;
+    expect(whole).toMatchObject({ balance: -370.02, dueTo: 370.02, dueOk: true, sumsOk: true, printedDebit: 509090, printedCredit: 509460.02 });
+    expect(buildPlan(whole).fees.recordingFee).toBe(undefined);
+    expect(buildPlan(whole).settled).toMatchObject({ loan: 400000, loan2: 0, interest: 1890, impounds: 249.98, due: -370.02 });
+    expect(buildPlan(whole).credits.lenderCredit).toBe(1910);
+  });
+  it("Funds to Close there is what the buyer still owes; anywhere else it is money received", () => {
+    const est = statementFromReading(R({ estimated: null, lines: [...r.lines.slice(0, -1), L("FUNDS TRANSFERRED", "FUNDS TO CLOSE (est)", null, 129.98)] })).statement;
+    expect(est).toMatchObject({ balance: 129.98, dueFrom: 129.98, dueOk: true });
+    expect(classifyLine(L("Financial", "Buyers Funds to Close", null, 5)).role).toBe("deposit");
+  });
+  it("the loan is the one principal line; what the lender gives back is a lender credit", () => {
+    expect(s.lines.filter((l) => l.role === "loan").map((l) => l.credit)).toEqual([400000]);
+    [/appraisal credit/i, /increase in closing/i, /outside closing/i].forEach((re) => expect(of(re)).toMatchObject({ role: "credit", key: "lenderCredit" }));
+    // The heading alone still says it is the loan when the row only names the lender; a second one with no such name is a credit.
+    const odd = statementFromReading(R({ lines: r.lines.map((l) => (/^1st from/.test(l.description) ? { ...l, description: "Sample Lender ISAOA" } : /outside/i.test(l.description) ? { ...l, description: "Sample Lender" } : l)) })).statement;
+    expect(odd.lines.filter((l) => l.role === "loan").map((l) => l.credit)).toEqual([400000]);
+    expect(odd.lines.some((l) => "unnamed" in l)).toBe(false);
+    // Two real loans stay two loans.
+    expect(classifyLine(L(NL, "2nd from Sample Lender", null, 50000)).role).toBe("loan");
+    expect(classifyLine(L("Financial", "Seller closing cost credit", null, 10))).toMatchObject({ key: "sellerCredit" });
+  });
+  it("interest, the adjustment and a bare Broker line", () => {
+    expect(of(/^interest/i)).toMatchObject({ role: "interest", debit: 1890 });
+    ["New 1st loan from Sample Lender", ""].forEach((sec) => {
+      expect(classifyLine(L(sec, "Interest, 03/05/26 to 04/01/26, 27 days @ $70.00", 1890)).role).toBe("interest");
+      expect(classifyLine(L(sec, "Aggregate Accounting Adjustment", null, 5)).role).toBe("impound");
+    });
+    expect(classifyLine(L("LOAN PAYOFFS", "Interest to 6/01/2026", 20), { isRefi: true }).role).toBe("payoff");
+    expect(of(/^broker/i)).toMatchObject({ role: "fee", key: "originatorComp", label: "Broker Fee" });
+    expect(classifyLine(L("New Loan Charges", "Broker Price Opinion", 90))).toMatchObject({ sec: "B" });
+  });
+});
+
+describe("a debt paid at closing is not a closing cost", () => {
+  const M = "MISCELLANEOUS CHARGES";
+  const role = (d, sec = M, isRefi = false) => classifyLine(L(sec, d, 100), { isRefi }).role;
+  it("however it is named", () => {
+    ["Pay Consumer Debt Sample/CC", "Payment for Revolving Account", "revolving account payment", "Payment to Sample Store for Revolving Acct", "BANK OF AMERICA", "JPMCB CARD", "SYNCB/SAMPLE STORE", "Sample Auto Loan"].forEach((d) => {
+      expect(role(d), d).toBe("payoff"); expect(role(d, M, true), d).toBe("payoff");
+    });
+    expect(role("Sample Finance Co", "UNSECURED LIEN")).toBe("payoff");
+  });
+  it("a bank's or a card's own charge is still a fee", () => {
+    ["Wire Fee Bank of America", "Undisclosed Debt Monitoring", "Credit card processing fee", "Discovery Inspection", "Sewer Lateral Deposit", "Move In Fee", "Notary"].forEach((d) => expect(role(d), d).toBe("fee"));
+    expect(role("Homeowner's Insurance Premium to Chase Insurance")).toBe("premium");
+    expect(role("Title - Escrow Account Card", "Title Charges")).toBe("fee");
+  });
+  it("counts in cash to close, under payoffs", () => {
+    const s = read({ ...BUYER, lines: [...BUYER.lines, L(M, "Pay Consumer Debt Sample/CC", 136.05)], subtotal_debit: 920700, due_to_buyer: 100 });
+    const p = buildPlan(s);
+    expect(p.feeTotal).toBe(buildPlan(read()).feeTotal);
+    expect(p.settled).toMatchObject({ payoffs: 136.05, due: -100 });
+  });
+});
+
+describe("tax by the section it is printed in", () => {
+  const of = (sec, d, debit = 100, isRefi = false) => classifyLine(L(sec, d, debit), { isRefi });
+  it("transfer tax under E, a title service under C, a bill under F", () => {
+    expect(of("E. Taxes and Other Government Fees", "City/County Tax/Stamps").role).toBe("transferTax");
+    expect(of("E. Taxes and Other Government Fees", "Recording Fees").key).toBe("recordingFee");
+    expect(of("C. Services Borrower Did Shop For", "Title - Tax Cert/Guaranty Fee")).toEqual({ role: "fee", sec: "C" });
+    expect(of("F. Prepaids", "Property Taxes (6 mo.)").role).toBe("taxInstallment");
+  });
+  it("a bill that never says tax is still the property's", () => {
+    expect(of("GOVERNMENT CHARGES", "Supplemental", 100, true).role).toBe("taxInstallment");
+    expect(of("Miscellaneous", "2nd Installment 2025-26").role).toBe("taxInstallment");
+    expect(of("Title Charges", "Supplemental Title Report").role).toBe("fee");
+  });
+  it("sewer dues are not HOA dues", () => {
+    expect(prorationKind({ description: "Sewer Dues 05/01/26 to 06/01/26" })).toBe("other");
+    expect(prorationKind({ description: "HOA Dues 05/01/26 to 06/01/26" })).toBe("hoa");
+    expect(prorationKind({ description: "2025-26 Supplemental 06/18/26-07/01/26" })).toBe("tax");
+  });
+  it("the recorder's housing fee adds into Recording Fees, which keeps its name", () => {
+    const g = "Government Recording and Transfer Charges";
+    const s = read({ ...BUYER, lines: [...BUYER.lines.filter((l) => l.section !== g), L(g, "Affordable Housing Fee", 75)] });
+    expect(buildPlan(s)).toMatchObject({ fees: { recordingFee: 75 } });
+    expect(buildPlan(s).labels.recordingFee).toBe(undefined);
+  });
+});
+
+describe("a purchase's Closing Disclosure", () => {
+  const A = "A. Origination Charges";
+  const P = {
+    kind: "closing_disclosure", estimated: true, property_address: "4 Notreal Blvd, Anytown, LA 70000", settlement_date: "2026-10-07", disbursement_date: "2026-10-07", date_issued: null, sale_price: 300000, loan_amount: 240000,
+    lines: [L(A, "Processing Fee", 700), L(A, "Underwriting", 900), L("C. Services Borrower Did Shop For", "Title - Recording Fee", 12), L("E. Taxes and Other Government Fees", "Recording Fees", 150), L("F. Prepaids", "Prepaid Interest ($40.00 per day from 10/07/26 to 11/01/26)", 1000.25)],
+    summary_lines: [
+      { section: "K", description: "Sale Price of Property", amount: 300000 }, { section: "K", description: "HOA 10/7/26 to 11/1/26", amount: 80 }, { section: "K", description: "Closing Costs Paid at Closing (J)", amount: 2762.25 },
+      { section: "L", description: "Deposit", amount: 1000 }, { section: "L", description: "Loan Amount", amount: 240000 }, { section: "L", description: "Seller Credit", amount: 5000 }, { section: "L", description: "County Taxes 01/01/2026 to 10/07/2026", amount: 1500 },
+    ],
+    subtotal_debit: null, subtotal_credit: null, due_from_buyer: 55342.25, due_to_buyer: null,
+  };
+  it("page 3 is half the arithmetic: K charged, L credited", () => {
+    const s = statementFromReading(P).statement;
+    expect(s).toMatchObject({ price: 300000, loan: 240000, lineBalance: 55342.25, dueOk: true });
+    expect(s.lines.slice(-6).map((l) => l.role)).toEqual(["price", "proration", "deposit", "loan", "credit", "proration"]);
+    expect(checksOut(s)).toBe(true);
+  });
+  it("the numbers printed before its rows are not part of the name, and the (J) total never counts", () => {
+    const s = statementFromReading({ ...P, summary_lines: [], lines: [...P.lines, L("Summaries of Transactions", "01 Sale Price of Property", 300000), L("Summaries of Transactions", "03 Closing Costs Paid at Closing (J)", 2762.25), L("Summaries of Transactions", "11 HOA 10/7/26 to 11/1/26", 80),
+      L("Summaries of Transactions", "01 Deposit", null, 1000), L("Summaries of Transactions", "02 Loan Amount", null, 240000), L("Summaries of Transactions", "05 Seller Credit", null, 5000), L("Summaries of Transactions", "09 County Taxes 01/01/2026 to 10/07/2026", null, 1500)] }).statement;
+    expect(s).toMatchObject({ lineBalance: 55342.25, dueOk: true });
+    expect(s.lines.filter((l) => l.role === "proration").map((l) => l.label)).toEqual(["HOA 10/7 to 11/1", "County taxes 1/1 to 10/7"]);
+  });
+  it("a row copied in both places counts once", () => {
+    const s = statementFromReading({ ...P, lines: [...P.lines, L("Summaries of Transactions", "Sale Price", 300000), L("Summaries of Transactions", "Deposit", null, 1000)] }).statement;
+    expect(s.dueOk).toBe(true);
+    expect(s.lines.filter((l) => l.role === "deposit")).toHaveLength(1);
+  });
+  it("with page 3 missed, the price and loan still count and the gap is what was missed", () => {
+    const s = statementFromReading({ ...P, summary_lines: undefined }).statement;
+    expect(s.dueOk).toBe(false);
+    expect(Math.round((s.lineBalance - s.balance) * 100) / 100).toBe(1000 + 5000 + 1500 - 80);
+    expect(checksOut(s)).toBe(false);
+  });
+  it("a fee stays in the section it is printed in", () => {
+    const s = statementFromReading(P).statement;
+    expect(s.lines[0]).toMatchObject({ role: "fee", sec: "A" });
+    expect(s.lines.find((l) => /title - rec/i.test(l.description))).toMatchObject({ role: "fee", sec: "C" });
+    const p = buildPlan(s);
+    expect(p.custom).toContainEqual({ section: "A", label: "Processing Fee", amount: 700 });
+    expect(p.hidden).toContain("processingFee");
+  });
+});
+
+describe("a statement whose price line was not copied", () => {
+  const lines = BUYER.lines.filter((l) => !/sale price/i.test(l.description));
+  it("gets it back when the balance says that is all that is missing, else is shown as off", () => {
+    expect(read({ ...BUYER, lines })).toMatchObject({ dueOk: true, sumsOk: true });
+    const off = read({ ...BUYER, lines, due_to_buyer: 9 });
+    expect(off.dueOk).toBe(false);
+    expect(off.lines.some((l) => l.role === "price")).toBe(false);
+  });
+  it("a gift or someone else's money is money received", () => ["Gift funds", "Third-party funds"].forEach((d) => expect(classifyLine(L("Financial", d, null, 9)).role).toBe("deposit")));
+  it("an association's admin fee is not the lender's, and an appraisal credit with no heading is", () => {
+    expect(classifyLine(L("HOA CHARGES", "Admin Fee", 9))).toEqual({ role: "fee", sec: "H" });
+    expect(classifyLine(L("HOA CHARGES", "Transfer Fee", 9)).key).toBe("hoaTransferFee");
+    expect(classifyLine(L("", "Appraisal Credit", null, 9)).key).toBe("lenderCredit");
+    expect(classifyLine(L("", "Wire Fee", 9)).key).toBe("lenderWireFee");
+  });
+});
+
+describe("a line out of the seller's columns", () => {
+  const T = "TITLE & ESCROW CHARGES";
+  const extra = [L(T, "Title - Mobile Signing Fee", 150), L(T, "Title - Mobile Signing Fee", 125)];
+  // The printed totals hold the first one only.
+  const over = (o = {}) => read({ ...BUYER, lines: [...BUYER.lines, ...extra], subtotal_debit: 920713.95, due_to_buyer: 86.05, ...o });
+  it("is flagged when the charges are over by exactly it, and one click makes it add up", () => {
+    const s = over();
+    expect(s.sumsOk).toBe(false);
+    const l = s.lines.find((x) => x.id === s.sellerLine);
+    expect(l.debit).toBe(125);
+    expect(checksOut(s)).toBe(false);
+    const fixed = withoutLine(s, l.id);
+    expect(fixed).toMatchObject({ sumsOk: true, dueOk: true, balance: -86.05, sellerLine: null });
+    expect(checksOut(fixed)).toBe(true);
+  });
+  it("is never guessed at: a charge printed once, or credits that are off too", () => {
+    expect(over({ lines: [...BUYER.lines, extra[0], L(T, "Title - Something Else", 125)] }).sellerLine).toBe(null);
+    expect(over({ subtotal_credit: 920000 }).sellerLine).toBe(null);
+  });
+  it("one the reader itself marked as the seller's is left out", () => {
+    const s = over({ lines: [...BUYER.lines, { ...extra[0], side: "buyer" }, { ...extra[1], side: "seller" }] });
+    expect(s).toMatchObject({ sumsOk: true, dueOk: true });
+  });
+});
+
+describe("monthly insurance off two lines, and interest before closing", () => {
+  const imp = (...rows) => statedMonthly({ lines: rows.map(([d, debit]) => ({ role: "impound", description: d, debit, credit: 0 })) });
+  it("two policies' monthly amounts add up and each is told; a year's premium never joins them", () => {
+    expect(imp(["Homeowner's Insurance 10.000 Months at $200.00 per Month", 2000], ["Hazard Insurance 10.000 Months at $50.00 per Month", 500])).toMatchObject({ ins: 250, parts: { ins: [200, 50] } });
+    expect(imp(["Homeowner's Insurance 3 mo @ $200.00/mo", 600], ["Hazard Insurance Premium 12 months", 1200]).ins).toBe(null);
+  });
+  it("says when interest starts ahead of the closing date", () => {
+    const at = (d) => interestEarly({ date: "2026-04-27", lines: [{ role: "interest", description: `Prepaid Interest ${d} to 05/01/26 @$10.00/day` }] });
+    expect(at("04/22/26")).toBe("2026-04-22");
+    expect(at("04/27/26")).toBe("");
   });
 });

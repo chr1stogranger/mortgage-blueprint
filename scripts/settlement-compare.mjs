@@ -4,12 +4,15 @@
 //
 //   node scripts/settlement-compare.mjs [dir] [--read] [--force] [--state f.json] [--source truth|reading] [--json]
 //
-// `dir` is one loan's folder or a folder of them (statement.pdf, truth.json,
-// reading.json, state.json, all optional but one reading). Statements belong to
+// `dir` is one loan's folder or a folder of them (statement.pdf or the one PDF
+// in it, truth.json, reading.json, state.json, all optional but one reading). Statements belong to
 // clients: keep them out of the repo; anything inside it is refused.
 //
 //   --read    send statement.pdf to the live /api/settlement-read (once: the
 //             answer is kept as reading.json; --force reads it again)
+//             A saved reading is run through the classifier as it is on this
+//             machine, so a fix in src/lib/settlement.js needs no new read; a
+//             change to the reader's own words or schema needs a deploy
 //   --state   a scenario's state_data (or state.json in the folder). Without
 //             one a minimal state is built off the statement, and says so
 //   --source  which reading goes through the app: reading.json when there is
@@ -17,16 +20,16 @@
 //
 // Every loan is run twice: from a scenario that already has the statement's
 // price, loan and date, and from one that is a little off on all of them. Then
-// it is saved, opened on a fresh page and checked again. An ESTIMATED statement
-// is run as if the loan officer had picked "Use the statement's figures", and
-// the run also checks that without that pick nothing of it is locked in.
+// it is saved, opened on a fresh page and checked again. Every statement is run
+// with "Use the statement's figures" on; the run also checks that a document
+// whose lines do not come to its own balance starts on "Keep mine".
 //
 // Exit code 0 = every loan matched, 1 = a mismatch, 2 = something could not run.
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { statementFromReading, buildPlan, planPatch, settledCheck, isFinal, CURRENT_KEYS } from "../src/lib/settlement.js";
+import { statementFromReading, buildPlan, planPatch, settledCheck, isFinal, checksOut, CURRENT_KEYS } from "../src/lib/settlement.js";
 import { FEE_META, sheetState } from "../src/lib/feeDefaults.js";
 import { loadEngine } from "./settlement/engine.mjs";
 import {
@@ -51,15 +54,21 @@ if (!fs.existsSync(root)) die(`No such folder: ${root}`);
 if (`${fs.realpathSync(root)}/`.startsWith(`${fs.realpathSync(REPO)}/`)) die("Real statements must stay out of the repo. Point this at a folder outside it.");
 
 const json = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null);
-const isLoan = (d) => ["statement.pdf", "truth.json", "reading.json"].some((f) => fs.existsSync(path.join(d, f)));
+/** statement.pdf, else the folder's only PDF. */
+const pdfIn = (d) => {
+  const all = fs.readdirSync(d).filter((f) => /\.pdf$/i.test(f));
+  const f = all.includes("statement.pdf") ? "statement.pdf" : all.length === 1 ? all[0] : null;
+  return f && path.join(d, f);
+};
+const isLoan = (d) => !!pdfIn(d) || ["truth.json", "reading.json"].some((f) => fs.existsSync(path.join(d, f)));
 const loans = isLoan(root) ? [root] : fs.readdirSync(root).map((n) => path.join(root, n)).filter((d) => fs.statSync(d).isDirectory() && isLoan(d)).sort();
 if (!loans.length) die(`No loan folders in ${root}`);
 if (opt("--state") && loans.length > 1) die("--state is one loan's scenario: name that loan's folder too.");
 
 let lastRead = 0;
 async function readPdf(dir, isRefi) {
-  const pdf = path.join(dir, "statement.pdf"); const out = path.join(dir, "reading.json");
-  if (!fs.existsSync(pdf) || (fs.existsSync(out) && !flag("--force"))) return null;
+  const pdf = pdfIn(dir); const out = path.join(dir, "reading.json");
+  if (!pdf || (fs.existsSync(out) && !flag("--force"))) return null;
   const wait = lastRead + GAP_MS - Date.now();
   if (wait > 0) await new Promise((r) => { setTimeout(r, wait); });
   lastRead = Date.now();
@@ -141,7 +150,8 @@ async function run(dir) {
 
   const { before, opts, plan, after, again } = through(start);
   if ((before.state.isRefi === true) !== isRefi) out.notes.push(`the scenario is a ${before.state.isRefi ? "refinance" : "purchase"}, the statement is not`);
-  if (out.optIn && buildPlan(statement, opts).settled) out.notes.push("NOT RIGHT: an estimate was locked in without being asked for");
+  if (!!buildPlan(statement, opts).settled !== checksOut(statement)) out.notes.push("NOT RIGHT: the review starts on the wrong side of Keep mine");
+  if (statement.sellerLine) { const l = statement.lines.find((x) => x.id === statement.sellerLine); out.notes.push(`the review flags ${l.label} ${usd(l.debit)} as the seller's`); }
   out.lines = after.lines;
   out.monthly = after.monthly;
   out.takenOff = plan.hidden.filter((k) => Number(before.state[k]) > 0).map((k) => ({ row: labels[k], was: cents(before.state[k]) }));
@@ -194,7 +204,7 @@ function print(o) {
   say(`  ${cut("Balance due (to borrower)", 32)}${col(usd(g.statementDue), 16)}${col(usd(g.blueprintDue), 16)}${col(g.diff ? usd(g.diff) : "·", 16)}`);
   say(`  Statement totals: ${usd(o.totals.debit)} charged, ${usd(o.totals.credit)} credited. Blueprint: closing costs ${usd(o.totals.closingCosts)}, prepaids ${usd(o.totals.prepaids)}`);
   if (g.linesAddUp === false) say("  The statement's own lines do not come to its printed balance: a line was missed.");
-  say(`  The app's own strip: ${o.appSays}${o.optIn ? " (an estimate, used because it was asked for)" : ""}`);
+  say(`  The app's own strip: ${o.appSays}${o.optIn ? " (an estimate)" : ""}`);
   say(`  Saved and reopened on a fresh page: ${o.reopened.changed.length ? `CHANGES ${o.reopened.changed.map((c) => `${c.field} ${c.saved} → ${c.opens}`).join(", ")}` : "nothing changes"}, balance ${usd(o.reopened.due)}, ${o.reopened.match ? "match" : "NO MATCH"}`);
   say(`  Started from another price, loan, date and credits: ${o.fromOff.match ? "match" : `NO MATCH, ${usd(o.fromOff.diff)}`}; reopened: ${o.fromOff.reopened ? "match" : "NO MATCH"}`);
   say(`  ${o.match ? "MATCH" : `MISMATCH by ${usd(g.diff)} (${usd(g.needDiff)} before deposits)`}`);

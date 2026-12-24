@@ -278,8 +278,9 @@ describe("through the app's own math", () => {
     expect(r.calc.loan).toBe(400000);
   });
 
-  it("an estimate keeps the Blueprint's own math until its figures are asked for", () => {
-    const own = run(BUSY, { loanType: "VA" }, { estimated: true });
+  it("an estimate that adds up is used like a final one; kept as advice, the Blueprint's own math stays", () => {
+    matches(run(BUSY, { loanType: "VA" }, { estimated: true }));
+    const own = run(BUSY, { loanType: "VA" }, { estimated: true, lock: false });
     expect(own.calc.settledOn).toBe(false);
     expect(own.state.settled).toBe(null);
     expect("settled" in own.e.save()).toBe(false); // no lock, nothing new saved
@@ -314,7 +315,7 @@ describe("through the app's own math", () => {
   });
   it("cash to close is what is left on every screen, with no jump when the deposit was already marked paid", () => {
     // The same loan with the deposit marked paid by hand, then matched.
-    const before = run(TRUTH, { emdPaid: true, emdLocked: false, emdFlat: 10000 }, { estimated: true });
+    const before = run(TRUTH, { emdPaid: true, emdLocked: false, emdFlat: 10000 }, { estimated: true, lock: false });
     const was = before.calc;
     expect(was.emdCredit).toBe(10000);
     expect(was.cashNeeded).toBe(was.cashToClose);
@@ -400,9 +401,17 @@ describe("through the app's own math", () => {
     expect(cents(r.look().calc.monthlyTax)).toBe(456.78);
     r.e.patch(Object.fromEntries(Object.keys(r.patch).map((k) => [k, r.saved[k] ?? null])));
     expect(r.e.read().state).toMatchObject(own);
-    // An estimate leaves the payment alone, used or not.
-    const est = run(truth, own, { estimated: true, lock: true }); matches(est);
-    expect(est.state).toMatchObject(own);
+    // An estimate kept as advice leaves the payment alone.
+    expect(run(truth, own, { estimated: true, lock: false }).state).toMatchObject(own);
+  });
+  it("one column with everything under New Loans, debts among the charges, and the balance printed as Proceeds Payable", () => {
+    const t = { ...TRUTH, lines: [...TRUTH.lines,
+      L("NEW LOANS", "Interest, 08/19/26 to 09/01/26, 13 days @ $10.00", 130), L("NEW LOANS", "Lender Appraisal Credit", null, 600), L("NEW LOANS", "Aggregate Accounting Adjustment", null, 12.34),
+      L("MISCELLANEOUS CHARGES", "Pay Consumer Debt Sample/CC", 432.1), L("MISCELLANEOUS CHARGES", "Supplemental", 88.8)] };
+    const r = run(t); matches(r);
+    expect(r.calc.payoffAtClosing).toBe(432.1);
+    expect(r.calc.totalClosingCosts).toBe(run(TRUTH).calc.totalClosingCosts);
+    r.e.reopen(); matches(r.look());
   });
   it("two errors that cancel are not a match", () => {
     const by = { fees: 100, credits: -100 };

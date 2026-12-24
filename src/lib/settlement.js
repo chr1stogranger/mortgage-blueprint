@@ -19,9 +19,9 @@
 // itself (price, loan, prepaid interest, premium, impounds, tax paid, transfer
 // tax, commission, payoffs, the financed fee, money received) and the printed
 // balance. The closing math reads those in place of its own, so cash to close
-// comes to the statement's balance to the cent. An ESTIMATE is advice: its
-// figures are shown beside the Blueprint's own and only used when the loan
-// officer picks "Use the statement's figures". A Closing Disclosure is read the
+// comes to the statement's balance to the cent. An ESTIMATE whose lines come to
+// its own printed balance starts the same way (2026-12-24) and stays marked an
+// estimate; one that does not starts on "Keep mine". A Closing Disclosure is read the
 // same way: page 2's columns, a refinance's Payoffs and Payments, and its cash
 // to close as the balance.
 //
@@ -37,7 +37,7 @@ const money = { type: ["number", "null"] };
 export const SETTLEMENT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["kind", "estimated", "property_address", "settlement_date", "disbursement_date", "date_issued", "sale_price", "loan_amount", "lines", "subtotal_debit", "subtotal_credit", "due_from_buyer", "due_to_buyer", "escrow_account", "tax_in_escrow", "insurance_in_escrow", "monthly_taxes_insurance"],
+  required: ["kind", "estimated", "property_address", "settlement_date", "disbursement_date", "date_issued", "sale_price", "loan_amount", "lines", "subtotal_debit", "subtotal_credit", "due_from_buyer", "due_to_buyer", "escrow_account", "tax_in_escrow", "insurance_in_escrow", "monthly_taxes_insurance", "summary_lines"],
   properties: {
     kind: { type: "string", enum: ["settlement_statement", "closing_disclosure", "seller_only", "not_a_statement"], description: "settlement_statement = an escrow or title company's settlement statement (ALTA, HUD-1, estimated or final closing statement) that has a buyer / borrower column. closing_disclosure = the lender's Closing Disclosure or a Loan Estimate. seller_only = a statement with only the seller's figures. not_a_statement = anything else." },
     estimated: { type: ["boolean", "null"], description: "true when the statement says Estimated or Preliminary, false when it (or a stamp on it) says Final or Certified. null if it says neither. A Loan Estimate is always true." },
@@ -49,12 +49,13 @@ export const SETTLEMENT_SCHEMA = {
     loan_amount: { ...money, description: "The new loan's amount. On a statement with more than one new loan, the first lien." },
     lines: {
       type: "array",
-      description: "Every line that has an amount in the BUYER / BORROWER column, in the order printed. A line with an amount only in the seller's column, or on a Closing Disclosure only in the Before Closing, Seller-Paid or Paid by Others columns, is left out.",
+      description: "Every line that has an amount in the BUYER / BORROWER column, in the order printed. A line with an amount only in the seller's column, or on a Closing Disclosure only in the Before Closing, Seller-Paid or Paid by Others columns, is left out (a charge printed on more than one row of a combined statement is copied each time, with its side).",
       items: {
-        type: "object", additionalProperties: false, required: ["section", "description", "debit", "credit"],
+        type: "object", additionalProperties: false, required: ["section", "description", "side", "debit", "credit"],
         properties: {
           section: { type: "string", description: "The heading the line is printed under, e.g. Loan Charges, Impounds, Title Charges & Escrow / Settlement Charges. Empty when there is none." },
           description: { type: "string", description: "The line's name as printed, without the payee and without any person's name. A line printed on two rows (a title, then the detail under it) is the title row." },
+          side: { type: "string", enum: ["buyer", "both", "seller"], description: "Whose columns this row's amounts are printed in. On a combined statement: seller when the only amount is to the LEFT of the description, buyer when it is only to the RIGHT, both when there is one on each side. On a buyer's own statement or a Closing Disclosure: always buyer." },
           debit: { ...money, description: "Buyer / borrower debit (charge), dollars. null when the line has none." },
           credit: { ...money, description: "Buyer / borrower credit, dollars. null when the line has none." },
         },
@@ -71,6 +72,20 @@ export const SETTLEMENT_SCHEMA = {
     tax_in_escrow: { type: "string", enum: ["yes", "no", "not_printed"], description: "Closing Disclosure, Projected Payments, 'In escrow?' beside Property Taxes. not_printed when it says neither, or only some." },
     insurance_in_escrow: { type: "string", enum: ["yes", "no", "not_printed"], description: "The same beside Homeowner's Insurance." },
     monthly_taxes_insurance: { ...money, description: "Closing Disclosure, Projected Payments, 'Estimated Taxes, Insurance & Assessments': the one monthly total as printed. null when it is not printed." },
+    // A disclosure's page 3 (2026-12-24): one was read with none of it, so it
+    // has a place of its own the reader has to fill. No nullable fields.
+    summary_lines: {
+      type: "array",
+      description: "Closing Disclosure for a PURCHASE only, page 3 'Summaries of Transactions', the BORROWER'S TRANSACTION half only (sections K and L, printed on the left): every row with an amount. Never a row of sections M or N (the seller's). Empty on anything else.",
+      items: {
+        type: "object", additionalProperties: false, required: ["section", "description", "amount"],
+        properties: {
+          section: { type: "string", enum: ["K", "L"], description: "K = Due from Borrower at Closing (sale price, adjustments for items paid by seller in advance). L = Paid Already by or on Behalf of Borrower (deposit, loan amount, seller credit, other credits, adjustments for items unpaid by seller)." },
+          description: { type: "string", description: "The row's name with its dates, e.g. 'County Taxes 01/01/2026 to 03/10/2026'" },
+          amount: { type: "number", description: "Dollars as printed, positive" },
+        },
+      },
+    },
   },
 };
 const YES_NO = { yes: true, no: false };
@@ -96,6 +111,8 @@ const GOV_SEC = /government|recording|transfer|taxes and/;
 const THIRD_PARTY = /apprais|valuation|collateral|desk(top)? (review|analysis)|\b(avm|bpo|cda|1004d|voe|voi|ives|4506(-?[ct])?)\b|broker price opinion|property value|credit|flood|tax (related )?(service|monitor|status|transcript)|transcript|mers|registration|inspect|verif|condo|hoa|survey|pest|certif|fraud|undisclosed debt|debt monitor/;
 
 // What a lender gives back for a fee over the legal limit.
+// Credits a lender gives, however the line starts: "Lender Appraisal Credit".
+const LENDER_CREDIT = /\blender'?s?\b.*\bcredits?\b|\bcredits? (from|by) (the )?lender\b|^appraisal( fee)? credit\b/;
 const LENDER_CURE = /\bcure\b|tolerance|legal limits?|principal (reduction|curtailment)/;
 
 // "3.000 Months at $90.00 per Month", "4 mo @ $120/mo": money held for the
@@ -103,9 +120,25 @@ const LENDER_CURE = /\bcure\b|tolerance|legal limits?|principal (reduction|curta
 const PER_MONTH = /(months?|\bmos?\b\.?|mo\(s\))\s*(at|@)|(\/|\bper )\s*mo/;
 const HOME_INS = /(homeowner|hazard|fire|flood|earthquake|wind|property).*(insurance|premium)|insurance premium/;
 const PROP_TAX = /\btax(es)?\b/;
-const NOT_PROP_TAX = /service|monitor|status|transcript|transfer|documentary|certif|research|search|report|disclos/;
+const NOT_PROP_TAX = /service|monitor|status|transcript|transfer|documentary|\bcert|guarant|research|search|report|disclos/;
+// A tax bill that does not say "tax": "Supplemental", "2nd Installment 2025-26".
+const TAX_BILL = /\bsupplemental\b(?!.*(title|policy|report|disclos|fee|endorse))|\b(1st|2nd|first|second) (half|installment)\b(?!.*loan)/;
+const propTax = (d) => (PROP_TAX.test(d) || TAX_BILL.test(d)) && !NOT_PROP_TAX.test(d);
+const TRANSFER_TAX = /transfer tax|documentary|\btax(es)?\s*(\/|and|&)?\s*stamps?\b|\b(revenue|deed|excise) (tax )?stamps?\b/;
+const INTEREST = /prepaid interest|daily interest|odd days|per diem|\binterest\b[\s,:–-]*(from\b|to\b|\d)/;
+
+// A consumer debt the borrower pays off through escrow, printed among the
+// miscellaneous charges: named as one, or only by who is owed.
+const DEBT_SEC = /unsecured|creditors?|consumer debt|revolving|debts? (to be )?paid/;
+const DEBT = /\bconsumer debts?\b|\brevolving\b|\binstall?ment (loan|account|acct|debt)|\b(credit|charge|store) cards?\b|\bcard ?member\b|\b(student|auto|car|vehicle|personal) loan\b|\bpay(ment|ing)?\b.*\b(accounts?|accts?|debts?|cards?)\b|\bcollection (account|agency)\b/;
+const NOT_DEBT = /\bfees?\b|monitor|undisclosed|report|verif|escrow account|impound|insurance|\btax/;
+const CREDITOR = /\b(bank|bk|cbna|fcu|credit union|cards?|jpmcb(ank)?|chase|syncb|synchrony|comenity|capital one|citi(bank|cards)?|amex|american express|discover|barclays|wells fargo|navient|nelnet|mohela|sallie mae|sofi|affirm|upstart|lendingclub|ally)\b/;
+const CHARGE_WORD = /\bfees?\b|charge|service|insurance|polic|premium|tax|dues|deposit|report|inspect|\bwires?\b|escrow|title|notary|\bhoa\b|association|record|complian|warranty|endorse|commission|credit(?! (union|one))|refund|\brent|repair|verif|statement|demand|certif|apprais|hold ?back|interest/;
+const isDebt = (d, s) => (DEBT.test(d) && !NOT_DEBT.test(d)) || DEBT_SEC.test(s)
+  || (CREDITOR.test(d) && !CHARGE_WORD.test(d) && !LENDER_SEC.test(s) && !TITLE_SEC.test(s) && !GOV_SEC.test(s));
 
 const ALIASES = [
+  [/^(mortgage )?broker'?s?(\s+to\b|\s*$)/, "originatorComp", (d, s) => LENDER_SEC.test(s)],
   [/origination|broker fee|broker compensation|loan originator/, "originatorComp"],
   [/(?<!collateral )underwrit/, "underwritingFee"],
   [/process/, "processingFee"],
@@ -115,7 +148,7 @@ const ALIASES = [
   [/flood/, "floodCertFee"],
   [/\bmers\b|electronic registration/, "mersFee"],
   [/tax (related )?(service|monitor|status)/, "taxServiceFee"],
-  [/wire/, "lenderWireFee", (d, s) => LENDER_SEC.test(s)],
+  [/wire/, "lenderWireFee", (d, s) => LENDER_SEC.test(s) || (!s.trim() && /^wire (transfer )?fee/.test(d))],
   [/endorse/, null],
   [/owner'?s?\b.*(policy|title)|eagle/, "ownersTitleIns"],
   [/(loan|lender'?s?|mortgagee)\b.*policy|lender'?s? title|lender'?s? coverage/, "titleInsurance"],
@@ -125,6 +158,8 @@ const ALIASES = [
   [/notary|signing/, "notaryFee"],
   [/courier|messenger|overnight|fedex|express mail|delivery/, "courierFee"],
   [/environmental|\b8\.1\b/, "envProtectionLien"],
+  // California's SB 2 fee, collected by the recorder with each document.
+  [/affordable housing|\bsb ?2\b/, "recordingFee"],
   [/\brecord/, "recordingFee", (d) => !/service|e-?record|electronic/.test(d)],
 ];
 
@@ -204,8 +239,9 @@ export function prorationLabel(desc) {
 /** What a proration line is: "tax", "hoa" or "other". Only a tax one is called a tax. */
 export function prorationKind(line) {
   const d = String(line?.description || line?.label || "").toLowerCase();
-  if (/\bhoa\b|association|\bdues\b/.test(d)) return "hoa";
-  return /\btax(es)?\b/.test(d) ? "tax" : "other";
+  // Sewer, water and garbage are billed by the city, whatever they are called.
+  if (/\bhoa\b|association/.test(d) || (/\bdues\b/.test(d) && !/sewer|water|garbage|trash|refuse|utilit|solar/.test(d))) return "hoa";
+  return /\btax(es)?\b|\bsupplemental\b/.test(d) ? "tax" : "other";
 }
 /** How the review describes the row a proration makes. */
 export function prorationText(line) {
@@ -219,10 +255,11 @@ export function prorationText(line) {
 // A Closing Disclosure letters its sections and says who chose the provider.
 // A refinance has no section H here, so its "Other" goes with C.
 const disclosureSection = (s, isRefi) => {
+  const letter = /^([abceh])\s*[.:)]\s/.exec(s)?.[1]?.toUpperCase();
+  if (letter) return letter === "H" && isRefi ? "C" : letter;
   if (/did not shop|cannot shop/.test(s)) return "B";
   if (/did shop|can shop/.test(s)) return "C";
-  if (/^a\.\s*origination/.test(s)) return "A";
-  return /^h\.\s*other/.test(s) ? (isRefi ? "C" : "H") : null;
+  return null;
 };
 
 const customSection = (d, s, isRefi) => {
@@ -241,42 +278,62 @@ export function classifyLine(line, { isRefi = false } = {}) {
   const debit = num(line.debit);
   const credit = num(line.credit);
   const onlyCredit = credit > 0 && !debit;
+  const printed = disclosureSection(s, isRefi);
+  const payoffs = /pay-? ?off/.test(s);
+  const lenderSec = LENDER_SEC.test(s) && !payoffs;
 
-  if (/sales? price|contract price|purchase price/.test(d)) return { role: "price" };
-  if (/transfer tax|documentary/.test(d)) return { role: "transferTax" };
-  if (onlyCredit && /seller credit|credit from seller|seller concession|seller paid|closing cost credit/.test(d)) return { role: "credit", key: "sellerCredit" };
-  if (onlyCredit && /lender credit|credit from lender/.test(d)) return { role: "credit", key: "lenderCredit" };
+  if (/sales? price|\bsale of (the )?property\b|contract price|purchase price/.test(d)) return { role: "price" };
+  // Section E of a disclosure is recording and transfer tax: a tax there is
+  // never the property's own bill unless it says so.
+  if (TRANSFER_TAX.test(d) || (printed === "E" && PROP_TAX.test(d) && !NOT_PROP_TAX.test(d) && !/record|property|real estate|install|supplement/.test(d))) return { role: "transferTax" };
+  // Part of the impound account, whatever heading it prints under.
+  if (/\baggregate\b.*\badj/.test(d)) return { role: "impound" };
+  if (!payoffs && !/pay-? ?off|demand/.test(d) && (INTEREST.test(d) || (/^interest\b/.test(d.trim()) && (lenderSec || /prepaid/.test(s))))) return { role: "interest" };
+  if (onlyCredit && (/seller credit|credit from seller|seller concession|seller paid/.test(d) || (!lenderSec && /closing cost credit/.test(d)))) return { role: "credit", key: "sellerCredit" };
+  if (onlyCredit && LENDER_CREDIT.test(d)) return { role: "credit", key: "lenderCredit" };
   if (onlyCredit && /(realtor|agent|broker).*credit|credit.*(realtor|agent|broker)|commission credit/.test(d)) return { role: "credit", key: "realtorCredit" };
-  if (onlyCredit && !/credit|refund|proration/.test(d) && /deposit|earnest|\bemd\b|\bwires?\b|cashier|(buyer|borrower)'?s?'? (funds|money|cash)|(funds|money|cash|proceeds) (from|by) (the )?(buyer|borrower)|(funds|cash) (to|for|at) clos|funds received|(additional|closing) funds/.test(d)) return { role: "deposit" };
+  if (onlyCredit && !/credit|refund|proration/.test(d) && /deposit|earnest|\bemd\b|\bgifts?\b(?!.*equity)|\bwires?\b|cashier|(buyer|borrower)'?s?'? (funds|money|cash)|(funds|money|cash|proceeds) (from|by) (the )?(buyer|borrower)|(funds|cash) (to|for|at) clos|funds received|third[- ]party funds|(additional|closing) funds/.test(d)) return { role: "deposit" };
   // Under a Payoffs heading everything is the payoff: its interest, its
   // reconveyance fee, a refund of the old impounds. A cure or a principal
   // reduction given back to the borrower there is a credit.
   // A Closing Disclosure prints the new loan as the first line of "Payoffs
   // and Payments": that credit is the loan, never money off the payoff.
   const newLoanLine = onlyCredit && /^(new |total )?loan amount\b|^new loan\b|^loan proceeds\b/.test(d.trim());
-  if (/pay-? ?off/.test(s) && !newLoanLine && !(onlyCredit && LENDER_CURE.test(d))) return { role: "payoff" };
+  if (payoffs && !newLoanLine && !(onlyCredit && LENDER_CURE.test(d))) return { role: "payoff" };
   // Old Republic prints it as "1st from New lender (Loan ID# ...)" under a
-  // "New Loans" heading: the heading alone says it is the loan.
-  if (onlyCredit && (/^new loans?$/.test(s.trim()) || /loan amount|new loan|principal amount|loan proceeds|(first|second|1st|2nd) (trust )?(deed|loan|mortgage)|(1st|2nd|first|second) from (the )?new lender|loan from|deed of trust|heloc|line of credit/.test(d))) return { role: "loan" };
-  if ((/impound|reserve|initial escrow|escrow account/.test(s) && !/hoa|association/.test(s)) || /aggregate adj/.test(d)) return { role: "impound" };
+  // "New Loans" heading, with the lender's own credits below it. A credit there
+  // that names itself something else is the lender's, never more loan.
+  if (onlyCredit) {
+    const notLoan = /\bcredits?\b|adjust|refund|\bcure\b|outside (of )?clos|\bpoc\b/.test(d.replace(/lines? of credit/g, ""));
+    if (!notLoan && /loan amount|new loan|principal amount|loan proceeds|(first|second|1st|2nd) (trust )?(deed|loan|mortgage)|(1st|2nd|first|second) from\b|loan from|deed of trust|heloc|line of credit/.test(d)) return { role: "loan" };
+    if (lenderSec && notLoan) return { role: "credit", key: "lenderCredit" };
+    // Nothing but the heading says so: statementFromReading checks the amount.
+    if (/^new loans?$|^new (1st|2nd|first|second) loan/.test(s.trim())) return { role: "loan", unnamed: true };
+  }
+  if (/impound|reserve|initial escrow|escrow account/.test(s) && !/hoa|association/.test(s)) return { role: "impound" };
   const isMi = /mortgage insurance|\bmip\b|\bpmi\b|funding fee|guarantee fee/.test(d);
   const isIns = HOME_INS.test(d) && !/title|disclos/.test(d);
-  const isTax = PROP_TAX.test(d) && !NOT_PROP_TAX.test(d);
+  // Never one of a disclosure's loan costs (A, B, C): those are services.
+  const isTax = propTax(d) && !["A", "B"].includes(printed) && !(printed === "C" && !isRefi);
   const months = /(\d+(?:\.\d+)?)\s*(months?|mos?\b|mo\(s\))/.exec(d);
   // A policy is a year's premium; "3 months of premium" is the impound account's.
   if (PER_MONTH.test(d) && (isMi || isTax || (isIns && !(/premium/.test(d) && !(months && Number(months[1]) < 12))))) return { role: "impound" };
-  if (/prepaid interest|daily interest|odd days|interest (from|to|\d)|per diem/.test(d) && !/payoff|demand/.test(d)) return { role: "interest" };
   if (isMi) return { role: "mi" };
   // "Property Taxes (6 mo.) to the county" is a bill being paid, not a split
   // with a seller: no days on it. Nor is one under Prepaids, or on a refinance.
   const taxBill = isTax && debit > 0 && (isRefi || /prepaid/.test(s) || (months && !DAYS.test(d)));
-  if (/proration|adjustment/.test(s) || /prorat/.test(d) || (!taxBill && !/install/.test(d) && /(county|property|city) tax(es)?\b.*\d.*\bto\b/.test(d))) return { role: "proration" };
+  // Page 3 of a disclosure: a row with its days is a split ("HOA 5/6/26 to 6/1/26").
+  if (/proration|adjustment/.test(s) || /prorat/.test(d) || (/^[kl]\.\s|summar(y|ies) of trans/.test(s) && DAYS.test(d)) || (!taxBill && !/install/.test(d) && /(county|property|city) tax(es)?\b.*\d.*\bto\b/.test(d))) return { role: "proration" };
   // Among the lender's charges, tax or insurance with no premium named is the
   // impound account's; anywhere else it is a bill being paid.
   if (LENDER_SEC.test(s) && (isTax || (isIns && !/premium/.test(d)))) return { role: "impound" };
   if (isIns) return { role: "premium" };
   if (isTax) return { role: "taxInstallment" };
-  if (/commission/.test(d) || (/broker compensation|agent compensation/.test(d) && !LENDER_SEC.test(s))) return { role: "commission" };
+  if (/commission/.test(d) || (/broker compensation|agent compensation/.test(d) && !LENDER_SEC.test(s))
+    // "Broker Fee" under Commissions is a real estate office's, not the loan's.
+    // Old Republic lists each brokerage under "Compensation".
+    || (debit > 0 && ((/\bcommissions?\b/.test(s) && /broker|agent|brokerage/.test(d)) || /^(real estate |broker )?compensation$/.test(s.trim())))) return { role: "commission" };
+  if (debit > 0 && isDebt(d, s)) return { role: "payoff" };
   if (/pay-? ?off|principal balance|per demand|additional payment|pay-? ?down/.test(d) || (isRefi && debit > 0 && /principal (reduction|curtailment)/.test(d))) return { role: "payoff" };
   if (onlyCredit) return { role: "other" };
   if (!debit) return { role: "other" };
@@ -284,13 +341,17 @@ export function classifyLine(line, { isRefi = false } = {}) {
   // Title companies print the discount they gave on a policy: that is not points.
   if (/\bpoints?\b|discount|% of loan amount|buy[- ]?down/.test(d) && !/title (insurance|policy)|\bpolicy\b|\bcoverage\b/.test(d)) return { role: "points" };
   if (/\b(hoa|association)\b.*transfer|transfer.*\b(hoa|association)\b/.test(d)) return { role: "fee", key: "hoaTransferFee" };
+  // An association's "Admin Fee" or "Processing Fee" is not the lender's.
+  if (/^(hoa|homeowners'? association|association)\b/.test(s.trim())) return /transfer/.test(d) ? { role: "fee", key: "hoaTransferFee" } : { role: "fee", sec: isRefi ? "C" : "H" };
   const keys = feeMetaFor(isRefi ? "refi" : "purchase").map((m) => m.key);
   // Under a "Recording charges" heading escrow lists the documents by name
   // ("Deed", "Deed of Trust"): they are the Recording Fees row, added up.
   if (/record/.test(s) && !/service|e-?record|electronic/.test(d) && keys.includes("recordingFee")) return { role: "fee", key: "recordingFee" };
   for (const [re, key, ok] of ALIASES) {
     if (!re.test(d) || (ok && !ok(d, s))) continue;
-    if (key && keys.includes(key)) return { role: "fee", key };
+    // A disclosure prints which section it is in: a standard row that sits in
+    // another one is not it ("Processing Fee" under A stays in A).
+    if (key && keys.includes(key) && (!printed || SECTION_OF[key] === printed)) return { role: "fee", key };
     break;
   }
   return { role: "fee", sec: customSection(d, s, isRefi) };
@@ -303,7 +364,7 @@ const payoffLabel = (d) => fitName(withoutAmountNotes(String(d || "").replace(/\
 
 const PAYOFF_THIRD = /\b(third|3rd)\b/;
 const PAYOFF_SECOND = /\b(second|2nd|heloc|junior|subordinate)\b|home equity|(?<!credit )line of credit/;
-const PAYOFF_DEBT = /\bcards?\b|\bauto\b|\bcar\b|vehicle|student|personal loan|install?ment|collection|judge?ment|tax lien|consumer|unsecured|\bdebts?\b/;
+const PAYOFF_DEBT = /\bcards?\b|revolving|\bacc(oun)?ts?\b|\bauto\b|\bcar\b|vehicle|student|personal loan|install?ment|collection|judge?ment|tax lien|consumer|unsecured|\bdebts?\b/;
 const PAYOFF_FIRST = /\b(first|1st)\b/;
 const PAYOFF_HOME = /mortgage|deed of trust|home loan/;
 // Part of the payoff above it, not another loan.
@@ -345,6 +406,45 @@ export function payoffSplit(lines) {
 
 const DISCLOSURE_TOTAL = /^\s*(?:[a-k]\.\s*)?(?:sub)?totals?\b|^\s*(?:[a-k]\.\s*)?closing costs (?:paid|subtotals?|financed)|^\s*cash to close/i;
 
+// The row that balances the two columns, when the reader copied it as a line:
+// Old Republic prints it as "Proceeds Payable" / "Funds to Close" under "Funds
+// Transferred". It is the answer, not a charge.
+const isBalanceRow = (l) => {
+  const d = String(l.description || "").trim().toLowerCase(); const s = String(l.section || "").toLowerCase();
+  if (/^proceeds payable\b|^(balance )?due (to|from)\b/.test(d)) return true;
+  return /funds transferred/.test(s) && /proceeds|funds (to|for|at) clos|refund|balance/.test(d);
+};
+const nameOf = (l) => String(l.description || "").toLowerCase().replace(/\s+to\s+(?!\d).*$/, "").replace(/[^a-z0-9]/g, "");
+
+/**
+ * A charge that looks like the seller's: the lines run over the printed total
+ * of charges by exactly this one, and the same charge is printed again (or the
+ * reader saw this amount in the seller's columns). Null unless one line fits
+ * and the credits agree. Told in the review, never dropped without a click.
+ */
+function sellersLine(lines, sellers, { debit, credit, pDebit, pCredit }) {
+  const over = pDebit === null ? 0 : cents(debit - pDebit);
+  if (!(over > 0) || credit !== pCredit) return null;
+  const fits = lines.filter((l) => l.role !== "price" && l.debit === over && !l.credit
+    && (lines.some((o) => o !== l && nameOf(o) === nameOf(l)) || sellers.some((o) => (num(o.debit) || num(o.credit)) === over)));
+  // The same charge twice over is one answer; two different charges are not.
+  return fits.length && fits.every((l) => nameOf(l) === nameOf(fits[0])) ? fits[fits.length - 1].id : null;
+}
+
+/** The statement without one line, its totals and balance checked again. */
+export function withoutLine(statement, id) {
+  const lines = statement.lines.filter((l) => l.id !== id);
+  const debit = sum(lines, (l) => l.debit); const credit = sum(lines, (l) => l.credit);
+  const lineBalance = cents(debit - credit);
+  const { printedDebit, printedCredit, dueOk } = statement;
+  const balance = dueOk === null ? lineBalance : statement.balance;
+  return {
+    ...statement, lines, debit, credit, lineBalance, balance, sellerLine: null,
+    sumsOk: printedDebit === null || printedCredit === null ? null : debit === printedDebit && credit === printedCredit,
+    dueOk: dueOk === null ? null : balance === lineBalance,
+  };
+}
+
 /**
  * The reader's answer → { statement } or { reason }.
  *   not_statement  not a settlement statement
@@ -356,7 +456,8 @@ const DISCLOSURE_TOTAL = /^\s*(?:[a-k]\.\s*)?(?:sub)?totals?\b|^\s*(?:[a-k]\.\s*
  * subtotals, to the cent: a dropped or misread line shows up there.
  * `balance` is what is due from the buyer (negative: due to them). dueOk says
  * whether the lines come to the printed balance, dueFlipped that the reader had
- * its direction backwards and it was put right.
+ * its direction backwards and it was put right. `sellerLine` is the id of a line
+ * that looks like the seller's (sellersLine).
  */
 export function statementFromReading(reading, address = "", { isRefi = false } = {}) {
   const r = reading && typeof reading === "object" ? reading : {};
@@ -364,10 +465,34 @@ export function statementFromReading(reading, address = "", { isRefi = false } =
   if (r.kind !== "settlement_statement" && r.kind !== "closing_disclosure") return { reason: "not_statement" };
   const disclosure = r.kind === "closing_disclosure";
   const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? v : "");
-  const read = Array.isArray(r.lines) ? r.lines : [];
+  // A disclosure numbers its rows: "03 Underwriting Fee".
+  const all = (Array.isArray(r.lines) ? r.lines : []).map((l) => (disclosure && l ? { ...l, description: String(l.description || "").replace(/^\s*\d{2}\s+(?=[A-Za-z(.\d])/, "") } : l));
+  const sellers = all.filter((l) => l?.side === "seller");
+  const copied = all.filter((l) => l && l.side !== "seller" && !isBalanceRow(l));
+  const rows = all.filter((l) => l && l.side !== "seller" && isBalanceRow(l));
+  // Page 3's rows, less the ones already copied among the charges.
+  const left = [...copied];
+  const summary = (disclosure && !isRefi && Array.isArray(r.summary_lines) ? r.summary_lines : [])
+    .map((l) => ({ section: l?.section === "K" ? "K. Due from Borrower at Closing" : "L. Paid Already by or on Behalf of Borrower at Closing", description: String(l?.description || ""), [l?.section === "K" ? "debit" : "credit"]: l?.amount }))
+    .filter((l) => {
+      const role = classifyLine(l).role;
+      const i = left.findIndex((o) => num(o.debit) === num(l.debit) && num(o.credit) === num(l.credit) && (nameOf(o) === nameOf(l) || classifyLine(o).role === role));
+      if (i >= 0) left.splice(i, 1);
+      return i < 0;
+    });
+  const read = [...copied, ...summary];
+  const rowDue = rows.length ? cents(sum(rows, (l) => num(l.credit)) - sum(rows, (l) => num(l.debit))) : null;
+  const printed = num(r.due_from_buyer) || num(r.due_to_buyer) ? cents(num(r.due_from_buyer) - num(r.due_to_buyer))
+    : rowDue ?? (r.due_from_buyer == null && r.due_to_buyer == null ? null : 0);
   // A disclosure prints the loan amount on page 1, away from the charges.
   const noLoan = disclosure && num(r.loan_amount) > 0 && !read.some((l) => num(l?.credit) && classifyLine(l, { isRefi }).role === "loan");
-  const lines = [...(noLoan ? [{ section: "Loan", description: "Loan Amount", credit: r.loan_amount }] : []), ...read]
+  // Its sale price too, when page 3 was not copied: the rest of that page then
+  // shows up as a balance that does not agree. A statement's price line left
+  // out by the reader goes back only when that is exactly what is missing.
+  const net = () => cents(sum(read, (l) => (Number(l.debit) || 0)) - sum(read, (l) => (Number(l.credit) || 0)));
+  const noPrice = !isRefi && num(r.sale_price) > 0 && !read.some((l) => num(l?.debit) && classifyLine(l).role === "price")
+    && (disclosure || (printed !== null && cents(net() + num(r.sale_price)) === printed));
+  const lines = [...(noPrice ? [{ section: "Summary", description: "Sale Price of Property", debit: r.sale_price }] : []), ...(noLoan ? [{ section: "Loan", description: "Loan Amount", credit: r.loan_amount }] : []), ...read]
     // Its section totals are not charges of their own.
     .filter((l) => !(disclosure && DISCLOSURE_TOTAL.test(String(l?.description || ""))))
     .map((l) => {
@@ -384,11 +509,20 @@ export function statementFromReading(reading, address = "", { isRefi = false } =
       return { id: `l${i}`, ...l, ...(moved ? { moved } : {}), label: is.role === "proration" ? prorationLabel(l.description) : is.role === "payoff" ? payoffLabel(l.description) : cleanLabel(l.description), ...is };
     });
   if (!lines.some((l) => l.role === "fee" || l.role === "points")) return { reason: "unclear" };
+  // Under "New Loans" one line is the loan. Another credit there that never says
+  // loan is something the lender gave back.
+  const loans = lines.filter((l) => l.role === "loan");
+  const main = loans.find((l) => l.credit === num(r.loan_amount)) || [...loans].sort((a, b) => b.credit - a.credit)[0];
+  loans.forEach((l) => { if (l.unnamed && l !== main) Object.assign(l, { role: "credit", key: "lenderCredit" }); delete l.unnamed; });
+  lines.forEach((l) => { if (l.key === "originatorComp" && /^broker$/i.test(l.label)) l.label = "Broker Fee"; });
 
   const debit = sum(lines, (l) => l.debit);
   const credit = sum(lines, (l) => l.credit);
-  const pDebit = num(r.subtotal_debit) || null;
-  const pCredit = num(r.subtotal_credit) || null;
+  let pDebit = num(r.subtotal_debit) || null;
+  let pCredit = num(r.subtotal_credit) || null;
+  // Only the final totals are printed, balance included and so equal: the
+  // balance comes off the side it was added to.
+  if (printed && pDebit !== null && pDebit === pCredit) { if (printed > 0) pCredit = cents(pCredit - printed); else pDebit = cents(pDebit + printed); }
   const sumsOk = pDebit === null || pCredit === null ? null
     : (debit === pDebit && credit === pCredit) || (lines.some((l) => l.moved) && cents(debit - credit) === cents(pDebit - pCredit));
   // Which way the balance goes is arithmetic: charges past the credits are owed,
@@ -396,7 +530,6 @@ export function statementFromReading(reading, address = "", { isRefi = false } =
   // reading that has the amount right and the direction wrong is put right (a
   // real refund was once read as money owed); any other disagreement is shown.
   const lineBalance = cents(debit - credit);
-  const printed = r.due_from_buyer == null && r.due_to_buyer == null ? null : cents(num(r.due_from_buyer) - num(r.due_to_buyer));
   const dueFlipped = printed !== null && printed !== 0 && printed === -lineBalance;
   const balance = printed === null || dueFlipped ? lineBalance : printed;
   const dueOk = printed === null ? null : balance === lineBalance;
@@ -420,6 +553,7 @@ export function statementFromReading(reading, address = "", { isRefi = false } =
       lines,
       debit, credit, printedDebit: pDebit, printedCredit: pCredit, sumsOk,
       dueFrom, dueTo, balance, lineBalance, dueOk, dueFlipped, deposits,
+      sellerLine: sumsOk === false ? sellersLine(lines, sellers, { debit, credit, pDebit, pCredit }) : null,
       // Everything the buyer brings, deposits included.
       funds: cents(deposits + dueFrom - dueTo),
       addressMatch: want && got ? got.number === want.number : null,
@@ -472,13 +606,12 @@ export function isLenderLine(line, pick = {}) {
  * lender's (Chris 2026-12-22).
  *
  * `lock`: use the statement's own figures for what the Blueprint works out
- * (plan.settled). Left off, that is a FINAL statement or disclosure only; true
- * takes an estimate's too. It needs a whole statement (canLock): a purchase's
+ * (plan.settled). Left off, that is any document whose lines come to its own
+ * printed balance (checksOut), final or not. It needs a whole statement (canLock): a purchase's
  * price or a refinance's new loan, never a bare fee sheet.
  *
  * `monthly`: { ins, tax } true or false, take the statement's monthly insurance
- * or tax for the payment. Left off, yes on a final statement in use, no on an
- * estimate. `monthlyNow` is what the scenario has; a figure already the same is
+ * or tax for the payment. Left off, yes on a statement in use that checks out. `monthlyNow` is what the scenario has; a figure already the same is
  * not offered.
  *
  * `balanceNow` is the current first mortgage's balance on a refinance and
@@ -504,7 +637,7 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
   const keepLender = lender === "keep" || (lender !== "replace" && !hasLender);
   // A fix and flip's loan is sized by its deal, never by the statement.
   const canLock = loanType !== "Fix & Flip" && (isRefi ? statement?.loan > 0 : statement?.price > 0);
-  const locked = canLock && (typeof lock === "boolean" ? lock : addsUp(statement));
+  const locked = canLock && (typeof lock === "boolean" ? lock : checksOut(statement));
   // An FHA, VA or USDA fee is rolled into a purchase's loan. Anywhere else
   // mortgage insurance paid at closing is a charge with its own row in B.
   const financesFee = (l) => !isRefi && (loanType ? FINANCED_FEE_LOANS.includes(loanType) : /funding|guarantee|\bmip\b|up-?front/i.test(l.description));
@@ -555,7 +688,8 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
     if (key && meta.some((m) => m.key === key)) {
       fees[key] = cents((fees[key] || 0) + l.debit);
       count[key] = (count[key] || 0) + 1;
-      names[key] = l.label;
+      // One document's own name ("Deed", "Affordable Housing Fee") is not the row's.
+      names[key] = key === "recordingFee" && !/record/i.test(l.label) ? "" : l.label;
       return;
     }
     // A row of its own takes the statement's name, or the one typed in the review.
@@ -572,10 +706,10 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
   plan.settled = locked ? settledFrom(statement, plan, { isRefi, picks, loanType, financesFee }) : null;
   const stated = statedMonthly(statement);
   plan.monthly = ["ins", "tax"].filter((k) => stated[k] !== null && !(typeof monthlyNow[k] === "number" && cents(monthlyNow[k]) === stated[k]))
-    .map((k) => ({ key: k, amount: stated[k], use: typeof monthly[k] === "boolean" ? monthly[k] : locked && addsUp(statement) }));
-  const pick = (v) => (typeof v === "boolean" ? v : addsUp(statement));
+    .map((k) => ({ key: k, amount: stated[k], use: typeof monthly[k] === "boolean" ? monthly[k] : locked && checksOut(statement), ...(stated.parts[k].length > 1 ? { of: stated.parts[k] } : {}) }));
+  const pick = (v) => (typeof v === "boolean" ? v : checksOut(statement));
   const old = plan.settled && balanceNow !== null ? balanceOffer(plan.settled, balanceNow) : null;
-  plan.balance = old && { ...old, use: pick(balance) };
+  plan.balance = old && { ...old, use: old.blank || pick(balance) };
   const esc = plan.settled && escrowNow ? escrowOffer(statement, plan.settled, escrowNow, loanType) : null;
   plan.escrow = esc && { ...esc, use: pick(escrow) };
   return plan;
@@ -586,10 +720,12 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
  * they are the same loan. A payoff runs a little over the balance (up to two
  * months of interest, a few fees) and a balance typed months ago runs a little
  * over the payoff, so a gap is only a gap past 3% of the payoff and $2,000.
+ * No balance on the scenario (`blank`): the payoff fills it, and the review says so.
  */
 export function balanceOffer(settled, now) {
-  if (!settled?.isRefi || !(now > 0)) return null;
+  if (!settled?.isRefi) return null;
   const payoff = firstPayoff(settled);
+  if (!(now > 0)) return payoff > 0 ? { now: 0, payoff, blank: true } : null;
   return payoff > 0 && Math.abs(payoff - now) > Math.max(2000, payoff * 0.03) ? { now: cents(now), payoff } : null;
 }
 
@@ -604,7 +740,7 @@ export function escrowOffer(statement, settled, now, loanType) {
   const said = statement?.escrow || {};
   const lines = (statement?.lines || []).filter((l) => l.role === "impound" && l.debit > l.credit && !/aggregate/i.test(l.description));
   const isMi = (d) => /mortgage insurance|\bmip\b|\bpmi\b/.test(d);
-  const is = { tax: (d) => PROP_TAX.test(d) && !NOT_PROP_TAX.test(d), ins: (d) => !isMi(d) && /insurance|hazard/.test(d) };
+  const is = { tax: propTax, ins: (d) => !isMi(d) && /insurance|hazard/.test(d) };
   const of = lines.map((l) => l.description.toLowerCase()).filter((d) => !isMi(d));
   // One line for the whole account, with nothing said about what is in it.
   const lump = of.some((d) => !is.tax(d) && !is.ins(d));
@@ -635,10 +771,26 @@ export function unsplitMonthly(statement) {
   return total > 0 && (ins === null || tax === null) ? total : null;
 }
 
-/** Only a final statement or a final Closing Disclosure is used without being asked. */
 /** A final statement takes over by itself only when its lines add up: one that was misread starts on "Keep mine". */
 export const addsUp = (s) => isFinal(s) && s.dueOk !== false && s.sumsOk !== false;
 export const isFinal = (s) => (s?.kind === "settlement_statement" || s?.kind === "closing_disclosure") && s.estimated === false;
+/**
+ * Are the document's figures used unless the loan officer says otherwise? A
+ * final one's that adds up. An estimate's too (2026-12-24), but it has to prove
+ * itself: its lines come to the balance it prints, and the lender's fees are on
+ * it (escrow's first fee sheet is not the whole closing). It stays marked an
+ * estimate. A Loan Estimate prints whole dollars only, and is never taken.
+ */
+export const checksOut = (s) => (isFinal(s) ? addsUp(s) : s?.dueOk === true && s.sumsOk !== false && (s.lines || []).some((l) => isLenderLine(l))
+  && (s.kind !== "closing_disclosure" || s.lines.some((l) => cents(l.debit + l.credit) % 1 !== 0)));
+
+/** The day prepaid interest starts when it is before the closing date: a lender's money can go out days ahead. "" otherwise. */
+export function interestEarly(statement) {
+  const m = statement?.date && (statement.lines || []).filter((l) => l.role === "interest").map((l) => /(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(l.description)).find(Boolean);
+  if (!m) return "";
+  const iso = `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+  return iso < statement.date ? iso : "";
+}
 
 // ── The monthly insurance and tax ───────────────────────────────────────────
 // The impound lines say what the servicer collects each month ("3 mo @
@@ -663,18 +815,22 @@ export function monthlyOf(line) {
   return Number.isInteger(n) && n > 0 && total % n === 0 ? total / n / 100 : null;
 }
 
-/** { ins, tax } a month off the impound lines. One line that does not say leaves that figure null: never a guess. */
+/**
+ * { ins, tax } a month off the impound lines, and the figures behind each in
+ * `parts`. Two policies held in the account (a homeowner's and a fire one) add
+ * up: each line is a monthly amount. A year's premium is not one, and a line
+ * that does not say leaves that figure null: never a guess.
+ */
 export function statedMonthly(statement) {
   const lines = (statement?.lines || []).filter((l) => l.role === "impound" && !/aggregate/i.test(l.description));
   const isMi = (d) => /mortgage insurance|\bmip\b|\bpmi\b/i.test(d);
   const add = (of) => {
-    const each = lines.filter((l) => of(l.description.toLowerCase())).map(monthlyOf);
-    return each.length && !each.includes(null) ? cents(each.reduce((t, v) => t + v, 0)) : null;
+    const each = lines.filter((l) => of(l.description.toLowerCase())).map((l) => (/premium|annual|yearly/i.test(l.description) && !(Number(MONTHS.exec(l.description)?.[1]) < 12) ? null : monthlyOf(l)));
+    return each.length && !each.includes(null) ? each : [];
   };
-  return {
-    ins: add((d) => !isMi(d) && /insurance|hazard/.test(d)),
-    tax: add((d) => PROP_TAX.test(d) && !NOT_PROP_TAX.test(d)),
-  };
+  const parts = { ins: add((d) => !isMi(d) && /insurance|hazard/.test(d)), tax: add(propTax) };
+  const total = (l) => (l.length ? cents(l.reduce((t, v) => t + v, 0)) : null);
+  return { ins: total(parts.ins), tax: total(parts.tax), parts };
 }
 
 /**
