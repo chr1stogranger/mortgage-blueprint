@@ -29,9 +29,12 @@ export default defineConfig({
     },
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom'],
-          'vendor-redux': ['@reduxjs/toolkit', 'react-redux'],
+        // By path, so react-dom/client and the scheduler land in vendor-react too:
+        // the list form left them in the app's own file, re-downloaded on every
+        // deploy. In their own file they stay cached until React itself changes.
+        manualChunks(id) {
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react'
+          if (/node_modules\/(@reduxjs\/toolkit|react-redux|redux|redux-thunk|reselect|immer|use-sync-external-store)\//.test(id)) return 'vendor-redux'
         },
       },
     },
