@@ -34,7 +34,6 @@ export const MARKET_STATUS = {
   CANCELLED: 'cancelled',
 };
 
-export const BUCKET_COUNT = 4;
 
 export const USER_ROLES = [
   { id: 'home_buyer', label: 'Home Buyer', insiderRisk: false },
@@ -157,19 +156,6 @@ export function recalculateOdds(buckets) {
   }));
 }
 
-/**
- * Calculate payout for a winning position.
- * Proportional payout: (userShares / totalSharesInBucket) * totalMarketVolume
- *
- * @param {number} userShares - Shares the user holds in winning bucket
- * @param {number} bucketTotalShares - Total shares in the winning bucket
- * @param {number} totalMarketVolume - Total money across all buckets
- * @returns {number} Payout amount
- */
-export function calculatePayout(userShares, bucketTotalShares, totalMarketVolume) {
-  if (bucketTotalShares === 0) return 0;
-  return (userShares / bucketTotalShares) * totalMarketVolume;
-}
 
 /**
  * Determine which bucket a sale price falls into.

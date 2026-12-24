@@ -34,10 +34,6 @@ export function pricingBand(ltvPct) {
   const i = LTV_EDGES.findIndex((e) => p <= e);
   return i < 0 ? LTV_EDGES.length : i;
 }
-export const bandLabel = (ltvPct) => {
-  const i = pricingBand(ltvPct);
-  return i === 0 ? "30% and under" : i >= LTV_EDGES.length ? "over 97%" : `${(LTV_EDGES[i - 1] + 0.01).toFixed(2)} to ${LTV_EDGES[i]}%`;
-};
 
 /** Conforming / High Balance / Jumbo, by the county's limits. "" when unknown. */
 export function loanClass(loan, limits) {

@@ -8,7 +8,7 @@ import { useSharedOpenMap } from "../lib/sharedOpen.js";
 import { ASSET_INCOME_PRESETS, computeAssetIncome, assetIncomePct, programDivisors } from "../lib/nonQm.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import Icon from "../Icon";
-import { useShown, CountUp } from "../components/Motion.jsx";
+import { useShown } from "../components/Motion.jsx";
 import { SumFrame, SumHero } from "../components/SummaryCard.jsx";
 import BizIncome from "../components/BizIncome.jsx";
 import { bizOf, isBizPay } from "../lib/bizIncome.js";

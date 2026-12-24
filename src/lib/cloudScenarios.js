@@ -40,20 +40,6 @@ export async function listOwnedScenarios(accountId) {
   return data || [];
 }
 
-/** Resolve the cloud id of an owned scenario by name (newest wins), or null. */
-export async function findOwnedScenarioIdByName(accountId, name) {
-  const supabase = getSupabaseClient();
-  if (!supabase || !accountId) return null;
-  const { data, error } = await supabase
-    .from('scenarios')
-    .select('id, updated_at')
-    .eq('owner_account_id', accountId)
-    .eq('name', name)
-    .order('updated_at', { ascending: false })
-    .limit(1);
-  if (error) throw new Error(error.message);
-  return data && data[0] ? data[0].id : null;
-}
 
 /** Fetch one owned scenario with full state_data. */
 export async function fetchOwnedScenario(id) {
@@ -68,28 +54,6 @@ export async function fetchOwnedScenario(id) {
   return data;
 }
 
-/** Create a new self-owned scenario. Returns the created row. */
-export async function createOwnedScenario(accountId, { name, type = 'purchase', stateData }) {
-  const supabase = getSupabaseClient();
-  if (!supabase || !accountId) throw new Error('Not signed in');
-  const clean = stripDevicePrefs(stateData || {});
-  const { data, error } = await supabase
-    .from('scenarios')
-    .insert({
-      owner_account_id: accountId,
-      borrower_id: null,
-      name: (name || 'My Blueprint').slice(0, 120),
-      type,
-      status: 'active',
-      created_by: 'borrower',
-      state_data: clean,
-      calc_summary: buildCalcSummary(clean),
-    })
-    .select()
-    .single();
-  if (error) throw new Error(error.message);
-  return data;
-}
 
 /**
  * Atomically create-or-update a self-owned scenario by NAME.

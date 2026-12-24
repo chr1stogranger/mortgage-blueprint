@@ -4,7 +4,6 @@
 // choice. It runs on the guided walk's ring and step bar, and it never
 // changes the saved Standard / Guided setting.
 
-export const QUICK_STEPS = ["zip-code", "calc-price", "calc-down"];
 export const QUICK_KEYS = { "zip-code": "zip-code-done", "calc-price": "calc-price-done", "calc-down": "calc-down-done" };
 
 /**

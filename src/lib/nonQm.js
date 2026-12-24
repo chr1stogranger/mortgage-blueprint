@@ -18,8 +18,6 @@ import { calcPI } from "./finance.js";
 export const DSCR_RULES = { minRatio: 1.0, strongRatio: 1.25, floorRatio: 0.75, maxLtvPurchase: 0.80, maxLtvCashOut: 0.75, minFico: 680, reserveMonths: 6 };
 export const HELOC_RULES = { maxCltv: 0.90, minFico: 680, maxDti: 0.45, drawYears: 10, repayYears: 20, firstLtv: 0.80 };
 export const AQ_MIN_FICO = 680;
-export const NONQM_TYPES = ["DSCR", "Asset Qualifier"];
-export const isNonQm = (loanType) => NONQM_TYPES.includes(loanType);
 
 // ── Asset buckets ───────────────────────────────────────────────────────────
 // Blueprint's asset types → the matrix's four columns. Gifts and bridge loans

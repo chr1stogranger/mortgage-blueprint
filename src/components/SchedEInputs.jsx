@@ -17,7 +17,6 @@ import { commaEdit, groupDigits, restoreCaret } from "../lib/liveComma.js";
 function MoneyInput({ value, onChange, T, placeholder = "0" }) {
   const [focused, setFocused] = React.useState(false);
   const [draft, setDraft] = React.useState(null);
-  const comma = (n) => String(n ?? "").replace(/\B(?=(\d{3})+(?!\d))/g, "");
   const shown = focused
     ? (draft !== null ? draft : (value ? groupDigits(String(value)) : ""))
     : (value ? `$${Number(value).toLocaleString()}` : "");

@@ -8,8 +8,8 @@ import { liveComma, restoreCaret, groupDigits } from "./lib/liveComma.js";
  * Each pane is forced into single-column (mobile) layout.
  * On mobile devices, renders as swipeable tabs.
  */
-import React, { useState, useRef, useCallback, useEffect } from "react";
-import { useWorkspace, MODE_CONFIGS, WORKSPACE_MODES } from "./WorkspaceContext";
+import React, { useState, useCallback, useEffect } from "react";
+import { useWorkspace, WORKSPACE_MODES } from "./WorkspaceContext";
 import WorkspaceSelector from "./WorkspaceSelector";
 import ComparePane from "./ComparePane";
 import RefiComparePane from "./RefiComparePane";
