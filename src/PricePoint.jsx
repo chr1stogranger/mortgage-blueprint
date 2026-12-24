@@ -13,13 +13,10 @@ import { apiUrl, API_BASE } from './apiBase';
 import { Capacitor } from '@capacitor/core';
 import { getDevicePosition, watchDevicePosition } from './lib/deviceLocation';
 import {
-  getOrCreatePlayer, getDeviceId,
-  submitGuess, flushPendingGuesses, fetchPropertyCalls, syncPlayer, fetchMyPredictions, fetchSoldField, fetchMySoldGuesses, fetchMyWins,
-  fetchDaily, getExistingDailyGuess, getLeaderboard,
-  updateDisplayName, getPlayer,
-  fetchNotifications, markNotificationsRead,
-  getNotificationPreferences, updateNotificationPreferences,
-  getServerH2H, saveServerH2H,
+  getOrCreatePlayer, submitGuess, flushPendingGuesses, fetchPropertyCalls, syncPlayer, fetchMyPredictions,
+  fetchSoldField, fetchMySoldGuesses, fetchMyWins, fetchDaily, getExistingDailyGuess, getLeaderboard,
+  updateDisplayName, fetchNotifications, markNotificationsRead, getNotificationPreferences,
+  updateNotificationPreferences, getServerH2H, saveServerH2H,
 } from './lib/pricePointDB';
 import { onAuthStateChange } from './lib/supabaseClient';
 import { pushSupported, enablePush, disablePush } from './lib/pushNotifications';
@@ -946,21 +943,6 @@ const getDailyIndices = (soldListings, market, days) => {
 
 // ── Helpers ──
 const fmt = (n) => n?.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }) ?? "—";
-const getAccuracyBand = (pctOff) => {
-  if (pctOff <= 2) return 'bullseye';
-  if (pctOff <= 5) return 'sharp';
-  if (pctOff <= 10) return 'solid';
-  if (pctOff <= 20) return 'tricky';
-  return 'surprise';
-};
-const getXpForGuess = (pctOff) => {
-  let xpEarned = 10; // base XP
-  if (pctOff <= 1) xpEarned += 50;
-  else if (pctOff <= 2) xpEarned += 40;
-  else if (pctOff <= 5) xpEarned += 25;
-  else if (pctOff <= 10) xpEarned += 15;
-  return xpEarned;
-};
 
 const propTypeShort = (type) => {
   if (!type) return null;
@@ -2554,23 +2536,6 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showPreset?.key, market?.id, view, activeListings.length]);
 
-  // ── Legacy: Set Market from text input (backward compat) ──
-  const handleSetMarket = async () => {
-    const val = marketInput.trim();
-    if (!val) return;
-    // Check if input matches a launch market
-    const match = LAUNCH_MARKETS.find(m => m.name.toLowerCase() === val.toLowerCase() || m.zips.includes(val));
-    if (match) { selectMarket(match); return; }
-    const isZip = /^\d{5}$/.test(val);
-    const result = await fetchListings(val);
-    const label = result?.label || val;
-    const mkt = isZip ? { zip: val, label } : { city: val, label };
-    setMarket(mkt);
-    setLocationLabel(label);
-    try { localStorage.setItem("pp-hometown", JSON.stringify(mkt)); } catch {}
-    if (dailyResult && dailyResult.dailyNumber === dailyNumber) setView("postDaily");
-    else setView("daily");
-  };
 
   // ── Format guess input — store raw digits only, format visually ──
   const handleGuessInput = (e) => {
@@ -2581,7 +2546,6 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
     const raw = e.target.value.replace(/[^0-9]/g, "");
     setFpGuessInput(raw);
   };
-  const fmtGuess = (raw) => raw ? parseInt(raw).toLocaleString("en-US") : "";
 
   // ── Challenge Mode Handlers ──
   // Store RAW digits (like the Daily/Sold/Live inputs) — the shared display does

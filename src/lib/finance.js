@@ -550,7 +550,6 @@ const VARIABLE_PAY = new Set(["Overtime", "Bonus", "Commission", "RSU", "Tips", 
 export const isVariablePay = (payType) => VARIABLE_PAY.has(payType);
 /** Pay earned through the year: always averaged with the year to date (Chris 2026-12-02). An annual bonus is the exception, handled first. */
 const YTD_ONLY_PAY = new Set(["Overtime", "Bonus", "Commission", "RSU", "Tips"]);
-export const isSelfEmployedPay = (payType) => SELF_EMPLOYED_PAY.has(payType);
 
 /**
  * Averaging methods a pay type may use (Christo 2026-12-02):

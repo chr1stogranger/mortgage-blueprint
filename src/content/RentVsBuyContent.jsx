@@ -1,4 +1,3 @@
-import { FONT } from "../lib/fonts.js";
 import React from "react";
 import RentVsBuyCharts, { RentBuyBars } from "../components/RentVsBuyCharts.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";

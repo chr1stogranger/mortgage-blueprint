@@ -5,8 +5,6 @@
 // Insurance's ZIP report, loaded on demand: it is ~130 KB) and the fire zone
 // from /api/fire-zone (CAL FIRE's Fire Hazard Severity Zones at the address).
 
-/** CAL FIRE hazard classes: 0 = not in a zone. */
-export const FIRE_ZONES = { 0: "Not in a zone", 1: "Moderate", 2: "High", 3: "Very High" };
 
 /** Share of the ZIP's homes the insurers themselves score high or extreme wildfire risk. */
 export function highRiskPct(ins) {

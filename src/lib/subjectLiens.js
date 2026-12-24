@@ -9,7 +9,6 @@
 // the money: these rows are the 1003 picture, so every cash and DTI sum skips
 // them (isRefiSubjectLien / isSubjectReo) and nothing is counted twice.
 
-export const SUBJECT_OCCUPANCIES = ["Primary (Subj)", "Second (Subj)", "Invest. (Subj)"];
 
 export const isSubjectReo = (r) => !!r && /\(Subj\)\s*$/.test(String(r.occupancy || ""));
 

@@ -150,9 +150,6 @@ button:focus:not(:focus-visible) {
   opacity: 1 !important;
 }
 
-/* Sideways-scroll hint for min-width tables (Rate & Points ladder on Share); phones only. */
-.bp-swipe-hint { display: none; }
-@media (max-width: 480px) { .bp-swipe-hint { display: block; } }
 
 /* Quick Start strip (SetupContent, desktop purchase on the Overview): four
    cells in one row while the column fits them, 2×2 once it doesn't. A
@@ -181,15 +178,11 @@ button:focus:not(:focus-visible) {
    the viewport. */
 .rl-cq { container-type: inline-size; }
 .rl-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
-.rl-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 12px; align-items: start; }
 .rl-g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 12px; align-items: end; }
 .rl-split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 16px; align-items: start; }
 @container (max-width: 900px) {
   .rl-g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rl-split { grid-template-columns: minmax(0, 1fr); }
-}
-@container (max-width: 720px) {
-  .rl-g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* Ink pill with a thin rainbow edge, the primary button in Ops' Plaid theme
@@ -356,7 +349,6 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
 
 /* ── Monthly Payment card: Today / Over time (components/PaymentShow.jsx, 2026-12-04) ──
    Light look by default, the night look under .dark (the app's dark mode). */
-@property --ps-ang { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 .bp-pay { position: relative; width: 100%; min-width: 0; font-family: Inter, system-ui, sans-serif;
   --ps-ink: #0B2545; --ps-t2: #4B5871; --ps-t3: #7B8699; --ps-line: rgba(16,27,46,.12); --ps-soft: rgba(16,27,46,.05);
   --ps-blue: #3B6BF5; --ps-good: #0c7a3d; --ps-mono: "Geist Mono", "JetBrains Mono", ui-monospace, monospace; color: var(--ps-ink); }
@@ -464,13 +456,6 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
 .bp-pay .ps-chip u i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--cc); }
 .bp-pay .ps-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; font-size: max(12px, calc(12.5px * var(--k, 1))); color: var(--ps-t2); margin-top: calc(16px * var(--k, 1)); text-align: center; }
 .bp-pay .ps-line b { font-weight: 700; color: var(--ps-ink); }
-.bp-pay .ps-go { font-size: 12px; font-weight: 600; color: #fff; cursor: pointer; height: 28px; padding: 0 12px 0 14px; border-radius: 9999px; display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid transparent;
-  background: linear-gradient(#0B2545, #0B2545) padding-box, conic-gradient(from var(--ps-ang), #3B6BF5, #5FE3E3, #8B7BF0, #B4FBE2, #3B6BF5) border-box;
-  animation: ps-spin 3.5s linear infinite; box-shadow: 0 8px 18px -8px rgba(11,37,69,.7); transition: transform .2s cubic-bezier(.3,1.5,.4,1), box-shadow .2s; }
-.bp-pay .ps-go:hover { transform: scale(1.06); box-shadow: 0 10px 24px -8px rgba(59,107,245,.9); }
-.bp-pay .ps-go svg { width: 12px; height: 12px; transition: transform .25s; }
-.bp-pay .ps-go:hover svg { transform: translateX(3px); }
-@keyframes ps-spin { to { --ps-ang: 360deg; } }
 
 /* Over time */
 .bp-pay .ps-thead { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; min-height: 50px; padding-right: 198px; }
@@ -579,11 +564,11 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
 .bp-pay .ps-sm { font-size: 12px; color: var(--ps-t2); margin-top: 1px; }
 .bp-pay .ps-sm b { color: var(--ps-ink); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
-  .bp-pay .ps-glint, .bp-pay .ps-go, .bp-pay .ps-shim, .bp-pay .ps-pulse, .bp-pay .ps-aur i { animation: none !important; }
+  .bp-pay .ps-glint, .bp-pay .ps-shim, .bp-pay .ps-pulse, .bp-pay .ps-aur i { animation: none !important; }
   .bp-pay .ps-time, .bp-pay .ps-time.on, .bp-pay .ps-today, .bp-pay .ps-today.on, .bp-pay .ps-thumb, .bp-pay .ps-strip { transition: none !important; }
 }
 @media print {
-  .bp-pay .ps-tog, .bp-pay .ps-go, .bp-pay .ps-play, .bp-pay .ps-xrow, .bp-pay .ps-glint, .bp-pay .ps-comet { display: none !important; }
+  .bp-pay .ps-tog, .bp-pay .ps-play, .bp-pay .ps-xrow, .bp-pay .ps-glint, .bp-pay .ps-comet { display: none !important; }
   .bp-pay .ps-tilt { transform: none !important; }
 }
 

@@ -1,4 +1,4 @@
-import { FONT, MONO } from "../lib/fonts.js";
+import { FONT } from "../lib/fonts.js";
 /**
  * AccountSheet — the borrower account surface on the public calculator.
  *

@@ -250,35 +250,6 @@ function LetterSection({ letter, title, total, totalColor, children, lockable = 
   );
 }
 
-// Computed-total row (e.g. D. Total Loan Costs A+B+C) — looks like a band, not a fee row.
-function TotalBand({ letter, title, total }) {
-  const { T, ACCENT } = useContext(CostsCtx);
-  return (
-    <div style={{
-      display: "flex",
-      justifyContent: "space-between",
-      alignItems: "center",
-      padding: "10px 12px",
-      marginBottom: 14,
-      background: `${ACCENT}10`,
-      border: `1px solid ${ACCENT}30`,
-      borderRadius: 8,
-    }}>
-      <div style={{
-        fontSize: 11,
-        fontWeight: 700,
-        color: ACCENT,
-        letterSpacing: "0.06em",
-        textTransform: "uppercase",
-        fontFamily: FONT,
-      }}>
-        <span style={{ marginRight: 8 }}>{letter}.</span>
-        {title}
-      </div>
-      <div style={{ fontSize: 14, fontWeight: 800, fontFamily: FONT, color: ACCENT }}>{liftCents(total)}</div>
-    </div>
-  );
-}
 
 // CompactNumPill — tight 20px-tall numeric input pill for use as inlineEditor in FeeRow.
 // Holds a local edit-string so the user can type intermediate states like "-" (before the
@@ -1285,8 +1256,6 @@ export default function CostsContent(props) {
         </LetterSection>
 
 
-
-
         {/* E back at the bottom of the left column (Christo 2026-07-05):
             these ARE closing costs — keep them in the box, below the D total. */}
         {/* E. Taxes and Other Government Charges — lockable */}
@@ -1657,7 +1626,6 @@ export default function CostsContent(props) {
       </div>
 
       {typeof ClusterContinue === "function" && <ClusterContinue stepId="prepaids" />}
-
 
 
       {/* ─── MASTER 3: Credits to Buyer (open by default) ───── */}

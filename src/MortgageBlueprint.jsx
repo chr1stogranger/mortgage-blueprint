@@ -26,9 +26,8 @@ import { usePricingBook } from "./lib/useLenderSheet.js";
 import { computeRentVsBuy } from "./lib/rentVsBuy.js";
 import { STATE_PROPERTY_TAX_RATES, getAutoTaxRate } from "./data/propertyTax.js";
 import { fixedAssessmentEstimate, CA_FIXED_ASSESSMENT_DEFAULT } from "./data/caFixedAssessments.js";
-import VaResidualSummary from "./components/VaResidualSummary.jsx";
 import { DEFAULT_VA_RESIDUAL, buildVaResidualView, vaResidualPdfData, vaDtiPillar } from "./lib/vaResidual.js";
-import { DEFAULT_VA_ELIG, normalizeVaElig, vaEntitlement, vaMinDownPct } from "./lib/vaEntitlement.js";
+import { normalizeVaElig, vaEntitlement, vaMinDownPct } from "./lib/vaEntitlement.js";
 import React, { useState, useMemo, useRef, useEffect, useCallback, useId, Suspense } from "react";
 import TabCard, { TabBand } from "./components/TabCard.jsx";
 import { SharedOpenContext, sharedOpenValue } from "./lib/sharedOpen.js";
@@ -38,10 +37,11 @@ import { CA_CITY_TAX_RATES, CA_CITY_NAMES, STATE_CITIES } from "./citiesData.js"
 // THE FINANCIAL ENGINE — all money formulas live in lib/finance.js (audit M-1).
 // Pure, unit-tested (src/lib/finance.test.js). Change formulas THERE, not here.
 import {
- calcPI, calcBalance, balanceAfter, calcAPR, calcTempBuydown, computeLTV, computeDTI,
- getPMIRate, conventionalPmiRate, getFHAMipRate, vaFundingFeeRate, incomeRowMonthly, incomeMethodOf, progressiveTax,
- computeTaxSavings, computeRentalTaxEffect, computePassiveLossAllowance, buildAmortization, firstYearInterest, computeProp19,
- VA_FUNDING_FEES, FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax, longTermGainFedTax, gainNIIT,
+  calcPI, calcBalance, balanceAfter, calcAPR, calcTempBuydown, computeLTV, computeDTI, getPMIRate,
+  conventionalPmiRate, getFHAMipRate, vaFundingFeeRate, incomeRowMonthly, incomeMethodOf, computeTaxSavings,
+  computeRentalTaxEffect, computePassiveLossAllowance, buildAmortization, firstYearInterest, computeProp19,
+  FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax,
+  longTermGainFedTax, gainNIIT,
 } from "./lib/finance.js";
 import { mergeBook } from "./lib/clientSearch.js";
 import { bookHeader, bookKey, bookUrl, booksFrom, inOtherBook, loanOfficerOf, pickBook, pickedBook, settleBook } from "./lib/book.js";
@@ -63,13 +63,13 @@ import { readPlaceParams, placeToPrefill, placeScenarioName, placeNoteText, PLAC
 import { liveRateFor } from "./lib/liveRates.js";
 import { clampAdj, withAdj, adjKey, adjsFromState } from "./lib/rateAdj.js";
 import { maxDtiOverrideFor } from "./lib/affordability.js";
-import { evaluateAssetPrograms, summarizeAssetPrograms, repayPillar, computeDscr, computeHelocPayments, computePiggyback, computeStandaloneLine, DSCR_RULES, HELOC_RULES, AQ_MIN_FICO } from "./lib/nonQm.js";
+import { evaluateAssetPrograms, summarizeAssetPrograms, computeDscr, computeHelocPayments, computePiggyback, computeStandaloneLine, DSCR_RULES, HELOC_RULES, AQ_MIN_FICO } from "./lib/nonQm.js";
 import { TRANSFER_TAX_CITIES, TT_CITY_NAMES, getTTCitiesForState, getTTForCity, countyTTRateFor } from "./data/transferTax.js";
 import { VARIABLE_PAY_TYPES, buildCalcSummary as buildCalcSummaryFromState } from "./lib/calcSummary.js";
 import { quickIncomeMonthly, miModeFor, borrowCostSeries, refiNetSavingsSeries } from "./lib/compareMetrics.js";
 import { gmailSendAvailable, warmGmailToken } from "./lib/gmailAuth.js";
-import { DARK, LIGHT, tintOver, isTranslucentColor, themeFor, readBrand, BRAND_KEY, PLAID_EDGE } from "./lib/theme.js";
-import { canvasCta, canvasGhost, washOn } from "./lib/onColor.js";
+import { tintOver, isTranslucentColor, themeFor, readBrand, BRAND_KEY, PLAID_EDGE } from "./lib/theme.js";
+import { washOn } from "./lib/onColor.js";
 import { dashZip, normalizeArivePrefill, withAriveLoan, withCurrentMortgage, householdCoEmail, householdTeam } from "./lib/arivePrefill.js";
 import { useBlueprintAuth } from "./BlueprintAuth";
 import { DEFAULT_APPLY_URL, getApplyUrl, applyHref } from "./lib/applyUrl.js";
@@ -85,7 +85,7 @@ import { normalizeDpa, dpaPaths, dpaCredit, calhfaChecks, DPA_LOAN_TYPES, DPA_PA
 import { useCalhfaRates } from "./lib/useCalhfaRates.js";
 import DownPaymentOptimizer from "./components/DownPaymentOptimizer.jsx";
 import { normalizeReserveReq, otherFinancedHomes, reservesRequired } from "./lib/reserves.js";
-import { FLIP, isFlip, FLIP_MIN_FICO, normalizeFlip, flipSizing, flipInterest, flipCash, flipExit } from "./lib/flip.js";
+import { isFlip, FLIP_MIN_FICO, normalizeFlip, flipSizing, flipInterest, flipCash, flipExit } from "./lib/flip.js";
 import { nextNewKeys, seenKey, NEW_SETTLE_MS } from "./lib/newTabs.js";
 import { guestFlags, realtorHidesSection, realtorHidesTab } from "./lib/guestLevels.js";
 import { firstHomeRule } from "./lib/firstHome.js";
@@ -151,7 +151,7 @@ import { refiTaxInputs } from "./lib/refiTax.js";
 import { reoIsSellersHome, sellTTCityFromReo } from "./lib/sellFromReo.js";
 import { armWorstCase, DEFAULT_ARM_CAPS } from "./lib/armWorstCase.js";
 import { cleanHunterKey, refiPrefillFromHandoff, canMarkOfferSent, estimateCurrentMi } from "./lib/refiHandoff.js";
-import { WorkspaceProvider, useWorkspace, WORKSPACE_MODES } from "./WorkspaceContext";
+import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 import {
   fetchBorrowers, fetchBookClients, fetchBorrowerById, findBorrowerInBook, fetchBooks, createBorrower, updateBorrower, deleteBorrower, findBorrowersByEmail,
   fetchRecentScenarios,
@@ -316,14 +316,6 @@ const getRentalUnits = (pt, occupied = 1) => {
  if (units <= 1) return base;
  return units - Math.max(1, Math.min(units, Number(occupied) || 1));
 };
-// National fallbacks only. `getHighBalLimit` here returns the statutory CEILING
-// (150% of baseline), which is correct ONLY in the highest-cost counties — real
-// per-county high-balance limits sit anywhere between baseline and ceiling
-// (Sonoma CA is $897,000, King WA $1,063,750, not the $1,283,100 ceiling). The component
-// uses the county-aware lookup in src/data/loanLimits.js and only falls back to
-// these when the county is unknown. (Christo 2026-07-21.)
-const getConfLimit = (pt) => CONF_LIMITS[UNIT_COUNT[pt] || 1] || CONF_LIMITS[1];
-const getHighBalLimit = (pt) => Math.round(getConfLimit(pt) * 1.5);
 const DEBT_TYPES = ["Mortgage", "HELOC", "Auto Loan", "Auto Lease", "Student Loan", "Revolving", "Installment", "Collection", "Other"];
 // Note: value "Yes - POC" is kept for backward compat with saved scenarios,
 // but the label now reads "Yes - before closing" to match what the field
@@ -371,7 +363,6 @@ function pct(v, d = 1) { if (PRIVACY) return "••.•%"; return ((v || 0) * 1
 // getPMIRate moved to lib/finance.js
 // getFHAMipRate moved to lib/finance.js
 let PRIVACY = false;
-function priv(str) { if (!PRIVACY) return str; if (typeof str !== "string") str = String(str); return str.replace(/\$[\d,]+\.?\d*/g, "$•••••").replace(/(?<!\w)\d{4,}(?!\w)/g, m => "•".repeat(m.length)); }
 // DARK/LIGHT theme tokens moved to lib/theme.js (audit L-4)
 let T = themeFor(true, "blueprint", false);
 // On a colored background (Settings → Appearance → Background) the 6%-alpha
@@ -814,14 +805,6 @@ function Progress({ value, max, color, height }) {
   <div style={{ height: "100%", width: `${pctV * 100}%`, background: color || T.green, borderRadius: 99, transition: "width 0.5s ease" }} />
  </div>);
 }
-function Spark({ data, color, w, h }) {
- if (!data || data.length < 2) return null;
- const width = w || 60, height = h || 24;
- const max = Math.max(...data), min = Math.min(...data);
- const range = max - min || 1;
- const pts = data.map((v, i) => `${(i / (data.length - 1)) * width},${height - ((v - min) / range) * height}`).join(" ");
- return <svg width={width} height={height} style={{ display: "block" }}><polyline points={pts} fill="none" stroke={color || T.blue} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-}
 // Notification banners ride the glass standard — 50% opaque / 50% see-through
 // (Christo 2026-07-21) — so the blueprint grid stops reading through them. The
 // accent stays a thin tint LAYERED OVER cardGlass, never the fill itself: at
@@ -886,9 +869,6 @@ function Note({ children, color, strong, title, label, fact, action, onClick, st
    </button>}
   </div>
  );
-}
-function StatusPill({ ok, label }) {
- return <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: ok ? T.successBg : ok === null ? T.pillBg : T.errorBg, borderRadius: 99, padding: "3px 10px", fontSize: 12, fontWeight: 600, fontFamily: FONT, color: ok ? T.green : ok === null ? T.textTertiary : T.red }}>{ok ? "✓" : ok === null ? "○" : "✕"} {label}</span>;
 }
 // ── CoBrandBar — dual-identity strip: LO always, referring realtor
 //    when present. One solid card strip (was glass until 2026-10-12), two
@@ -1145,13 +1125,6 @@ const Storage = {
 };
 const LS = Storage; // Alias for backward compat
 
-// Share abstraction — swap to @capacitor/share for native
-const ShareUtil = {
- async share(data) {
-  // Current: mailto link / Future: native share sheet
-  window.location.href = `mailto:?subject=${encodeURIComponent(data.subject || "")}&body=${encodeURIComponent(data.body || "")}`;
- }
-};
 
 // Haptics abstraction — swap to @capacitor/haptics for native
 const Haptics = {
@@ -1165,14 +1138,6 @@ const TAB_PROGRESSION = ["overview","setup","income","debts","assets","qualify",
 const SKILL_PRESETS = {
  guided: { label: "Guided", sub: "First-Time Homebuyer", icon: "home", desc: "Step-by-step walkthrough. I'll highlight what to fill in next and unlock sections as you go.", unlockedThrough: 1, startsOn: "setup" },
  standard: { label: "Standard", sub: "I Know the Basics", icon: "key", desc: "Full access to everything. Jump to any section.", unlockedThrough: 11, startsOn: "overview" },
-};
-const TOGGLE_DESCRIPTIONS = {
- firstTimeBuyer: { on: "Enables 3% down conventional on a conforming (not high-balance) primary purchase. No income limit. Also unlocks Rent vs Buy analysis.", off: "Standard down payment minimums (5% conv, 3.5% FHA, 0% VA)." },
- ownsProperties: { on: "Opens the REO (Real Estate Owned) tab to track existing properties, rental income, and reserve requirements.", off: "No existing properties to report." },
- hasSellProperty: { on: "Opens the Seller Net tab. Calculates your net proceeds, capital gains tax, and how sale funds apply to your new purchase.", off: "Not selling a property as part of this transaction." },
- showInvestor: { on: "Opens the Investor tab with NOI, Cap Rate, Cash-on-Cash, DSCR, and IRR analysis for rental properties.", off: "Standard primary/second home analysis only." },
- showProp19: { on: "Opens the Prop 19 tab. Estimate your transferred property-tax base if you're 55+, disabled, or a disaster victim buying a replacement home in California.", off: "Standard full-reassessment property tax only." },
- showRefi3: { on: "Shows the 3-Point Refi Test tab. Rate drop, breakeven, and payoff acceleration checks.", off: "Hides the 3-Point Test tab for this scenario." },
 };
 
 // ═══ WORKSPACE HOST ═══
@@ -1269,8 +1234,6 @@ const MOBILE_BAR_ITEMS = [
  { id: "summary",    label: "Share",      icon: "share" },
  { id: "more",       label: "More",       icon: "more-horizontal" },
 ];
-// Tabs where the sticky payment pill makes sense (numbers pages only).
-const STICKY_PILL_TABS = ["overview", "flipdeal", "aio", "compare", "refi", "refi3", "invest", "rentvbuy", "sell", "reo", "prop19"];
 
 // Guided walk: the step a data-field anchor belongs to, and the step each
 // "done" key finishes. Keep in line with the ladder in guidedStep.
@@ -7453,22 +7416,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    try { LS.set("app:unlockAll", "true"); } catch(e) {}
   }
  };
- const saveUnlockAll = (val) => {
-  setUnlockAll(val);
-  try { LS.set("app:unlockAll", val ? "true" : "false"); } catch(e) {}
- };
- const saveGameMode = (val) => {
-  setGameMode(val);
-  setGameModeEverToggled(true);
-  try { LS.set("app:gameMode", val ? "true" : "false"); } catch(e) {}
- };
- const saveBuildStep = (step) => {
-  setBuildStep(step);
-  try { LS.set("app:buildStepV2", String(step)); } catch(e) {}
- };
 
- // Build Mode: Tab display names for floating bar
- const TAB_DISPLAY_NAMES = { setup:"Setup", calc:"Calculator", costs:"Costs", qualify:"Qualify", debts:"Credit & Debts", income:"Income", assets:"Assets", tax:"Tax Savings", amort:"Amortization", learn:"Learn", compare:"Compare", summary:"Share", reo:"REO", refi:"Refi Summary", refi3:"3-Point Test", sell:"Seller Net", invest:"Investor", rentvbuy:"Rent vs Buy" };
  // ═══ FLOATING "NEXT STEP" BAR ═══
  // Sticky bottom bar that guides user to the next section.
  // Turns active (blue) ONLY when: (1) all required fields on this tab are filled AND (2) user scrolled 90%+ down.
@@ -7493,45 +7441,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (t === "learn") return true; // display-only
   if (t === "refi") return refiCurrentRate > 0 && refiCurrentBalance > 0;
   return true;
- };
- const getTabProgressPct = (tabId) => {
-  if (tabId === "setup") {
-   const fields = [isRefi !== null, propertyZip && propertyZip.length >= 5, creditScore > 0, guideTouched.has("filing-status"), !isRefi ? salesPrice > 0 : true, !isRefi ? (downPct > 0 || guideTouched.has("down-payment")) : true, !isRefi ? guideTouched.has("fthb") : true, guideTouched.has("modules-done")];
-   return Math.round((fields.filter(Boolean).length / fields.length) * 100);
-  }
-  if (tabId === "calc") {
-   const fields = [rate > 0, term > 0, loanType];
-   return Math.round((fields.filter(Boolean).length / fields.length) * 100);
-  }
-  // For other tabs, return 0 (no fine-grained progress) or 100 if complete
-  return isTabFieldsComplete(tabId) ? 100 : 0;
- };
- const TabProgressUnderline = ({ tabId }) => {
-  // Only show progress for guided users on non-overview tabs
-  if (skillLevel !== "guided" || tabId === "overview" || tabId === "settings") return null;
-  const fieldsComplete = isTabFieldsComplete(tabId);
-  const progressPct = fieldsComplete ? 100 : getTabProgressPct(tabId);
-  if (progressPct === 0) return null;
-  return (
-   <div style={{
-    position: "absolute",
-    bottom: 0,
-    left: "10%",
-    width: "80%",
-    height: 2,
-    borderRadius: 1,
-    background: T.separator,
-    overflow: "hidden"
-   }}>
-    <div style={{
-     height: "100%",
-     width: `${progressPct}%`,
-     background: fieldsComplete ? T.green : T.blue,
-     borderRadius: 1,
-     transition: "width 0.4s ease, background 0.3s ease"
-    }} />
-   </div>
-  );
  };
  // ── Guided Next Button ──
  const GuidedNextButton = () => {

@@ -12,17 +12,6 @@ import { sellFillFromReo, reoAddressLine } from "../lib/sellFromReo.js";
 import SummaryCard from "../components/SummaryCard.jsx";
 
 
-function AutoBadge({ T }) {
-  return (
-    <span style={{
-      fontSize: 9, fontWeight: 700, color: T.textTertiary, fontFamily: FONT,
-      letterSpacing: 1, padding: "2px 5px", border: `1px solid ${T.separator}`,
-      borderRadius: 4, marginLeft: 6, lineHeight: 1, whiteSpace: "nowrap",
-      display: "inline-flex", alignItems: "center",
-    }}>AUTO</span>
-  );
-}
-
 /* ═══════════════════════════════════════════════════════════════
    ReoContent — Real Estate Owned (rebuilt to match Christo's spreadsheet)
    Top: blue-banner Income Analysis table (must-have).
