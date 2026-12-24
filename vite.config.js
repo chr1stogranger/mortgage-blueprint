@@ -5,28 +5,26 @@ import { VitePWA } from 'vite-plugin-pwa'
 import releaseNotes from './vite.releaseNotes.js'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   test: {
     // Parallel Claude sessions leave git worktrees under .claude/worktrees/;
     // their duplicated test files resolve assets from the wrong root and fail.
     exclude: [...configDefaults.exclude, '**/.claude/**'],
   },
+  esbuild: {
+    // Strip chatty console output from production builds (CIO audit L-3):
+    // logs can leak scenario/PII context and add noise. console.error is
+    // KEPT deliberately — live error output has earned its place here
+    // (stale-bundle debugging) and Sentry does not capture console.
+    // Build only: tests and the dev server keep their console.
+    pure: command === 'build' ? ['console.log', 'console.info', 'console.debug', 'console.warn'] : [],
+  },
   build: {
     // ── Performance: code splitting + minification ──
     target: 'es2020',
-    minify: 'terser',
-    terserOptions: {
-      compress: {
-        // Strip chatty console output from production builds (CIO audit L-3):
-        // logs can leak scenario/PII context and add noise. console.error is
-        // KEPT deliberately — live error output has earned its place here
-        // (stale-bundle debugging) and Sentry doesn't capture console.
-        pure_funcs: ['console.log', 'console.info', 'console.debug', 'console.warn'],
-        drop_console: false,
-        passes: 2,
-      },
-      mangle: true,
-    },
+    // esbuild, not terser (2026-12-24): terser spent ~45s of a 60s build
+    // re-minifying mapbox-gl and react-pdf for about 3% less gzip.
+    minify: 'esbuild',
     rollupOptions: {
       output: {
         manualChunks: {
@@ -162,4 +160,4 @@ export default defineConfig({
     })
   ],
   base: './',
-})
+}))
