@@ -16,9 +16,13 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,7 +34,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
       # The money math — 24 unit tests in src/lib/finance.test.js. Fails the
       # whole run if any test breaks, blocking the merge/marking the push red.
@@ -42,11 +46,10 @@ jobs:
       - name: Build
         run: npm run build
 
-      # Lint is informational only (continue-on-error) for two reasons:
-      #  1) the repo has a large backlog of pre-existing unused-var warnings,
-      #  2) ESLint currently OOMs on the 6,374-line MortgageBlueprint.jsx,
-      # so we lint the extracted, clean subtrees and never block on it.
-      # Remove continue-on-error once the monolith is split and the backlog clears.
-      - name: Lint (informational)
-        continue-on-error: true
-        run: npx eslint src/lib src/content api
+      # Blocking since 2026-12-24. The backlog that was there on that day is
+      # recorded per file and rule in eslint-suppressions.json, so only a NEW
+      # error fails the run. Fixing an old one never fails it (the weekly CI
+      # task prunes the file). MortgageBlueprint.jsx is still left out: ESLint
+      # runs out of memory on it.
+      - name: Lint
+        run: npm run lint:ci

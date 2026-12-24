@@ -1,0 +1,240 @@
+{
+  "api/_enrich.js": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "api/calhfa-rates.js": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "api/challenge.js": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "api/cron-resolve.js": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "api/pp-city-request.js": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "api/pp-daily.js": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "api/settlement-read.js": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "api/sold-comps.js": {
+    "no-empty": {
+      "count": 1
+    },
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "api/tax-bill-read.js": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "api/tax-bill.js": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "src/content/AioContent.jsx": {
+    "no-unused-vars": {
+      "count": 3
+    }
+  },
+  "src/content/AmortContent.jsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/content/AssetsContent.jsx": {
+    "react-hooks/rules-of-hooks": {
+      "count": 3
+    }
+  },
+  "src/content/CalculatorContent.jsx": {
+    "no-constant-condition": {
+      "count": 3
+    },
+    "no-unused-vars": {
+      "count": 21
+    },
+    "react-hooks/purity": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 5
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "src/content/CompareContent.jsx": {
+    "no-unused-vars": {
+      "count": 2
+    },
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/use-memo": {
+      "count": 1
+    }
+  },
+  "src/content/CostsContent.jsx": {
+    "no-unused-vars": {
+      "count": 15
+    }
+  },
+  "src/content/DebtsContent.jsx": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/content/FlipDealContent.jsx": {
+    "no-unused-vars": {
+      "count": 17
+    },
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "src/content/IncomeContent.jsx": {
+    "no-unused-vars": {
+      "count": 6
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/content/QualifyContent.jsx": {
+    "no-unused-vars": {
+      "count": 17
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/static-components": {
+      "count": 6
+    }
+  },
+  "src/content/ReoContent.jsx": {
+    "no-unused-vars": {
+      "count": 6
+    }
+  },
+  "src/content/SellContent.jsx": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/content/SetupContent.jsx": {
+    "no-unused-vars": {
+      "count": 31
+    }
+  },
+  "src/content/TaxContent.jsx": {
+    "no-unused-vars": {
+      "count": 5
+    }
+  },
+  "src/content/TeamContent.jsx": {
+    "no-unused-vars": {
+      "count": 6
+    },
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "src/content/VaEligibilityContent.jsx": {
+    "react-refresh/only-export-components": {
+      "count": 1
+    }
+  },
+  "src/lib/FeesWorksheetPdf.jsx": {
+    "no-undef": {
+      "count": 1
+    }
+  },
+  "src/lib/affordability.js": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/lib/changeLog.js": {
+    "no-dupe-keys": {
+      "count": 1
+    }
+  },
+  "src/lib/finance.js": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/lib/mismo34Export.js": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "src/lib/mismo34Import.js": {
+    "no-irregular-whitespace": {
+      "count": 1
+    }
+  },
+  "src/lib/settlement.js": {
+    "no-control-regex": {
+      "count": 2
+    }
+  },
+  "src/lib/useCalhfaRates.js": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/lib/useLenderSheet.js": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/lib/useScenarioNotes.js": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/lib/useTaxBill.js": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "src/lib/useTween.js": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  }
+}
