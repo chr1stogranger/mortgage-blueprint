@@ -49,7 +49,7 @@ import BookSwitcher, { BookRows } from "./components/BookSwitcher.jsx";
 import SendWorksheetModal, { downloadWorksheetPdf, renderWorksheetBlob, BorrowerSendModal } from "./components/SendWorksheetModal.jsx";
 import RefiVerdict from "./components/RefiVerdict.jsx";
 import { refiSavingsGap, refiGapNote, knownOr, overTimeOr } from "./lib/refiGap.js";
-import { refiEscrowShift, refiEscrowNote } from "./lib/refiEscrow.js";
+import { refiEscrowShift, refiEscrowNote, followEscrow } from "./lib/refiEscrow.js";
 import { refiEmailFigures, purchaseEmailFigures } from "./lib/refiEmail.js";
 import { firstNameOf } from "./lib/blueprintEmail.js";
 import PlacesAddressInput, { STATE_MAP } from "./components/AddressAutocomplete.jsx";
@@ -151,7 +151,11 @@ import { currentHomeForTax } from "./lib/currentHome.js";
 import { refiTaxInputs } from "./lib/refiTax.js";
 import { reoIsSellersHome, sellTTCityFromReo } from "./lib/sellFromReo.js";
 import { armWorstCase, DEFAULT_ARM_CAPS } from "./lib/armWorstCase.js";
-import { cleanHunterKey, refiPrefillFromHandoff, canMarkOfferSent, estimateCurrentMi } from "./lib/refiHandoff.js";
+import { cleanHunterKey, refiPrefillFromHandoff, canMarkOfferSent } from "./lib/refiHandoff.js";
+import { prebuiltRefiState, homeState } from "./lib/prebuiltRefi.js";
+import { readPrebuildQueue, runPrebuild, QUEUE_KEY, RESULTS_KEY } from "./lib/prebuildRunner.js";
+import { defaultAnnualIns } from "./lib/defaultAnnualIns.js";
+import PrebuildPanel from "./components/PrebuildPanel.jsx";
 import { WorkspaceProvider, useWorkspace, WORKSPACE_MODES } from "./WorkspaceContext";
 import {
   fetchBorrowers, fetchBookClients, fetchBorrowerById, findBorrowerInBook, fetchBooks, createBorrower, updateBorrower, deleteBorrower, findBorrowersByEmail,
@@ -768,14 +772,6 @@ function RefiTestLight({ passed, label, detail }) {
  </div>);
 }
 // `empty`: no price yet — show "--" rather than a tax+insurance-only total.
-// Default homeowners insurance until a figure is typed (Christo 2026-10-27):
-// condos carry a walls-in HO-6 policy, $75/mo flat; everything else runs
-// 0.25% of the price a year (an $600K home ≈ the old $125/mo), floor $100/mo.
-// Whole-dollar monthly figure.
-function defaultAnnualIns(price, propType) {
- if (propType === "Condo") return 900;
- return Math.max(100, Math.round((price || 0) * 0.0025 / 12)) * 12;
-}
 function PayRing({ segments: segs, total, size, hideLegend, empty, label, sub }) {
  const segments = empty ? [] : segs;
  const sz = size || 200, sw = size ? Math.max(18, Math.round(size / 10)) : 22, r = (sz - sw) / 2, c = 2 * Math.PI * r;
@@ -2868,10 +2864,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [refiNewEscrowTax, setRefiNewEscrowTax] = useState(true);
  const [refiNewEscrowIns, setRefiNewEscrowIns] = useState(true);
  const refiNewEscrowTouchedRef = useRef(false);
+ const refiCurEscrowSeenRef = useRef({ tax: true, ins: true }); // the current loan's pair, as last seen
  const setRefiNewEscrowTaxManual = (v) => { refiNewEscrowTouchedRef.current = true; setRefiNewEscrowTax(v); };
  const setRefiNewEscrowInsManual = (v) => { refiNewEscrowTouchedRef.current = true; setRefiNewEscrowIns(v); };
  React.useEffect(() => {
-  if (!refiNewEscrowTouchedRef.current) { setRefiNewEscrowTax(refiCurEscrowTax); setRefiNewEscrowIns(refiCurEscrowIns); }
+  const cur = { tax: refiCurEscrowTax, ins: refiCurEscrowIns };
+  const next = followEscrow({ last: refiCurEscrowSeenRef.current, cur, own: refiNewEscrowTouchedRef.current });
+  refiCurEscrowSeenRef.current = cur;
+  if (next) { setRefiNewEscrowTax(next.tax); setRefiNewEscrowIns(next.ins); }
  }, [refiCurEscrowTax, refiCurEscrowIns]);
  // Whether the CURRENT loan's rate is fixed or adjustable. Split out of the
  // loan-type dropdown (Christo 2026-07-22) — "ARM on a conventional note" is
@@ -3488,7 +3488,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (s.refiOriginalAmount !== undefined) setRefiOriginalAmount(s.refiOriginalAmount);
   if (s.refiOriginalTerm !== undefined) setRefiOriginalTerm(s.refiOriginalTerm);
   if (s.refiPurpose) setRefiPurpose(s.refiPurpose);
-  if (s.refiClosedDate) setRefiClosedDate(s.refiClosedDate);
+  if (s.refiClosedDate !== undefined) setRefiClosedDate(s.refiClosedDate || ""); // "" too, or the last client's stays
   if (s.refiExtraPaid !== undefined) setRefiExtraPaid(s.refiExtraPaid);
   if (s.refiAnnualTax !== undefined) setRefiAnnualTax(s.refiAnnualTax);
   // SESSION-ONLY, always reset (Christo 2026-08-05): a stuck "bought in the
@@ -3566,6 +3566,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   else if (s.isRefi && s.includeEscrow !== undefined) setRefiNewEscrowTax(s.includeEscrow);
   if (s.refiNewEscrowIns !== undefined) setRefiNewEscrowIns(s.refiNewEscrowIns);
   else if (s.isRefi && s.includeEscrow !== undefined) setRefiNewEscrowIns(s.includeEscrow);
+  // What a file opens with is not a person answering: the new loan keeps the
+  // switches it was saved with (followEscrow, lib/refiEscrow.js).
+  if (s.refiCurEscrowTax !== undefined && s.refiCurEscrowIns !== undefined && s.refiNewEscrowTax !== undefined && s.refiNewEscrowIns !== undefined) {
+   refiCurEscrowSeenRef.current = { tax: s.refiCurEscrowTax, ins: s.refiCurEscrowIns };
+   refiNewEscrowTouchedRef.current = !!s.refiNewEscrowTax !== !!s.refiCurEscrowTax || !!s.refiNewEscrowIns !== !!s.refiCurEscrowIns;
+  }
   if (s.refiEscrowBalance !== undefined) setRefiEscrowBalance(s.refiEscrowBalance);
   if (s.refiSkipMonths !== undefined) setRefiSkipMonths(s.refiSkipMonths);
   if (s.refiNewLoanAmtOverride !== undefined) setRefiNewLoanAmtOverride(s.refiNewLoanAmtOverride);
@@ -4900,64 +4906,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // downPct / rate / term). A refi treats that same loan as the loan being paid
  // off, so everything shifts one slot: origination terms become the refi*
  // "current loan" fields, and the new loan starts at a default quote.
- const REFI_DEFAULT_RATE_DROP = 0.5; // pts below the closed rate — a starting point, not a quote
- const toRefiPrefill = (p, loanMeta = {}) => {
-  const currentRate = Number(p.refiCurrentRate ?? p.rate) || 0;
-  const currentTerm = Number(p.term) || 30;
-  const salesPrice = Number(p.salesPrice) || 0;
-  const downPct = Number(p.downPct) || 0;
-  // Original note amount: an Arive refi file already carries a balance; a
-  // purchase file only carries price + down, so derive it.
-  const originalAmount = Number(p.refiCurrentBalance) > 0
-   ? Number(p.refiCurrentBalance)
-   : Math.round(salesPrice * (1 - downPct / 100));
-  // Today's value. We have no AVM here, so the purchase price is the honest
-  // starting point — the LO overwrites Home Value with an actual estimate.
-  const homeValue = Number(p.refiHomeValue) > 0 ? Number(p.refiHomeValue) : salesPrice;
-  const currentMi = estimateCurrentMi({ loanType: p.loanType || 'Conventional', originalAmount, homeValue, creditScore: p.creditScore });
-  // The purchase file's answers describe the borrower at application time.
-  // First-time buyer and investor numbers are purchase-only questions, and
-  // "owned another home then" says nothing about owning one now (it may have
-  // been sold), so those stay open. The file's escrow answer becomes the
-  // CURRENT loan's escrow; the new loan's falls back to it in loadState.
-  const { firstTimeBuyer: _f, ownsProperties: _o, showInvestor: _i, escrowInsWaived: _w, loanLock: _l, ...rest } = p;
-  const escrowAnswer = typeof p.includeEscrow === 'boolean'
-   ? { refiCurEscrowTax: p.includeEscrow, refiCurEscrowIns: p.includeEscrow && !p.escrowInsWaived }
-   : {};
-  return {
-   ...rest,
-   ...escrowAnswer,
-   isRefi: true,
-   loanPurpose: 'Refi Rate/Term',
-   refiPurpose: p.refiPurpose || 'Rate/Term',
-   // ── the closed loan, restated as the loan being refinanced ──
-   refiCurrentLoanType: p.loanType || 'Conventional',
-   refiOriginalAmount: originalAmount,
-   refiOriginalTerm: currentTerm,
-   refiCurrentRate: currentRate,
-   refiHomeValue: homeValue,
-   refiCurrentMI: currentMi,
-   refiCurrentMIEstimated: currentMi > 0,
-   salesPrice: homeValue, // the refi flow labels this field "Home Value"
-   // ── the proposed new loan ──
-   // Ops now sends the funding date (loan.funded_date, Refi Hunter Phase 2).
-   // With it the balance is rebuilt from the real close date and the file
-   // opens in the no-statement flow, labeled Estimate until a statement is
-   // uploaded. Without it refiClosedDate stays unset on purpose: Blueprint
-   // then shows its manual Balance / Remaining Months inputs instead of
-   // silently amortizing from a guessed date.
-   ...(/^\d{4}-\d{2}-\d{2}$/.test(String(loanMeta.funded_date || ''))
-    ? { refiClosedDate: loanMeta.funded_date, refiHasStatement: false }
-    : {}),
-   rate: Math.max(0, Number((currentRate - REFI_DEFAULT_RATE_DROP).toFixed(3))),
-   term: currentTerm,
-   // Same property, and it is definitionally not TBD on a refi.
-   propertyTBD: false,
-   // Refi fees fall through to Blueprint's own defaults — the purchase-side
-   // credits (seller/realtor/EMD) are absent from the payload and stay at 0.
-  };
- };
-
+ // lib/prebuiltRefi.js restates it (shared with the ?prebuild= batch).
  const createClientFromArivePayload = async (payload, { asRefi = false, extraState = null, label: labelOverride = '' } = {}) => {
   if (!payload?.borrower) throw new Error('Arive returned no borrower data');
 
@@ -4973,7 +4922,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // loadState receives and what gets persisted as state_data, so reopening the
   // imported scenario later behaves like any other saved one.
   const sheetType = asRefi || basePrefill.isRefi === true ? "refi" : "purchase";
-  const prefill = withCurrentMortgage({ ...blankStateRef.current, ...sheetState(sheetType, feeDefaults[sheetType]), ...(asRefi ? toRefiPrefill(basePrefill, payload.loan || {}) : withAriveLoan(basePrefill, payload.loan)), ...(extraState || {}) });
+  const prefill = withCurrentMortgage({ ...blankStateRef.current, ...sheetState(sheetType, feeDefaults[sheetType]), ...(asRefi ? prebuiltRefiState(payload, { lookupZip }) : withAriveLoan(basePrefill, payload.loan)), ...(extraState || {}) });
 
   // 1. Client record (POST dedupes by email and returns the existing row).
   //    Lead-stage Arive files (Application / Qualification / Pre-Approved)
@@ -5081,6 +5030,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // touching the scenarios already there. Runs a few seconds after a loan
  // officer signs in; Ops hands each file to one tab only (claim), so two open
  // Blueprints never import the same file twice. The client lands in Recents.
+ // ?prebuild=<guid>,<guid>: the closed-loan batch waiting to run (lib/prebuildRunner.js).
+ const [prebuildQueue] = useState(() => (isBorrower || EMBED ? [] : readPrebuildQueue(window.location.search, window.sessionStorage)));
  const ariveAutoImportRef = useRef(null);
  ariveAutoImportRef.current = async () => {
   const { pending } = await fetchArivePendingImports();
@@ -5096,7 +5047,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   }
  };
  useEffect(() => {
-  if (!isCloud || isBorrower || EMBED === "pane") return;
+  if (!isCloud || isBorrower || EMBED === "pane" || prebuildQueue.length) return;
   const t = setTimeout(() => { ariveAutoImportRef.current?.().catch(() => { /* Ops route not there yet, or offline */ }); }, 5000);
   return () => clearTimeout(t);
  }, [isCloud, isBorrower]);
@@ -5217,6 +5168,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // A ?client= deep link wins — its own effect handles it.
   try { const q = new URLSearchParams(window.location.search); if (q.get('client') || q.get('ariveRefi') || q.get('refiLoan')) return; } catch { /* ignore */ }
   if (refiDeepLinkBusyRef.current) return;           // a Refi Hunter deep link is importing
+  if (prebuildQueue.length) return;                  // the closed-loan batch needs nobody's file open
   if (activeBorrower?.id) return;                    // already in a file (import, share, …)
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(bookKey('bp_last_client')) || 'null'); } catch { /* ignore */ }
@@ -5292,7 +5244,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // ── Deep link: ?ariveRefi=<arive sysGUID> ──
  // The Ops closed-loan "Refi in Blueprint" button. Pulls the funded file
  // through the SAME /api/arive?action=blueprint-import round-trip the sidebar
- // importer uses, then restates it as a refi (see toRefiPrefill).
+ // importer uses, then restates it as a refi (see lib/prebuiltRefi.js).
  //
  // Only the GUID travels in the URL — no borrower data in the query string,
  // and the endpoint is LO-authenticated, so a leaked link is inert.
@@ -6669,6 +6621,82 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const [{ pdf }, { RefiSummaryDoc }] = await Promise.all([import("@react-pdf/renderer"), import("./lib/RefiSummaryPdf.jsx")]);
   return pdf(React.createElement(RefiSummaryDoc, props)).toBlob();
  };
+ // ── ?prebuild=<guid>,<guid> (Chris 2026-12-24): "As closed" and "Refi at 0.5%
+ // lower" for each closed Arive file (rules in lib/prebuildRunner.js). Each
+ // state is run through this page's own engine the way another scenario's PDF
+ // is: pdfSwapRef holds autosave and live sync off, no client is open, and the
+ // row is only created once the numbers are worked out. So nothing of one file
+ // reaches another, and a stop halfway leaves no half-built row.
+ const [prebuildView, setPrebuildView] = useState(null);
+ const engineReadRef = useRef(null);
+ engineReadRef.current = () => ({ state: liveState(), calc });
+ const runStateThroughEngine = async (state) => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // A blank page first: what follows the city (transfer tax) only moves when
+  // the city does, so two homes in one city in a row would share leftovers.
+  loadStateRef.current({ ...blankStateRef.current });
+  await wait(250);
+  loadStateRef.current(state);
+  await wait(250);
+  let was = "", same = 0;
+  for (let i = 0; i < 60 && same < 4; i += 1) {
+   await wait(120);
+   const sig = JSON.stringify(engineReadRef.current().state);
+   same = sig === was ? same + 1 : 0;
+   was = sig;
+  }
+  if (same < 4) throw new Error("the numbers never settled");
+  const { state: done, calc: c } = engineReadRef.current();
+  const saved = JSON.parse(JSON.stringify(done));
+  return { state: saved, calc: c, calcSummary: buildCalcSummaryFromState(saved, refiSummaryRef.current) };
+ };
+ const prebuildRef = useRef(null);
+ prebuildRef.current = async () => {
+  try {
+   const q = new URLSearchParams(window.location.search); q.delete("prebuild");
+   window.history.replaceState(null, "", window.location.pathname + (q.size ? `?${q}` : "") + window.location.hash);
+   sessionStorage.removeItem(QUEUE_KEY);
+  } catch { /* storage blocked */ }
+  const publish = (out) => { window.__bpPrebuild = out; try { sessionStorage.setItem(RESULTS_KEY, JSON.stringify(out)); } catch { /* storage blocked */ } };
+  const refuse = (error) => { publish({ done: true, error, results: [] }); setPrebuildView({ done: 0, total: prebuildQueue.length, results: [], step: "", finished: true, error }); };
+  if (/^(loa|processor)$/i.test(String(auth?.user?.role || ""))) { refuse("Only a loan officer can run this."); return; }
+  if (openClientIdRef.current || pdfSwapRef.current || ppBaseRef.current) { refuse("A client is open. Reload the page and run it again."); return; }
+  setPrebuildView({ done: 0, total: prebuildQueue.length, results: [], step: "Getting ready", finished: false });
+  publish({ done: false, results: [] });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // The loan officer's own fee sheet is on the account: give it time to arrive.
+  for (let i = 0; i < 40 && feeSheetRef.current.sync !== "account"; i += 1) await wait(250);
+  const feeSheet = feeSheetRef.current.sync === "account" ? (feeSheetRef.current.sheets.refi ? "account" : "standard") : "device";
+  const held = liveState();
+  pdfSwapRef.current = { state: held };
+  let results = [], error = null;
+  try {
+   results = await runPrebuild(prebuildQueue, {
+    fetchImport: fetchAriveImport, fetchBookClients: () => fetchBookClients(), createBorrower, fetchScenarios: apiFetchScenarios, createScenario: apiCreateScenario,
+    closedState: (payload) => {
+     const pf = normalizeArivePrefill(payload.prefill), type = pf.isRefi === true ? "refi" : "purchase";
+     return withCurrentMortgage({ ...blankStateRef.current, ...sheetState(type, feeSheetRef.current.sheets[type]), ...withAriveLoan(pf, payload.loan), ...homeState(pf, lookupZip) });
+    },
+    refiState: (payload) => ({ ...blankStateRef.current, ...sheetState("refi", feeSheetRef.current.sheets.refi), ...prebuiltRefiState(payload, { lookupZip }) }),
+    compute: runStateThroughEngine,
+    onClient: (b) => { if (!b._deduplicated) setBorrowerList((prev) => (prev.some((x) => x.id === b.id) ? prev : [...prev, b])); },
+    onProgress: (p) => { publish({ done: false, feeSheet, results: p.results }); setPrebuildView({ ...p, results: [...p.results], finished: false }); },
+   });
+  } catch (e) { error = e?.message || "stopped"; }
+  loadStateRef.current(held);
+  await wait(400);
+  pdfSwapRef.current = null;
+  publish({ done: true, feeSheet, ...(error ? { error } : {}), results });
+  setPrebuildView({ done: results.length, total: prebuildQueue.length, results, step: "", finished: true, error });
+ };
+ const feeSheetRef = useRef(null);
+ feeSheetRef.current = { sheets: feeDefaults, sync: feeDefaultsSync };
+ const prebuildStartedRef = useRef(false);
+ useEffect(() => {
+  if (prebuildStartedRef.current || !prebuildQueue.length || !isCloud || isBorrower || !loaded) return;
+  prebuildStartedRef.current = true;
+  prebuildRef.current();
+ }, [isCloud, isBorrower, loaded, prebuildQueue]);
  const renderRefiSummaryBlob = async (includeFees) => {
   const [{ pdf }, { RefiSummaryDoc }] = await Promise.all([
    import("@react-pdf/renderer"),
@@ -14166,6 +14194,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   </div>
  );
 })()}
+{prebuildView && createPortal(<PrebuildPanel T={T} fmt={fmt} view={prebuildView} onClose={() => setPrebuildView(null)} />, document.body)}
 {/* Covers the page while another scenario is loaded for its PDF (renderOtherRefiPdf). */}
 {pdfSwapMsg && createPortal(
  <div role="status" aria-live="polite" style={{ position: "fixed", inset: 0, zIndex: 9995, background: T.bg || T.card, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>

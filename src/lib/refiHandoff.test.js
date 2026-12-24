@@ -14,7 +14,7 @@ describe("refiPrefillFromHandoff", () => {
   const h = { name: "Charlene Murphy", email: "c@example.com", rate: 8, loan_amount: 640000, funding_date: "2025-03-07", loan_type: "Conventional", product: "30yr Fixed" };
 
   it("restates the closed loan as the loan being refinanced", () => {
-    expect(refiPrefillFromHandoff(h)).toMatchObject({
+    expect(refiPrefillFromHandoff(h)).toMatchObject({ rateCustom: true,
       isRefi: true, refiPurpose: "Rate/Term", refiCurrentLoanType: "Conventional",
       refiOriginalAmount: 640000, refiOriginalTerm: 30, refiCurrentRate: 8,
       refiClosedDate: "2025-03-07", refiHasStatement: false, rate: 7.5, term: 30,
@@ -62,7 +62,7 @@ describe("estimateCurrentMi", () => {
   });
   it("is on the handoff, marked as an estimate", () => {
     const h = { rate: 6, loan_amount: 600000, loan_type: "FHA" };
-    expect(refiPrefillFromHandoff(h)).toMatchObject({ refiCurrentMI: 250, refiCurrentMIEstimated: true });
+    expect(refiPrefillFromHandoff(h)).toMatchObject({ rateCustom: true, refiCurrentMI: 250, refiCurrentMIEstimated: true });
     expect(refiPrefillFromHandoff({ ...h, loan_type: "Conventional" })).toMatchObject({ refiCurrentMI: 0, refiCurrentMIEstimated: false });
   });
 });

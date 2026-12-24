@@ -74,6 +74,7 @@ export function refiPrefillFromHandoff(h, { rateDrop = 0.5 } = {}) {
     ...(DATE_RE.test(String(h?.funding_date || "")) ? { refiClosedDate: h.funding_date } : {}),
     loanType: type,
     rate: Math.max(0, Number((rate - rateDrop).toFixed(3))),
+    rateCustom: true, // or the market's rate replaces it as the file opens
     term,
     ...(h?.name ? { borrowerName: h.name } : {}),
     ...(h?.email ? { borrowerEmail: h.email } : {}),

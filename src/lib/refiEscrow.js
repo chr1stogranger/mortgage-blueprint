@@ -19,6 +19,19 @@ export function refiEscrowShift({ cur = {}, nw = {}, curIn = {}, newIn = {} }) {
   return ["tax", "ins"].reduce((t, k) => (!!curIn[k] === !!newIn[k] ? t : t + (curIn[k] ? n(cur[k]) : 0) - (newIn[k] ? n(nw[k]) : 0)), 0);
 }
 
+/**
+ * The new loan's switches follow the current loan's as a person answers them,
+ * until somebody sets the new loan's own. Opening a file is not an answer:
+ * until 2026-12-24 it was treated as one, so a file whose new loan escrows and
+ * whose current loan does not came back with the new loan's escrow off.
+ *   last: the current pair as last seen; cur: it now; own: the new loan's were set on their own.
+ * Returns the pair the new loan takes, or null to leave it alone.
+ */
+export function followEscrow({ last, cur, own }) {
+  if (own || (!!last.tax === !!cur.tax && !!last.ins === !!cur.ins)) return null;
+  return { tax: !!cur.tax, ins: !!cur.ins };
+}
+
 /** The row that accounts for the shift where Current less New is shown as savings, or null. */
 export function refiShiftRow(shift) {
   if (!(Math.abs(n(shift)) >= 0.5)) return null;
