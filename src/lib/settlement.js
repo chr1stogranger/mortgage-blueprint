@@ -30,6 +30,7 @@
 
 import { FEE_META, FEE_KEYS, feeMetaFor } from "./feeDefaults.js";
 import { parseStreet } from "./taxBill.js";
+import { subjectFirstRow } from "./subjectLiens.js";
 
 const money = { type: ["number", "null"] };
 
@@ -150,9 +151,25 @@ function fitName(s) {
   return withoutAmountNotes(t).replace(/[\s([{,;:@/–-]+$/, "").trim();
 }
 
+// What a document breaks a fee into, printed after its name: "Recording Fees
+// Deed: $75.00 Mortgage: $158.00" (2026-12-24). The parts go, the name stays.
+const PART = "(?:deed(?: of trust)?|mortgage|releases?|assignment|security instrument|county|city|state|other)";
+const PRICE = "\\$\\s?\\d[\\d,]*(?:\\.\\d{1,2})?";
+const JOIN = "[\\s,;/&–-]*(?:\\band\\s+)?";
+const KNOWN_PARTS = new RegExp(`(?:${JOIN}\\b${PART}(?:\\s*:\\s*\\$?\\s?\\d[\\d,]*(?:\\.\\d{1,2})?|\\s+${PRICE}))+\\s*$`, "i");
+const ANY_PARTS = new RegExp(`\\s*:\\s*${PRICE}(?:${JOIN}[A-Za-z][\\w' ]{0,40}?:?\\s*${PRICE})*\\s*$`);
+/** A fee's name without the amounts it is made of. Never empty. */
+export function withoutParts(s) {
+  const text = String(s || "").trim();
+  const name = text.replace(KNOWN_PARTS, "").replace(/[\s,;:/&–-]+$/, "");
+  // "Satisfaction of Mortgage: $50.00" and a bare "Deed: $75.00" are the name itself.
+  if (name !== text && name && !/\b(of|to|for|and|the|from)$/i.test(name)) return name;
+  return text.replace(ANY_PARTS, "").trim() || text;
+}
+
 /** The name to show for a line: as printed, less the ALTA "Title - " prefix, any payee and any amount in brackets. */
 export function cleanLabel(desc) {
-  return fitName(withoutAmountNotes(String(desc || "").replace(/\s+/g, " ").trim())
+  return fitName(withoutParts(withoutAmountNotes(String(desc || "").replace(/\s+/g, " ").trim()))
     .replace(/^title\s*[-–:]\s*/i, "")
     // "to Credco" is a payee; "to 01/01/27" and "from Seller to Buyer for ..." are the name.
     .replace(/\s+to\s+(?!\d{1,2}\/\d|(?:the )?(?:[Bb]uyer|[Ss]eller|[Bb]orrower)s? for\b)[A-Z0-9].*$/, ""));
@@ -921,9 +938,29 @@ export const PATCH_KEYS = [
   "refiHasStatement", "refiCurrentBalance", "refiPayoffFees", "refiCashOut",
   "refiSecondLien", "refiSecondKind", "refiSecondBalance", "refiSecondPlan", "refiThirdLien", "refiThirdBalance", "refiThirdPlan",
   "includeEscrow", "escrowInsWaived", "refiNewEscrowTax", "refiNewEscrowIns",
+  "subjectDebt", // not a field: the current mortgage's own row under Debts (subjectDebtAt)
 ];
 /** What planPatch reads off the scenario: those, and two it never writes. */
-export const CURRENT_KEYS = [...PATCH_KEYS, "refiPurpose", "refiOriginalAmount"];
+export const CURRENT_KEYS = [...PATCH_KEYS, "refiPurpose", "refiOriginalAmount", "debts", "reos"];
+
+/**
+ * The current mortgage's row under Debts at another balance: { id, balance,
+ * payoffAmount }, or null when there is no such row (subjectFirstRow) or it
+ * has it already. The row alone, never the whole list: Undo must not put back
+ * debts changed since. A payoff amount is only changed where one was entered.
+ */
+export function subjectDebtAt(balance, { debts = [], reos = [] } = {}) {
+  const row = balance > 0 ? subjectFirstRow(debts, reos) : null;
+  if (!row || (Number(row.balance) === balance && [0, balance].includes(Number(row.payoffAmount) || 0))) return null;
+  return { id: row.id, balance, payoffAmount: Number(row.payoffAmount) > 0 ? balance : 0 };
+}
+/** What Undo puts back on that row. */
+export const subjectDebtNow = (change, debts) => {
+  const row = change && (debts || []).find((d) => d.id === change.id);
+  return row ? { id: row.id, balance: row.balance, payoffAmount: row.payoffAmount } : undefined;
+};
+/** The list with that one row changed. */
+export const withSubjectDebt = (debts, change) => (change && Array.isArray(debts) ? debts.map((d) => (d.id === change.id ? { ...d, balance: change.balance, payoffAmount: change.payoffAmount } : d)) : debts);
 
 /**
  * The fields to write for a plan. `current` is the scenario as it is now: its
@@ -968,6 +1005,9 @@ export function planPatch(plan, statement, current = {}, { now = new Date(), idB
     // The closed loan's rate stops following the market.
     Object.assign(out, settledTerms(plan.settled), { rateCustom: true }, payoffFields(plan.settled, current, { heloc: payoffSplit(statement.lines).heloc }),
       plan.balance?.use ? { refiHasStatement: true, refiCurrentBalance: plan.balance.payoff, refiPayoffFees: 0 } : {}, escrowFields(plan));
+    // The same loan's row under Debts follows it.
+    const row = out.refiCurrentBalance > 0 ? subjectDebtAt(out.refiCurrentBalance, current) : null;
+    if (row) out.subjectDebt = row;
   }
   Object.assign(out, monthlyFields(plan, current, { exemption }));
   // Reading another statement always replaces the last one's figures.
@@ -988,7 +1028,11 @@ export const feeLabel = (labels, key, fallback) => {
 export function normalizeFeeLabels(raw) {
   const out = {};
   if (!raw || typeof raw !== "object") return out;
-  FEE_KEYS.forEach((k) => { if (typeof raw[k] === "string" && raw[k].trim()) out[k] = raw[k].trim().slice(0, 60); });
+  FEE_KEYS.forEach((k) => { if (typeof raw[k] !== "string") return;
+    // One saved before its parts were taken off (cleanLabel) is cleaned as it is read.
+    const name = withoutParts(raw[k]).slice(0, 60);
+    if (name && !(name !== raw[k].trim() && sameName(name, LABELS[k]))) out[k] = name;
+  });
   return out;
 }
 

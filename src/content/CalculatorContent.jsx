@@ -1891,7 +1891,7 @@ export default function CalculatorContent(props) {
      { l: "Drawn at Close", v: fmt(calc.heloc.pmts ? calc.heloc.pmts.drawn : 0), c: T.green, s: `${fmt(calc.heloc.pmts ? calc.heloc.pmts.ioPayment : 0)}/mo interest`, tip: "Cash from the line on day one. Closing costs on a HELOC are usually small or lender-paid; confirm with the lender." },
     ] : isRefi ? [
      { l: "New Loan", v: fmt(calc.refiNewLoanAmt || calc.loan), c: T.blue, s: refiPurpose === "Cash-Out" ? `incl ${fmt(refiCashOut)} cash-out` : calc.loanCategory, tip: "Your new loan amount after refinancing. For rate/term refis, this equals your current balance. For cash-out, it includes the additional amount." },
-     { l: "New LTV", v: pct(calc.refiNewLTV || calc.ltv, 0), c: T.orange, s: `${fmt(Math.max(0, salesPrice - (calc.refiEffBalance || 0)))} equity`, tip: "New Loan-to-Value ratio after refinancing. Based on your current home value and new loan amount. Below 80% = no PMI on conventional." },
+     { l: "New LTV", v: pct(calc.refiNewLTV || calc.ltv, 0), c: T.orange, s: `${calc.refiNewEquity < -0.5 ? "−" : ""}${fmt(Math.abs(calc.refiNewEquity || 0))} equity`, tip: "New Loan-to-Value ratio after refinancing. Based on your current home value and new loan amount. Below 80% = no PMI on conventional." },
      { l: "Refi Costs", v: fmt(calc.totalClosingCosts), c: T.green, tip: "Total closing costs for your refinance. Includes lender fees, title, appraisal, and government fees. No down payment or transfer tax on a refi." }
     ] : [
      // Subtitle keeps showing financed fees when there are any (that's the more

@@ -169,7 +169,7 @@ function CollapsibleBox({ title, total, totalColor, defaultOpen = true, headerEx
   // The glass tab is the header (Chris 2026-12-06): the title in the tab,
   // which folds the box, the total and any extra pill beside it.
   return (
-    <TabCard T={T} title={title} figure={total == null ? total : <span>{liftCents(total)}</span>} figColor={totalColor} right={headerExtra}
+    <TabCard T={T} className="bp-tc-wrap" title={title} figure={total == null ? total : <span>{liftCents(total)}</span>} figColor={totalColor} right={headerExtra}
       open={open} onToggle={() => setOpen(!open)}
       style={{
         background: T.card,
@@ -206,11 +206,11 @@ function LetterSection({ letter, title, total, totalColor, children, lockable = 
     }}>
       <div className="bp-ls-h">
         {letter && <span className="bp-ls-disc" aria-hidden>{letter}</span>}
-        <div style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 700, color: T.text, letterSpacing: "-0.01em", fontFamily: FONT, lineHeight: 1.25 }}>
+        <div className="bp-ls-t" style={{ fontSize: 14, fontWeight: 700, color: T.text, letterSpacing: "-0.01em", fontFamily: FONT, lineHeight: 1.25 }}>
           {letter && <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)" }}>{letter}. </span>}
           {title}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginLeft: "auto" }}>
           {lockable && (
             <button
               type="button"

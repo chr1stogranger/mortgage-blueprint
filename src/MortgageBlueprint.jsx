@@ -49,6 +49,7 @@ import BookSwitcher, { BookRows } from "./components/BookSwitcher.jsx";
 import SendWorksheetModal, { downloadWorksheetPdf, renderWorksheetBlob, BorrowerSendModal } from "./components/SendWorksheetModal.jsx";
 import RefiVerdict from "./components/RefiVerdict.jsx";
 import { refiSavingsGap, refiGapNote, knownOr, overTimeOr } from "./lib/refiGap.js";
+import { refiEscrowShift, refiEscrowNote } from "./lib/refiEscrow.js";
 import { refiEmailFigures, purchaseEmailFigures } from "./lib/refiEmail.js";
 import { firstNameOf } from "./lib/blueprintEmail.js";
 import PlacesAddressInput, { STATE_MAP } from "./components/AddressAutocomplete.jsx";
@@ -183,7 +184,7 @@ import Mismo34ImportModal from "./components/Mismo34ImportModal";
 import Mismo34ExportModal from "./components/Mismo34ExportModal";
 import SettlementFees from "./components/SettlementFees.jsx";
 import { saveUndo, loadUndo, clearUndo } from "./lib/settleUndo.js";
-import { PATCH_KEYS, CURRENT_KEYS, firstPayoff, normalizeFeeLabels, normalizeFeesFrom, statementNoteText, sharedFees, sharedFeesSig, withSharedFees, normalizeSettled, settledOff, settledTerms, settledCheck, settledTotals, settledBase, settledDown, stampSettled, restampPaid, withoutSettled } from "./lib/settlement.js";
+import { PATCH_KEYS, CURRENT_KEYS, firstPayoff, normalizeFeeLabels, normalizeFeesFrom, statementNoteText, sharedFees, sharedFeesSig, withSharedFees, normalizeSettled, settledOff, settledTerms, settledCheck, settledTotals, settledBase, settledDown, stampSettled, restampPaid, withoutSettled, subjectDebtNow, withSubjectDebt } from "./lib/settlement.js";
 import { buildMismo34 } from "./lib/mismo34Export.js";
 import { loanPeople } from "./lib/assetOwners.js";
 import SidebarSwitcher from "./components/SidebarSwitcher";
@@ -6535,9 +6536,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    lines.push("CURRENT LOAN");
    ln("  Balance", fmt(c.refiEffBalance));
    ln("  Rate", refiCurrentRate + "%");
-   ln("  P&I Payment", fmt(c.refiEffPI));
+   ln("  P&I Payment", knownOr(c.refiGap, fmt(c.refiEffPI)));
    ln("  Remaining", c.refiEffRemaining + " months");
-   ln("  Total Payment (PITI)", fmt(c.refiCurTotalPmt));
+   ln("  Total Payment (PITI)", knownOr(c.refiGap, fmt(c.refiCurTotalPmt)));
    sep();
    lines.push("PROPOSED NEW LOAN");
    ln("  Loan Amount", fmt(c.refiNewLoanAmt));
@@ -8720,6 +8721,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ? refiCurMonthlyTax + refiCurMonthlyIns
    : refiCurEscrowMo;
   const refiCurCmpTotalPmt = refiEffPI + refiCurCmpEscrowMo + refiCurrentMI;
+  // Which bills that current total holds. The servicer's one line is both.
+  const refiCurHasTax = refiEscrowMode === "combined" || !!refiCurEscrowTax;
+  const refiCurHasIns = refiEscrowMode === "combined" || !!refiCurEscrowIns;
   // ── The payment receipt (Christo 2026-07-28) ──
   // Mirrors the statement's "Explanation of Amount Due" so the LO reads down
   // one column and down the other. The statement's bolded Regular Monthly
@@ -8727,6 +8731,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // the reconciliation number the moment there is mortgage insurance or an
   // impound. Principal and interest stay itemised because only they amortize.
   const refiPaymentRows = (() => {
+   // With no payment entered there is no receipt: interest worked out from the
+   // balance is our figure, never the client's payment (lib/refiGap.js).
+   if (isRefi && !(refiEffPI > 0)) return [];
    const rows = [
     { label: "Principal", amt: refiCurPrinThisMonth },
     { label: "Interest", amt: refiCurIntThisMonth },
@@ -8997,6 +9004,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const refiNewEscrowPortion = (refiNewEscrowTax ? refiNewMonthlyTax : 0) + (refiNewEscrowIns ? refiNewMonthlyIns : 0);
   const refiNewTotalPmt = refiNewPi + refiNewEscrowPortion + refiNewMI;
   const refiNewLTV = refiHomeValue > 0 ? refiNewLoanAmt / refiHomeValue : 0;
+  // What the owner has in the home after closing: its value less the new loan
+  // and any second or third that stays. One figure for the New Loan tile, Loan
+  // Comparison and the Equity section; below zero when more is owed.
+  const refiKeptLienBal = isRefi ? refiLiens.reduce((s, l) => s + (l.plan === "payoff" ? 0 : l.bal), 0) : 0;
+  const refiNewEquity = (refiHomeValue || salesPrice) - refiNewLoanAmt - refiKeptLienBal;
   // Standalone HELOC: the current first stays, so DTI carries its full PITI
   // plus the HELOC's qualifying payment (interest-only on the whole line).
   const standaloneLine = helocStandalone ? computeStandaloneLine({ homeValue: refiHomeValue, firstBalance: refiEffBalance, requested: nonQm.helocLine }) : null;
@@ -9377,7 +9389,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const refiPiMiSavings = refiCanSave ? ((refiEffPI + (Number(refiCurrentMI) || 0) + refiLienPmtSaved + refiDebtPmtSaved) - (refiNewPi + refiNewMI)) : 0;
   // Bills basis on the current side (see refiCurCmpTotalPmt) so this equals
   // refiPiMiSavings whenever taxes/insurance genuinely carry over unchanged.
-  const refiMonthlyTotalSavings = refiCanSave ? ((refiCurCmpTotalPmt + refiLienPmtSaved + refiDebtPmtSaved) - refiNewTotalPmt) : 0;
+  // Tax or insurance moving out of the payment is not savings: the owner pays
+  // the bill directly from then on (lib/refiEscrow.js).
+  const refiEscrowMoved = isRefi ? refiEscrowShift({ cur: { tax: refiCurMonthlyTax, ins: refiCurMonthlyIns }, nw: { tax: refiNewMonthlyTax, ins: refiNewMonthlyIns }, curIn: { tax: refiCurHasTax, ins: refiCurHasIns }, newIn: { tax: refiNewEscrowTax, ins: refiNewEscrowIns } }) : 0;
+  const refiMonthlyTotalSavings = refiCanSave ? ((refiCurCmpTotalPmt + refiLienPmtSaved + refiDebtPmtSaved) - refiNewTotalPmt - refiEscrowMoved) : 0;
   const refiIntSavings = refiGap ? 0 : refiCurRemainingInt - refiNewTotalInt;
   const refiBreakevenMonths = refiPiMiSavings > 0 ? Math.ceil(totalClosingCosts / refiPiMiSavings) : 0;
   // ── Net Cash Out ──
@@ -9395,7 +9410,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // The skipped months skip the WHOLE outlay: when the second (or a
   // consolidated consumer debt) is being paid off at closing, its carry
   // stops too (Christo 2026-08-05).
-  const refiSkipPmtAmt = (refiCurTotalPmt + refiLienPmtSaved + refiDebtPmtSaved) * (refiSkipMonths || 0);
+  // Not known until the current payment is entered.
+  const refiSkipPmtAmt = isRefi && refiGap === "payment" ? 0 : (refiCurTotalPmt + refiLienPmtSaved + refiDebtPmtSaved) * (refiSkipMonths || 0);
   const refiEscrowRefund = refiEscrowBalance || 0;
   const refiNetCashInHand = refiEstCashOut + refiSkipPmtAmt + refiEscrowRefund;
   // ── Cost of Waiting Matrix ──
@@ -9537,9 +9553,15 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // ── APR Calculation ──
   // APR includes all finance charges: origination, discount points, MI upfront, prepaid interest
   // Excluded per TILA: appraisal, title, escrow, recording, credit report, flood cert
-  const aprFinanceCharges = (pointsCost || 0) + (originatorFee || 0) + (fhaUp || 0) + (vaFundingFee || 0) + (usdaFee || 0) + (underwritingFee || 0) + (adminFee || 0) + (lenderWireFee || 0) + (processingFee || 0);
+  // On a refinance both this and the buydown are on the new loan, with the
+  // program's upfront fee at the same share of it (a typed VA fee as typed).
+  const onNewLoan = isRefi && !helocStandalone;
+  const costLoan = onNewLoan ? refiNewLoanAmt : loan;
+  const upfrontShare = onNewLoan && baseLoan > 0 ? refiNewLoanAmt / baseLoan : 1;
+  const vaFeeTyped = loanType === "VA" && !vaFundingFeeLocked && vaFundingFeeOverride > 0;
+  const aprFinanceCharges = (pointsCost || 0) + (originatorFee || 0) + (fhaUp || 0) * upfrontShare + (vaFundingFee || 0) * (vaFeeTyped ? 1 : upfrontShare) + (usdaFee || 0) * upfrontShare + (underwritingFee || 0) + (adminFee || 0) + (lenderWireFee || 0) + (processingFee || 0);
   // A business-purpose flip loan has no amortizing APR to show: it reads the note rate.
-  const apr = flipOn || aioOn ? rate : calcAPR(loan, rate, term, aprFinanceCharges);
+  const apr = flipOn || aioOn ? rate : calcAPR(costLoan, rate, term, aprFinanceCharges);
   // No toggle (retired 2026-09-23): any positive amount is an extra payment.
   const extra = extraPayment > 0 ? extraPayment : 0;
   // Amortization engine extracted to lib/finance.js (audit M-1). The Equity
@@ -9560,8 +9582,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // (DTI) stays at the note rate, so nothing above changes. totalCost is a
   // seller/lender-concession data point; NOT folded into cash-to-close
   // (kept explicit — the UI notes it next to the total).
-  const buydown = (buydownType !== "none" && loan > 0 && term > 0)
-   ? calcTempBuydown(loan, rate, term, buydownType)
+  const buydown = (buydownType !== "none" && costLoan > 0 && term > 0)
+   ? calcTempBuydown(costLoan, rate, term, buydownType)
    : null;
   return {
    taxSavingsFor, taxDetailFor, gainTaxFor, saleTaxFor,
@@ -9620,6 +9642,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    refiCurRemainingInt, refiCurRemainingIntFlat, refiArmWorst, refiCurRateEff, refiArmTodaySteps, armViewStep, refiEffBalanceToday, refiEffPIBaseToday, refiCurTotalRemaining, refiCurTotalCostRemaining, refiCurLTV,
    refiAutoLoanAmt, refiNewLoanAmt, refiNewPi, refiNewEscrow, refiNewMI, refiMiRate, refiNewTotalPmt,
    refiNewIntThisMonth, refiNewPrinThisMonth, refiNewTotalInt, refiNewTotalCost, refiNewLTV,
+   refiNewEquity, refiKeptLienBal, refiCurHasTax, refiCurHasIns, refiEscrowMoved,
    refiGap, refiMonthlySavings, refiPiMiSavings, refiMonthlyTotalSavings, refiIntSavings,
    refiBreakevenMonths, refiLifetimeSavings, refiAmortCompare, refiLastPaymentEff,
    refiEstCashOut, refiNetCredits, refiSkipPmtAmt, refiEscrowRefund, refiNetCashInHand,
@@ -9634,7 +9657,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    sellTotalCapGainsTax, sellNetAfterTax,
    apr, aprFinanceCharges, buydown,
    amortSchedule, amortStandard, yearlyData, totalIntWithExtra, totalIntStandard,
-   amortLoan, amortDown: isRefi ? 0 : dp, intSaved, monthsSaved, lastPayDate, closeDate, firstPayDate, mr, np, extra,
+   amortLoan, amortDown: isRefi ? 0 : dp, amortLiens: helocStandalone ? 0 : refiKeptLienBal, intSaved, monthsSaved, lastPayDate, closeDate, firstPayDate, mr, np, extra,
   };
  }, [salesPrice, downPct, rate, term, loanType, nonQm, flip, vaUsage, propType, loanPurpose, firstTimeBuyer, city, propertyState, propertyCounty, countyLimitsFor, hoa, annualIns, includeEscrow, escrowInsWaived, subjectRentalIncome, rentMode, unitRents, occupiedUnits, assessedLand, assessedImprovements, rentalSharePctOverride, schedEVacancyPct, schedEMgmtPct,
 
@@ -10301,7 +10324,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   customFees: (v) => setCustomFees(Array.isArray(v) ? v : []), hiddenFees: (v) => setHiddenFees(Array.isArray(v) ? v : []),
   feeLabels: (v) => setFeeLabels(normalizeFeeLabels(v)), feesFrom: (v) => setFeesFrom(normalizeFeesFrom(v)),
   // Noted as the scenario will be once the whole patch is in: it can fill the old loan.
-  settled: (v, patch) => setSettled(stampSettled(normalizeSettled(v), { ...liveState(), ...patch })), rate: _setRateRaw, rateCustom: (v) => setRateCustom(v === true),
+  settled: (v, patch) => { const live = liveState(); setSettled(stampSettled(normalizeSettled(v), { ...live, ...patch, debts: withSubjectDebt(live.debts, patch.subjectDebt) })); },
+  subjectDebt: (v) => setDebts((prev) => withSubjectDebt(prev, v)), rate: _setRateRaw, rateCustom: (v) => setRateCustom(v === true),
   loanType: (v) => { userLoanTypeRef.current = v === "Jumbo" ? "Conventional" : v; setAutoJumboSwitch(v === "Jumbo"); setLoanType(v); },
   vaUsage: setVaUsage, vaFundingFeeLocked: setVaFundingFeeLocked, vaFundingFeeOverride: setVaFundingFeeOverride, salesPrice: setSalesPrice, loanLock: setLoanLock, refiNewLoanAmtOverride: setRefiNewLoanAmtOverride,
   downPct: (v) => { setDownPct(v); if (unevenPct(v)) setDownMode("dollar"); },
@@ -10342,7 +10366,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const applySettlement = (patch, statement, plan) => {
   const live = { ...liveState(), refiTaxAssessedMode }; // the one field here that is not saved with a scenario
   // Only what this read writes: undoing an estimate must not move the price.
-  const before = Object.fromEntries(PATCH_KEYS.filter((k) => patch[k] !== undefined).map((k) => [k, k === "settled" ? live.settled ?? null : live[k]]));
+  const before = Object.fromEntries(PATCH_KEYS.filter((k) => patch[k] !== undefined).map((k) => [k, k === "settled" ? live.settled ?? null : k === "subjectDebt" ? subjectDebtNow(patch.subjectDebt, live.debts) : live[k]]));
   applyFeePatch(patch);
   const note = { was: null, text: "" };
   if (!notesApi.readOnly && notesApi.status === "ready") {
@@ -10908,7 +10932,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     // Secured debt only — consolidated credit cards aren't liens, so they
     // don't belong in the current LTV/equity numerator.
     ["LTV", pct(refiHomeValue > 0 ? calc.refiCurSecuredDebt / refiHomeValue : 0, 1), pct(calc.refiNewLTV, 1)],
-    ["Equity", fmt(refiHomeValue - calc.refiCurSecuredDebt), fmt(refiHomeValue - calc.refiNewLoanAmt)],
+    ["Equity", fmt(refiHomeValue - calc.refiCurSecuredDebt - calc.refiKeptLienBal), fmt(calc.refiNewEquity)],
    ].map(([l, c, n], i) => (
     <div key={"ltv" + i} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 0, padding: "8px 0", borderBottom: `1px solid ${T.separator}`, fontSize: 13 }}>
      <span style={{ color: T.textSecondary }}>{l}</span>
@@ -10934,6 +10958,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    </div>
    {/* Rows */}
    {(() => {
+    // No current payment entered: nothing is set against it, row by row either.
+    const gapped = calc.refiGap === "payment";
     const curPrin = calc.refiCurPrinThisMonth;
     const curInt = calc.refiCurIntThisMonth;
     const newPrin = calc.refiNewPrinThisMonth;
@@ -10949,13 +10975,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      // an adjusted ARM's split can't be derived reliably, so the LO can pin
      // the statement's own numbers. Locking either makes the effective P&I
      // the sum of the two (see calc).
-     { label: "Principal", cur: curPrin, nw: newPrin, edit: { override: refiCurPrinOverride, set: setRefiCurPrinOverride } },
-     { label: "Interest", cur: curInt, nw: newInt, edit: { override: refiCurIntOverride, set: setRefiCurIntOverride } },
-     ...(!refiShowTaxIns ? [] : refiCurEscrowTax || refiNewEscrowTax ? [
-      { label: "Taxes", cur: refiCurEscrowTax ? curTax : 0, nw: refiNewEscrowTax ? newTax : 0, note: !refiNewEscrowTax ? "paid separately on new loan" : !refiCurEscrowTax ? "newly escrowed" : undefined },
+     { label: "Principal", cur: curPrin, nw: newPrin, unknown: gapped, edit: { override: refiCurPrinOverride, set: setRefiCurPrinOverride } },
+     { label: "Interest", cur: curInt, nw: newInt, unknown: gapped, edit: { override: refiCurIntOverride, set: setRefiCurIntOverride } },
+     ...(!refiShowTaxIns ? [] : calc.refiCurHasTax || refiNewEscrowTax ? [
+      { label: "Taxes", cur: calc.refiCurHasTax ? curTax : 0, nw: refiNewEscrowTax ? newTax : 0, moved: calc.refiCurHasTax !== !!refiNewEscrowTax, note: !refiNewEscrowTax ? "leaves the payment, the owner pays it directly" : !calc.refiCurHasTax ? "newly escrowed" : undefined },
      ] : refiAnnualTax > 0 ? [{ label: "Taxes", cur: curTax, nw: curTax, note: "paid separately" }] : []),
-     ...(!refiShowTaxIns ? [] : refiCurEscrowIns || refiNewEscrowIns ? [
-      { label: "Insurance", cur: refiCurEscrowIns ? curIns : 0, nw: refiNewEscrowIns ? newIns : 0, note: !refiNewEscrowIns ? "paid separately on new loan" : !refiCurEscrowIns ? "newly escrowed" : undefined },
+     ...(!refiShowTaxIns ? [] : calc.refiCurHasIns || refiNewEscrowIns ? [
+      { label: "Insurance", cur: calc.refiCurHasIns ? curIns : 0, nw: refiNewEscrowIns ? newIns : 0, moved: calc.refiCurHasIns !== !!refiNewEscrowIns, note: !refiNewEscrowIns ? "leaves the payment, the owner pays it directly" : !calc.refiCurHasIns ? "newly escrowed" : undefined },
      ] : refiAnnualIns > 0 ? [{ label: "Insurance", cur: curIns, nw: curIns, note: "paid separately" }] : []),
      { label: "MI/MIP", cur: curMI, nw: newMI },
      // One row per junior lien, always visible while the lien exists — even at
@@ -10999,7 +11025,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
         {r.label}
         {r.note && <span style={{ fontSize: 9, color: T.orange, display: "block", marginTop: 1 }}>({r.note})</span>}
        </span>
-       {r.edit ? (
+       {r.unknown ? (
+        <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600, color: T.textTertiary }}>--</span>
+       ) : r.edit ? (
         <span style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4 }}>
          <button aria-label={manual ? "Use calculated value" : "Edit value"}
           onClick={() => r.edit.set(manual ? (r.edit.nullable ? null : 0) : Math.round(r.cur * 100) / 100)}
@@ -11022,8 +11050,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
         <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600 }}>{fmt(r.cur)}</span>
        )}
        <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600, color: T.blue }}>{fmt(r.nw)}</span>
-       <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600, fontSize: 12, color: delta < -0.5 ? T.green : delta > 0.5 ? T.red : T.textTertiary }}>
-        {Math.abs(delta) < 0.5 ? "—" : (delta > 0 ? "+" : "") + fmt(delta)}
+       <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600, fontSize: 12, color: gapped || r.moved ? T.textTertiary : delta < -0.5 ? T.green : delta > 0.5 ? T.red : T.textTertiary }}>
+        {gapped ? "--" : Math.abs(delta) < 0.5 ? "—" : (delta > 0 ? "+" : "") + fmt(delta)}
        </span>
       </div>
      );
@@ -11043,12 +11071,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     const newTotalAll = (refiShowTaxIns ? calc.refiNewTotalPmt : calc.refiNewPi + calc.refiNewMI) + (calc.refiLienPmtNew || 0);
     const totalDelta = newTotalAll - curTotalAll;
     const gapped = calc.refiGap === "payment";
+    // Colored by what is saved, not by a bill leaving the payment.
+    const realDelta = totalDelta + (refiShowTaxIns ? calc.refiEscrowMoved : 0);
     return (
      <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr", gap: 0, padding: "10px 0", borderTop: `2px solid ${T.separator}`, marginTop: 4, fontSize: 14 }}>
       <span style={{ fontWeight: 700 }}>{refiShowTaxIns ? "Total Payment" : "Total P&I + MI"}</span>
       <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700 }}>{gapped ? "--" : fmt(curTotalAll)}</span>
       <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700, color: T.blue }}>{fmt(newTotalAll)}</span>
-      <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700, fontSize: 13, color: gapped ? T.textTertiary : totalDelta < -0.5 ? T.green : totalDelta > 0.5 ? T.red : T.textTertiary }}>
+      <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700, fontSize: 13, color: gapped ? T.textTertiary : realDelta < -0.5 ? T.green : realDelta > 0.5 ? T.red : T.textTertiary }}>
        {gapped ? "--" : Math.abs(totalDelta) < 0.5 ? "—" : (totalDelta > 0 ? "+" : "") + fmt(totalDelta)}
       </span>
      </div>
@@ -11065,16 +11095,18 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      </div>
     );
    })()}
-   {!(refiNewEscrowTax && refiNewEscrowIns) && (refiAnnualTax > 0 || refiAnnualIns > 0) && (
-    <Note label="Escrow · off" color={T.orange} style={{ marginTop: 8 }}>No escrow: tax ({fmt(calc.refiCurMonthlyTax)}/mo) and insurance ({fmt(calc.refiCurMonthlyIns)}/mo) paid separately on both current and new loan. Total: {fmt(calc.refiCurMonthlyTax + calc.refiCurMonthlyIns)}/mo outside of your mortgage payment.</Note>
-   )}
+   {(() => {
+    // Follows the two loans' own switches (lib/refiEscrow.js).
+    const text = (refiAnnualTax > 0 || refiAnnualIns > 0) ? refiEscrowNote({ cur: { tax: calc.refiCurMonthlyTax, ins: calc.refiCurMonthlyIns }, nw: { tax: calc.refiNewMonthlyTax, ins: calc.refiNewMonthlyIns }, curIn: { tax: calc.refiCurHasTax, ins: calc.refiCurHasIns }, newIn: { tax: refiNewEscrowTax, ins: refiNewEscrowIns }, fmt }) : "";
+    return text ? <Note label={refiNewEscrowTax && refiNewEscrowIns ? "Escrow · new" : refiNewEscrowTax || refiNewEscrowIns ? "Escrow · partial" : "Escrow · off"} color={T.orange} style={{ marginTop: 8 }}>{text}</Note> : null;
+   })()}
   </Card>
  </Sec>}
  {/* Interest comparison */}
  <Sec title="Interest Analysis">
   <Card>
-   <MRow label="Current: This Month's Interest" value={fmt(calc.refiCurIntThisMonth)} />
-   <MRow label="New: This Month's Interest" value={fmt(calc.refiNewIntThisMonth)} color={calc.refiNewIntThisMonth < calc.refiCurIntThisMonth ? T.green : T.red} />
+   <MRow label="Current: This Month's Interest" value={knownOr(calc.refiGap, fmt(calc.refiCurIntThisMonth))} />
+   <MRow label="New: This Month's Interest" value={fmt(calc.refiNewIntThisMonth)} color={calc.refiGap === "payment" ? undefined : calc.refiNewIntThisMonth < calc.refiCurIntThisMonth ? T.green : T.red} />
    <div style={{ borderTop: `1px solid ${T.separator}`, marginTop: 6, paddingTop: 6 }}>
     <MRow label={calc.refiArmWorst ? "Current: Remaining Interest (ARM worst case)" : "Current: Remaining Interest"} value={overTimeOr(calc.refiGap, fmt(calc.refiCurRemainingInt))} sub={calc.refiArmWorst ? `over ${calc.refiEffRemaining} months, rising to ${calc.refiArmWorst.maxRate.toFixed(3)}%; ${fmt(calc.refiCurRemainingIntFlat)} if it stayed at today's rate` : `over ${calc.refiEffRemaining} months`} />
     <MRow label="New: Total Interest" value={fmt(calc.refiNewTotalInt)} sub={`over ${term * 12} months`} color={calc.refiGap ? undefined : calc.refiNewTotalInt < calc.refiCurRemainingInt ? T.green : T.red} />

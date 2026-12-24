@@ -80,3 +80,74 @@ describe("a final disclosure with another old loan and no escrow account", () =>
     expect(e.read().state).toMatchObject({ refiCurrentBalance: 390000, refiNewEscrowTax: true, refiNewEscrowIns: true });
   });
 });
+
+describe("equity, escrow, APR and the buydown on the new loan", () => {
+  const REST = { ...REFI, ...OLD };
+  it("equity is the home less the new loan and any lien that stays, below zero included", () => {
+    const eq = (s) => calcOf({ ...REST, refiHomeValue: 680000, ...s });
+    expect(eq({ refiCurrentBalance: 700000 }).refiNewEquity).toBe(290000); // the old loan is not in it
+    const kept = eq({ refiSecondLien: true, refiSecondKind: "heloc", refiSecondBalance: 48000, refiSecondRate: 9, refiSecondPlan: "sub" });
+    expect([kept.refiNewEquity, kept.amortLiens]).toEqual([242000, 48000]);
+    expect(eq({ refiNewLoanAmtOverride: 700000 }).refiNewEquity).toBe(-20000);
+  });
+  it("no current payment: no receipt and no skipped payment", () => {
+    const c = calcOf({ ...REST, refiCurrentPayment: 0, refiRemainingMonths: 0, refiSkipMonths: 2 });
+    expect([c.refiGap, c.refiPaymentRows, c.refiPaymentTotal, c.refiSkipPmtAmt]).toEqual(["payment", [], 0, 0]);
+    expect(calcOf(REST).refiPaymentTotal).toBeGreaterThan(2949);
+  });
+  it("tax and insurance changing hands never moves the savings", () => {
+    const on = { refiCurEscrowTax: true, refiCurEscrowIns: true, refiNewEscrowTax: true, refiNewEscrowIns: true };
+    // Set after opening: the new loan's switches follow the current loan's as a file opens.
+    const of = (s) => { const e = open({ ...REST, ...on }); Object.entries(s).forEach(([k, v]) => e.set(k, v)); ["refiNewEscrowTax", "refiNewEscrowIns"].forEach((k) => e.set(k, s[k] ?? true)); return e.read().calc; };
+    const base = of({});
+    expect(base.refiMonthlyTotalSavings).toBeCloseTo(base.refiPiMiSavings, 2);
+    const cases = [
+      [{ refiNewEscrowTax: false, refiNewEscrowIns: false }, 830],
+      [{ refiCurEscrowTax: false, refiCurEscrowIns: false }, -830],
+      [{ refiCurEscrowTax: false, refiCurEscrowIns: false, refiNewEscrowTax: false, refiNewEscrowIns: false }, 0],
+      [{ refiNewEscrowIns: false }, 130],
+      [{ refiEscrowMode: "combined", refiEscrowCombined: 11400, refiNewEscrowTax: false, refiNewEscrowIns: false }, 830],
+    ];
+    cases.forEach(([s, moved]) => {
+      const c = of(s);
+      expect(c.refiEscrowMoved).toBeCloseTo(moved, 2);
+      expect(c.refiMonthlyTotalSavings).toBeCloseTo(base.refiMonthlyTotalSavings, 2);
+      expect(c.refiCurCmpTotalPmt - c.refiNewTotalPmt - c.refiEscrowMoved).toBeCloseTo(c.refiMonthlyTotalSavings, 2);
+    });
+  });
+  it("APR and the buydown are worked out on the new loan", () => {
+    const s = { ...REST, buydownType: "2-1", discountPts: 1 };
+    const c = calcOf(s);
+    expect(c.buydown.notePI).toBeCloseTo(PI, 1);
+    // The down payment behind the purchase's loan has no say in either.
+    const other = calcOf({ ...s, downPct: 40 });
+    expect(other.apr).toBeCloseTo(c.apr, 6);
+    expect(other.buydown.totalCost).toBeCloseTo(c.buydown.totalCost, 6);
+    expect(c.apr).toBeGreaterThan(6.5);
+  });
+});
+
+describe("the current mortgage's row under Debts", () => {
+  it("follows the payoff that is used, holds the lock, counts once and is undone", () => {
+    const line = (section, description, debit) => ({ section, description, debit, credit: null });
+    const { statement } = statementFromReading({ kind: "closing_disclosure", estimated: false, settlement_date: "2027-03-08", disbursement_date: "2027-03-12", loan_amount: 390000,
+      lines: [line("A. Origination Charges", "Underwriting Fee", 950), line("Payoffs and Payments", "Payoff to Sample Bank for Mortgage Loan", 611222.33)], due_from_buyer: 222172.33, due_to_buyer: null }, "", { isRefi: true });
+    const row = { id: 5, name: "Current Mortgage", type: "Mortgage", balance: 390000, monthly: 0, rate: 7.5, payoff: "Yes - at Escrow", linkedReoId: "", subjectLien: "first" };
+    const e = open({ ...REFI, ...OLD, refiCurrentBalance: 390000, debts: [row] });
+    const before = e.read();
+    const patch = planPatch(buildPlan(statement, { isRefi: true, loanType: "Conventional", balanceNow: 390000 }), statement, before.state);
+    expect(patch.subjectDebt.balance).toBe(611222.33);
+    e.patch(patch);
+    expect(e.read().state.debts[0].balance).toBe(611222.33);
+    expect(e.read().calc.settledOn).toBe(true);
+    expect(e.read().calc.householdRate.today.totalOwed).toBeCloseTo(611222.33, 2);
+    e.reopen(); expect(e.read().calc.settledOn).toBe(true);
+    e.patch({ subjectDebt: { id: 5, balance: 390000, payoffAmount: undefined }, refiCurrentBalance: 390000, settled: null });
+    expect(e.read().state.debts[0].balance).toBe(390000);
+    expect(e.read().calc.householdRate.today.totalOwed).toBe(390000);
+  });
+  it("a row left at another balance is still one loan", () => {
+    const c = calcOf({ ...REFI, ...OLD, refiCurrentBalance: 611000, debts: [{ id: 5, name: "Current Mortgage", type: "Mortgage", balance: 390000, rate: 7.5, payoff: "Yes - at Escrow", linkedReoId: "", subjectLien: "first" }] });
+    expect(c.householdRate.today.totalOwed).toBe(611000);
+  });
+});

@@ -17,6 +17,7 @@
 import { pctText } from "./pctText.js";
 import { fmtPhone } from "./phone.js";
 import { feeLabel } from "./settlement.js";
+import { refiShiftRow } from "./refiEscrow.js";
 import React from "react";
 import { Document, Page, View, Text, StyleSheet, Font } from "@react-pdf/renderer";
 import interRegular from "../assets/fonts/Inter_400Regular.ttf";
@@ -342,6 +343,7 @@ export function FeesWorksheetPage(p) {
                 {c.refiNewMI >= 0.5 && <Row label="New Mortgage Insurance" value={c.refiNewMI} />}
                 {p.hoa >= 0.5 && <Row label="Homeowner Assn. Dues" value={p.hoa} />}
                 <Row label="New Total Payment" value={c.refiNewTotalPmt} bold />
+                {c.refiGap !== "payment" && refiShiftRow(c.refiEscrowMoved) && <Row label={refiShiftRow(c.refiEscrowMoved).label} value={refiShiftRow(c.refiEscrowMoved).amount} />}
                 <Spacer />
                 {c.refiGap === "payment" ? <TotalBar label="Total Monthly Payment" value={c.refiNewTotalPmt} /> : <TotalBar label="Monthly Savings" value={c.refiMonthlyTotalSavings} />}
               </Box>

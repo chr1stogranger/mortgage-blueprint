@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   statementFromReading, classifyLine, buildPlan, planPatch, cleanLabel, statementNoteText, statementName,
   withSharedFees, sharedFeesSig, SHARED_FEE_KEYS, feeLabel, normalizeFeeLabels, settledOff, settledTerms, normalizeSettled, stampSettled, paidByScenario, withoutSettled, settledTotals, PATCH_KEYS,
-  prorationLabel, prorationText, monthlyOf, statedMonthly, monthlyFields, statementDate, payoffSplit, payoffFields, balanceOffer, escrowFields, unsplitMonthly,
+  prorationLabel, prorationText, monthlyOf, statedMonthly, monthlyFields, statementDate, payoffSplit, payoffFields, balanceOffer, escrowFields, unsplitMonthly, withSubjectDebt, subjectDebtNow,
 } from "./settlement.js";
 import { BUYER_SAMPLE as BUYER } from "./settlement.sample.js";
 
@@ -698,5 +698,52 @@ describe("the old loan and the escrow account follow a final document", () => {
   });
   it("no money received is 0, never a negative zero", () => {
     expect(Object.is(plan(refi()).settled.funds, 0)).toBe(true);
+  });
+});
+
+// Every name and figure below is made up.
+describe("a fee's own parts printed after its name", () => {
+  it("come off the name, whatever they are", () => {
+    expect(cleanLabel("Recording Fees Deed: $41.00 Mortgage: $97.00")).toBe("Recording Fees");
+    expect(cleanLabel("Recording Fees Deed: $41.00 Mortgage: $97.00 Releases: $12.00")).toBe("Recording Fees");
+    expect(cleanLabel("Recording Fees - Deed $41.00; Deed of Trust $97.00")).toBe("Recording Fees");
+    expect(cleanLabel("Transfer Taxes County: $410.00 City: $1,205.50")).toBe("Transfer Taxes");
+    expect(cleanLabel("Title Insurance: $500.00")).toBe("Title Insurance");
+    expect(cleanLabel("Title Insurance: $500.00 Endorsement: $50.00")).toBe("Title Insurance");
+  });
+  it("a name that is only a part, or has no amount in it, is kept", () => {
+    expect(cleanLabel("Deed: $41.00")).toBe("Deed");
+    expect(cleanLabel("Satisfaction of Mortgage: $50.00")).toBe("Satisfaction of Mortgage");
+    ["Recording Fees", "Release of Mortgage", "Deed of Trust", "ALTA 9.10-06 Endorsement", "Title - Notary Fee"].forEach((s) => expect(cleanLabel(s)).toBe(s.replace("Title - ", "")));
+  });
+  it("the Recording Fees row keeps its name, and one saved with the parts reads clean", () => {
+    const { statement } = statementFromReading({ ...CD, lines: [...CD.lines, L("E. Taxes and Other Government Fees", "Recording Fees Deed: $41.00 Mortgage: $97.00", 138)], due_from_buyer: null }, "", { isRefi: true });
+    const p = buildPlan(statement, { isRefi: true, loanType: "Conventional" });
+    expect(p.fees.recordingFee).toBeGreaterThanOrEqual(138);
+    expect(p.labels.recordingFee).toBe(undefined);
+    expect(normalizeFeeLabels({ recordingFee: "Recording Fees Deed: $41.00 Mortgage: $97.00", notaryFee: "Mobile Notary" })).toEqual({ notaryFee: "Mobile Notary" });
+  });
+});
+
+describe("the current mortgage's row under Debts follows the payoff", () => {
+  const { statement } = statementFromReading(CD, "", { isRefi: true });
+  const row = { id: 7, name: "Current Mortgage", type: "Mortgage", balance: 250000, payoffAmount: 0, payoff: "Yes - at Escrow", linkedReoId: "", subjectLien: "first" };
+  const card = { id: 8, name: "Card", type: "Revolving", balance: 900, payoffAmount: 0 };
+  const now = { refiHasStatement: true, refiCurrentBalance: 250000, debts: [row, card], reos: [] };
+  const plan = (o) => buildPlan(statement, { isRefi: true, loanType: "Conventional", balanceNow: 250000, ...o });
+  it("only when the payoff is used, and only that row", () => {
+    const { subjectDebt } = planPatch(plan(), statement, now);
+    expect(subjectDebt).toEqual({ id: 7, balance: 300000, payoffAmount: 0 });
+    expect(withSubjectDebt(now.debts, subjectDebt)).toEqual([{ ...row, balance: 300000 }, card]);
+    expect(planPatch(plan({ balance: false }), statement, now).subjectDebt).toBe(undefined);
+  });
+  it("a mortgage that may be another home's is left alone", () => {
+    expect(planPatch(plan(), statement, { ...now, debts: [{ ...row, name: "Sample Bank", subjectLien: undefined }] }).subjectDebt).toBe(undefined);
+  });
+  it("Undo puts back that row and keeps a debt added since", () => {
+    const { subjectDebt } = planPatch(plan(), statement, now);
+    const was = subjectDebtNow(subjectDebt, now.debts);
+    const later = [...withSubjectDebt(now.debts, subjectDebt), { id: 9, name: "New card", balance: 50 }];
+    expect(withSubjectDebt(later, was)).toEqual([row, card, { id: 9, name: "New card", balance: 50 }]);
   });
 });

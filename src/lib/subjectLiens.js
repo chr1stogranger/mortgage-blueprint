@@ -27,6 +27,28 @@ export function isRefiSubjectLien(d, reos = []) {
   return isSubjectReo(reo);
 }
 
+/**
+ * The Debts row that IS the subject home's current first mortgage on a
+ * refinance, or null. The refinance model already carries that loan, so the
+ * row must never be added on top of it, whatever its balance says (a payoff
+ * off a disclosure moves one and not the other, 2026-12-24). In order:
+ *   1. a row put there as it (subjectLien "first");
+ *   2. a first mortgage linked to the subject home;
+ *   3. a Mortgage row linked to nothing and named "Current Mortgage", the name
+ *      the app gives it, when there is only one.
+ * Any other unlinked mortgage may be on another property and is not guessed at.
+ */
+export function subjectFirstRow(debts = [], reos = []) {
+  const rows = (debts || []).filter((d) => d && d.type === "Mortgage");
+  const tagged = rows.find((d) => d.subjectLien === "first");
+  if (tagged) return tagged;
+  const open = rows.filter((d) => !d.subjectLien);
+  const linked = open.filter((d) => d.linkedReoId && isSubjectReo((reos || []).find((r) => String(r.id) === String(d.linkedReoId))));
+  if (linked.length) return linked.find((d) => /^1/.test(String(d.lienPos || ""))) || (linked.length === 1 && !/^[23]/.test(String(linked[0].lienPos || "")) ? linked[0] : null);
+  const named = open.filter((d) => !d.linkedReoId && /^current mortgage$/i.test(String(d.name || "").trim()));
+  return named.length === 1 ? named[0] : null;
+}
+
 const near = (a, b) => a > 0 && b > 0 && Math.abs(a - b) <= Math.max(a, b) * 0.02;
 
 /**

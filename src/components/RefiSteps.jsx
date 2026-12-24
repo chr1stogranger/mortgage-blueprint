@@ -28,13 +28,15 @@ export default function RefiSteps({ T, isDesktop, step, onStep, calc = {}, fmt, 
   // row and the verdict sits on the row below (two rows, never four).
   const barRef = useRef(null);
   const [wide, setWide] = useState(isDesktop);
+  // A phone too narrow for four labels in a row: each label goes under its dot.
+  const [tight, setTight] = useState(!isDesktop);
   useEffect(() => {
     const el = barRef.current;
     if (!el || typeof ResizeObserver === "undefined") return undefined;
-    const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width >= 760));
+    const ro = new ResizeObserver(([e]) => { setWide(e.contentRect.width >= 760); setTight(!isDesktop && e.contentRect.width < 520); });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [isDesktop]);
   const label = { fontFamily: MONO, fontSize: 9, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: T.textTertiary };
   const figure = (color) => ({ fontFamily: FONT, fontSize: isDesktop ? 15 : 13, fontWeight: 800, color, letterSpacing: "-0.01em" });
 
@@ -49,7 +51,7 @@ export default function RefiSteps({ T, isDesktop, step, onStep, calc = {}, fmt, 
       {/* The train (Christo 2026-11-24): numbered stations joined by a track.
           Done stations and the track behind you fill green, the current one
           is solid blue with a halo, the ones ahead are hollow. */}
-      <nav aria-label="Refinance steps" style={{ display: "flex", alignItems: "center", flexWrap: "nowrap", overflowX: "auto", scrollbarWidth: "none", flex: wide ? "1 1 auto" : "1 1 100%", minWidth: 0, padding: "2px 4px" }}>
+      <nav aria-label="Refinance steps" style={{ display: "flex", alignItems: tight ? "flex-start" : "center", flexWrap: "nowrap", overflowX: tight ? "visible" : "auto", scrollbarWidth: "none", flex: wide ? "1 1 auto" : "1 1 100%", minWidth: 0, padding: tight ? "4px 0 0" : "2px 4px" }}>
         {REFI_STEPS.map((s, i) => {
           const on = i === step;
           const done = i < step;
@@ -58,7 +60,7 @@ export default function RefiSteps({ T, isDesktop, step, onStep, calc = {}, fmt, 
             <React.Fragment key={s}>
               {i > 0 && (
                 <span aria-hidden="true" style={{
-                  flex: "1 1 24px", minWidth: isDesktop ? 18 : 12, maxWidth: 120, height: 3, borderRadius: 2, margin: "0 6px",
+                  flex: tight ? "0 0 14px" : "1 1 24px", minWidth: tight ? 0 : isDesktop ? 18 : 12, maxWidth: 120, height: 3, borderRadius: 2, margin: tight ? "11.5px -5px 0" : "0 6px",
                   background: i <= step ? T.green : T.separator,
                   transition: "background 200ms ease",
                 }} />
@@ -69,6 +71,7 @@ export default function RefiSteps({ T, isDesktop, step, onStep, calc = {}, fmt, 
                   display: "inline-flex", alignItems: "center", gap: 8, padding: "2px 4px", borderRadius: 9999, cursor: "pointer",
                   background: "none", border: "none", flexShrink: 0,
                   fontFamily: FONT, fontSize: isDesktop ? 13 : 12, fontWeight: on ? 800 : 600, whiteSpace: "nowrap",
+                  ...(tight ? { flexDirection: "column", gap: 5, padding: "2px 0", borderRadius: 10, flex: "1 1 0", minWidth: 0, minHeight: 44, whiteSpace: "normal", textAlign: "center", fontSize: 10.5, letterSpacing: "-0.01em", lineHeight: 1.2 } : null),
                   color: on ? T.text : done ? T.green : T.textSecondary,
                 }}>
                 <span style={{

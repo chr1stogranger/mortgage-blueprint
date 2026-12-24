@@ -21,8 +21,8 @@ export default function EquityCharts({ T, calc, fmt, salesPrice, appreciationRat
   const uid = useId().replace(/:/g, "");
   const appPct = appreciationPct(appreciationRate);
   const rows = useMemo(
-    () => equitySeries({ yearly: calc.yearlyData, price: salesPrice, loan: calc.amortLoan ?? calc.loan, appPct, downPayment: calc.amortDown ?? calc.dp }),
-    [calc.yearlyData, salesPrice, calc.amortLoan, calc.loan, appPct, calc.amortDown, calc.dp],
+    () => equitySeries({ yearly: calc.yearlyData, price: salesPrice, loan: calc.amortLoan ?? calc.loan, appPct, downPayment: calc.amortDown ?? calc.dp, liens: calc.amortLiens }),
+    [calc.yearlyData, salesPrice, calc.amortLoan, calc.loan, appPct, calc.amortDown, calc.dp, calc.amortLiens],
   );
   // The shapes glide to new figures; the readouts count on their own.
   const flat = useMemo(() => rows.flatMap((r) => [r.homeVal, r.bal, r.int, r.prin]), [rows]);
@@ -43,7 +43,7 @@ export default function EquityCharts({ T, calc, fmt, salesPrice, appreciationRat
   const countMs = drawn ? 240 : 1300;
   const show = (v) => (seen ? v : 0);
   // Extra payments end the loan before the last charted year.
-  const paidOff = rows.find((r) => r.year > 0 && r.bal <= 0.01)?.year ?? last;
+  const paidOff = rows.find((r) => r.year > 0 && r.bal - (calc.amortLiens || 0) <= 0.01)?.year ?? last;
   const yearLabel = (y) => (y === 0 ? "Today" : y === paidOff ? `Year ${y} · payoff` : y > paidOff ? `Year ${y} · paid off` : `Year ${y}`);
 
   // ── Equity chart geometry ──
@@ -126,7 +126,7 @@ export default function EquityCharts({ T, calc, fmt, salesPrice, appreciationRat
         </div>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 8, fontSize: 12, color: T.textSecondary }}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><i style={dot(T.green)} />Home value <b style={{ color: T.text, fontWeight: 600 }}><Num value={show(act.homeVal)} ms={countMs} fmt={fmt} /></b></span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><i style={dot(T.textTertiary)} />Loan balance <b style={{ color: T.text, fontWeight: 600 }}><Num value={show(act.bal)} ms={countMs} fmt={fmt} /></b></span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><i style={dot(T.textTertiary)} />{calc.amortLiens > 0 ? "Loan balances" : "Loan balance"} <b style={{ color: T.text, fontWeight: 600 }}><Num value={show(act.bal)} ms={countMs} fmt={fmt} /></b></span>
         </div>
         <div ref={wRef} style={{ marginTop: 6, height: H }}>
           {W > 0 && (

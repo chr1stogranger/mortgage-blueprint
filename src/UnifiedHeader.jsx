@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Icon from "./Icon";
 import { repayPillar } from "./lib/nonQm.js";
 import { refiGapNote } from "./lib/refiGap.js";
+import { refiShiftRow } from "./lib/refiEscrow.js";
 import useEscape from "./hooks/useEscape.js";
 import SharedBlueprints from "./components/SharedBlueprints";
 import useDeployVersion from "./hooks/useDeployVersion.js";
@@ -263,6 +264,7 @@ export default function UnifiedHeader({
       ] };
     }
     if (key === "savings") {
+      const moved = refiShiftRow(calc.refiEscrowMoved);
       return { title: "Monthly Savings", section: "overview-payment", rows: [
         // Comparison basis: bills-priced current total (refiCurCmpTotalPmt),
         // so Current − New lands exactly on the Savings line below.
@@ -271,6 +273,7 @@ export default function UnifiedHeader({
         ...((calc.refiThirdPmtSaved || 0) > 0 ? [["3rd Lien Payment (retired)", fmt(calc.refiThirdPmtSaved)]] : []),
         ...((calc.refiDebtPmtSaved || 0) > 0 ? [["Other Debts (paid off)", fmt(calc.refiDebtPmtSaved)]] : []),
         ["New Payment", fmt(calc.refiNewTotalPmt)],
+        ...(moved ? [[moved.label, (moved.amount < 0 ? "−" : "+") + fmt(Math.abs(moved.amount))]] : []),
         ["__t", "Savings", `${fmt(Math.round(calc.refiMonthlyTotalSavings || 0))}/mo`],
         ...((calc.refiBreakevenMonths || 0) > 0 ? [["Breakeven", `${calc.refiBreakevenMonths} months`]] : []),
       ] };
@@ -903,7 +906,7 @@ export default function UnifiedHeader({
               }}
             >+</button>
           )}
-          {!embed && auth?.userPill && <span className={`${navyBar ? "bp-on-navy" : ""}${roundRow ? " bp-acct-round" : ""}`} style={{ display: "contents" }}>{auth.userPill}</span>}
+          {!embed && auth?.userPill && <span className={[navyBar && "bp-on-navy", roundRow && "bp-acct-round", !isDesktop && !roundRow && "bp-pill-touch"].filter(Boolean).join(" ") || undefined} style={{ display: "contents" }}>{auth.userPill}</span>}
           {panelControls}
         </div>
       </div>

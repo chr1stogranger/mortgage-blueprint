@@ -64,3 +64,28 @@ describe("householdRate", () => {
     expect(deferred.today.rate).toBeCloseTo(300000 * 4 / 320000, 6);
   });
 });
+
+// The old loan's balance became a payoff, the row under Debts kept another one.
+describe("the subject home's first mortgage counts once whatever its Debts row says", () => {
+  const refi = { firstBalance: 611000, firstRate: 7, liens: [], newLoanAmt: 390000, newRate: 6 };
+  const row = (o) => ({ id: 9, name: "Current Mortgage", type: "Mortgage", balance: 390000, rate: 7, payoff: "Yes - at Escrow", linkedReoId: "", ...o });
+  const run = (rows, o = {}) => householdRate({ isRefi: true, debts: rows, refi, ...o });
+  it("a row tagged as it, or named by the app, is that loan", () => {
+    for (const d of [row({ subjectLien: "first" }), row(), row({ name: "Sample Bank", subjectLien: "first", payoff: "No" })]) {
+      const h = run([d]);
+      expect(h.today.items.map((i) => i.key)).toEqual(["subject-1st"]);
+      expect(h.today.totalOwed).toBe(611000);
+      expect(h.today.monthlyInterest).toBeCloseTo(611000 * 0.07 / 12, 6);
+    }
+  });
+  it("a mortgage that may be another home's still counts", () => {
+    expect(run([row({ name: "Sample Bank" })]).today.totalOwed).toBe(1001000);
+    expect(run([row({ linkedReoId: "4" })], { reos: [{ id: 4, occupancy: "Investment" }] }).today.totalOwed).toBe(1001000);
+    expect(run([row({ subjectLien: "first" }), row({ id: 10, name: "Sample Bank", balance: 200000 })]).today.totalOwed).toBe(811000);
+    expect(run([row(), row({ id: 10 })]).today.items).toHaveLength(3); // two of them: not guessed
+  });
+  it("with no current balance in the refinance the row stays, and a purchase is as it was", () => {
+    expect(run([row()], { refi: { ...refi, firstBalance: 0 } }).today.totalOwed).toBe(390000);
+    expect(householdRate({ isRefi: false, debts: [row({ subjectLien: "first" })] }).today.totalOwed).toBe(390000);
+  });
+});

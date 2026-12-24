@@ -16,11 +16,14 @@
 //   borrower's (authorized user, duplicates, paid by a business).
 // - On a refi the subject first and junior liens come from the refi model.
 //   A Mortgage/HELOC row on the Debts tab that is that same lien (linked to a
-//   "(Subj)" REO, or a balance within 2% of a modeled lien) is skipped so
-//   the subject loan isn't counted twice.
+//   "(Subj)" REO, tagged as that lien, the app's own "Current Mortgage" row, or
+//   a balance within 2% of a modeled lien) is skipped so the subject loan isn't
+//   counted twice. See subjectFirstRow in subjectLiens.js.
 // - After the refi: the new loan at the note rate, subordinated juniors, and
 //   Debts rows still set to Keep. Anything paid at escrow, before close, or
 //   consolidated into the cash-out drops out.
+
+import { subjectFirstRow } from "./subjectLiens.js";
 
 const num = (v) => { const n = Number(v); return isFinite(n) ? n : 0; };
 const isLien = (d) => d.type === "Mortgage" || d.type === "HELOC";
@@ -62,8 +65,12 @@ export function householdRate({ isRefi, debts = [], debtFree = false, reos = [],
   const subjectReoIds = new Set((reos || []).filter(r => /\(Subj\)/.test(r.occupancy || "")).map(r => String(r.id)));
   const liens = (isRefi && refi ? refi.liens || [] : []).filter(l => num(l.bal) > 0);
   const firstBal = isRefi && refi ? num(refi.firstBalance) : 0;
+  const firstRow = firstBal > 0 ? subjectFirstRow(debts, reos) : null;
   const isSubjectDupe = (d) => isRefi && isLien(d) && (
-    (d.linkedReoId && subjectReoIds.has(String(d.linkedReoId)))
+    d === firstRow
+    || (d.subjectLien === "second" && liens.some(l => l.pos === "2nd"))
+    || (d.subjectLien === "third" && liens.some(l => l.pos === "3rd"))
+    || (d.linkedReoId && subjectReoIds.has(String(d.linkedReoId)))
     || near(num(d.balance), firstBal)
     || liens.some(l => near(num(d.balance), num(l.bal)))
   );

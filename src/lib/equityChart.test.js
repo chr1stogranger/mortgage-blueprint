@@ -78,3 +78,11 @@ describe("equityChart", () => {
     expect(curvePath([])).toBe("");
   });
 });
+
+describe("a second that stays behind a refinance", () => {
+  it("is owed on top of the new loan and comes off the equity, level", () => {
+    const rows = equitySeries({ yearly: [{ year: 1, int: 100, prin: 5000, bal: 395000 }], price: 700000, loan: 400000, appPct: 0, downPayment: 0, liens: 50000 });
+    expect(rows.map((r) => [r.bal, r.equity])).toEqual([[450000, 250000], [445000, 255000]]);
+    expect(rows[1].start + rows[1].prinPaid + rows[1].appreciation).toBe(rows[1].equity);
+  });
+});

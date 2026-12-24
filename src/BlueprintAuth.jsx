@@ -453,7 +453,7 @@ export default function BlueprintAuth({ children }) {
   const _menuMuted = _pillDark ? "#8A8F98" : "#737373";
   const userPill = user ? (
     <span style={{ position: "relative", display: "inline-flex" }}>
-      <button onClick={() => setPillOpen(o => !o)} title="Account" style={{ ...styles.userPill, cursor: "pointer" }}>
+      <button onClick={() => setPillOpen(o => !o)} title="Account" className="bp-user-pill" style={{ ...styles.userPill, cursor: "pointer" }}>
         {user.picture && <img src={user.picture} alt="" style={styles.avatar} referrerPolicy="no-referrer" />}
         {!user.picture && <span className="bp-acct-i">{(user.name || user.email || "?").trim()[0]?.toUpperCase()}</span>}
         <span className="bp-acct-n">{user.name?.split(" ")[0]}</span>

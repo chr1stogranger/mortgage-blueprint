@@ -172,7 +172,7 @@ export function RefiSummaryDoc(p) {
     ...(paidDebts.length ? [[`Other Debts (${paidDebts.length} paid off)`, usd2(debtPmtSaved), usd2(0), signed2(-debtPmtSaved)]] : []),
     ...(showTI ? [["HOA", usd2(cur.hoa), usd2(nw.hoa), signed2(nw.hoa - cur.hoa)]] : []),
   ];
-  const rows1 = noPay ? rowsAll.map((r) => (r[0] === "Principal" || r[0] === "Interest" ? [r[0], "--", r[2], "--"] : r)) : rowsAll;
+  const rows1 = noPay ? rowsAll.map((r, i) => (r[0] === "Principal" || r[0] === "Interest" ? [r[0], "--", r[2], "--"] : i > 1 ? [r[0], r[1], r[2], "--"] : r)) : rowsAll;
 
   // ── Option 2 — long term ──
   const maturity = (() => {
@@ -334,7 +334,7 @@ export function RefiSummaryDoc(p) {
   // ── Cash to close + net cash ──
   const skipRows = (() => {
     const n = Number(p.refiSkipMonths) || 0;
-    if (n <= 0 || !(c.refiCurTotalPmt > 0)) return [];
+    if (n <= 0 || noPay || !(c.refiCurTotalPmt > 0)) return [];
     // Which months get skipped (Christo 2026-08-04): closing early in the
     // month (2 skips) means the CLOSING month's own payment is the first one
     // skipped — close Sept 5 and you skip September AND October, not

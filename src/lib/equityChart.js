@@ -11,14 +11,15 @@ export function appreciationPct(v) {
 /**
  * One row per year, starting with today (year 0): what the home is worth,
  * what is still owed, and the equity between them, split into where it came
- * from. `yearly` is calc.yearlyData (year, int, prin, bal).
+ * from. `yearly` is calc.yearlyData (year, int, prin, bal). `liens`: a second
+ * or third that stays behind a refinance, owed on top and held level.
  */
-export function equitySeries({ yearly, price, loan, appPct, downPayment }) {
+export function equitySeries({ yearly, price, loan, appPct, downPayment, liens = 0 }) {
   const p = Number(price) || 0, l = Number(loan) || 0, a = appreciationPct(appPct) / 100;
-  const dp = Number(downPayment) || 0;
+  const dp = Number(downPayment) || 0, other = Number(liens) || 0;
   const row = (year, bal, int, prin) => {
     const homeVal = p * Math.pow(1 + a, year);
-    return { year, homeVal, bal, equity: homeVal - bal, start: p - l, prinPaid: l - bal, appreciation: homeVal - p, dp, int, prin };
+    return { year, homeVal, bal: bal + other, equity: homeVal - bal - other, start: p - l - other, prinPaid: l - bal, appreciation: homeVal - p, dp, int, prin };
   };
   // The schedule lists the payoff year twice when extra payments end the loan
   // mid-year (once at payoff, once at the year's end): one row per year here,

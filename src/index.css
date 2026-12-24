@@ -923,7 +923,11 @@ button.bp-tc-tab:focus-visible { outline: 2px solid #3B6BF5; outline-offset: 2px
   /* a phone has no room for a switch and a figure beside the title: the title wins */
   .bp-tc-rt.busy .bp-tc-fig { display: none; }
   .bp-tc-fig small { display: none; }
+  /* Costs: a switch and a total that don't fit beside the tab go above it, so the tab stays on its card */
+  .bp-tc-wrap > .bp-tc-bar { flex-wrap: wrap-reverse; align-items: flex-start; }
 }
+/* the signed-in person's pill in the phone top bar: the height of the buttons beside it */
+.bp-pill-touch .bp-user-pill { min-height: 36px; }
 @media (prefers-reduced-motion: reduce) { .bp-tc-tab.fresh .bp-tc-sh::after { animation: none; display: none; } .bp-tc-chev { transition: none; } }
 html[data-bp-still] .bp-tc-tab.fresh .bp-tc-sh::after { animation: none; display: none; }
 @media print { .bp-tc-tab.fresh .bp-tc-sh::after { display: none; } }
@@ -1112,6 +1116,9 @@ html[data-brand="plaid"] .bp-ls-h::after { background: linear-gradient(90deg, #0
   box-shadow: 0 0 0 4px rgba(59, 107, 245, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 6px 12px -6px rgba(59, 107, 245, 0.9);
 }
 html[data-brand="plaid"] .bp-ls-disc { background: radial-gradient(circle at 32% 24%, #8FC2F5, #0B5CB8 46%, #0B2545); box-shadow: 0 0 0 4px rgba(11, 92, 184, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+.bp-ls-t { flex: 1 1 0; min-width: 0; }
+/* a narrow phone: Edit and the subtotal drop under a title they would run into */
+@media (max-width: 480px) { .bp-ls-h { flex-wrap: wrap; row-gap: 6px; } .bp-ls-t { flex-basis: 104px; } }
 .bp-ls-fig { font-size: 14.5px; font-weight: 700; padding: 3px 10px; border-radius: 9999px; white-space: nowrap; }
 
 /* A section's body the first time it comes on screen */

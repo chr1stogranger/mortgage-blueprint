@@ -5,6 +5,7 @@ import { TabBand } from "../components/TabCard.jsx";
 import { useSharedOpen } from "../lib/sharedOpen.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { looksLikeEmail } from "../lib/cityRequest.js";
+import { knownOr } from "../lib/refiGap.js";
 
 
 /**
@@ -1896,7 +1897,7 @@ export default function SetupContent(props) {
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
      {/* refiEffPI = today's payment — for an adjusted ARM that's the RECAST
          payment, not the start-rate one (refiCalcPI). */}
-     <div><div style={{ fontSize: 10, color: T.textTertiary }}>P&I Payment</div><div style={{ fontSize: 16, fontWeight: 700, fontFamily: FONT }}>{fmt(calc.refiEffPI)}</div></div>
+     <div><div style={{ fontSize: 10, color: T.textTertiary }}>P&I Payment</div><div style={{ fontSize: 16, fontWeight: 700, fontFamily: FONT }}>{knownOr(calc.refiGap, fmt(calc.refiEffPI))}</div></div>
      {refiClosedDate && <div><div style={{ fontSize: 10, color: T.textTertiary }}>Months Elapsed</div><div style={{ fontSize: 16, fontWeight: 700, fontFamily: FONT }}>{calc.refiMonthsElapsed}</div></div>}
      {refiClosedDate && <div><div style={{ fontSize: 10, color: T.textTertiary }}>{calc.refiFromStatement ? "Est. Balance" : "Estimated Loan Amount"}</div><div style={{ fontSize: 16, fontWeight: 700, fontFamily: FONT }}>{fmt(calc.refiEffBalance)}</div></div>}
      {refiClosedDate && <div><div style={{ fontSize: 10, color: T.textTertiary }}>{calc.refiFromStatement ? "Remaining" : "Estimated Maturity Date"}</div><div style={{ fontSize: 16, fontWeight: 700, fontFamily: FONT }}>{calc.refiFromStatement ? `${calc.refiEffRemaining} mos` : (calc.refiEffMaturity ? calc.refiEffMaturity.toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "—")}</div></div>}
@@ -1919,7 +1920,7 @@ export default function SetupContent(props) {
        <div style={{ display: "flex", alignItems: "center", background: "transparent", border: `1px dashed ${T.inputBorder}`, borderRadius: 12, padding: "10px 12px" }}>
         <span style={{ color: T.textTertiary, fontSize: 14, fontWeight: 600, marginRight: 4, fontFamily: FONT }}>$</span>
         <span style={{ fontSize: 15, fontWeight: 700, fontFamily: FONT }}>
-         {(f.value || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+         {knownOr(calc.refiGap, (f.value || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
         </span>
        </div>
       </div>
