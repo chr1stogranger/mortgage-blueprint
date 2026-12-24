@@ -1,5 +1,5 @@
 import { FONT, MONO } from "../lib/fonts.js";
-import React, { useState } from "react";
+import React from "react";
 import { useSharedOpen } from "../lib/sharedOpen.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { sellFillFromReo, reoAddressLine } from "../lib/sellFromReo.js";

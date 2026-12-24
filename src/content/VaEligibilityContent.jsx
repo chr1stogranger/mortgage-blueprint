@@ -1,5 +1,5 @@
 import React from "react";
-import { FONT, MONO } from "../lib/fonts.js";
+import { FONT } from "../lib/fonts.js";
 import TabCard from "../components/TabCard.jsx";
 import MoneyCell from "../components/MoneyCell.jsx";
 import { PillSet, Chip, Line, Over, linkBtn } from "../components/VaParts.jsx";

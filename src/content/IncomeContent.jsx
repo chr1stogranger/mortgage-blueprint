@@ -8,7 +8,7 @@ import { useSharedOpenMap } from "../lib/sharedOpen.js";
 import { ASSET_INCOME_PRESETS, computeAssetIncome, assetIncomePct, programDivisors } from "../lib/nonQm.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import Icon from "../Icon";
-import { useShown, CountUp } from "../components/Motion.jsx";
+import { useShown } from "../components/Motion.jsx";
 import { SumFrame, SumHero } from "../components/SummaryCard.jsx";
 import Pennies from "../components/Pennies.jsx";
 // The shared income-row engine: what a row counts for is decided there, once,

@@ -10,8 +10,8 @@ import {
 } from "../lib/flip.js";
 import { flipLenderEmail, flipLenderSubject } from "../lib/flipEmail.js";
 import {
-  SOW_DIVISIONS, SOW_PHASES, SOW_YES_NO, SOW_PERMITS, FLIP_CONDITIONS,
-  sowTotals, sowDivision, lineTotal, linePhase, newLineId,
+  SOW_DIVISIONS, SOW_PHASES, SOW_YES_NO, SOW_PERMITS, FLIP_CONDITIONS, sowTotals, sowDivision, lineTotal,
+  newLineId,
 } from "../lib/flipScope.js";
 import { FLIP_LENDERS, flipLender, flipProjects, lenderPatch, sheetAge } from "../lib/flipLenders.js";
 import FlipLenderSend from "../components/FlipLenderSend.jsx";

@@ -11,11 +11,10 @@ import { liveComma, restoreCaret, boxText } from "./lib/liveComma.js";
  *
  * Phase 2 of Workspace: real, interactive calculators in each pane.
  */
-import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
-import { CA_CITY_TAX_RATES, CA_CITY_NAMES, STATE_CITIES, NV_CITY_TAX_RATES } from "./citiesData.js";
+import React, { useState, useMemo, useRef, useEffect } from "react";
+import { CA_CITY_TAX_RATES, CA_CITY_NAMES, NV_CITY_TAX_RATES } from "./citiesData.js";
 import { STATE_PROPERTY_TAX_RATES } from "./data/propertyTax.js";
 import { calcPI, getPMIRate } from "./lib/finance.js"; // shared engine — was a drift-prone local copy
-import Icon from "./Icon";
 import { CONF_BASELINE } from "./data/loanLimits.js";
 import { reoNetsRent, reoRentCounted } from "./lib/reoDti.js";
 

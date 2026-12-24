@@ -7,7 +7,6 @@ import { FONT } from "./lib/fonts.js";
  * cross-pane data linking.
  */
 import React, { useState, useMemo, useEffect } from "react";
-import Icon from "./Icon";
 import { liveComma, restoreCaret, boxText } from "./lib/liveComma.js";
 import { getTTCitiesForState, getTTForCity, countyTTRateFor } from "./data/transferTax.js";
 

@@ -5,7 +5,7 @@
  * Each pane has isolated calculator state, but linked fields
  * (like net proceeds → refi paydown) flow through this context.
  */
-import React, { createContext, useContext, useState, useCallback, useRef } from "react";
+import React, { createContext, useContext, useState, useCallback } from "react";
 
 const WorkspaceContext = createContext(null);
 

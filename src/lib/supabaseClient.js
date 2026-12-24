@@ -580,30 +580,3 @@ export async function signInWithMicrosoftIdToken(idToken, nonce) {
   } catch { return null; }
 }
 
-/**
- * Broadcast channel for ephemeral messages (typing indicators, etc.)
- * These are NOT persisted — fire and forget.
- */
-export function createBroadcastChannel(scenarioId, onMessage) {
-  const supabase = getSupabaseClient();
-  if (!supabase) return { channel: null, send: () => {}, unsubscribe: () => {} };
-
-  const channelName = `broadcast:scenario:${scenarioId}`;
-  const channel = supabase
-    .channel(channelName)
-    .on('broadcast', { event: 'field_focus' }, (payload) => {
-      onMessage(payload);
-    })
-    .on('broadcast', { event: 'field_blur' }, (payload) => {
-      onMessage(payload);
-    })
-    .subscribe();
-
-  return {
-    channel,
-    send: async (event, data) => {
-      await channel.send({ type: 'broadcast', event, payload: data });
-    },
-    unsubscribe: () => supabase.removeChannel(channel),
-  };
-}
