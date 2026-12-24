@@ -53,7 +53,6 @@ import { refiEmailFigures, purchaseEmailFigures } from "./lib/refiEmail.js";
 import { firstNameOf } from "./lib/blueprintEmail.js";
 import PlacesAddressInput, { STATE_MAP } from "./components/AddressAutocomplete.jsx";
 import ListingBanner, { ListingNotice } from "./components/ListingBanner.jsx";
-import FlyerContactCard from "./components/FlyerContactCard.jsx";
 import { cardState } from "./lib/flyerContact.js";
 import { readListingToken, listingScenarioPlans } from "./lib/listingPrefill.js";
 import { readPendingFlyer, setPendingFlyer, clearPendingFlyer, readFlyerParam, flyerOfListing, flyerScenarioPayload } from "./lib/flyerLead.js";
@@ -83,7 +82,6 @@ import { normalizeSaleAfter, afterSale, oldHomePayment, saleAfterApplies } from 
 import { normalizeDownOpt, downOptApplies, downOptView } from "./lib/downPayment.js";
 import { normalizeDpa, dpaPaths, dpaCredit, calhfaChecks, DPA_LOAN_TYPES, DPA_PATHS, calhfaOption, calhfaRateFor, calhfaMinDown, calhfaMinScore, calhfaMaxDti, calhfaTypeName, loanTypeLabel } from "./lib/calhfa.js";
 import { useCalhfaRates } from "./lib/useCalhfaRates.js";
-import DownPaymentOptimizer from "./components/DownPaymentOptimizer.jsx";
 import { normalizeReserveReq, otherFinancedHomes, reservesRequired } from "./lib/reserves.js";
 import { FLIP, isFlip, FLIP_MIN_FICO, normalizeFlip, flipSizing, flipInterest, flipCash, flipExit } from "./lib/flip.js";
 import { nextNewKeys, seenKey, NEW_SETTLE_MS } from "./lib/newTabs.js";
@@ -120,6 +118,29 @@ const OverviewTab = lazyWithRetry(() => import("./OverviewTab"));
 const BottomSheet = lazyWithRetry(() => import("./BottomSheet"));
 const VersionHistorySheet = lazyWithRetry(() => import("./components/VersionHistorySheet.jsx"));
 const LoPipelinePanel = lazyWithRetry(() => import("./components/LoPipelinePanel"));
+// Pieces most visits never open (a loan officer's tools, pop-ups, sections
+// that are switched on): each is its own file, fetched when it is first drawn.
+// Nothing stands in while it loads: each one arrives where nothing was.
+const quietLazy = (factory) => {
+ const Piece = lazyWithRetry(factory);
+ return function QuietLazy(props) { return <Suspense fallback={null}><Piece {...props} /></Suspense>; };
+};
+const loadSettlementFees = () => import("./components/SettlementFees.jsx");
+const loadDownPaymentOptimizer = () => import("./components/DownPaymentOptimizer.jsx");
+const SettlementFees = quietLazy(loadSettlementFees);
+const DownPaymentOptimizer = quietLazy(loadDownPaymentOptimizer);
+const Mismo34ImportModal = quietLazy(() => import("./components/Mismo34ImportModal"));
+// The 3.4 file's builder rides with its window: the window is the only caller.
+let mismoExportLib = null;
+const Mismo34ExportModal = quietLazy(() => Promise.all([import("./components/Mismo34ExportModal"), import("./lib/mismo34Export.js")])
+ .then(([m, lib]) => { mismoExportLib = lib; return m; }));
+const ImportAriveModal = quietLazy(() => import("./components/ImportAriveModal"));
+const AccountSheet = quietLazy(() => import("./components/AccountSheet"));
+const FeeDefaultsEditor = quietLazy(() => import("./components/FeeDefaultsEditor.jsx"));
+const VersionTimeline = quietLazy(() => import("./components/VersionTimeline"));
+const ShareAccessCard = quietLazy(() => import("./components/ShareAccessCard"));
+const FlyerContactCard = quietLazy(() => import("./components/FlyerContactCard.jsx"));
+const CloudMergeSheet = quietLazy(() => import("./components/CloudMergeSheet"));
 const ChangesTab = lazyWithRetry(() => import("./components/ChangesTab"));
 const PricingTab = lazyWithRetry(() => import("./components/PricingTab"));
 const IncomeSheet = lazyWithRetry(() => import("./IncomeSheet"));
@@ -173,26 +194,17 @@ import LiveCursorLayer from "./components/LiveCursorLayer";
 import { presenceRoot, findByKey, outlineBoxFor, scrollAnchor } from "./lib/fieldPresence";
 import LockControls from "./components/LockControls";
 import SharedBlueprints from './components/SharedBlueprints';
-import ShareAccessCard from "./components/ShareAccessCard";
 import LockedSection from "./components/LockedSection";
-import VersionTimeline from "./components/VersionTimeline";
 import useVersionHistory from "./hooks/useVersionHistory";
 import BorrowerPicker from "./components/BorrowerPicker";
-import ImportAriveModal from "./components/ImportAriveModal";
-import Mismo34ImportModal from "./components/Mismo34ImportModal";
-import Mismo34ExportModal from "./components/Mismo34ExportModal";
-import SettlementFees from "./components/SettlementFees.jsx";
 import { saveUndo, loadUndo, clearUndo } from "./lib/settleUndo.js";
 import { PATCH_KEYS, CURRENT_KEYS, firstPayoff, normalizeFeeLabels, normalizeFeesFrom, statementNoteText, sharedFees, sharedFeesSig, withSharedFees, normalizeSettled, settledOff, settledTerms, settledCheck, settledTotals, settledBase, settledDown, stampSettled, restampPaid, withoutSettled } from "./lib/settlement.js";
-import { buildMismo34 } from "./lib/mismo34Export.js";
 import { loanPeople } from "./lib/assetOwners.js";
 import SidebarSwitcher from "./components/SidebarSwitcher";
 import useBlueprintShelf from "./hooks/useBlueprintShelf";
 import useAccount from "./hooks/useAccount";
 import useSelfCloudSync from "./hooks/useSelfCloudSync";
-import AccountSheet from "./components/AccountSheet";
 import ShellAccount from "./components/ShellAccount";
-import CloudMergeSheet from "./components/CloudMergeSheet";
 import { getCountyLimits, LIMIT_YEAR, CONF_BASELINE } from "./data/loanLimits.js";
 import { FHA_LIMITS } from "./data/fhaLimits.js";
 import { getCountyAmi, AMI_YEAR } from "./data/countyAmi.js";
@@ -200,7 +212,6 @@ import { createPortal } from "react-dom";
 import { DOCK_Z, DOCK_LAYER_ID } from "./lib/layers.js";
 import { lookupTitleEscrow } from "./data/titleEscrowFees.js";
 import { FEE_KEYS, PCT_KEYS, feeOnLoan, appraisalPaidCredit, sheetState, readFeeDefaults, writeFeeDefaults, normalizeSheet, feesMatchSheet, sheetFromScenario, readSyncMarker, writeSyncMarker, reconcileFeeDefaults, fetchAccountFeeDefaults, pushAccountFeeDefaults } from "./lib/feeDefaults.js";
-import FeeDefaultsEditor from "./components/FeeDefaultsEditor.jsx";
 import { syncNativeStatusBar } from "./lib/nativeStatusBar.js";
 import useEscape from "./hooks/useEscape.js";
 import { householdRate } from "./lib/householdRate.js";
@@ -3052,6 +3063,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [showAccountSheet, setShowAccountSheet] = useState(() => {
   try { return !isBorrower && new URLSearchParams(window.location.search).get("account") === "1"; } catch { return false; }
  });
+ // The sheet's own file is fetched the first time it opens; after that it stays
+ // mounted, closed, as it always was.
+ const accountSheetSeenRef = useRef(false);
+ if (showAccountSheet) accountSheetSeenRef.current = true;
  const selfSync = useSelfCloudSync({
   enabled: selfMode && account.syncEnabled,
   account: account.account,
@@ -7331,7 +7346,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // engine's, handed to lib/mismo34Export.js, which works nothing out itself.
  const [mismoExportOpen, setMismoExportOpen] = useState(false);
  const openMismoExport = isCloud && !isBorrower && !showListingBanner ? () => setMismoExportOpen(true) : null;
- const buildMismoExport = () => buildMismo34({
+ const buildMismoExport = () => mismoExportLib.buildMismo34({
   state: liveState(),
   people: loanPeople({ borrowerNames, numBorrowers, clientName: assetClientName, coBorrowerName: teamCoBorrower }),
   figures: isRefi
@@ -10425,6 +10440,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    if (v) { feeSigRef.current = { id: activeScenarioId, sig: sharedFeesSig({ ...liveState(), feesShared: true }) }; copyFeesToAll(true); }
   },
  } : settleDemo && new URLSearchParams(window.location.search).get("settle") === "all" ? { on: feesShared, count: 1, busy: false, failed: false, set: setFeesShared } : null;
+ // Fetched as soon as this person can read a statement, so the strip is in
+ // place by the time Costs is on screen.
+ useEffect(() => { if (canReadSettlement) loadSettlementFees().catch(() => {}); }, [canReadSettlement]);
  const feeToolsEl = canReadSettlement ? (
   <SettlementFees T={T} Note={Note} fmt={fmt} fmt2={fmt2} isRefi={!!isRefi}
    address={propertyTBD ? "" : propertyAddress} hoa={hoa} loan={calc.feeLoanBasis || calc.loan || 0}
@@ -10688,6 +10706,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // jumbo loan; each down payment gets this Blueprint's own PMI card, tax
  // engine and loan limits.
  const downOptOk = !isRefi && downOptApplies(loanType) && !calc.heloc?.split && calc.qualMethod !== "flip";
+ // Its file is fetched when the section is switched on, ahead of being scrolled to.
+ useEffect(() => { if (downOpt.on) loadDownPaymentOptimizer().catch(() => {}); }, [downOpt.on]);
  const dpoView = useMemo(() => {
   if (!downOpt.on || !downOptOk || !(salesPrice > 0)) return null;
   const chart = (l) => { const b = l * 100 > 95 ? 97 : l * 100 > 90 ? 95 : l * 100 > 85 ? 90 : 85; return pmiChartOverrides && pmiChartOverrides[b] > 0 ? pmiChartOverrides[b] / 100 : 0; };
@@ -13158,7 +13178,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    </>
   )}
   {/* ═══ ACCOUNT SHEET + FIRST-RUN CLOUD MERGE (public calculator only) ═══ */}
-  {!isBorrower && !isCloud && (
+  {!isBorrower && !isCloud && accountSheetSeenRef.current && (
    <AccountSheet
     open={showAccountSheet}
     onClose={() => setShowAccountSheet(false)}
