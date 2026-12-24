@@ -317,7 +317,7 @@ function OverviewTabInner(props) {
           bottom bar's PricePoint button and More → More apps cover it. */}
 
       {stepMode && (
-        <RefiSteps T={T} isDesktop={isDesktop} step={refiStep} onStep={goStep} calc={props.calc} fmt={props.fmt} onShowAll={() => setShowAll(true)} />
+        <RefiSteps would={props.refiWould} T={T} isDesktop={isDesktop} step={refiStep} onStep={goStep} calc={props.calc} fmt={props.fmt} onShowAll={() => setShowAll(true)} />
       )}
       {isRefi && !stepMode && (
         <div style={{ display: "flex", justifyContent: "flex-end", margin: "4px 0 6px" }}>

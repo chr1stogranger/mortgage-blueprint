@@ -70,32 +70,49 @@ export function refiUpfrontRate({ loanType, currentType, purpose, vaUsage }) {
   return refiProgramOf({ loanType, currentType, purpose }) === "irrrl" ? VA_IRRRL_RATE : vaFundingFeeRate(vaUsage, 0);
 }
 
+/** Where conventional mortgage insurance changes price, as shares of the home's value. */
+export const MI_STEPS = [0.80, 0.85, 0.90, 0.95, 0.97];
+/** The step an LTV sits in: 0.873 → 0.90. 0 when it is unknown or over the last one. */
+export const miTier = (ltv) => (n(ltv) > 0 ? MI_STEPS.find((s) => ltv <= s + 1e-9) || 0 : 0);
+/** Holding a loan at its step may ask for this much of the old balance in cash, never more. */
+export const HOLD_MAX_SHARE = 0.015;
+
 /**
  * The new loan, split into its base and its fee.
  *   need         what the loan has to pay off (and any cash out)
  *   total        a loan amount typed by hand: the fee is inside it
  *   typedVaFee   a VA fee typed by hand (0 = none)
- *   capAt80Of    home value: a conventional loan that only passes 80% of it
- *                through the payoff's interest and fees stops there
+ *   holdTierOf   home value (0 = off): a conventional rate and term loan that
+ *                only passes a mortgage insurance step through the payoff's
+ *                interest and fees stops at the step the old loan closed in
  *   principal    the old loan's principal at closing, for that test
- * → { program, rate, base, fee, refund, loan, capShort }
+ *   currentMI    the old loan's monthly insurance
+ * → { program, rate, base, fee, refund, loan, capShort, capLtv, capOver }
+ *   capShort is the part brought in cash and capLtv the step (90); capOver is
+ *   what it would have taken when that is too much to ask (HOLD_MAX_SHARE).
  */
-export function refiNewLoan({ need, total = 0, loanType, currentType, purpose, vaUsage, typedVaFee = 0, originalAmount, closed, newClosing, capAt80Of = 0, principal = 0 }) {
+export function refiNewLoan({ need, total = 0, loanType, currentType, purpose, vaUsage, typedVaFee = 0, originalAmount, closed, newClosing, holdTierOf = 0, principal = 0, currentMI = 0 }) {
   const program = refiProgramOf({ loanType, currentType, purpose });
   const rate = refiUpfrontRate({ loanType, currentType, purpose, vaUsage });
   const typed = loanType === "VA" ? n(typedVaFee) : 0;
   const refund = loanType === "FHA" && currentType === "FHA" ? ufmipRefund({ originalAmount, closed, newClosing }) : 0;
   if (n(total) > 0) {
     const base = typed > 0 ? Math.max(0, total - typed) : total / (1 + rate);
-    return { program, rate, base, fee: total - base, refund, loan: total, capShort: 0 };
+    return { program, rate, base, fee: total - base, refund, loan: total, capShort: 0, capLtv: 0, capOver: 0 };
   }
-  let base = Math.max(0, n(need) - refund), capShort = 0;
-  if (capAt80Of > 0 && loanType === "Conventional") {
-    const cap = Math.floor(capAt80Of * 0.8 + 1e-6);
-    if (base > cap && n(principal) <= cap) { capShort = base - cap; base = cap; }
+  let base = Math.max(0, n(need) - refund), capShort = 0, capLtv = 0, capOver = 0;
+  if (holdTierOf > 0 && loanType === "Conventional" && purpose !== "Cash-Out") {
+    const owed = n(principal), at = (s) => Math.floor(holdTierOf * s + 1e-6);
+    // No insurance today: 80% is the step, whatever it closed at. A loan that
+    // closed under 80% and pays insurance anyway is not ours to explain.
+    const insured = n(currentMI) > 0, closedIn = miTier(n(originalAmount) / holdTierOf);
+    const step = !insured && owed <= at(0.8) ? 0.8 : closedIn > 0.8 ? closedIn : 0;
+    const short = step > 0 && owed <= at(step) ? base - at(step) : 0;
+    if (short > 0 && short <= owed * HOLD_MAX_SHARE) { capShort = short; capLtv = Math.round(step * 100); base = at(step); }
+    else if (short > 0) capOver = short;
   }
   const fee = base > 0 ? (typed > 0 ? typed : base * rate) : 0;
-  return { program, rate, base, fee, refund, loan: base + fee, capShort };
+  return { program, rate, base, fee, refund, loan: base + fee, capShort, capLtv, capOver };
 }
 
 /**
@@ -110,7 +127,31 @@ export function refiFeeRows(calc = {}) {
   return [
     ...(fee >= 0.5 ? [[`${name} (financed)`, -fee]] : []),
     ...(back >= 0.5 ? [["Old FHA Upfront MIP Refund", back]] : []),
+    // Paid off at the table and not rolled into the new loan (a car loan on a rate and term).
+    ...(n(calc.refiNetDebts) >= 0.5 ? [[REFI_DEBTS_ROW, -n(calc.refiNetDebts)]] : []),
   ];
+}
+export const REFI_DEBTS_ROW = "Debts Paid at Closing";
+
+/**
+ * A refinance's closing table: [label, signed amount] rows that add up to
+ * `total` (above zero = cash to the borrower), the engine's refiEstCashOut. On
+ * a settlement statement the money escrow holds is left out of both and handed
+ * back as `received` (null on an estimate).
+ */
+export function refiCashTable(calc = {}) {
+  const received = calc.settledOn ? n(calc.fundsIn) : null;
+  return {
+    received, total: n(calc.refiEstCashOut) - (received || 0),
+    rows: [
+      ["New Loan", n(calc.refiNetNewLoan)],
+      ...refiFeeRows(calc),
+      ["Old Loan Payoff", -n(calc.refiNetPayoff)],
+      ["Closing Costs", -n(calc.refiNetClosingCosts)],
+      ["Prepaid Expenses", -n(calc.refiNetPrepaids)],
+      ["Credits to Borrower", n(calc.refiNetCredits) - (received || 0)],
+    ],
+  };
 }
 
 /** The highest LTV a rate and term or cash-out refinance allows here; null = the program has no limit. */
@@ -137,4 +178,11 @@ export function refiEligibleFrom({ loanType, currentType, purpose = "Rate/Term",
   const days = new Date(first.getFullYear(), first.getMonth(), first.getDate() + 210);
   const sixth = new Date(first.getFullYear(), first.getMonth() + 5, 1);
   return ymd(days > sixth ? days : sixth);
+}
+
+/** That day in words, while it is still ahead. */
+export function eligibleLine(calc = {}, today = new Date()) {
+  const d = dayFrom(calc.refiEligibleFrom);
+  if (!d || d <= today) return "";
+  return `Earliest closing ${d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}: FHA and VA need 210 days and six payments.`;
 }

@@ -12,9 +12,11 @@ import { normalizeArivePrefill } from "./arivePrefill.js";
 import { estimateCurrentMi } from "./refiHandoff.js";
 import { defaultAnnualIns } from "./defaultAnnualIns.js";
 import { calcBalance, calcPI } from "./finance.js";
-import { refiEligibleFrom, firstPaymentDate, UFMIP_REFUND_PCT } from "./refiUpfront.js";
+import { refiEligibleFrom, firstPaymentDate, miTier, UFMIP_REFUND_PCT } from "./refiUpfront.js";
 import { subjectReoRow } from "./subjectLiens.js";
 import { getAutoTaxRate } from "../data/propertyTax.js";
+import { scenarioLimits } from "../data/loanLimits.js";
+import { getTTCitiesForState } from "../data/transferTax.js";
 import { fixedAssessmentEstimate } from "../data/caFixedAssessments.js";
 
 export const REFI_RATE_DROP = 0.5; // points under the closed rate: a starting point, not a quote
@@ -48,6 +50,37 @@ export function originalLoan(payload, loanType) {
   if (total > 0) return { amount: total, base: total };
   const derived = Math.round(n(pf.salesPrice) * (1 - n(pf.downPct) / 100));
   return { amount: derived, base: derived, derived: true };
+}
+
+const isNonQm = (payload) => /non[\s_-]*qm/i.test(`${payload?.loan?.mortgage_type || ""} ${payload?.prefill?.loanType || ""}`);
+/** The day the file closed: its funding date, else a closing date that has passed. */
+export function closedDayOf(payload, today = new Date()) {
+  const loan = payload?.loan || {}, closing = isoDay(loan.closing_date);
+  return isoDay(loan.funded_date) || (closing && closing <= dayOf(today) ? closing : "");
+}
+
+const FILE_ID = /^[\w-]{6,64}$/;
+/** The Arive file a scenario was built from (state key `prebuiltFrom`), or "". */
+export const prebuiltFromOf = (v) => (typeof v === "string" && FILE_ID.test(v) ? v : "");
+
+/** What tells one closed loan from another: its note, base loan, rate and closing day. */
+export function loanFacts(payload, today = new Date()) {
+  const { amount, base } = originalLoan(payload, isNonQm(payload) ? "Non-QM" : payload?.prefill?.loanType || "Conventional");
+  return { amount, base, rate: n(payload?.prefill?.rate), closed: closedDayOf(payload, today) };
+}
+const same = (a, b, by) => Math.abs(n(a) - n(b)) <= by;
+const sameLoan = (amount, rate, facts) => n(amount) > 0 && n(rate) > 0 && same(rate, facts.rate, 0.0006) && (same(amount, facts.amount, 1) || same(amount, facts.base, 1));
+/** Is this saved refinance of the file's loan? For rows from before `prebuiltFrom`. */
+export function refiIsOf(state, facts) {
+  const s = state || {}, day = isoDay(s.refiClosedDate);
+  const apart = day && facts.closed ? Math.abs(Date.parse(day) - Date.parse(facts.closed)) / 86400000 : day === facts.closed ? 0 : Infinity;
+  return sameLoan(s.refiOriginalAmount, s.refiCurrentRate, facts) && apart <= 10;
+}
+/** Is this saved "As closed" scenario the file's loan? By amount and rate; by rate alone when the file had no home value, since the row then states no loan. */
+export function closedIsOf(state, facts) {
+  const s = state || {};
+  const amount = s.isRefi === true ? n(s.refiNewLoanAmtOverride) || n(s.refiCurrentBalance) : n(s.loanLock) || n(s.salesPrice) * (1 - n(s.downPct) / 100);
+  return n(amount) > 0 ? sameLoan(amount, s.rate, facts) : n(s.rate) > 0 && same(s.rate, facts.rate, 0.0006);
 }
 
 /** Why a file gets no prebuilt refinance, or "". */
@@ -90,6 +123,25 @@ export function armFixedEnd(pre, closed) {
   const m = isoDay(closed).match(/^(\d+)-(\d+)-(\d+)$/);
   return m && pre?.armYears > 0 ? new Date(Number(m[1]) + pre.armYears, Number(m[2]) - 1, Number(m[3])) : null;
 }
+/** "7/6 ARM, fixed until October 2033", for the current loan's own fields. "" once that has passed. */
+export function armLabel(pre, closed, today = new Date()) {
+  if (!pre?.arm) return "";
+  const end = armFixedEnd(pre, closed);
+  if (end && end <= today) return ""; // it adjusts now: the page has to ask
+  return `${pre.armYears > 0 ? `${pre.armYears}/${pre.armEvery} ` : ""}ARM${end ? `, fixed until ${end.toLocaleDateString("en-US", { month: "long", year: "numeric" })}` : ""}`;
+}
+/**
+ * The 3-Point Test's answer while the rate is only an illustration: what it
+ * WOULD do at that rate, never that it makes sense now. null once it is priced.
+ */
+export function prebuiltVerdict(pre, calc = {}, money = (v) => `$${Math.round(v).toLocaleString("en-US")}`) {
+  if (!pre?.on) return null;
+  const saves = Math.round(n(calc.refiPiMiSavings)), be = n(calc.refiBreakevenMonths);
+  return {
+    head: `At ${n(pre.rate).toFixed(3)}% this refinance would pass ${n(calc.refiTestScore)} of 3`,
+    line: calc.refiGap === "payment" ? "" : saves > 0 ? `It would save ${money(saves)} a month${be > 0 ? ` and break even in ${be} month${be === 1 ? "" : "s"}` : ""}.` : "It would not lower the payment.",
+  };
+}
 /** What to know when the loan being paid off is an ARM. No cap or margin is on the file, so none is stated. */
 export function armLine(pre, closed) {
   if (!pre?.arm) return "";
@@ -109,6 +161,9 @@ export function homeState(pf, lookupZip) {
   return {
     ...(city ? { city } : {}),
     ...(propertyState ? { propertyState } : {}),
+    // The app sets this only when the city CHANGES. Set here by the same rule, so
+    // opening the scenario after another city's never moves it, and saves nothing.
+    ...(city ? { transferTaxCity: getTTCitiesForState(propertyState || "California").includes(city) ? city : "Not listed" } : {}),
     ...(hit?.county ? { propertyCounty: hit.county } : {}),
     taxBaseRateOverride: Number((getAutoTaxRate(propertyState, city) * 100).toFixed(4)),
     // Fixed assessments and the $7,000 homeowner's exemption are California's.
@@ -160,19 +215,28 @@ export const vaReadsExempt = (loan, loanType) => loanType === "VA" && n(loan?.ba
  *              first day an FHA streamline or a VA IRRRL can, when that is later
  *   lookupZip  the app's ZIP table, so the city matches what the ZIP will set
  *   closed     closedHomeFigures() of the client's "As closed" scenario
- *   illustration  true from the batch only: marks it as nobody's quote and
- *              keeps it from adding mortgage insurance over a few days' interest
+ *   illustration  true from the batch only: marks it as nobody's quote, and its
+ *              capLtv keeps a few days' interest from adding mortgage insurance
+ *              or moving it up a step (refiNewLoan's holdTierOf)
  */
 export function prebuiltRefiState(payload, { drop = REFI_RATE_DROP, today = new Date(), lookupZip = null, closed = null, illustration = false } = {}) {
   const p = normalizeArivePrefill(payload?.prefill);
   const loan = payload?.loan || {};
-  const nonQm = /non[\s_-]*qm/i.test(`${loan.mortgage_type || ""} ${p.loanType || ""}`);
-  const loanType = nonQm ? "Non-QM" : p.loanType || "Conventional";
+  const fileType = isNonQm(payload) ? "Non-QM" : p.loanType || "Conventional";
   const currentRate = n(p.rate), term = n(p.term) || 30;
-  const { amount, base } = originalLoan(payload, loanType);
+  const { amount, base } = originalLoan(payload, fileType);
   // No appraisal service here: what the home was bought or appraised for.
   const homeValue = n(p.isRefi ? p.refiHomeValue : p.salesPrice) || n(loan.property_value) || n(p.salesPrice) || n(p.refiHomeValue);
-  const mi = estimateCurrentMi({ loanType, originalAmount: base, homeValue, creditScore: p.creditScore, term });
+  const home = homeState(p, lookupZip);
+  const closedDate = closedDayOf(payload, today), firstPay = firstPaymentDate(closedDate);
+  const paid = firstPay ? Math.max(0, (today.getFullYear() - firstPay.getFullYear()) * 12 + today.getMonth() - firstPay.getMonth()) : 0;
+  const owed = firstPay && currentRate > 0 ? calcBalance(amount, currentRate, term, paid) : amount;
+  // The app's own rule for "As closed": a conventional loan over the county's
+  // limit is Jumbo. Set here, or the page switches it on open and says so.
+  const limit = scenarioLimits(home.propertyState || p.propertyState || "California", home.propertyCounty || p.propertyCounty, p.propType).highBalance;
+  const typeAt = (v) => (fileType === "Conventional" && v > limit ? "Jumbo" : fileType);
+  const loanType = typeAt(owed), closedType = typeAt(amount);
+  const mi = estimateCurrentMi({ loanType: closedType, originalAmount: base, homeValue, creditScore: p.creditScore, term });
 
   // Questions the purchase answered that say nothing about today, the closed
   // loan's own figures, and answers restated below.
@@ -183,7 +247,6 @@ export function prebuiltRefiState(payload, { drop = REFI_RATE_DROP, today = new 
   const insIn = closed?.insIn ?? (typeof closedIns === "boolean" ? closedIns : answered ? includeEscrow && !escrowInsWaived : true);
   const mustEscrow = loanType === "FHA" || loanType === "VA"; // the app's own rule for the new loan
 
-  const home = homeState(p, lookupZip);
   const taxRate = home.taxBaseRateOverride ?? 0;
   const primary = !/invest|2nd|second/i.test(`${p.loanPurpose || ""} ${loan.occupancy || ""}`);
   const exemption = primary && home.taxExemptionLocked !== false ? 7000 : 0;
@@ -191,9 +254,7 @@ export function prebuiltRefiState(payload, { drop = REFI_RATE_DROP, today = new 
   const yearlyTax = closed?.annualTax || estTax;
   const yearlyIns = closed?.annualIns || (homeValue > 0 ? defaultAnnualIns(homeValue, p.propType) : 0);
 
-  const closing = isoDay(loan.closing_date);
-  const closedDate = isoDay(loan.funded_date) || (closing && closing <= dayOf(today) ? closing : "");
-  const refiCurrentLoanType = loanType === "Non-QM" ? "Conventional" : loanType;
+  const refiCurrentLoanType = closedType === "Non-QM" ? "Conventional" : closedType;
   const eligible = refiEligibleFrom({ loanType, currentType: refiCurrentLoanType, closed: closedDate });
   const soon = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 30);
   const [ey, em, ed] = eligible.split("-").map(Number);
@@ -202,10 +263,8 @@ export function prebuiltRefiState(payload, { drop = REFI_RATE_DROP, today = new 
   const arm = armOf(loan.product);
   // The home itself is a property they own: the subject row answers the question
   // on Debts, and every debt and reserve sum already skips it.
-  const firstPay = firstPaymentDate(closedDate);
-  const paid = firstPay ? Math.max(0, (today.getFullYear() - firstPay.getFullYear()) * 12 + today.getMonth() - firstPay.getMonth()) : 0;
   const reos = homeValue > 0 ? [subjectReoRow({ id: 1, address: p.propertyAddress, value: homeValue, propType: p.propType, loanPurpose: primary ? "" : /invest/i.test(`${p.loanPurpose || ""} ${loan.occupancy || ""}`) ? "Investment" : "2nd Home",
-    balance: firstPay && currentRate > 0 ? calcBalance(amount, currentRate, term, paid) : amount, payment: currentRate > 0 ? calcPI(amount, currentRate, term) : 0 })] : [];
+    balance: owed, payment: currentRate > 0 ? calcPI(amount, currentRate, term) : 0 })] : [];
   // The policy renews on the anniversary of the closing month.
   const m = closedDate ? Number(closedDate.slice(5, 7)) : 0;
   const renews = m ? `${m > today.getMonth() + 1 ? today.getFullYear() : today.getFullYear() + 1}-${pad(m)}-01` : "";
@@ -249,7 +308,7 @@ export function prebuiltRefiState(payload, { drop = REFI_RATE_DROP, today = new 
     // ── the new loan ──
     salesPrice: homeValue, // the refinance flow labels this field "Home Value"
     refiHomeValue: homeValue,
-    loanType,
+    loanType, autoJumboSwitch: false,
     ...(vaReadsExempt(loan, loanType) ? { vaUsage: "Disabled" } : {}),
     rate: newRate,
     rateCustom: true, // or the market's rate replaces it as the file opens
@@ -265,6 +324,8 @@ export function prebuiltRefiState(payload, { drop = REFI_RATE_DROP, today = new 
 
 // Everything a person would change on a prebuilt refinance. Not the whole state:
 // opening a scenario re-saves it, and a new app version adds keys of its own.
+// The list is part of every saved signature: adding a key makes every refinance
+// built before it read as changed by a person, and rebuild then leaves it alone.
 const EDITED = ["salesPrice", "rate", "term", "loanType", "vaUsage", "vaFundingFeeLocked", "vaFundingFeeOverride", "propType", "loanPurpose", "hoa", "annualIns", "creditScore", "city", "propertyState", "propertyZip", "propertyAddress",
   "taxBaseRateOverride", "fixedAssessments", "taxExemptionOverride", "pmiRateLocked", "pmiRateOverride", "pmiSource", "discountPts", "discountAmt", "originatorComp", "originatorPct", "buydownType", "lenderCredit", "sellerCredit", "realtorCredit",
   "adminFee", "lenderWireFee", "underwritingFee", "processingFee", "appraisalFee", "creditReportFee", "floodCertFee", "mersFee", "taxServiceFee", "titleInsurance", "titleSearch", "settlementFee", "escrowFee", "courierFee", "loanTieInFee", "notaryFee", "envProtectionLien", "recordingFee", "customFees", "hiddenFees", "feeLabels", "settled", "sideNotes",
@@ -295,7 +356,12 @@ export function prebuiltSummary(state = {}, calc = {}) {
     program: calc.refiProgram || "",
     // The financed government fee, and what FHA credits from the old one.
     upfrontFee: cents(calc.refiUpfrontFee), upfrontRefund: cents(calc.refiUpfrontRefund),
-    cashToClose: cents(-n(calc.refiEstCashOut)), cappedAt80: cents(calc.refiCapShort),
+    cashToClose: cents(-n(calc.refiEstCashOut)),
+    // Held at the insurance step the old loan closed in, the rest in cash.
+    cappedAtLtv: n(calc.refiCapShort) > 0 ? { ltv: n(calc.refiCapLtv), cash: cents(calc.refiCapShort) } : null,
+    cappedAt80: n(calc.refiCapLtv) === 80 ? cents(calc.refiCapShort) : 0, capOver: cents(calc.refiCapOver),
+    miTierWas: state.loanType === "Conventional" ? Math.round(miTier(n(state.refiOriginalAmount) / (n(state.salesPrice) || Infinity)) * 100) : 0,
+    miTierNow: state.loanType === "Conventional" ? Math.round(miTier(calc.refiNewLTV) * 100) : 0,
     newClosing: state.closingYear ? `${state.closingYear}-${pad(state.closingMonth)}-${pad(state.closingDay)}` : "",
     eligibleFrom: calc.refiEligibleFrom || "",
     arm: pre?.arm ? (pre.armYears ? `${pre.armYears}/${pre.armEvery}` : "ARM") : "",
@@ -327,10 +393,14 @@ export function prebuiltWarnings(payload, s, { today = new Date(), closed = null
   if (s.program === "irrrl" && s.breakevenMonths > 36) out.push("VA wants an IRRRL's costs earned back within 36 months");
   if (s.program === "streamline" && !s.closedDate) out.push(`no upfront MIP refund counted: FHA credits one for ${UFMIP_REFUND_PCT.length} months after closing`);
   if (s.arm) out.push(`current loan is an ARM (${s.arm}): compared at its fixed-period rate only`);
-  if (s.cappedAt80 > 0) out.push(`new loan held at 80% of value: $${Math.round(s.cappedAt80).toLocaleString("en-US")} of the payoff is in the cash to close`);
+  if (s.cappedAtLtv) out.push(`new loan held at ${s.cappedAtLtv.ltv}% of value: $${Math.round(s.cappedAtLtv.cash).toLocaleString("en-US")} of the payoff is in the cash to close`);
+  if (s.capOver > 0) out.push(`not held at the loan-to-value it closed in: that would take $${Math.round(s.capOver).toLocaleString("en-US")}, over 1.5% of the balance`);
   if (s.newMI > 0 && !(s.currentMI > 0)) out.push("the new loan adds mortgage insurance the current one does not have");
   if (s.currentMI > 0 && s.newMI > s.currentMI * 1.1 && s.loanType === "Conventional") out.push(`mortgage insurance goes from $${Math.round(s.currentMI)} to $${Math.round(s.newMI)} a month: the payoff's interest and fees put the new loan at ${s.ltv}% of value`);
-  if (s.currentMI > 0 && !(s.newMI > 0) && s.loanType === "Conventional") out.push("the new loan is at or under 80% of value: mortgage insurance drops off");
+  if (s.currentMI > 0 && !(s.newMI > 0) && s.loanType === "Conventional") out.push("the new loan is at or under 80% of value: mortgage insurance drops off here, on the price at closing. Confirm the value");
+  else if (s.currentMI > 0 && s.miTierWas > s.miTierNow && s.miTierNow > 80) out.push(`mortgage insurance falls from the ${s.miTierWas}% to the ${s.miTierNow}% price here, on the price at closing. Confirm the value`);
+  // One plain word, so a list of results can be sorted by it.
+  if ((s.monthlySavings > 0 && s.monthlySavings < 75) || s.breakevenMonths > 60) out.push("weak");
   if (closed?.caDefaults) out.push("the as-closed scenario uses California's tax exemption and assessments outside California: left out here");
   if (Array.isArray(payload?.missing) && payload.missing.length) out.push(`Arive did not give: ${payload.missing.join(", ")}`);
   if (closed?.taxIn === undefined && typeof pf.includeEscrow !== "boolean" && typeof pf.refiNewEscrowTax !== "boolean") out.push("escrow answer missing: assumed tax and insurance are in the payment");

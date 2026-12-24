@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { UFMIP_REFUND_PCT, monthsSinceClosing, ufmipRefund, refiUpfrontRate, refiNewLoan, refiMaxLtv, refiEligibleFrom, refiFeeRows } from "./refiUpfront.js";
+import { UFMIP_REFUND_PCT, monthsSinceClosing, ufmipRefund, refiUpfrontRate, refiNewLoan, refiMaxLtv, refiEligibleFrom, refiFeeRows, refiCashTable, miTier, eligibleLine } from "./refiUpfront.js";
 
 const va = { loanType: "VA", currentType: "VA", purpose: "Rate/Term", vaUsage: "First Use" };
 const fha = { loanType: "FHA", currentType: "FHA", purpose: "Rate/Term" };
@@ -29,11 +29,48 @@ describe("the upfront fee of a refinance", () => {
 });
 
 describe("80% with no insurance today", () => {
-  const conv = { loanType: "Conventional", currentType: "Conventional", purpose: "Rate/Term", capAt80Of: 1000001 };
+  const conv = { loanType: "Conventional", currentType: "Conventional", purpose: "Rate/Term", holdTierOf: 1000001 };
   it("stops at 80% of the value, to the dollar, when only interest and fees go past it", () => {
     expect(refiNewLoan({ ...conv, need: 803000, principal: 799000 })).toMatchObject({ loan: 800000, capShort: 3000 });
     expect(refiNewLoan({ ...conv, need: 799500, principal: 799000 })).toMatchObject({ loan: 799500, capShort: 0 });
     expect(refiNewLoan({ ...conv, need: 813000, principal: 810000 }).capShort).toBe(0); // the balance itself is over
+  });
+});
+
+describe("the insurance step the old loan closed in", () => {
+  const conv = { loanType: "Conventional", currentType: "Conventional", purpose: "Rate/Term", holdTierOf: 500000, currentMI: 140 };
+  const at = (share) => 500000 * share;
+  it.each([[0.85, 85], [0.9, 90], [0.95, 95], [0.97, 97]])("%s of value stays there; the rest is cash", (share, ltv) => {
+    const l = refiNewLoan({ ...conv, originalAmount: at(share), principal: at(share) - 1500, need: at(share) + 1200.5 });
+    expect(l).toMatchObject({ loan: at(share), capLtv: ltv, capOver: 0 }); expect(l.capShort).toBeCloseTo(1200.5, 2);
+  });
+  it("leaves a loan that has not passed its step, one whose balance is over it, and a cash-out", () => {
+    expect(refiNewLoan({ ...conv, originalAmount: 440000, principal: 438000, need: 441000 }).capShort).toBe(0); // 88% closed, 88.2% now
+    expect(refiNewLoan({ ...conv, originalAmount: 450000, principal: 450100, need: 452000 }).capShort).toBe(0);
+    expect(refiNewLoan({ ...conv, purpose: "Cash-Out", originalAmount: 450000, principal: 449000, need: 452000 }).capShort).toBe(0);
+    expect(refiNewLoan({ ...conv, loanType: "FHA", currentType: "FHA", originalAmount: 450000, principal: 449000, need: 452000 }).capShort).toBe(0);
+  });
+  it("never asks for more than 1.5% of the balance", () => {
+    expect(refiNewLoan({ ...conv, originalAmount: 450000, principal: 449000, need: 450000 + 6735 }).capShort).toBe(6735);
+    expect(refiNewLoan({ ...conv, originalAmount: 450000, principal: 449000, need: 450000 + 6736 })).toMatchObject({ capShort: 0, capLtv: 0, capOver: 6736, loan: 456736 });
+  });
+  it("a typed amount is never held", () => { expect(refiNewLoan({ ...conv, originalAmount: 450000, principal: 449000, need: 452000, total: 452000 })).toMatchObject({ loan: 452000, capShort: 0 }); });
+  it("names the step", () => { expect([0.8, 0.8001, 0.873, 0.95, 0.99, 0].map(miTier)).toEqual([0.8, 0.85, 0.9, 0.95, 0, 0]); });
+});
+
+describe("the closing table every screen shares", () => {
+  const calc = { refiNetNewLoan: 407000, fhaUp: 7000, refiNetUpfrontFee: 7000, refiNetUpfrontRefund: 500, refiNetPayoff: 400500, refiNetClosingCosts: 9000, refiNetPrepaids: 4000, refiNetDebts: 1200, refiNetCredits: 800 };
+  calc.refiEstCashOut = 407000 - 7000 + 500 - 400500 - 9000 - 4000 - 1200 + 800;
+  const sum = (t) => t.rows.reduce((a, [, v]) => a + v, 0);
+  it("rows add up to the engine's figure, the financed fee and refund included", () => {
+    const t = refiCashTable(calc); expect(t.received).toBeNull(); expect(sum(t)).toBe(t.total); expect(t.total).toBe(calc.refiEstCashOut);
+  });
+  it("on a statement, money escrow holds is outside the rows and the total", () => {
+    const t = refiCashTable({ ...calc, settledOn: true, fundsIn: 300 }); expect(t.received).toBe(300); expect(sum(t)).toBe(t.total); expect(t.total + 300).toBe(calc.refiEstCashOut);
+  });
+  it("says the earliest closing day only while it is ahead", () => {
+    expect(eligibleLine({ refiEligibleFrom: "2027-06-29" }, new Date(2026, 11, 24))).toBe("Earliest closing June 29, 2027: FHA and VA need 210 days and six payments.");
+    expect([eligibleLine({ refiEligibleFrom: "2026-06-29" }, new Date(2026, 11, 24)), eligibleLine({ refiEligibleFrom: "" })]).toEqual(["", ""]);
   });
 });
 

@@ -63,15 +63,16 @@ describe("the batch", () => {
     expect(w.writes.length).toBe(before);
   });
   it("leaves an existing as-closed row alone, whatever its capitals", async () => {
-    const w = world({ [g(1)]: file() }, { clients: [{ id: "c9", email: "sample@example.com" }], scenarios: [{ id: "s9", borrower_id: "c9", name: "As Closed" }] });
+    const w = world({ [g(1)]: file() }, { clients: [{ id: "c9", email: "sample@example.com" }], scenarios: [{ id: "s9", borrower_id: "c9", name: "As Closed", state_data: { prebuiltFrom: g(1) } }] });
     const [r] = await w.run(g(1));
     expect(r).toMatchObject({ clientId: "c9", closed: "exists", closedScenarioId: "s9", refi: "created" });
     expect(w.writes).toEqual(["Refi at 0.5% lower"]);
   });
-  it("a second loan for one client is flagged, not written over", async () => {
-    const w = world({ [g(1)]: file(), [g(2)]: file({}, { base_loan_amount: 450000, total_loan_amount: 450000 }) });
-    const [, b] = await w.run(`${g(1)},${g(2)}`);
-    expect(b.refi).toBe("exists"); expect(b.warnings.join()).toMatch(/not on this file's loan/);
+  it("a new client is saved as closed; one already there keeps their status, which is only reported", async () => {
+    const w = world({ [g(1)]: file() }), [r] = await w.run(g(1));
+    expect(w.clients[0].status).toBe("closed"); expect(r.clientStatus).toBeUndefined();
+    const w2 = world({ [g(1)]: file() }, { clients: [{ id: "c9", email: "sample@example.com", status: "lead" }] }), [r2] = await w2.run(g(1));
+    expect(r2.clientStatus).toBe("lead"); expect(w2.clients[0].status).toBe("lead"); expect(w2.writes).not.toContain("client");
   });
   it("no email: the second run finds the client by name", async () => {
     const w = world({ [g(1)]: file({}, {}, { email: "" }) });
@@ -97,7 +98,7 @@ describe("rebuild", () => {
   const today = new Date(2026, 11, 24);
   const pilot = (o = {}) => ({ id: "s2", borrower_id: "c1", name: "Refi at 0.5% lower", type: "refi", borrower_visibility: "hidden", created_at: T0, updated_at: T0, ...o,
     state_data: { ...prebuiltRefiState(file(), { today }), ...o.state_data } });
-  const closed = { id: "s1", borrower_id: "c1", name: "As closed", type: "purchase", state_data: { isRefi: false, propertyAddress: "" } };
+  const closed = { id: "s1", borrower_id: "c1", name: "As closed", type: "purchase", state_data: { isRefi: false, propertyAddress: "", rate: 6.625, salesPrice: 800000, downPct: 25 } };
   const go = async (row, { list = `${g(1)}:rebuild`, flag = false } = {}) => {
     const w = world({ [g(1)]: file() }, { clients: [person], scenarios: [closed, row] }), updates = [];
     w.deps.updateScenario = async (u) => { updates.push(u); return [u]; };
@@ -120,20 +121,95 @@ describe("rebuild", () => {
     expect((await go({ ...again, state_data: { ...again.state_data, processingFee: 1 } }, { flag: true })).r.refi).toBe("exists");
   });
   it.each([
-    ["saved again later", { updated_at: "2026-12-24T17:03:00Z" }],
     ["shown to the client", { borrower_visibility: "view" }],
     ["another rate", { state_data: { rate: 5.99 } }],
     ["a statement added", { state_data: { refiHasStatement: true } }],
-    ["another loan", { state_data: { refiOriginalAmount: 450000 } }],
     ["repriced: the mark is off", { state_data: { refiPrebuilt: { on: false, rate: 6.125 } } }],
-    ["no dates to judge by", { created_at: undefined, updated_at: undefined }],
+    ["given a typed loan amount", { state_data: { refiNewLoanAmtOverride: 590000 } }],
+    ["another closing day", { state_data: { refiClosedDate: "2026-04-22" } }],
   ])("leaves one alone that was %s, and says so", async (_, o) => {
     const { r, updates } = await go(pilot(o));
     expect(updates).toEqual([]); expect(r.refi).toBe("exists"); expect(r.warnings.join()).toMatch(/not rebuilt/);
   });
+  it.each([["later", { updated_at: "2026-12-26T17:03:00Z" }], ["with the name and transfer tax city an open fills in", { state_data: { borrowerName: "Sample Person", transferTaxCity: "Oakland" } }]])("saved again %s is not a person's edit: it is rebuilt", async (_, o) => {
+    const { r, updates } = await go(pilot(o)); expect(r.refi).toBe("rebuilt"); expect(updates).toHaveLength(1);
+  });
+  it("another loan's refinance under that name is left as it is; this loan gets its own", async () => {
+    const row = pilot({ state_data: { refiOriginalAmount: 450000, refiHasStatement: true } }), { r, updates, w } = await go(row);
+    expect(updates).toEqual([]); expect(r).toMatchObject({ refi: "created", pair: "first" }); expect(w.writes).toEqual(["Refi at 0.5% lower · Apr 2026"]);
+  });
   it("another name is never touched, and without rebuild nothing is", async () => {
     expect((await go(pilot(), { list: g(1) })).updates).toEqual([]);
     const { updates, r } = await go(pilot({ name: "refi at 0.5% LOWER" })); expect(updates).toEqual([]); expect(r.refi).toBe("exists");
+    const b = await go(pilot({ name: "Option B" })); expect(b.updates).toEqual([]);
+  });
+});
+
+// One client, two closed loans. `old` rows are as the batch left them before
+// scenarios carried their file: no prebuiltFrom.
+describe("two closed loans for one client", () => {
+  const today = new Date(2026, 11, 24);
+  const loans = {
+    homes: {
+      A: file({ propertyAddress: "123 Main St, Oakland, CA", salesPrice: 800000 }, { funded_date: "2026-02-10" }),
+      B: file({ propertyAddress: "77 Oak Ave, Oakland, CA", salesPrice: 600000, rate: 7.125 }, { funded_date: "2026-08-14", base_loan_amount: 450000, total_loan_amount: 450000, property_value: 600000 }),
+    },
+    sameHome: {
+      A: file({ propertyAddress: "123 Main St, Oakland, CA", rate: 6.875 }, { funded_date: "2026-04-10" }),
+      B: file({ propertyAddress: "123 Main St., Oakland, CA", isRefi: true, refiPurpose: "Rate/Term", refiHomeValue: 800000, salesPrice: undefined, rate: 6.25 }, { funded_date: "2026-10-16", purpose: "Refinance", base_loan_amount: 598000, total_loan_amount: 598000 }),
+    },
+  };
+  const closedState = (p) => (p.prefill.isRefi ? { isRefi: true, rate: p.prefill.rate, refiNewLoanAmtOverride: p.loan.base_loan_amount, refiAnnualIns: 1000 + p.loan.base_loan_amount / 1000, propertyAddress: p.prefill.propertyAddress }
+    : { isRefi: false, rate: p.prefill.rate, loanLock: p.loan.base_loan_amount, salesPrice: p.prefill.salesPrice, annualIns: 1000 + p.loan.base_loan_amount / 1000, propertyAddress: p.prefill.propertyAddress });
+  const setup = (pair, scenarios = []) => {
+    const w = world({ [g(1)]: pair.A, [g(2)]: pair.B }, { clients: [{ id: "c1", email: "sample@example.com" }], scenarios });
+    w.deps.closedState = closedState;
+    w.deps.refiState = (p, c) => prebuiltRefiState(p, { today, closed: c, illustration: true });
+    w.deps.updateScenario = async ({ id, ...u }) => { Object.assign(w.scenarios.find((s) => s.id === id), u); w.writes.push("update"); return [{}]; };
+    return w;
+  };
+  const strip = (rows) => rows.map((r) => { const { prebuiltFrom: _p, ...state_data } = r.state_data; return { ...r, state_data }; });
+  const oldRows = async (pair, k) => { const w = setup(pair); await w.run(k === "A" ? g(1) : g(2)); return strip(w.scenarios).map((s) => ({ ...s, id: `${k}-${s.type}-${s.name.slice(0, 4)}` })); };
+  /** Both pairs are there once, each refinance on its own loan and with its own loan's insurance. */
+  const check = (w, pair) => {
+    expect(w.scenarios).toHaveLength(4); expect(new Set(w.scenarios.map((s) => s.name)).size).toBe(4);
+    for (const p of [pair.A, pair.B]) {
+      const amount = p.loan.base_loan_amount;
+      const refi = w.scenarios.filter((s) => s.state_data.refiOriginalAmount === amount), closed = w.scenarios.filter((s) => (s.state_data.loanLock || s.state_data.refiNewLoanAmtOverride) === amount);
+      expect([refi.length, closed.length]).toEqual([1, 1]);
+      expect(refi[0].state_data).toMatchObject({ refiCurrentRate: p.prefill.rate, refiClosedDate: p.loan.funded_date, refiAnnualIns: 1000 + amount / 1000 });
+      expect(refi[0].name.replace("Refi at 0.5% lower", "")).toBe(closed[0].name.replace("As closed", ""));
+    }
+  };
+  const orders = [[g(1), g(2)], [g(2), g(1)]];
+  describe.each(["homes", "sameHome"])("%s", (which) => {
+    const pair = loans[which];
+    it.each(orders)("a fresh run, %s then %s, ends in two correct pairs; running again writes nothing", async (a, b) => {
+      const w = setup(pair), [x, y] = await w.run(`${a},${b}`);
+      expect([x.pair, x.loanIndex, y.pair, y.loanIndex]).toEqual(["first", 1, "second", 2]); check(w, pair);
+      const n = w.writes.length, again = await w.run(`${b},${a}`);
+      expect(again.map((r) => [r.closed, r.refi, r.pair])).toEqual([["exists", "exists", "second"], ["exists", "exists", "first"]]); expect(w.writes).toHaveLength(n);
+      const re = await w.run(`${b}:rebuild,${a}:rebuild`); expect(re.map((r) => r.refi)).toEqual(["rebuilt", "rebuilt"]); check(w, pair);
+    });
+    it.each(orders)("the newer loan's rows are already there, from before (%s then %s)", async (a, b) => {
+      for (const list of [`${a},${b}`, `${a}:rebuild,${b}:rebuild`]) {
+        const w = setup(pair, await oldRows(pair, "B")), r = await w.run(list); check(w, pair);
+        const byGuid = Object.fromEntries(r.map((x) => [x.guid, x])); expect(byGuid[g(1)]).toMatchObject({ closed: "created", refi: "created", pair: "second" }); expect(byGuid[g(2)]).toMatchObject({ closed: "exists", pair: "first" });
+      }
+    });
+    it.each(orders)("the mix-up a rebuild left, one loan's As closed beside the other's refinance (%s then %s)", async (a, b) => {
+      const mixed = [(await oldRows(pair, "A"))[0], (await oldRows(pair, "B"))[1]];
+      const w = setup(pair, mixed), r = await w.run(`${a}:rebuild,${b}:rebuild`), byGuid = Object.fromEntries(r.map((x) => [x.guid, x]));
+      check(w, pair);
+      expect(byGuid[g(1)]).toMatchObject({ closed: "exists", refi: "created", pair: "first" }); expect(byGuid[g(2)]).toMatchObject({ closed: "created", refi: "rebuilt", pair: "second" });
+      expect(w.scenarios.map((s) => s.name).sort()).toEqual(["As closed", which === "homes" ? "As closed · 77 Oak Ave" : "As closed · 123 Main St. · Oct 2026", "Refi at 0.5% lower", which === "homes" ? "Refi at 0.5% lower · 77 Oak Ave" : "Refi at 0.5% lower · 123 Main St. · Oct 2026"].sort());
+      expect(JSON.stringify(r)).not.toMatch(/Main|Oak/);
+    });
+  });
+  it("a person's own changed refinance of the other loan is never renamed or written", async () => {
+    const [a] = await oldRows(loans.homes, "A"), [, b] = await oldRows(loans.homes, "B"); b.state_data.processingFee = 1;
+    const w = setup(loans.homes, [a, b]), [r] = await w.run(`${g(1)}:rebuild`);
+    expect(b.name).toBe("Refi at 0.5% lower"); expect(w.writes).toEqual(["Refi at 0.5% lower · 123 Main St"]); expect(r.refi).toBe("created");
   });
 });
 

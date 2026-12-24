@@ -371,6 +371,22 @@ export function getCountyLimits(state, county, units) {
   };
 }
 
+/** Units a property type counts as for a loan limit. An ADU does not add one. */
+export const UNIT_COUNT = { "Single Family": 1, "Single Family with ADU": 1, "Condo": 1, "Townhouse": 1, "2-Unit": 2, "3-Unit": 3, "4-Unit": 4 };
+
+/**
+ * The limits a scenario is held to: the county's, or the national ceiling while
+ * the county is not known (none entered, or Connecticut: see the header), so an
+ * unfinished form is never called Jumbo. The app's auto-Jumbo rule reads this.
+ */
+export function scenarioLimits(state, county, propType) {
+  const r = getCountyLimits(state, county, UNIT_COUNT[propType] || 1);
+  const unknown = !String(county || "").trim() || state === "Connecticut";
+  if (!unknown || r.highBalance !== r.conforming) return { ...r, assumedCeiling: false };
+  return { ...r, highBalance: r.ceiling, assumedCeiling: true,
+    source: state === "Connecticut" ? "national ceiling assumed: FHFA publishes CT by planning region" : "national ceiling assumed: county not set" };
+}
+
 export default {
   LIMIT_YEAR,
   CONF_BASELINE,

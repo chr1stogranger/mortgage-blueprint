@@ -13,9 +13,10 @@ import { REFI_STEPS } from "../lib/refiSteps.js";
 // changes scroll to the top) while the fixed header keeps savings and cash at closing
 // in view. OverviewTab decides which existing sections each step shows.
 //
-// Props: T, isDesktop, step, onStep(i), calc, fmt, onShowAll
+// Props: T, isDesktop, step, onStep(i), calc, fmt, onShowAll, would
+// (prebuiltVerdict: the rate is an illustration, so the tests "would" pass)
 
-export default function RefiSteps({ T, isDesktop, step, onStep, calc = {}, fmt, onShowAll }) {
+export default function RefiSteps({ T, isDesktop, step, onStep, calc = {}, fmt, onShowAll, would = null }) {
   const tests = [calc.refiTest1Pass, calc.refiTest2Pass, calc.refiTest3Pass];
   const passed = tests.filter((t) => t === true).length;
   const known = tests.some((t) => t === true || t === false);
@@ -93,7 +94,7 @@ export default function RefiSteps({ T, isDesktop, step, onStep, calc = {}, fmt, 
       </nav>
 
       <div style={{ display: "flex", alignItems: "center", columnGap: wide ? 16 : 12, rowGap: 6, marginLeft: wide ? "auto" : 0, flexWrap: wide ? "nowrap" : "wrap", minWidth: 0, flex: wide ? "0 1 auto" : "1 1 100%" }} aria-label="Refinance verdict">
-        <div title={calc.refiGap ? refiGapNote(calc.refiGap) : known ? `${passed} of 3 refi tests pass` : "Enter the current loan to run the 3-Point Test"} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div title={calc.refiGap ? refiGapNote(calc.refiGap) : known ? would ? would.head : `${passed} of 3 refi tests pass` : "Enter the current loan to run the 3-Point Test"} style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <span style={{ display: "inline-flex", gap: 3 }}>
             {tests.map((t, i) => (
               <span key={i} style={{ width: 9, height: 9, borderRadius: "50%", display: "inline-block", background: t === true ? T.green : t === false ? T.red : T.ringTrack, opacity: t === false ? 0.55 : 1 }} />

@@ -152,8 +152,8 @@ import { refiTaxInputs } from "./lib/refiTax.js";
 import { reoIsSellersHome, sellTTCityFromReo } from "./lib/sellFromReo.js";
 import { armWorstCase, DEFAULT_ARM_CAPS } from "./lib/armWorstCase.js";
 import { cleanHunterKey, refiPrefillFromHandoff, canMarkOfferSent } from "./lib/refiHandoff.js";
-import { prebuiltRefiState, homeState, normalizePrebuilt, illustrationLine, armLine, WAS_PURPOSE } from "./lib/prebuiltRefi.js";
-import { refiFeeRows } from "./lib/refiUpfront.js";
+import { prebuiltRefiState, homeState, normalizePrebuilt, prebuiltFromOf, illustrationLine, armLine, armLabel, prebuiltVerdict, WAS_PURPOSE } from "./lib/prebuiltRefi.js";
+import { refiFeeRows, eligibleLine } from "./lib/refiUpfront.js";
 import { refiNewLoan, refiMaxLtv, refiEligibleFrom } from "./lib/refiUpfront.js";
 import { readPrebuildQueue, runPrebuild, QUEUE_KEY, RESULTS_KEY } from "./lib/prebuildRunner.js";
 import { defaultAnnualIns } from "./lib/defaultAnnualIns.js";
@@ -200,7 +200,7 @@ import useSelfCloudSync from "./hooks/useSelfCloudSync";
 import AccountSheet from "./components/AccountSheet";
 import ShellAccount from "./components/ShellAccount";
 import CloudMergeSheet from "./components/CloudMergeSheet";
-import { getCountyLimits, LIMIT_YEAR, CONF_BASELINE } from "./data/loanLimits.js";
+import { getCountyLimits, scenarioLimits, UNIT_COUNT, LIMIT_YEAR, CONF_BASELINE } from "./data/loanLimits.js";
 import { FHA_LIMITS } from "./data/fhaLimits.js";
 import { getCountyAmi, AMI_YEAR } from "./data/countyAmi.js";
 import { createPortal } from "react-dom";
@@ -308,7 +308,7 @@ const CONF_LIMITS = CONF_BASELINE;
 // An ADU does NOT change the unit count — agencies still underwrite an SFR with
 // an accessory dwelling unit as a 1-unit property (1-unit loan limits, 1-unit
 // appraisal). Only its rentability differs, which RENTAL_UNITS below carries.
-const UNIT_COUNT = { "Single Family": 1, "Single Family with ADU": 1, "Condo": 1, "Townhouse": 1, "2-Unit": 2, "3-Unit": 3, "4-Unit": 4 };
+// UNIT_COUNT is in src/data/loanLimits.js, beside the limits it picks.
 // Rentable units the borrower does NOT occupy — the ones whose rent can be
 // counted on a PRIMARY residence (Christo 2026-07-21). An ADU counts one; a
 // duplex/triplex/fourplex counts units−1. Everything else is zero, so a plain
@@ -2907,6 +2907,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Marks a refinance the software built off a closed loan (lib/prebuiltRefi.js):
  // numbers and true/false only. `on` = an illustration nobody has priced yet.
  const [refiPrebuilt, setRefiPrebuilt] = useState(null);
+ // The Arive file the ?prebuild= batch built this scenario from, so a client's
+ // two closed loans are never taken for each other. No figure reads it.
+ const [prebuiltFrom, setPrebuiltFrom] = useState("");
  // A rate picked by a person is a real rate: the illustration line goes away.
  useEffect(() => {
   if (refiPrebuilt?.on && Number(rate) !== refiPrebuilt.rate) setRefiPrebuilt((p) => (p ? { ...p, on: false } : p));
@@ -3194,6 +3197,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const liveState = () => ({
   ...(settledKept ? { settled } : {}),
   ...(refiPrebuilt ? { refiPrebuilt } : {}),
+  ...(prebuiltFrom ? { prebuiltFrom } : {}),
   salesPrice, downPct, loanLock, rate, rateCustom, rateAdjs, term, loanType, nonQm, vaUsage, propType, loanPurpose, city, propertyState, hoa, annualIns, annualInsAuto, includeEscrow, escrowInsWaived, subjectRentalIncome,
   propTaxMode, taxBaseRateOverride, fixedAssessments, fixedAssessmentsAuto, taxExemptionOverride, taxRateLocked, taxExemptionLocked,
   transferTaxCity, discountPts, discountAmt, originatorComp, originatorPct, buydownType, buydownPaidBy, adminFee, lenderWireFee, underwritingFee, processingFee, appraisalFee, appraisalPaid, creditReportFee, floodCertFee, mersFee, taxServiceFee, titleInsurance, titleSearch, settlementFee, escrowFee, courierFee, loanTieInFee, notaryFee, envProtectionLien, recordingFee, lenderCredit, sellerCredit, sellerCreditPct, realtorCredit, emd, emdPct, emdPaid, emdLocked, emdFlat,
@@ -3365,6 +3369,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   settledKeptRef.current = s.settled !== undefined;
   setSettled(normalizeSettled(s.settled));
   setRefiPrebuilt(normalizePrebuilt(s.refiPrebuilt));
+  setPrebuiltFrom(prebuiltFromOf(s.prebuiltFrom));
   if (s.lenderCredit !== undefined) setLenderCredit(s.lenderCredit);
   if (s.sellerCredit !== undefined) setSellerCredit(s.sellerCredit);
   // Older scenarios saved dollars only; a credit without a percent stays dollars.
@@ -4736,7 +4741,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   refiSecondLien, refiSecondKind, refiSecondBalance, refiSecondRate, refiSecondPlan, refiSecondPmtOverride,
   refiThirdLien, refiThirdKind, refiThirdBalance, refiThirdRate, refiThirdPlan, refiThirdPmtOverride,
   refiModified, refiPrepayPenalty, refiExtraCadence, refiExtraOnceDate, refiEscrowUnsure,
-  refiHasMaturity, refiMaturityDate, refiPayoffFees, refiPayoffDebts, refiPdfHousehold, refiPdfBreakeven, showRefi3, debtFree, refiPrebuilt,
+  refiHasMaturity, refiMaturityDate, refiPayoffFees, refiPayoffDebts, refiPdfHousehold, refiPdfBreakeven, showRefi3, debtFree, refiPrebuilt, prebuiltFrom,
   showRateLadder, rateLadder, rateLock,
   darkMode, loaded, scenarioName]);
 
@@ -6339,7 +6344,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const qNew = refiNewLoan({
     need: curBal + cashOut, total: qStl ? qStl.loan : Number(s.refiNewLoanAmtOverride) || 0, loanType: s.loanType || "Conventional", currentType: s.refiCurrentLoanType || "Conventional", purpose: s.refiPurpose, vaUsage: s.vaUsage || "First Use",
     typedVaFee: s.vaFundingFeeLocked === false ? s.vaFundingFeeOverride : 0, originalAmount: s.refiOriginalAmount, closed: s.refiClosedDate, newClosing: new Date(s.closingYear || new Date().getFullYear(), (s.closingMonth || new Date().getMonth() + 1) - 1, s.closingDay || 1),
-    capAt80Of: s.refiPrebuilt?.capLtv === 80 && !(curMI > 0) ? value : 0, principal: curBal,
+    holdTierOf: s.refiPrebuilt?.capLtv === 80 ? value : 0, principal: curBal, currentMI: curMI,
    });
    const newLoan = qNew.loan;
    const rLtv = value > 0 ? qNew.base / value : 0;
@@ -6519,7 +6524,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    if (refiPurpose === "Cash-Out") ln("  Cash Out", fmt(refiCashOut));
    sep();
    lines.push("SAVINGS");
-   ln((c.refiLienPmtSaved > 0 || c.refiDebtPmtSaved > 0) ? "  Monthly P&I + Debt Savings" : "  Monthly P&I Savings", knownOr(c.refiGap, fmt(c.refiMonthlySavings)));
+   ln((c.refiLienPmtSaved > 0 || c.refiDebtPmtSaved > 0) ? "  Monthly P&I + MI + Debt Savings" : "  Monthly P&I + MI Savings", knownOr(c.refiGap, fmt(c.refiPiMiSavings)));
    if (c.refiDebtPmtSaved > 0) ln("  Debt Payments Retired", fmt(c.refiDebtPmtSaved) + "/mo");
    ln("  Monthly Total Savings", knownOr(c.refiGap, fmt(c.refiMonthlyTotalSavings)));
    ln("  Closing Costs", fmt(c.totalClosingCosts));
@@ -6544,6 +6549,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ln("  2. Breakeven < 2 Years", c.refiGap === "payment" ? "--" : `${c.refiBreakevenMonths} mos → ${c.refiTest2Pass ? "✓ PASS" : "✗ FAIL"}`);
    ln("  3. Payoff 1yr+ Faster", c.refiGap ? "--" : `${c.refiAccelPayoff.yearsFaster.toFixed(1)} yrs → ${c.refiTest3Pass ? "✓ PASS" : "✗ FAIL"}`);
    ln("  Score", overTimeOr(c.refiGap, `${c.refiTestScore}/3`));
+   if (refiWould) lines.push(`  ${refiWould.head}.${refiWould.line ? ` ${refiWould.line}` : ""}`);
+   if (refiEarliest) lines.push(`  ${refiEarliest}`);
   } else {
    lines.push("PROPERTY");
    if (propertyTBD) ln("  Address", "TBD");
@@ -8297,16 +8304,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // A county that IS named and simply isn't high-cost is a real baseline county,
  // and its baseline high-balance limit is correct — no fallback there.
  const countyLimitsFor = React.useCallback((pt) => {
-  const units = UNIT_COUNT[pt] || 1;
-  const r = getCountyLimits(propertyState, propertyCounty, units);
-  const unknownCounty = !String(propertyCounty || "").trim() || propertyState === "Connecticut";
-  if (unknownCounty && r.highBalance === r.conforming) {
-   return { ...r, highBalance: r.ceiling, assumedCeiling: true,
-            source: propertyState === "Connecticut"
-             ? "national ceiling assumed: FHFA publishes CT by planning region"
-             : "national ceiling assumed: county not set" };
-  }
-  return { ...r, assumedCeiling: false };
+  // Shared with the prebuilt refinance (lib/prebuiltRefi.js).
+  return scenarioLimits(propertyState, propertyCounty, pt);
  }, [propertyState, propertyCounty]);
  const getCountyHighBal = React.useCallback((pt) => countyLimitsFor(pt).highBalance, [countyLimitsFor]);
  // Auto-Jumbo lives BELOW the calc memo — it needs calc.refiNewLoanAmt, which
@@ -9053,10 +9052,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const refiLoanInputs = {
    need: refiNeed, loanType, currentType: refiCurrentLoanType, purpose: refiPurpose, vaUsage, typedVaFee: vaFundingFeeLocked ? 0 : vaFundingFeeOverride,
    originalAmount: refiOriginalAmount, closed: refiClosedDate, newClosing: estCloseDateEarly,
-   // A prebuilt refinance of a loan with no MI does not add it over a few days
-   // of interest and the payoff fee.
-   capAt80Of: refiPrebuilt?.capLtv === 80 && !stl && refiPurpose !== "Cash-Out" && !(Number(refiCurrentMI) > 0) && refiSecondPayoffAmt + refiThirdPayoffAmt === 0 ? refiHomeValue : 0,
-   principal: refiPayoffBalance,
+   // A prebuilt refinance does not add mortgage insurance, or move it up a
+   // step, over a few days of interest and the payoff fee.
+   holdTierOf: refiPrebuilt?.capLtv === 80 && !stl && refiSecondPayoffAmt + refiThirdPayoffAmt === 0 ? refiHomeValue : 0,
+   principal: refiPayoffBalance, currentMI: refiCurrentMI,
   };
   const refiAuto = refiNewLoan(refiLoanInputs), refiAutoLoanAmt = refiAuto.loan;
   const refiLoan = refiNewLoanAmtOverride > 0 ? refiNewLoan({ ...refiLoanInputs, total: refiNewLoanAmtOverride }) : refiAuto;
@@ -9488,7 +9487,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // refund of the old premium comes back the same way. A statement's own figures
   // already hold both.
   const refiNetUpfrontFee = stl ? 0 : refiLoan.fee, refiNetUpfrontRefund = stl ? 0 : refiLoan.refund;
-  const refiEstCashOut = refiNetNewLoan - refiNetUpfrontFee + refiNetUpfrontRefund - refiNetClosingCosts - refiNetPrepaids - refiNetPayoff + refiNetCredits;
+  // Debts marked "Yes - at Escrow" that the new loan does not pay: cash at the table.
+  const refiNetDebts = isRefi ? payoffAtClosing : 0;
+  const refiEstCashOut = refiNetNewLoan - refiNetUpfrontFee + refiNetUpfrontRefund - refiNetClosingCosts - refiNetPrepaids - refiNetPayoff - refiNetDebts + refiNetCredits;
   const balanceDue = isRefi ? -refiEstCashOut : cashToClose;
   // The skipped months skip the WHOLE outlay: when the second (or a
   // consolidated consumer debt) is being paid off at closing, its carry
@@ -9499,7 +9500,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const refiNetCashInHand = refiEstCashOut + refiSkipPmtAmt + refiEscrowRefund;
   // ── Cost of Waiting Matrix ──
   const refiCostOfWaiting = (() => {
-   if (!isRefi || refiPiMiSavings <= 0) return [];
+   // Nothing to wait for while the rate is an illustration below the market's.
+   if (!isRefi || refiPiMiSavings <= 0 || refiPrebuilt?.on) return [];
    const waitYears = [1, 2, 3, 4];
    const rateDrops = [0.125, 0.25, 0.5, 1.0];
    return rateDrops.map(drop => {
@@ -9536,18 +9538,19 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   })();
   const refiRateDrop = refiCurRateEff - (rate || 0);
   const refiTest1Pass = isRefi && refiCurRateEff > 0 ? refiRateDrop >= 0.50 : null;
-  const refiTest2Pass = isRefi && refiBreakevenMonths > 0 ? refiBreakevenMonths <= 24 : refiCanSave && refiMonthlySavings <= 0 ? false : null;
+  const refiTest2Pass = isRefi && refiBreakevenMonths > 0 ? refiBreakevenMonths <= 24 : refiCanSave && refiPiMiSavings <= 0 ? false : null;
+  // The same savings as everywhere else, mortgage insurance included.
   const refiAccelPayoff = (() => {
-   if (!isRefi || refiGap || refiNewPi <= 0 || refiMonthlySavings <= 0) return { newPayoffMos: 0, curPayoffMos: refiEffRemaining, yearsFaster: 0 };
+   if (!isRefi || refiGap || refiNewPi <= 0 || refiPiMiSavings <= 0) return { newPayoffMos: 0, curPayoffMos: refiEffRemaining, yearsFaster: 0 };
    let curBal = refiEffBalance, curMos = 0;
    while (curBal > 0.01 && curMos < 600) { const ci = curBal * refiCurMr; curBal -= (refiEffPI - ci); curMos++; }
    let newBal = refiNewLoanAmt, newMos = 0;
-   const extraPrin = refiMonthlySavings;
+   const extraPrin = refiPiMiSavings;
    while (newBal > 0.01 && newMos < 600) { const ni = newBal * refiNewMr; const totalPmt = refiNewPi + extraPrin; newBal -= (totalPmt - ni); newMos++; }
    const yearsFaster = (curMos - newMos) / 12;
    return { newPayoffMos: newMos, curPayoffMos: curMos, yearsFaster };
   })();
-  const refiTest3Pass = refiGap ? null : isRefi && refiAccelPayoff.yearsFaster > 0 ? refiAccelPayoff.yearsFaster >= 1 : isRefi && refiMonthlySavings > 0 ? false : null;
+  const refiTest3Pass = refiGap ? null : isRefi && refiAccelPayoff.yearsFaster > 0 ? refiAccelPayoff.yearsFaster >= 1 : isRefi && refiPiMiSavings > 0 ? false : null;
   const refiTestScore = [refiTest1Pass, refiTest2Pass, refiTest3Pass].filter(t => t === true).length;
   const reoTotalValue = reos.reduce((s, r) => s + (Number(r.value) || 0), 0);
   const reoTotalDebt = reos.reduce((s, r) => s + (Number(r.mortgageBalance) || 0), 0);
@@ -9725,9 +9728,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    refiGraceDay, refiClosingPmtDue, refiAssumeClosingPmt, refiMonthsToClose, refiPaymentsBeforeClose, refiPayoffEffLabel: refiPayoff.effLabel,
    refiNewMonthlyTax, refiNewMonthlyIns,
    refiCurRemainingInt, refiCurRemainingIntFlat, refiArmWorst, refiCurRateEff, refiArmTodaySteps, armViewStep, refiEffBalanceToday, refiEffPIBaseToday, refiCurTotalRemaining, refiCurTotalCostRemaining, refiCurLTV,
-   refiAutoLoanAmt, refiNewLoanAmt, refiNewBaseLoan, refiProgram: refiLoan.program, refiUpfrontFee: refiLoan.fee, refiUpfrontRate: refiLoan.rate, refiUpfrontRefund: refiLoan.refund, refiCapShort: refiLoan.capShort,
+   refiAutoLoanAmt, refiNewLoanAmt, refiNewBaseLoan, refiProgram: refiLoan.program, refiUpfrontFee: refiLoan.fee, refiUpfrontRate: refiLoan.rate, refiUpfrontRefund: refiLoan.refund, refiCapShort: refiLoan.capShort, refiCapLtv: refiLoan.capLtv, refiCapOver: refiLoan.capOver,
    refiMaxLtv: refiMaxLtv({ loanType, currentType: refiCurrentLoanType, purpose: refiPurpose }), refiEligibleFrom: isRefi ? refiEligibleFrom({ loanType, currentType: refiCurrentLoanType, purpose: refiPurpose, closed: refiClosedDate }) : "",
-   refiNetUpfrontFee, refiNetUpfrontRefund, refiNewPi, refiNewEscrow, refiNewMI, refiMiRate, refiNewTotalPmt,
+   refiNetUpfrontFee, refiNetUpfrontRefund, refiNetDebts, refiNewPi, refiNewEscrow, refiNewMI, refiMiRate, refiNewTotalPmt,
    refiNewIntThisMonth, refiNewPrinThisMonth, refiNewTotalInt, refiNewTotalCost, refiNewLTV,
    refiNewEquity, refiKeptLienBal, refiCurHasTax, refiCurHasIns, refiEscrowMoved,
    refiGap, refiMonthlySavings, refiPiMiSavings, refiMonthlyTotalSavings, refiIntSavings,
@@ -10566,6 +10569,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   setEscrowFee(refiTitleEscrow.escrow);
  }, [refiTitleEscrow, tierSig, tierLoad]);
 
+ // What the 3-Point Test may say at a rate nobody can have today; null once priced.
+ const refiWould = isRefi ? prebuiltVerdict(refiPrebuilt, calc, fmt) : null;
+ const refiEarliest = isRefi ? eligibleLine(calc) : "";
+
  // Auto-switch to Jumbo when the loan exceeds the county high-balance limit.
  //
  // This used to read `salesPrice * (1 - downPct/100)` unconditionally, which is
@@ -10925,9 +10932,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  {/* The verdict on the brand band (Chris 2026-12-03). It replaced a thin
      green strip, two PDF buttons and a sentence that repeated the strip. */}
  <div data-field="refi-current-rate" className={isPulse("refi-current-rate") || isPulse("refi-current-balance")} style={{ borderRadius: 20, transition: "all 0.3s" }}>
-  <RefiVerdict T={T} calc={calc} fmt={fmt} rate={rate} term={term} loanType={loanType} refiPurpose={refiPurpose} refiCashOut={refiCashOut}
+  <RefiVerdict would={refiWould} T={T} calc={calc} fmt={fmt} rate={rate} term={term} loanType={loanType} refiPurpose={refiPurpose} refiCashOut={refiCashOut}
    onSetup={() => setTab("setup")} />
  </div>
+ {refiEarliest && <div style={{ fontSize: 13, fontWeight: 600, color: T.textSecondary, marginTop: 10, lineHeight: 1.5 }}>{refiEarliest}</div>}
  {/* ARM still adjusting: cycle the current loan through today and the next
      three worst-case adjustments, then send a PDF for each (2026-11-24). */}
  {calc.refiArmTodaySteps?.length > 0 && (
@@ -11216,17 +11224,17 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    <MRow label="Discount Points" value={fmt(calc.pointsCost)} sub={discountPts > 0 ? `${discountPts} pts` : "none"} />
    {refiPurpose === "Cash-Out" && refiCashOut > 0 && <MRow label="Cash Proceeds" value={fmt(refiCashOut)} color={T.blue} />}
    <div style={{ borderTop: `1px solid ${T.separator}`, marginTop: 6, paddingTop: 6 }}>
-    <MRow label={calc.refiLienPmtSaved > 0 ? "P&I + Lien Monthly Savings" : "P&I Monthly Savings"} value={knownOr(calc.refiGap, fmt(calc.refiMonthlySavings))} sub={calc.refiGap === "payment" ? "needs the current payment" : calc.refiLienPmtSaved > 0 ? `incl. ${fmt(calc.refiLienPmtSaved)}/mo in retired lien payments` : undefined} color={calc.refiGap === "payment" ? T.textTertiary : calc.refiMonthlySavings > 0 ? T.green : T.red} bold />
+    <MRow label={calc.refiLienPmtSaved > 0 ? "P&I + MI + Lien Monthly Savings" : "P&I + MI Monthly Savings"} value={knownOr(calc.refiGap, fmt(calc.refiPiMiSavings))} sub={calc.refiGap === "payment" ? "needs the current payment" : calc.refiLienPmtSaved > 0 ? `incl. ${fmt(calc.refiLienPmtSaved)}/mo in retired lien payments` : undefined} color={calc.refiGap === "payment" ? T.textTertiary : calc.refiPiMiSavings > 0 ? T.green : T.red} bold />
     <MRow label="Breakeven Period" value={calc.refiBreakevenMonths > 0 ? `${calc.refiBreakevenMonths} months (${(calc.refiBreakevenMonths / 12).toFixed(1)} yrs)` : "N/A"} bold />
    </div>
    {calc.refiBreakevenMonths > 0 && <div style={{ marginTop: 10 }}>
     <div style={{ fontSize: 11, color: T.textTertiary, marginBottom: 4 }}>Breakeven Progress</div>
     <div style={{ position: "relative", height: 24, background: T.inputBg, borderRadius: 12, overflow: "hidden" }}>
      <div style={{ height: "100%", width: `${Math.min(100, (12 / calc.refiBreakevenMonths) * 100)}%`, background: T.green, borderRadius: 12, transition: "width 0.5s" }} />
-     <span style={{ position: "absolute", top: 4, left: 8, fontSize: 11, fontWeight: 600, color: T.text, fontFamily: FONT }}>1 yr = {fmt(calc.refiMonthlySavings * 12)} saved</span>
+     <span style={{ position: "absolute", top: 4, left: 8, fontSize: 11, fontWeight: 600, color: T.text, fontFamily: FONT }}>1 yr = {fmt(calc.refiPiMiSavings * 12)} saved</span>
     </div>
     {[2, 3, 5].filter(y => y * 12 > calc.refiBreakevenMonths).slice(0, 2).map(y => (
-     <div key={y} style={{ fontSize: 12, color: T.textTertiary, marginTop: 4 }}>{y}yr net savings: <strong style={{ color: T.green }}>{fmt((calc.refiMonthlySavings * y * 12) - calc.totalClosingCosts)}</strong></div>
+     <div key={y} style={{ fontSize: 12, color: T.textTertiary, marginTop: 4 }}>{y}yr net savings: <strong style={{ color: T.green }}>{fmt((calc.refiPiMiSavings * y * 12) - calc.totalClosingCosts)}</strong></div>
     ))}
    </div>}
   </Card>
@@ -11388,7 +11396,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  <div style={{ marginTop: 20, textAlign: "center" }}>
   <div style={{ fontSize: 14, fontWeight: 600, color: T.textTertiary, letterSpacing: "0.05em", marginBottom: 4 }}>THE</div>
   <div style={{ fontSize: 28, fontWeight: 800, fontFamily: FONT, color: T.text, letterSpacing: "-0.03em" }}>3-Point Refi Test</div>
-  <div style={{ fontSize: 13, color: T.textTertiary, marginTop: 6 }}>Does this refinance make sense?</div>
+  <div style={{ fontSize: 13, color: T.textTertiary, marginTop: 6 }}>{refiWould ? "Would this refinance make sense at this rate?" : "Does this refinance make sense?"}</div>
  </div>
  {calc.refiGap && <Note label={calc.refiGap === "payment" ? "3-point test · needs the current payment" : "3-point test · check the current loan"} color={T.orange} style={{ marginTop: 14 }}>{refiGapNote(calc.refiGap)}</Note>}
  {/* Score badge: not while a test is waiting on the current loan. */}
@@ -11397,7 +11405,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    <span style={{ fontSize: 28 }}>{calc.refiTestScore === 3 ? "●" : calc.refiTestScore >= 2 ? "●" : "●"}</span>
    <div>
     <div style={{ fontSize: 22, fontWeight: 800, fontFamily: FONT, color: calc.refiTestScore === 3 ? T.green : calc.refiTestScore >= 2 ? T.orange : T.red }}>{calc.refiTestScore} / 3</div>
-    <div style={{ fontSize: 11, color: T.textTertiary }}>{calc.refiTestScore === 3 ? "ALL CLEAR: Refi makes sense!" : calc.refiTestScore === 2 ? "Close: worth discussing" : calc.refiTestScore === 1 ? "Proceed with caution" : "Refi may not be advisable"}</div>
+    <div style={{ fontSize: 11, color: T.textTertiary, maxWidth: refiWould ? 300 : undefined }}>{refiWould ? `${refiWould.head}. ${refiWould.line}` : calc.refiTestScore === 3 ? "ALL CLEAR: Refi makes sense!" : calc.refiTestScore === 2 ? "Close: worth discussing" : calc.refiTestScore === 1 ? "Proceed with caution" : "Refi may not be advisable"}</div>
    </div>
   </div>
  </div>}
@@ -11418,7 +11426,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     <RefiTestLight
      passed={calc.refiTest3Pass}
      label="3. Accelerated Payoff (1+ Year Faster)"
-     detail={calc.refiTest3Pass !== null ? `Reinvesting ${fmt(calc.refiMonthlySavings)}/mo savings: new loan pays off in ${calc.refiAccelPayoff.newPayoffMos} mos vs current ${calc.refiAccelPayoff.curPayoffMos} mos = ${calc.refiAccelPayoff.yearsFaster.toFixed(1)} years faster ${calc.refiTest3Pass ? "✓" : "✕ not enough"}` : calc.refiGap === "payment" ? "Needs the current loan's payment" : calc.refiGap ? "The current payment doesn't pay the current balance down" : "Need monthly savings to calculate"}
+     detail={calc.refiTest3Pass !== null ? `Reinvesting ${fmt(calc.refiPiMiSavings)}/mo savings: new loan pays off in ${calc.refiAccelPayoff.newPayoffMos} mos vs current ${calc.refiAccelPayoff.curPayoffMos} mos = ${calc.refiAccelPayoff.yearsFaster.toFixed(1)} years faster ${calc.refiTest3Pass ? "✓" : "✕ not enough"}` : calc.refiGap === "payment" ? "Needs the current loan's payment" : calc.refiGap ? "The current payment doesn't pay the current balance down" : "Need monthly savings to calculate"}
     />
    </div>
   </Card>
@@ -11438,7 +11446,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   <Card>
    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, textAlign: "center" }}>
     <div><div style={{ fontSize: 11, color: T.textTertiary }}>Closing Costs</div><div style={{ fontSize: 20, fontWeight: 700, fontFamily: FONT }}>{fmt(calc.totalClosingCosts)}</div></div>
-    <div><div style={{ fontSize: 11, color: T.textTertiary }}>Monthly Savings</div><div style={{ fontSize: 20, fontWeight: 700, fontFamily: FONT, color: calc.refiGap === "payment" ? T.textTertiary : calc.refiMonthlySavings > 0 ? T.green : T.red }}>{knownOr(calc.refiGap, fmt(calc.refiMonthlySavings))}</div></div>
+    <div><div style={{ fontSize: 11, color: T.textTertiary }}>Monthly Savings</div><div style={{ fontSize: 20, fontWeight: 700, fontFamily: FONT, color: calc.refiGap === "payment" ? T.textTertiary : calc.refiPiMiSavings > 0 ? T.green : T.red }}>{knownOr(calc.refiGap, fmt(calc.refiPiMiSavings))}</div></div>
    </div>
    {calc.refiBreakevenMonths > 0 && <div style={{ marginTop: 12 }}>
     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 4 }}>
@@ -11455,15 +11463,15 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  </Sec>
  <Sec title="Test 3: Accelerated Payoff">
   <Card>
-   {calc.refiGap ? <Note label="Payoff · not available" color={T.orange}>{refiGapNote(calc.refiGap)}</Note> : calc.refiMonthlySavings > 0 ? <>
-    <div style={{ fontSize: 13, color: T.textSecondary, marginBottom: 10 }}>If you take your <strong style={{ color: T.green }}>{fmt(calc.refiMonthlySavings)}/mo</strong> savings and apply it as extra principal:</div>
+   {calc.refiGap ? <Note label="Payoff · not available" color={T.orange}>{refiGapNote(calc.refiGap)}</Note> : calc.refiPiMiSavings > 0 ? <>
+    <div style={{ fontSize: 13, color: T.textSecondary, marginBottom: 10 }}>If you take your <strong style={{ color: T.green }}>{fmt(calc.refiPiMiSavings)}/mo</strong> savings and apply it as extra principal:</div>
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, textAlign: "center" }}>
      <div><div style={{ fontSize: 11, color: T.textTertiary }}>Current Payoff</div><div style={{ fontSize: 18, fontWeight: 700, fontFamily: FONT }}>{calc.refiAccelPayoff.curPayoffMos}<span style={{ fontSize: 12 }}> mos</span></div><div style={{ fontSize: 11, color: T.textTertiary }}>{(calc.refiAccelPayoff.curPayoffMos / 12).toFixed(1)} yrs</div></div>
      <div><div style={{ fontSize: 11, color: T.textTertiary }}>New + Extra</div><div style={{ fontSize: 18, fontWeight: 700, fontFamily: FONT, color: T.blue }}>{calc.refiAccelPayoff.newPayoffMos}<span style={{ fontSize: 12 }}> mos</span></div><div style={{ fontSize: 11, color: T.textTertiary }}>{(calc.refiAccelPayoff.newPayoffMos / 12).toFixed(1)} yrs</div></div>
      <div><div style={{ fontSize: 11, color: T.textTertiary }}>Faster By</div><div style={{ fontSize: 18, fontWeight: 700, fontFamily: FONT, color: calc.refiAccelPayoff.yearsFaster >= 1 ? T.green : T.red }}>{calc.refiAccelPayoff.yearsFaster.toFixed(1)}<span style={{ fontSize: 12 }}> yrs</span></div></div>
     </div>
-    <Note label="Payoff · why" color={calc.refiTest3Pass ? T.green : T.orange}>{calc.refiTest3Pass ? "Reinvesting savings accelerates payoff by 1+ year. The refi creates real wealth." : "Savings don't accelerate payoff enough. Consider if other benefits (cash flow, dropping MI) still make it worthwhile."}</Note>
-   </> : <Note label="Payoff · no savings" color={T.orange}>No monthly savings to reinvest. This test requires a lower P&I payment on the new loan.</Note>}
+    <Note label="Payoff · why" color={calc.refiTest3Pass ? T.green : T.orange}>{calc.refiTest3Pass ? refiWould ? "At this rate, reinvesting the savings would pay the loan off more than a year sooner." : "Reinvesting savings accelerates payoff by 1+ year. The refi creates real wealth." : "Savings don't accelerate payoff enough. Consider if other benefits (cash flow, dropping MI) still make it worthwhile."}</Note>
+   </> : <Note label="Payoff · no savings" color={T.orange}>No monthly savings to reinvest. This test requires a lower P&I + MI payment on the new loan.</Note>}
   </Card>
  </Sec>
  <Card style={{ marginTop: 8, background: T.pillBg }}>
@@ -13761,7 +13769,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {/* A refinance the ?prebuild= batch built, not priced by anyone: the loan
     officer sees it on every page of the scenario until the rate is typed. */}
 {prebuiltNote && !isBorrower && ["overview", "calc", "costs", "setup", "refi", "refi3", "summary", "qualify"].includes(tab) && (
- <Note label="Illustration" color={T.orange} title="Not a quote" style={{ marginTop: 12, marginBottom: 12 }}>{prebuiltNote}</Note>
+ <Note label="Illustration" color={T.orange} title="Not a quote" style={{ marginTop: 12, marginBottom: 12 }}>{prebuiltNote}{refiEarliest && <> {refiEarliest}</>}</Note>
 )}
 {tab === "calc" && listingBannerEl}
 {/* Version history sheet + the undo / restore message (Christo 2026-10-13). */}
@@ -13837,7 +13845,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // 2026-12-03, John Meeney's refi: the train vanished and there was no way
  // back). Any station returns to that step on the Overview.
  const refiTrain = isRefi && !(() => { try { return localStorage.getItem("bp_refi_show_all") === "1"; } catch { return false; } })() ? (
-  <RefiSteps T={T} isDesktop={isDesktop} step={REFI_STEPS.length - 1} calc={calc} fmt={fmt}
+  <RefiSteps would={refiWould} T={T} isDesktop={isDesktop} step={REFI_STEPS.length - 1} calc={calc} fmt={fmt}
    onStep={(i) => {
     setRefiStepState({ id: activeScenarioId, step: i });
     onRefiStep(i);
@@ -14491,7 +14499,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    invHoldYears, setInvHoldYears,
    invSellerComm, setInvSellerComm, invSellClosing, setInvSellClosing,
    /* Refi (for SetupContent) */
-   refiFromArive: !!refiPrebuilt,
+   refiWould, refiFromArive: !!refiPrebuilt, refiArmLabel: isRefi ? armLabel(refiPrebuilt, refiClosedDate) : "",
    refiCurrentLoanType, setRefiCurrentLoanType, refiCurrentRateType, setRefiCurrentRateType, refiArmStartRate, setRefiArmStartRate, refiArmAdjustedDate, setRefiArmAdjustedDate, refiArmCaps, setRefiArmCaps, refiArmView, setRefiArmView, refiArmBalToday, setRefiArmBalToday, refiLastPaymentDate, setRefiLastPaymentDate, refiClosingPmtOverride, setRefiClosingPmtOverride,
    refiOriginalAmount, setRefiOriginalAmount,
    refiOriginalTerm, setRefiOriginalTerm, setRefiCurrentRate,
@@ -14564,7 +14572,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  </BottomSheet>
 </Suspense>
 {/* ═══ SETUP (Redesigned) ═══ */}
-{tab === "setup" && <SetupContent {...{T, refiFromArive: !!refiPrebuilt, isRefi, setIsRefi: pickTransactionType, salesPrice, setSalesPrice, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, propType, setPropType, loanPurpose, setLoanPurpose, propertyState, setPropertyState, propertyCounty, setPropertyCounty, city, setCity, propertyZip, setPropertyZip, propertyAddress, setPropertyAddress, propertyTBD, setPropertyTBD, addressInput, setAddressInput, AddressAutocomplete, annualIns, setAnnualIns: setAnnualInsManual, hoa, setHoa, rate, setRate, term, setTerm, creditScore, setCreditScore: setCreditScoreUi, married, setMarried, firstTimeBuyer, setFirstTimeBuyer: pickFirstTimeBuyer, refiPurpose, setRefiPurpose, taxState, scenarioName, ownsProperties, setOwnsProperties: pickOwnsProperties, hasSellProperty, setHasSellProperty: pickSellProperty, showInvestor, setShowInvestor, showRentVsBuy, setShowRentVsBuy, showProp19, setShowProp19: pickProp19, showRateLadder, setShowRateLadder, downOptOn: downOpt.on, setDownOptOn: (v) => setDownOpt({ on: !!v }), dpaOn, dpaOffered: dpaOk, setDpaOn: (v) => (v ? setDpa({ on: true }) : leaveCalhfa({ on: false })), showVaResidual, setShowVaResidual, skillLevel, onToggleSkillLevel: (level) => saveSkillLevel(typeof level === 'string' ? level : (skillLevel === 'guided' ? 'standard' : 'guided')), Inp, Sel, SearchSelect, Note, Hero, Card, InfoTip, gameMode, TAB_PROGRESSION, completedTabs, isTabFieldsComplete, markTouched, isPulse, calc, fmt, CITY_NAMES, STATE_NAMES_PROP, STATE_CITIES, SKILL_PRESETS, FILING_STATUSES, showCompareHint, setShowCompareHint, setTab, scenarioList, isDesktop, darkMode, propTaxMode, getTTCitiesForState, getTTForCity, lookupZip, Icon, TextInp, FieldLabel, Sec, GuidedNextButton, refiCurrentLoanType, setRefiCurrentLoanType, refiCurrentRateType, setRefiCurrentRateType, refiArmStartRate, setRefiArmStartRate, refiArmAdjustedDate, setRefiArmAdjustedDate, refiArmCaps, setRefiArmCaps, refiArmView, setRefiArmView, refiArmBalToday, setRefiArmBalToday, refiLastPaymentDate, setRefiLastPaymentDate, refiClosingPmtOverride, setRefiClosingPmtOverride, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, refiOriginalAmount, setRefiOriginalAmount, refiOriginalTerm, setRefiOriginalTerm, refiCurrentRate, setRefiCurrentRate, refiClosedDate, setRefiClosedDate, refiCurrentBalance, setRefiCurrentBalance, refiRemainingMonths, setRefiRemainingMonths, refiCurrentPayment, setRefiCurrentPayment, refiCurPrinOverride, setRefiCurPrinOverride, refiCurIntOverride, setRefiCurIntOverride, refiHasStatement, setRefiHasStatement, refiEscrowMode, setRefiEscrowMode, refiEscrowCombined, setRefiEscrowCombined, refiEscrowCombinedPeriod, setRefiEscrowCombinedPeriod, refiSecondLien, setRefiSecondLien, refiSecondKind, setRefiSecondKind, refiSecondBalance, setRefiSecondBalance, refiSecondRate, setRefiSecondRate, refiSecondPlan, setRefiSecondPlan, refiSecondPmtOverride, setRefiSecondPmtOverride, refiThirdLien, setRefiThirdLien, refiThirdKind, setRefiThirdKind, refiThirdBalance, setRefiThirdBalance, refiThirdRate, setRefiThirdRate, refiThirdPlan, setRefiThirdPlan, refiThirdPmtOverride, setRefiThirdPmtOverride, refiModified, setRefiModified, refiPrepayPenalty, setRefiPrepayPenalty, refiExtraCadence, setRefiExtraCadence, refiExtraOnceDate, setRefiExtraOnceDate, refiEscrowUnsure, setRefiEscrowUnsure, refiHasMaturity, setRefiHasMaturity, refiMaturityDate, setRefiMaturityDate, refiAnnualTax, setRefiAnnualTax, refiAnnualIns, setRefiAnnualIns, insEffectiveDate, setInsEffectiveDate: setInsEffectiveDateManual, refiCurrentEscrow, setRefiCurrentEscrow, refiCurEscrowTax, setRefiCurEscrowTax, refiCurEscrowIns, setRefiCurEscrowIns, refiEscrowBalance, setRefiEscrowBalance, refiSkipMonths, setRefiSkipMonths, refiCurrentMI, setRefiCurrentMI, refiCurrentMIEstimated, setRefiCurrentMIEstimated, refiCashOut, setRefiCashOut, refiExtraPaid, setRefiExtraPaid, refiHomeValue, setRefiHomeValue, refiPayoffFees, setRefiPayoffFees, showRefi3, setShowRefi3, ClusterContinue, refiPreviewOpen, setRefiPreviewOpen, refiStatementNode, refiPayoffDebts, setRefiPayoffDebts, debts, debtFree}} />}
+{tab === "setup" && <SetupContent {...{T, refiFromArive: !!refiPrebuilt, refiArmLabel: isRefi ? armLabel(refiPrebuilt, refiClosedDate) : "", isRefi, setIsRefi: pickTransactionType, salesPrice, setSalesPrice, downPct, setDownPct, downMode, setDownMode, loanType, setLoanType, propType, setPropType, loanPurpose, setLoanPurpose, propertyState, setPropertyState, propertyCounty, setPropertyCounty, city, setCity, propertyZip, setPropertyZip, propertyAddress, setPropertyAddress, propertyTBD, setPropertyTBD, addressInput, setAddressInput, AddressAutocomplete, annualIns, setAnnualIns: setAnnualInsManual, hoa, setHoa, rate, setRate, term, setTerm, creditScore, setCreditScore: setCreditScoreUi, married, setMarried, firstTimeBuyer, setFirstTimeBuyer: pickFirstTimeBuyer, refiPurpose, setRefiPurpose, taxState, scenarioName, ownsProperties, setOwnsProperties: pickOwnsProperties, hasSellProperty, setHasSellProperty: pickSellProperty, showInvestor, setShowInvestor, showRentVsBuy, setShowRentVsBuy, showProp19, setShowProp19: pickProp19, showRateLadder, setShowRateLadder, downOptOn: downOpt.on, setDownOptOn: (v) => setDownOpt({ on: !!v }), dpaOn, dpaOffered: dpaOk, setDpaOn: (v) => (v ? setDpa({ on: true }) : leaveCalhfa({ on: false })), showVaResidual, setShowVaResidual, skillLevel, onToggleSkillLevel: (level) => saveSkillLevel(typeof level === 'string' ? level : (skillLevel === 'guided' ? 'standard' : 'guided')), Inp, Sel, SearchSelect, Note, Hero, Card, InfoTip, gameMode, TAB_PROGRESSION, completedTabs, isTabFieldsComplete, markTouched, isPulse, calc, fmt, CITY_NAMES, STATE_NAMES_PROP, STATE_CITIES, SKILL_PRESETS, FILING_STATUSES, showCompareHint, setShowCompareHint, setTab, scenarioList, isDesktop, darkMode, propTaxMode, getTTCitiesForState, getTTForCity, lookupZip, Icon, TextInp, FieldLabel, Sec, GuidedNextButton, refiCurrentLoanType, setRefiCurrentLoanType, refiCurrentRateType, setRefiCurrentRateType, refiArmStartRate, setRefiArmStartRate, refiArmAdjustedDate, setRefiArmAdjustedDate, refiArmCaps, setRefiArmCaps, refiArmView, setRefiArmView, refiArmBalToday, setRefiArmBalToday, refiLastPaymentDate, setRefiLastPaymentDate, refiClosingPmtOverride, setRefiClosingPmtOverride, closingMonth, setClosingMonth, closingDay, setClosingDay, closingYear, setClosingYear, refiOriginalAmount, setRefiOriginalAmount, refiOriginalTerm, setRefiOriginalTerm, refiCurrentRate, setRefiCurrentRate, refiClosedDate, setRefiClosedDate, refiCurrentBalance, setRefiCurrentBalance, refiRemainingMonths, setRefiRemainingMonths, refiCurrentPayment, setRefiCurrentPayment, refiCurPrinOverride, setRefiCurPrinOverride, refiCurIntOverride, setRefiCurIntOverride, refiHasStatement, setRefiHasStatement, refiEscrowMode, setRefiEscrowMode, refiEscrowCombined, setRefiEscrowCombined, refiEscrowCombinedPeriod, setRefiEscrowCombinedPeriod, refiSecondLien, setRefiSecondLien, refiSecondKind, setRefiSecondKind, refiSecondBalance, setRefiSecondBalance, refiSecondRate, setRefiSecondRate, refiSecondPlan, setRefiSecondPlan, refiSecondPmtOverride, setRefiSecondPmtOverride, refiThirdLien, setRefiThirdLien, refiThirdKind, setRefiThirdKind, refiThirdBalance, setRefiThirdBalance, refiThirdRate, setRefiThirdRate, refiThirdPlan, setRefiThirdPlan, refiThirdPmtOverride, setRefiThirdPmtOverride, refiModified, setRefiModified, refiPrepayPenalty, setRefiPrepayPenalty, refiExtraCadence, setRefiExtraCadence, refiExtraOnceDate, setRefiExtraOnceDate, refiEscrowUnsure, setRefiEscrowUnsure, refiHasMaturity, setRefiHasMaturity, refiMaturityDate, setRefiMaturityDate, refiAnnualTax, setRefiAnnualTax, refiAnnualIns, setRefiAnnualIns, insEffectiveDate, setInsEffectiveDate: setInsEffectiveDateManual, refiCurrentEscrow, setRefiCurrentEscrow, refiCurEscrowTax, setRefiCurEscrowTax, refiCurEscrowIns, setRefiCurEscrowIns, refiEscrowBalance, setRefiEscrowBalance, refiSkipMonths, setRefiSkipMonths, refiCurrentMI, setRefiCurrentMI, refiCurrentMIEstimated, setRefiCurrentMIEstimated, refiCashOut, setRefiCashOut, refiExtraPaid, setRefiExtraPaid, refiHomeValue, setRefiHomeValue, refiPayoffFees, setRefiPayoffFees, showRefi3, setShowRefi3, ClusterContinue, refiPreviewOpen, setRefiPreviewOpen, refiStatementNode, refiPayoffDebts, setRefiPayoffDebts, debts, debtFree}} />}
 {/* ═══ REFI SUMMARY ═══ */}
 {tab === "refi" && renderRefiSummarySection()}
 {/* ═══ 3-POINT REFI TEST ═══ */}

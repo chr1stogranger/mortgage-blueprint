@@ -6,11 +6,16 @@
 // that a rebuild replaces a refinance no person has touched (machineMade). It
 // only ever reads Arive, and it calls nothing that sends, shares or invites.
 //
+// A client can have two closed loans, so a scenario is matched by the Arive file
+// it was built from (state key prebuiltFrom), and one from before that key by its
+// own loan facts (loanRows). Never by name alone: a second loan has its own pair,
+// "As closed · 123 Main St" and "Refi at 0.5% lower · 123 Main St".
+//
 // Pure of React: MortgageBlueprint.jsx hands in the API calls and `compute`,
 // which runs one state through the app's own engine.
 
 import { householdCoEmail } from "./arivePrefill.js";
-import { CLOSED_NAME, REFI_NAME, REFI_RATE_DROP, PREBUILT_VISIBILITY, prebuildSkip, prebuiltSummary, prebuiltWarnings, closedHomeFigures, editSignature } from "./prebuiltRefi.js";
+import { CLOSED_NAME, REFI_NAME, REFI_RATE_DROP, PREBUILT_VISIBILITY, prebuildSkip, prebuiltSummary, prebuiltWarnings, closedHomeFigures, editSignature, loanFacts, refiIsOf, closedIsOf } from "./prebuiltRefi.js";
 
 export const QUEUE_KEY = "bp_prebuild_queue";
 export const RESULTS_KEY = "bp_prebuild_results";
@@ -55,28 +60,89 @@ export function readPrebuildQueue(search, storage) {
 /** Street number and name, near enough to say two addresses are the same home. */
 const streetKey = (v) => low(v).split(",")[0].replace(/[^a-z0-9 ]/g, " ").replace(/\b(north|south|east|west|n|s|e|w)\b/g, " ").trim().split(/\s+/).slice(0, 2).join(" ");
 const near = (a, b, by = 1) => Math.abs((Number(a) || 0) - (Number(b) || 0)) <= by;
-/** Saved once and never again: a person's edit, minutes later, moves updated_at. */
-const UNTOUCHED_MS = 5000;
+/** "As closed · 123 Main St" → "123 Main St"; "" for the plain name; null for any other name. */
+const labelOf = (name, base) => {
+  const t = String(name || "").trim();
+  if (low(t) === low(base)) return "";
+  return low(t).startsWith(low(`${base} · `)) ? t.slice(base.length + 3).trim() : null;
+};
+const withLabel = (base, label) => (label ? `${base} · ${label}` : base);
+
+/** Reads exactly as a machine left it: the batch's mark and signature, or the pilot's own shape. */
+const untouched = (row) => {
+  const s = row.state_data || {}, mark = s.refiPrebuilt;
+  if (row.borrower_visibility !== PREBUILT_VISIBILITY) return false;
+  if (mark) return mark.on === true && mark.sig === editSignature(s);
+  // The plain name, or the one settleLabel gave it beside another loan's.
+  return (row.name === REFI_NAME || row.name.startsWith(`${REFI_NAME} · `)) && s.refiHasStatement === false && s.refiPurpose === "Rate/Term" && s.rateCustom === true
+    && near(s.rate, s.refiCurrentRate - REFI_RATE_DROP, 0.0006) && !(Number(s.refiNewLoanAmtOverride) > 0);
+};
 
 /**
  * May this saved refinance be replaced? Only one a machine made and nobody has
  * changed or shown a client: still hidden, and either
  *   1. it carries the batch's mark, still on, and every answer a person could
  *      have changed reads exactly as it was built; or
- *   2. it has no mark (the pilot), is this file's loan at exactly the built
- *      rate with no statement, and was never saved again after it was made.
+ *   2. it has no mark (the pilot) and reads as the pilot built it: this file's
+ *      loan and closing day, at exactly the built rate, with no statement and
+ *      no typed amount.
+ * When it was last saved says nothing: opening a scenario can save it.
  * Anything in doubt is a person's work. → "" or why not.
  */
 export function machineMade(row, want) {
   const s = row?.state_data;
-  if (!s || row.name !== REFI_NAME || row.type !== "refi" || s.isRefi !== true) return "it is not a refinance this tool made";
+  if (!s || labelOf(row.name, REFI_NAME) === null || row.type !== "refi" || s.isRefi !== true) return "it is not a refinance this tool made";
   if (row.borrower_visibility !== PREBUILT_VISIBILITY) return "it has been shown to the client";
-  if (s.refiPrebuilt) return s.refiPrebuilt.on === true && s.refiPrebuilt.sig === editSignature(s) ? "" : "somebody has changed it";
-  const made = Date.parse(row.created_at), saved = Date.parse(row.updated_at);
-  const pilot = s.refiHasStatement === false && s.refiPurpose === "Rate/Term" && s.rateCustom === true && near(s.rate, s.refiCurrentRate - REFI_RATE_DROP, 0.0006)
-    && !(Number(s.refiNewLoanAmtOverride) > 0) && near(s.refiOriginalAmount, want.refiOriginalAmount) && s.refiClosedDate === want.refiClosedDate;
-  if (!pilot) return "it does not read as built by this tool";
-  return made > 0 && saved >= made && saved - made <= UNTOUCHED_MS ? "" : "it was saved again after it was made";
+  if (s.prebuiltFrom && want.prebuiltFrom && s.prebuiltFrom !== want.prebuiltFrom) return "it is another loan's";
+  if (s.refiPrebuilt) return untouched(row) ? "" : "somebody has changed it";
+  const thisLoan = near(s.refiCurrentRate, want.refiCurrentRate, 0.0006) && near(s.refiOriginalAmount, want.refiOriginalAmount) && s.refiClosedDate === want.refiClosedDate;
+  return thisLoan && untouched(row) ? "" : "it does not read as built by this tool";
+}
+
+/**
+ * This file's own two rows among the client's scenarios, and the other loans'
+ * rows that carry the tool's names. By the file's id first; a row without one is
+ * this file's only when its own loan agrees (refiIsOf, closedIsOf).
+ */
+export function loanRows(rows, guid, facts) {
+  const kindOf = (r) => {
+    const s = r?.state_data;
+    if (labelOf(r?.name, REFI_NAME) !== null) return "refi";
+    if (labelOf(r?.name, CLOSED_NAME) !== null) return "closed";
+    return s?.prebuiltFrom ? (s.refiPrebuilt ? "refi" : "closed") : "";
+  };
+  const named = (r) => labelOf(r.name, REFI_NAME) !== null || labelOf(r.name, CLOSED_NAME) !== null;
+  const out = { closed: null, refi: null, others: [] };
+  // A copy somebody made keeps the id under a name of its own: the tool's name wins.
+  const list = (rows || []).filter((r) => r && kindOf(r)).sort((a, b) => named(b) - named(a));
+  const claim = (r) => { const k = kindOf(r); if (out[k]) return false; out[k] = r; return true; };
+  const left = list.filter((r) => !(r.state_data?.prebuiltFrom === guid && claim(r)));
+  for (const r of left) {
+    const s = r.state_data;
+    if (s?.prebuiltFrom === guid || (!named(r) && s?.prebuiltFrom)) continue;
+    const mine = !s?.prebuiltFrom && s && (kindOf(r) === "refi" ? refiIsOf(s, facts) : closedIsOf(s, facts));
+    if (!(mine && claim(r))) out.others.push(r);
+  }
+  return out;
+}
+
+const monthYear = (day) => {
+  const m = String(day || "").match(/^(\d{4})-(\d{2})/);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "";
+};
+const streetOf = (address) => String(address || "").split(",")[0].replace(/\s+/g, " ").trim().slice(0, 40);
+/**
+ * A second loan's own label: its street; with the month it closed when another
+ * of the client's loans is on that street; numbered if even that is taken.
+ */
+export function pairLabel({ address, closed, others = [], taken = [] }) {
+  const street = streetOf(address), month = monthYear(closed), key = streetKey(address);
+  const sameHome = !!key && others.some((r) => streetKey(r?.state_data?.propertyAddress) === key);
+  const label = !street ? month || "2nd loan" : sameHome && month ? `${street} · ${month}` : street;
+  const used = (l) => taken.some((t) => low(t) === low(l));
+  let out = label;
+  for (let i = 2; used(out); i += 1) out = `${label} (${i})`;
+  return out;
 }
 
 /** A name-only match whose scenarios are all on some other home: not safely this person. */
@@ -109,10 +175,49 @@ export function pickPrebuildClient(rows, payload) {
 }
 
 const first = (x) => (Array.isArray(x) ? x[0] : x);
+const nameTaken = (rows, name, except) => rows.some((s) => s.id !== except && low(s.name) === low(name));
+
+/**
+ * What this file's pair is called: "" (the plain names) or its street. The pair
+ * a person can already see decides, then whoever holds a plain name keeps it.
+ * One mix-up is put right on a rebuild: this loan's "As closed" is plain while
+ * another loan's untouched refinance holds the plain refinance name (one client,
+ * one name, two files, before rows carried their file). That one is renamed to
+ * its own home, so the end is the same whichever file runs first.
+ */
+async function settleLabel({ mine, rows, payload, facts, rebuild, deps, r }) {
+  const { closed, refi, others } = mine;
+  const labels = (list) => list.map((s) => labelOf(s.name, CLOSED_NAME) ?? labelOf(s.name, REFI_NAME)).filter((l) => l !== null);
+  const plainHeld = others.filter((s) => labels([s])[0] === "");
+  const own = closed ? labelOf(closed.name, CLOSED_NAME) : null;
+  let label, refiLabel;
+  if (own !== null) label = own;
+  else if (!plainHeld.length) label = refi ? labelOf(refi.name, REFI_NAME) || "" : "";
+  else {
+    const kept = refi ? labelOf(refi.name, REFI_NAME) : null;
+    label = kept || pairLabel({ address: payload?.prefill?.propertyAddress, closed: facts.closed, others, taken: labels(others) });
+  }
+  const plainRefi = refi && labelOf(refi.name, REFI_NAME) === "";
+  const squatter = label === "" && !plainRefi ? plainHeld.find((s) => labelOf(s.name, REFI_NAME) === "") : null;
+  if (squatter) {
+    const s = squatter.state_data || {};
+    const theirs = pairLabel({ address: s.propertyAddress, closed: s.refiClosedDate, others: [...(closed ? [closed] : []), { state_data: { propertyAddress: payload?.prefill?.propertyAddress } }], taken: labels(others.filter((o) => o !== squatter && labelOf(o.name, REFI_NAME) !== null)) });
+    if (rebuild && untouched(squatter)) {
+      const name = withLabel(REFI_NAME, theirs);
+      await deps.updateScenario({ id: squatter.id, name });
+      squatter.name = name;
+      r.renamedOther = true;
+    } else refiLabel = pairLabel({ address: payload?.prefill?.propertyAddress, closed: facts.closed, others, taken: labels(others) });
+  }
+  r.pair = label ? "second" : "first";
+  const all = [...new Set(labels(rows).filter(Boolean).concat(label || []))].sort();
+  r.loanIndex = label ? all.indexOf(label) + 2 : 1;
+  return { label, refiLabel: refiLabel ?? label };
+}
 
 /**
  * deps: fetchImport(guid), fetchBookClients(), createBorrower(body),
- *   fetchScenarios(clientId), createScenario(body), updateScenario({ id, state_data, calc_summary }),
+ *   fetchScenarios(clientId), createScenario(body), updateScenario({ id, state_data, calc_summary, name? }),
  *   closedState(payload), refiState(payload, closed)  complete states to start
  *     from; closed = closedHomeFigures() of the client's "As closed" scenario,
  *   compute(state) → { state, calc, calcSummary }  the app's engine; saves nothing,
@@ -133,7 +238,7 @@ export async function runPrebuild(queue, deps) {
 
   for (let i = 0; i < queue.length; i += 1) {
     const { guid, client: named, rebuild } = queue[i];
-    const r = { guid, clientId: null, closed: null, refi: null, refiScenarioId: null, closedScenarioId: null, error: null, warnings: [], summary: null };
+    const r = { guid, clientId: null, pair: null, loanIndex: null, closed: null, refi: null, refiScenarioId: null, closedScenarioId: null, error: null, warnings: [], summary: null };
     results.push(r);
     const say = (step) => onProgress({ done: i, total: queue.length, guid, step, results });
     const started = now();
@@ -163,7 +268,7 @@ export async function runPrebuild(queue, deps) {
       }
       if (!client) {
         const b = payload.borrower;
-        const body = { name: b.name, status: "active", source: "blueprint-arive", match_household: true };
+        const body = { name: b.name, status: "closed", source: "blueprint-arive", match_household: true };
         if (b.email) body.email = b.email;
         const co = householdCoEmail(b.email, "", payload);
         if (co) body.coborrower_email = co;
@@ -175,7 +280,7 @@ export async function runPrebuild(queue, deps) {
         r.client = client._deduplicated ? "exists" : "created";
         if (!book.some((x) => x.id === client.id)) book.push({ id: client.id, name: client.name || b.name, email: client.email || b.email || "", phone: client.phone || b.phone || "", coborrower_email: client.coborrower_email || co || "" });
         deps.onClient?.(client);
-      } else r.client = "exists";
+      } else { r.client = "exists"; r.clientStatus = client.status || null; } // read only: their label is never changed here
       r.clientId = client.id;
 
       const rows = await read(() => deps.fetchScenarios(client.id));
@@ -184,12 +289,15 @@ export async function runPrebuild(queue, deps) {
         if (otherHome(rows, payload)) throw new Error("a client with this name has a different property address: run it again as guid:<client id> or guid:new");
         r.warnings.push("client matched by name, not email");
       }
-      const find = (name) => rows.find((s) => low(s.name) === low(name));
       // The refinance's own mark carries a signature of what was built, so a
-      // later rebuild can tell nobody has changed it.
+      // later rebuild can tell nobody has changed it. The rest is what the page
+      // would write itself on open: the client's name (no figure reads it), and
+      // Jumbo as an answer, not a switch it just made and has to announce.
+      const clientName = String(client.name || "").split(",").map((x) => x.trim()).filter(Boolean).join(", ");
       const build = async (state) => {
-        const c = await deps.compute(state);
-        return c.state?.refiPrebuilt ? { ...c, state: { ...c.state, refiPrebuilt: { ...c.state.refiPrebuilt, sig: editSignature(c.state) } } } : c;
+        const c = await deps.compute({ ...state, prebuiltFrom: guid });
+        const s = { ...c.state, prebuiltFrom: guid, ...(clientName ? { borrowerName: clientName } : {}), ...(c.state.autoJumboSwitch ? { autoJumboSwitch: false } : {}) };
+        return { ...c, state: s.refiPrebuilt ? { ...s, refiPrebuilt: { ...s.refiPrebuilt, sig: editSignature(s) } } : s };
       };
       const add = async (name, type, state) => {
         const c = await build(state);
@@ -198,7 +306,9 @@ export async function runPrebuild(queue, deps) {
         return { id: s.id, ...c };
       };
 
-      const closed = find(CLOSED_NAME);
+      const facts = loanFacts(payload, new Date(now()));
+      const mine = loanRows(rows, guid, facts), { closed, refi } = mine;
+      const { label, refiLabel } = await settleLabel({ mine, rows, payload, facts, rebuild, deps, r });
       let home = null; // the as-closed scenario's tax, insurance, HOA and escrow
       if (closed) {
         r.closed = "exists"; r.closedScenarioId = closed.id;
@@ -207,30 +317,32 @@ export async function runPrebuild(queue, deps) {
         try {
           say("Adding the loan as it closed");
           const state = deps.closedState(payload);
-          const c = await add(CLOSED_NAME, state.isRefi === true ? "refi" : "purchase", state);
+          const c = await add(withLabel(CLOSED_NAME, label), state.isRefi === true ? "refi" : "purchase", state);
           r.closedScenarioId = c.id; r.closed = "created";
           home = closedHomeFigures(c.state, c.calc);
         } catch (e) { failed("closed", e); if (stop) throw e; }
       }
 
-      const refi = find(REFI_NAME);
       say(refi ? "Reading the refinance already there" : "Building the refinance");
-      const want = deps.refiState(payload, home);
+      const want = { ...deps.refiState(payload, home), prebuiltFrom: guid };
       const keep = refi && rebuild ? machineMade(refi, want) : "";
       if (keep) r.warnings.push(`not rebuilt: ${keep}`);
       if (refi && rebuild && !keep) {
         say("Rebuilding the refinance");
         const c = await build(want);
-        await deps.updateScenario({ id: refi.id, state_data: c.state, calc_summary: c.calcSummary });
+        const name = withLabel(REFI_NAME, refiLabel);
+        await deps.updateScenario({ id: refi.id, state_data: c.state, calc_summary: c.calcSummary, ...(name !== refi.name && !nameTaken(rows, name, refi.id) ? { name } : {}) });
         r.refi = "rebuilt"; r.refiScenarioId = refi.id;
         r.summary = prebuiltSummary(c.state, c.calc);
       } else if (refi) {
         r.refi = "exists"; r.refiScenarioId = refi.id;
         const c = await deps.compute(refi.state_data);
         r.summary = prebuiltSummary(c.state, c.calc);
-        if (Math.abs(r.summary.originalAmount - want.refiOriginalAmount) > 1 || r.summary.closedDate !== (want.refiClosedDate || "")) r.warnings.push("the refinance already there is not on this file's loan");
+        // Built before this loan's own "As closed" was there to read the tax,
+        // insurance and HOA from: they may be another loan's.
+        if (r.closed === "created") r.warnings.push("this refinance was made before its own As closed scenario: rebuild it so tax, insurance and HOA come from the same loan");
       } else {
-        const c = await add(REFI_NAME, "refi", want);
+        const c = await add(withLabel(REFI_NAME, refiLabel), "refi", want);
         r.refi = "created"; r.refiScenarioId = c.id;
         r.summary = prebuiltSummary(c.state, c.calc);
       }

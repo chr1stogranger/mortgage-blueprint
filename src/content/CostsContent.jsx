@@ -9,6 +9,7 @@ import { boxText, commaEdit, dollarText, groupDigits, restoreCaret } from "../li
 import UnitToggle from "../components/UnitToggle.jsx";
 import Icon from "../Icon";
 import CashToCloseSummary from "../components/CashToCloseSummary";
+import { refiCashTable } from "../lib/refiUpfront.js";
 import { liftCents } from "../components/Pennies.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { feeLabel } from "../lib/settlement.js";
@@ -1772,9 +1773,7 @@ export default function CostsContent(props) {
         payoffs={calc.payoffAtClosing || 0}
         credits={calc.totalCredits || 0}
         received={stl ? calc.fundsIn : null}
-        newLoan={calc.refiNetNewLoan || 0}
-        oldLoanPayoff={calc.refiNetPayoff || 0}
-        isRefi={isRefi}
+        refi={isRefi ? refiCashTable(calc) : null}
       />
       </div>{/* end right column */}
       </div>{/* end two-column grid */}

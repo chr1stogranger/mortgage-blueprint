@@ -130,7 +130,7 @@ export default function SetupContent(props) {
     refiCurrentMI, setRefiCurrentMI, refiCurrentMIEstimated, setRefiCurrentMIEstimated, refiCashOut, setRefiCashOut, refiExtraPaid, setRefiExtraPaid,
     refiHomeValue, setRefiHomeValue,
     refiPayoffFees, setRefiPayoffFees, showRefi3, setShowRefi3,
-    refiPayoffDebts, setRefiPayoffDebts, debts, debtFree, refiFromArive,
+    refiPayoffDebts, setRefiPayoffDebts, debts, debtFree, refiFromArive, refiArmLabel = "",
     hideHero = false,
     // Overview renders the Modules card as its own section below the payment
     // donut (Christo 2026-09-23): hideModules drops it from Quick Start,
@@ -1691,7 +1691,12 @@ export default function SetupContent(props) {
    <Inp label="Current Interest Rate" value={refiCurrentRate} onChange={setRefiCurrentRate} prefix="" suffix="%" step={0.125} max={30} req tip="The note rate today. On an adjusted ARM this is the rate it adjusted TO." />
    <div style={rlStatement ? { display: "contents" } : { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
     <Sel label="Current Loan Type" value={refiCurrentLoanType} onChange={setRefiCurrentLoanType} options={["Conventional", "FHA", "VA", "Jumbo", "USDA"]} req />
-    <Sel label="Fixed / Adjustable" value={refiCurrentRateType} onChange={setRefiCurrentRateType} options={["Fixed", "Adjustable"]} tip="Whether the current note's rate is fixed or adjustable (ARM). An ARM about to reset is often the reason to refinance." />
+    {/* The closed file says ARM: still in its fixed period, so it is priced as
+        fixed, but it is never called one. */}
+    {refiArmLabel && refiCurrentRateType === "Fixed" ? <div style={{ marginBottom: 14 }}>
+     <div style={{ fontSize: 13, fontWeight: 500, color: T.textSecondary, marginBottom: 6 }}>Fixed / Adjustable</div>
+     <div style={{ fontSize: 14, fontWeight: 600, color: T.text, minHeight: 44, display: "flex", alignItems: "center", lineHeight: 1.35 }}>{refiArmLabel}</div>
+    </div> : <Sel label="Fixed / Adjustable" value={refiCurrentRateType} onChange={setRefiCurrentRateType} options={["Fixed", "Adjustable"]} tip="Whether the current note's rate is fixed or adjustable (ARM). An ARM about to reset is often the reason to refinance." />}
    </div>
    </div></div>
    {/* ARM history — the note starts at one rate and RECASTS at the adjustment

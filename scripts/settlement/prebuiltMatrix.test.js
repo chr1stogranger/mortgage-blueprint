@@ -1,13 +1,15 @@
-// The whole ?prebuild= batch over fourteen made-up closed loans, through the
+// The whole ?prebuild= batch over nineteen made-up closed loans, through the
 // app's own engine, on six different days. The arithmetic is done again here on
 // its own (nothing below imports the app's math). PRINT=1 prints the table.
 import { describe, it, expect, beforeAll, vi, afterAll } from "vitest";
 import { loadEngine } from "./engine.mjs";
 import { sheetState } from "../../src/lib/feeDefaults.js";
 import { normalizeArivePrefill, withAriveLoan, withCurrentMortgage } from "../../src/lib/arivePrefill.js";
-import { homeState, prebuiltRefiState, REFI_NAME } from "../../src/lib/prebuiltRefi.js";
+import { homeState, prebuiltRefiState, editSignature, loanFacts, refiIsOf, closedIsOf, prebuiltVerdict, armLabel, REFI_NAME } from "../../src/lib/prebuiltRefi.js";
 import { runPrebuild } from "../../src/lib/prebuildRunner.js";
 import { closedFile } from "../../src/lib/prebuiltRefi.fixtures.js";
+import { refiCashTable, eligibleLine } from "../../src/lib/refiUpfront.js";
+import { changedKeys } from "../../src/hooks/useBlueprintSync.js";
 
 const DAYS = ["2026-12-24", "2027-01-31", "2027-02-28", "2028-02-29", "2027-03-15", "2027-03-05"];
 const pad = (v) => String(v).padStart(2, "0");
@@ -21,6 +23,11 @@ const files = (t) => {
   const amt = (base, total = base, rest = {}) => ({ base_loan_amount: base, total_loan_amount: total, ...rest });
   return {
     "conv 80%": f(5, { salesPrice: 1000000, downPct: 20 }, amt(800000)),
+    // One payment made: a month of interest and the fee are more than has been paid down.
+    "conv 85% edge": f(2, { salesPrice: 700000, downPct: 15, creditScore: 720 }, amt(595000)),
+    "conv 90% edge": f(2, { salesPrice: 700000, downPct: 10, creditScore: 720 }, amt(630000)),
+    "conv 95% edge": f(2, { salesPrice: 700000, downPct: 5, creditScore: 720 }, amt(665000)),
+    "USDA 30 mo": f(30, { loanType: "USDA", salesPrice: 400000, downPct: 0, creditScore: 700 }, amt(400000, 404000, { mortgage_type: "USDA" })),
     "conv 90% MI": f(6, { salesPrice: 700000, downPct: 10, creditScore: 720 }, amt(630000)),
     "cash-out file": f(7, { isRefi: true, refiPurpose: "Cash-Out", refiHomeValue: 900000, salesPrice: undefined, refiCurrentBalance: 540000 }, amt(540000, 540000, { purpose: "Refinance", property_value: 900000 })),
     "FHA 4 mo": f(4, { loanType: "FHA", salesPrice: 500000, downPct: 3.5, creditScore: 680 }, amt(482500, 490943.75, { mortgage_type: "FHA" })),
@@ -31,6 +38,7 @@ const files = (t) => {
     "20-year": f(5, { term: 20, rate: 6.25, salesPrice: 800000, downPct: 25 }, amt(600000)),
     "7/6 ARM jumbo": f(5, { loanType: "Jumbo", rate: 6.125, salesPrice: 2500000, downPct: 24 }, amt(1900000, 1900000, { product: "Jumbo 7/6 SOFR ARM" })),
     "Non-QM": f(5, { loanType: "Conventional", rate: 7.375, salesPrice: 1200000, downPct: 25 }, amt(900000, 900000, { mortgage_type: "NonQM" })),
+    "over the limit": f(5, { salesPrice: 2500000, downPct: 24 }, amt(1900000)), // the file says Conventional
     Texas: f(5, { city: "Austin", propertyState: "Texas", salesPrice: 600000, downPct: 25 }, amt(450000)),
     "no value": f(5, { salesPrice: undefined, downPct: undefined }, amt(500000, 500000, { property_value: null })),
     HELOC: f(5, {}, { mortgage_type: "HELOC" }),
@@ -76,14 +84,14 @@ async function batch(on, { asClosed = {} } = {}) {
   for (let i = 0, k = 0; i < names.length; i += 1) {
     const r = results[i]; if (r.refi !== "created") { out[names[i]] = { r }; continue; }
     const closed = saved[k++], refi = saved[k++]; expect(refi.name).toBe(REFI_NAME);
-    out[names[i]] = { r, s: r.summary, closed: closed.state_data, state: refi.state_data, ...(await compute(refi.state_data)) };
+    out[names[i]] = { r, payload: all[names[i]], s: r.summary, closed: closed.state_data, state: refi.state_data, ...(await compute(refi.state_data)) };
   }
   return { out, today };
 }
 
 const line = (n, { r, s }) => (s ? [n, s.originalAmount, s.estBalance, s.newRate, s.newLoan, s.newPI, `${s.currentMI}/${s.newMI}`, `${s.upfrontFee}-${s.upfrontRefund}`, s.monthlySavings, s.closingCosts, s.cashToClose, s.breakevenMonths, s.ltv, s.newClosing, s.eligibleFrom || "-", r.warnings.join("; ") || "-"] : [n, r.refi, r.reason || r.error]).join(" | ");
 
-describe.each(DAYS)("fourteen closed loans on %s", (on) => {
+describe.each(DAYS)("nineteen closed loans on %s", (on) => {
   let out, today;
   beforeAll(async () => { ({ out, today } = await batch(on)); if (process.env.PRINT) console.log([on, ...Object.entries(out).map(([n, x]) => line(n, x))].join("\n")); });
 
@@ -92,11 +100,11 @@ describe.each(DAYS)("fourteen closed loans on %s", (on) => {
       if (!s) { expect(name).toBe("HELOC"); expect(r.refi).toBe("skipped"); continue; }
       const h = byHand(state, s, today), at = (a, b, digits = 1) => expect(a, name).toBeCloseTo(b, digits);
       at(s.currentPI, h.pay); at(s.estBalance, h.now); at(calc.refiPayoffBalance, h.principal); at(calc.refiPayoffAmount, h.payoff);
-      const base = h.payoff - s.upfrontRefund - s.cappedAt80;
-      const feeRate = { irrrl: name === "VA exempt" ? 0 : 0.005, streamline: 0.0175 }[s.program] || 0;
+      const base = h.payoff - s.upfrontRefund - (s.cappedAtLtv?.cash || 0);
+      const feeRate = { irrrl: name === "VA exempt" ? 0 : 0.005, streamline: 0.0175 }[s.program] || (name === "USDA 30 mo" ? 0.01 : 0);
       at(s.upfrontFee, base * feeRate); at(s.newLoan, base * (1 + feeRate)); at(s.newPI, pi(base * (1 + feeRate), s.newRate, s.term));
       at(s.monthlySavings, h.pay + s.currentMI - s.newPI - s.newMI);
-      at(s.cashToClose, s.closingCosts + calc.totalPrepaidExp - calc.refiNetCredits + s.cappedAt80);
+      at(s.cashToClose, s.closingCosts + calc.totalPrepaidExp - calc.refiNetCredits + (s.cappedAtLtv?.cash || 0));
       expect(s.breakevenMonths, name).toBe(s.monthlySavings > 0 ? Math.ceil(s.closingCosts / calc.refiPiMiSavings) : null);
       if (s.homeValue > 0) at(s.ltv, base / s.homeValue * 100);
       expect(s.newRate, name).toBe(cents((s.currentRate - 0.5) * 1000) / 1000);
@@ -110,6 +118,58 @@ describe.each(DAYS)("fourteen closed loans on %s", (on) => {
     if (s.cappedAt80) { expect(s.newLoan).toBe(800000); expect(r.warnings.join()).toMatch(/held at 80%/); }
     for (const [name, x] of Object.entries(out)) if (x.s && !(x.s.currentMI > 0)) { expect(x.s.newMI, name).toBe(0); expect(x.r.warnings.join(), name).not.toMatch(/adds mortgage insurance/); }
     expect(out["conv 90% MI"].s.newMI).toBeGreaterThan(0); expect(out["conv 90% MI"].s.cappedAt80).toBe(0);
+  });
+
+  it("mortgage insurance never moves up a step over the payoff's interest and fee, and is priced at the new loan's own step", () => {
+    for (const [name, top] of [["conv 85% edge", 85], ["conv 90% edge", 90], ["conv 95% edge", 95]]) {
+      const { s, r, calc } = out[name];
+      expect(calc.refiPayoffAmount, name).toBeGreaterThan(700000 * top / 100); // it would have gone over
+      expect(s.cappedAtLtv.ltv, name).toBe(top); expect(s.newLoan, name).toBe(700000 * top / 100); expect(s.cappedAt80, name).toBe(0);
+      expect(s.cappedAtLtv.cash, name).toBeCloseTo(calc.refiPayoffAmount - s.newLoan, 1); expect(s.cappedAtLtv.cash, name).toBeLessThanOrEqual(calc.refiPayoffBalance * 0.015);
+      expect(Math.abs(s.newMI - s.currentMI), name).toBeLessThan(1); expect(r.warnings.join(), name).toMatch(new RegExp(`held at ${top}%`));
+    }
+  });
+
+  it("the cash to close card, the header and the Refi Summary are one figure, and the card's rows add up to it", () => {
+    for (const [name, x] of Object.entries(out)) {
+      if (!x.s) continue;
+      const t = refiCashTable(x.calc), sum = t.rows.reduce((a, [, v]) => a + v, 0);
+      expect(sum, name).toBeCloseTo(t.total, 4); expect(t.total, name).toBeCloseTo(x.calc.refiEstCashOut, 4); expect(-t.total, name).toBeCloseTo(x.s.cashToClose, 1);
+      const fee = t.rows.find(([l]) => /financed/.test(l)); expect(!!fee, name).toBe(x.s.upfrontFee > 0);
+      if (fee) expect(-fee[1], name).toBeCloseTo(x.s.upfrontFee, 1);
+    }
+    for (const n of ["FHA 4 mo", "FHA 30 mo", "VA 2 mo", "USDA 30 mo"]) expect(out[n].s.upfrontFee, n).toBeGreaterThan(0);
+  });
+
+  it("one savings figure in the 3-Point Test, no Cost of Waiting, and a verdict that says would", () => {
+    for (const [name, { s, calc, state }] of Object.entries(out)) {
+      if (!s) continue;
+      expect(calc.refiCostOfWaiting, name).toEqual([]);
+      const v = prebuiltVerdict(state.refiPrebuilt, calc); expect(v.head, name).toBe(`At ${s.newRate.toFixed(3)}% this refinance would pass ${calc.refiTestScore} of 3`);
+      if (s.monthlySavings > 0) {
+        expect(v.line, name).toContain(`$${Math.round(calc.refiPiMiSavings).toLocaleString("en-US")} a month`);
+        let bal = calc.refiNewLoanAmt, k = 0; while (bal > 0.01 && k < 600) { bal -= calc.refiNewPi + calc.refiPiMiSavings - bal * s.newRate / 1200; k += 1; }
+        expect(calc.refiAccelPayoff.newPayoffMos, name).toBe(k);
+      }
+      expect(eligibleLine(calc, today) !== "", name).toBe(s.eligibleFrom > iso(today));
+    }
+  });
+
+  it("a scenario opens as it was saved: no notice, no other home's transfer tax, nothing to save again", () => {
+    for (const [name, x] of Object.entries(out)) {
+      if (!x.s) continue;
+      for (const row of [x.closed, x.state]) {
+        expect([row.autoJumboSwitch, row.prebuiltFrom, row.borrowerName], name).toEqual([false, x.r.guid, "Sample Person"]);
+        const e = createEngine(); e.load(out.Texas.closed); e.load(row); // some other scenario was on screen
+        expect(changedKeys(row, e.save()), name).toEqual([]);
+      }
+      expect(editSignature(x.state), name).toBe(x.state.refiPrebuilt.sig);
+      // Before this, an open changed these two and saved: neither is part of the mark.
+      expect(editSignature({ ...x.state, borrowerName: "Anyone", transferTaxCity: "Not listed" }), name).toBe(x.state.refiPrebuilt.sig);
+      const facts = loanFacts(x.payload, today); expect([closedIsOf(x.closed, facts), refiIsOf(x.state, facts)], name).toEqual([true, true]);
+    }
+    expect([out["7/6 ARM jumbo"].closed.loanType, out["7/6 ARM jumbo"].state.loanType, out["7/6 ARM jumbo"].state.refiCurrentLoanType]).toEqual(["Jumbo", "Jumbo", "Jumbo"]);
+    expect(out["over the limit"].state.loanType).toBe("Jumbo"); expect(out["over the limit"].state.refiCurrentLoanType).toBe(out["over the limit"].closed.loanType);
   });
 
   it("VA to VA is an IRRRL and FHA to FHA a streamline, closing no earlier than either allows", () => {
@@ -144,7 +204,9 @@ describe.each(DAYS)("fourteen closed loans on %s", (on) => {
     const { s, r, state } = out["7/6 ARM jumbo"];
     expect(s.arm).toBe("7/6"); expect(r.warnings.join()).toMatch(/ARM \(7\/6\)/);
     expect(state.refiPrebuilt).toMatchObject({ on: true, arm: 1, armYears: 7, armEvery: 6, was: 1 });
-    expect(state.refiCurrentRateType).toBe("Fixed");
+    expect(state.refiCurrentRateType).toBe("Fixed"); // priced as fixed, never called it
+    expect(armLabel(state.refiPrebuilt, s.closedDate, today)).toMatch(/^7\/6 ARM, fixed until [A-Z][a-z]+ 20\d\d$/);
+    expect(armLabel(state.refiPrebuilt, s.closedDate, new Date(2045, 0, 1))).toBe("");
     for (const v of Object.values(state.refiPrebuilt)) expect(["number", "boolean"]).toContain(typeof v);
   });
 
@@ -157,6 +219,61 @@ describe.each(DAYS)("fourteen closed loans on %s", (on) => {
       expect(e.read().state.refiPrebuilt.on, name).toBe(true);
     }
   });
+});
+
+// One client, two closed loans, through the engine: the second home nine files
+// later, and a purchase refinanced the same year. `old` = as saved before
+// scenarios carried their file's id.
+describe("one client with two closed loans", () => {
+  const today = new Date("2026-12-24T10:00:00");
+  const pairs = {
+    "two homes": [closedFile({ propertyAddress: "123 Main St, Oakland, CA", salesPrice: 900000, downPct: 20 }, { funded_date: "2026-03-12", base_loan_amount: 720000, total_loan_amount: 720000, property_value: 900000 }),
+      closedFile({ propertyAddress: "77 Oak Ave, Austin, TX", city: "Austin", propertyState: "Texas", salesPrice: 500000, downPct: 10, rate: 7.125 }, { funded_date: "2026-09-18", base_loan_amount: 450000, total_loan_amount: 450000, property_value: 500000 })],
+    "bought, then refinanced": [closedFile({ propertyAddress: "123 Main St, Oakland, CA", rate: 7.25 }, { funded_date: "2026-04-10" }),
+      closedFile({ propertyAddress: "123 Main St, Oakland, CA", isRefi: true, refiPurpose: "Rate/Term", refiHomeValue: 820000, salesPrice: undefined, downPct: undefined, refiCurrentBalance: 598000, rate: 6.5 }, { funded_date: "2026-10-16", purpose: "Refinance", base_loan_amount: 604000, total_loan_amount: 604000, property_value: 820000 })],
+  };
+  const others = Array.from({ length: 8 }, () => closedFile({ salesPrice: 650000 }, { base_loan_amount: 487500, total_loan_amount: 487500 }, { name: "Other Person", email: "other@example.com" }));
+  const run = async (pair, list, rows = []) => {
+    vi.setSystemTime(today);
+    const files = [pair[0], ...others, pair[1]], scen = rows.map((s) => ({ ...s }));
+    const blank = createEngine().save(), e = createEngine();
+    const results = await runPrebuild(list.map(([i, rebuild]) => ({ guid: `file-${i}`, client: i === 0 || i === 9 ? "c1" : "c2", rebuild })), {
+      sleep: async () => {}, now: () => today.getTime(), fetchImport: async (g) => files[Number(g.slice(5))],
+      fetchBookClients: async () => [{ id: "c1", name: "Sample Person", email: "sample@example.com" }, { id: "c2", name: "Other Person", email: "other@example.com" }],
+      fetchScenarios: async (id) => scen.filter((s) => s.borrower_id === id), createScenario: async (s) => { const r = { id: `n${scen.length}`, ...s }; scen.push(r); return r; },
+      updateScenario: async ({ id, ...u }) => { Object.assign(scen.find((s) => s.id === id), u); },
+      closedState: (p) => { const pf = normalizeArivePrefill(p.prefill); return withCurrentMortgage({ ...blank, ...sheetState(pf.isRefi ? "refi" : "purchase", null, 1), ...withAriveLoan(pf, p.loan), ...homeState(pf, null) }); },
+      refiState: (p, closed) => ({ ...blank, ...sheetState("refi", null, 1), ...prebuiltRefiState(p, { today, closed, illustration: true }) }),
+      compute: async (state) => { e.load(blank); e.load(state); return { calc: e.read().calc, state: e.save(), calcSummary: {} }; },
+    });
+    return { results, mine: scen.filter((s) => s.borrower_id === "c1") };
+  };
+  const correct = (mine, pair) => {
+    expect(mine).toHaveLength(4); expect(new Set(mine.map((s) => s.name)).size).toBe(4);
+    for (const p of pair) {
+      const facts = loanFacts(p, today), refi = mine.filter((s) => s.name.startsWith(REFI_NAME) && refiIsOf(s.state_data, facts)), closed = mine.filter((s) => s.name.startsWith("As closed") && closedIsOf(s.state_data, facts));
+      expect([refi.length, closed.length]).toEqual([1, 1]);
+      expect(refi[0].name.replace(REFI_NAME, "")).toBe(closed[0].name.replace("As closed", ""));
+      const { calc } = (() => { const e = createEngine(); e.load(closed[0].state_data); return e.read(); })();
+      expect(refi[0].state_data.refiAnnualTax).toBe(Math.round(closed[0].state_data.isRefi ? closed[0].state_data.refiAnnualTax : calc.yearlyTax));
+    }
+  };
+  const old = (s) => { const { prebuiltFrom: _p, ...state_data } = s.state_data; return { ...s, state_data }; };
+  const pilot = (s) => { const { refiPrebuilt: _f, ...state_data } = old(s).state_data; return { ...s, state_data: { ...state_data, borrowerName: "Sample Person", transferTaxCity: "Not listed" }, updated_at: "2027-01-02T00:00:00Z", created_at: "2026-12-24T00:00:00Z" }; };
+  const all = (rebuild) => Array.from({ length: 10 }, (_, i) => [i, rebuild]);
+
+  it.each(Object.keys(pairs))("%s: any order, with and without rebuild, from nothing", async (name) => {
+    for (const rebuild of [false, true]) for (const list of [all(rebuild), all(rebuild).reverse()]) correct((await run(pairs[name], list)).mine, pairs[name]);
+  }, 120000);
+  it.each(Object.keys(pairs))("%s: repairs the newer loan standing alone, and the two loans mixed up", async (name) => {
+    const pair = pairs[name], [c0, r0] = (await run(pair, [[0, false]])).mine.map(old), [c9, r9] = (await run(pair, [[9, false]])).mine.map(old).map((s) => ({ ...s, id: `b${s.id}` }));
+    const flows = [["newer alone", [c9, r9]], ["older alone", [c0, r0]], ["mixed", [c0, r9]], ["mixed the other way", [c9, r0]], ["mixed, unflagged, saved on open", [c0, pilot(r9)]]];
+    for (const [what, rows] of flows) for (const list of [[[0, true], [9, true]], [[9, true], [0, true]]]) {
+      const { mine, results } = await run(pair, list, rows); correct(mine, pair);
+      expect(results.map((r) => r.error), what).toEqual([null, null]); expect(new Set(results.map((r) => r.pair)).size, what).toBe(2);
+      for (const s of mine.filter((x) => x.name.startsWith(REFI_NAME))) expect(s.state_data.refiPrebuilt.sig, what).toBe(editSignature(s.state_data));
+    }
+  }, 120000);
 });
 
 describe("what a person does next", () => {

@@ -16,7 +16,7 @@ import InsuranceAreaLine, { InsuranceRowChips } from "../components/InsuranceAre
 import { useSharedOpen } from "../lib/sharedOpen.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { refiStructureTargets, activeRefiStructure } from "../lib/refiStructures.js";
-import { refiUpfrontRate } from "../lib/refiUpfront.js";
+import { refiUpfrontRate, refiCashTable } from "../lib/refiUpfront.js";
 import { NV_CITY_TAX_RATES } from "../citiesData.js";
 import CityTaxRatesSheet from "../components/CityTaxRatesSheet.jsx";
 import { canFrameTaxSite, openTaxSitePanel, openSite } from "../components/TaxSitePanel.jsx";
@@ -1198,7 +1198,7 @@ export default function CalculatorContent(props) {
         const feeIn = (calc.refiNetUpfrontFee || 0) > 0, byRate = Math.abs((calc.refiUpfrontFee || 0) - (calc.refiNewBaseLoan || 0) * (calc.refiUpfrontRate || 0)) < 1;
         const targets = refiStructureTargets({ payoff: calc.refiNetPayoff, closingCosts: calc.totalClosingCosts, prepaids: calc.totalPrepaidExp, credits: calc.totalCredits,
          feeRate: feeIn && byRate ? calc.refiUpfrontRate : 0, feeFlat: feeIn && !byRate ? calc.refiUpfrontFee : 0, refund: calc.refiNetUpfrontRefund || 0 });
-        if (calc.refiCapShort > 0) targets.bring = Math.round(calc.refiAutoLoanAmt); // held at 80% of the value
+        if (calc.refiCapShort > 0) targets.bring = Math.round(calc.refiAutoLoanAmt); // held at the insurance step the old loan closed in
         const current = refiNewLoanAmtOverride || Math.round(calc.refiAutoLoanAmt || 0);
         const active = activeRefiStructure(current, targets);
         const opts = [
@@ -2894,9 +2894,7 @@ export default function CalculatorContent(props) {
     payoffs={calc.payoffAtClosing || 0}
     credits={calc.totalCredits || 0}
     received={calc.settledOn ? calc.fundsIn : null}
-    newLoan={calc.refiNetNewLoan || 0}
-    oldLoanPayoff={calc.refiNetPayoff || 0}
-    isRefi={isRefi}
+    refi={isRefi ? refiCashTable(calc) : null}
    />
    </div>
    {/* ========== END right-column bottom block (4-pill + 5-pillar + CTC) ========== */}

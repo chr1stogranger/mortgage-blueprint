@@ -12,8 +12,8 @@ import { useShown, useCount } from "./Motion.jsx";
 // Estimated Cash to Close.
 // REFI (Christo 2026-07-22) — the full cash-out walk, mirroring his
 // spreadsheet: (+) New Loan (−) Old Loan payoff (−) Closing Costs
-// (−) Prepaids (−) Debts paid off (+) Credits to Borrower =
-// Estimated Cash to Close (Cash Out). Positive = cash TO the borrower,
+// (−) Prepaids (−) the financed upfront fee, less FHA's refund (−) Debts paid
+// at closing (+) Credits to Borrower = Estimated Cash to Close (Cash Out). Positive = cash TO the borrower,
 // negative = the borrower brings money.
 //
 // `stretch` — fill the parent's height with the total band pinned to the
@@ -21,8 +21,11 @@ import { useShown, useCount } from "./Motion.jsx";
 export default function CashToCloseSummary({
   T, ACCENT, fmt,
   downPayment, closingCosts, prepaids, payoffs = 0, credits = 0,
-  newLoan = 0, oldLoanPayoff = 0,
-  isRefi = false,
+  // A refinance hands over its closing table (refiCashTable, lib/refiUpfront.js):
+  // rows and total off the engine, so this card, the header and the Refi
+  // Summary cannot disagree. It used to add up its own and missed the
+  // financed upfront fee on FHA and VA.
+  refi = null,
   stretch = false,
   // Transparent strip rendered BELOW the total band, matching the Payment
   // Breakdown card's "Advanced" expander (which sits below ITS band) so the
@@ -42,28 +45,21 @@ export default function CashToCloseSummary({
   cents = false,
   // On a settlement statement's own figures (Chris 2026-12-23): what escrow has
   // already received, and the balance that leaves. null = a plain estimate.
-  received = null,
+  received: receivedIn = null,
 }) {
+  const isRefi = !!refi, received = isRefi ? refi.received : receivedIn;
   const money = (v) => {
     const s = fmt(v);
     return cents ? liftCents(s) : s;
   };
-  const total = isRefi
-    ? newLoan - oldLoanPayoff - closingCosts - prepaids - payoffs + credits
-    : downPayment + closingCosts + prepaids + payoffs - credits;
+  const total = isRefi ? refi.total : downPayment + closingCosts + prepaids + payoffs - credits;
   // The bar that builds (Chris 2026-12-05, purchase): each cost is a piece of
   // one bar, laid in turn the first time the card is on screen while the total
   // counts up with it; credits take a hatched bite off the end.
   const [shownRef, shown] = useShown(isRefi ? "ctc-refi" : "ctc");
   const INS = T.purple || "#8B7BF0", SLATE = "#94A3B8";
-  const rows = isRefi ? [
-    { label: "New Loan",             sign: "+", value: newLoan },
-    { label: "Old Loan Payoff",      sign: "−", value: oldLoanPayoff },
-    { label: "Closing Costs",        sign: "−", value: closingCosts },
-    { label: "Prepaid Expenses",     sign: "−", value: prepaids },
-    { label: "Debts to be Paid Off", sign: "−", value: payoffs },
-    { label: "Credits to Borrower",  sign: "+", value: credits, credit: true },
-  ] : [
+  const adds = /^(New Loan|Credits to Borrower|Old FHA Upfront MIP Refund)$/;
+  const rows = isRefi ? refi.rows.map(([label, v]) => ({ label, sign: (v ? v > 0 : adds.test(label)) ? "+" : "−", value: Math.abs(v), credit: label !== "New Loan" && adds.test(label) })) : [
     { label: "Down Payment",           sign: "+", value: downPayment, c: T.blue },
     { label: "Closing Costs",          sign: "+", value: closingCosts, c: T.cyan },
     { label: "Prepaid Expenses",       sign: "+", value: prepaids, c: INS },

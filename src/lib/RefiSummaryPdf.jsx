@@ -13,7 +13,7 @@
 import { fmtPhone } from "./phone.js";
 import React from "react";
 import { Document, Page, View, Text, StyleSheet } from "@react-pdf/renderer";
-import { refiFeeRows } from "./refiUpfront.js";
+import { refiFeeRows, REFI_DEBTS_ROW } from "./refiUpfront.js";
 import { FeesWorksheetPage } from "./FeesWorksheetPdf.jsx";
 import { RateLadderPage } from "./RateLadderPdf.jsx";
 import { VaResidualPage } from "./VaResidualPdf.jsx";
@@ -208,7 +208,7 @@ export function RefiSummaryDoc(p) {
     ? (() => { const d = new Date(); d.setMonth(d.getMonth() + accel.newPayoffMos); return d.toLocaleDateString("en-US", { year: "numeric", month: "short" }); })()
     : null;
   const fewerPayments = Math.max(0, (accel.curPayoffMos || 0) - (accel.newPayoffMos || 0));
-  const samePayment = (c.refiNewPi || 0) + Math.max(0, c.refiMonthlySavings || 0);
+  const samePayment = (c.refiNewPi || 0) + Math.max(0, c.refiPiMiSavings || 0);
   // Option 2's lifetime savings must price the SAME-PAYMENT plan — what the
   // section is about — not the minimum-payment comparison (which goes negative
   // whenever a short remaining term restarts at 360 and clamped to a useless
@@ -346,13 +346,13 @@ export function RefiSummaryDoc(p) {
 
   // ── Cash to close + net cash ──
   // One row for the financed fee and FHA's refund together: this page is full.
-  const feeRows = refiFeeRows(c), feeNet = feeRows.reduce((t, [, v]) => t + v, 0);
+  const feeRows = refiFeeRows(c).filter(([l]) => l !== REFI_DEBTS_ROW), feeNet = feeRows.reduce((t, [, v]) => t + v, 0);
   const cashRows = [
     ["Future Loan", "+", c.refiNetNewLoan],
     ...(feeRows.length ? [[feeRows.length > 1 ? `FHA Upfront MIP, less ${usd(feeRows[1][1])} old refund` : feeRows[0][0], feeNet < 0 ? "−" : "+", Math.abs(feeNet)]] : []),
     ["Closing Costs", "−", c.refiNetClosingCosts],
     ["Prepaid Expenses", "−", c.refiNetPrepaids],
-    ["Loans / Debts to Payoff", "−", c.refiNetPayoff],
+    ["Loans / Debts to Payoff", "−", (c.refiNetPayoff || 0) + (c.refiNetDebts || 0)],
     ...((c.refiNetCredits || 0) >= 0.5 ? [["Credits to Borrower", "+", c.refiNetCredits]] : []),
   ];
   const skipRows = (() => {
@@ -477,7 +477,7 @@ export function RefiSummaryDoc(p) {
           ["Savings from doing the refinance", noPay ? "--" : usd2(Math.max(0, savings)) + "/mo"],
           ["Keep the same payment. Pays off when?", accelPayoffDate || "—"],
           ["How many fewer payments?", fewerPayments > 0 ? String(fewerPayments) : "—"],
-          ["Monthly payment (P&I, same-payment plan)", usd2(samePayment)],
+          ["Monthly payment (P&I + MI, same-payment plan)", usd2(samePayment)],
         ].map(([l, v], i) => (
           <View key={i} style={s.line}>
             <Text style={s.lineLabel}>{l}</Text>

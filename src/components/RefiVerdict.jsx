@@ -20,6 +20,7 @@ export default function RefiVerdict({
   T, calc = {}, fmt,
   rate, term, loanType, refiPurpose, refiCashOut = 0,
   onSetup,                    // current loan missing: where to enter it
+  would = null,               // prebuiltVerdict: the rate is an illustration
 }) {
   const [ref, width] = useWidth();
   const wide = width >= 640;
@@ -65,7 +66,7 @@ export default function RefiVerdict({
   // The headline is the thing this refinance is for. A cash-out that raises
   // the payment leads with the cash; everything else leads with the payment.
   const head = sv > 0.5
-    ? { big: money(sv), unit: "/mo", line: `saved on principal, interest and mortgage insurance${liens > 0 ? ", with the junior lien paid off" : ""}` }
+    ? { big: money(sv), unit: "/mo", line: `${would ? "would be saved" : "saved"} on principal, interest and mortgage insurance${liens > 0 ? ", with the junior lien paid off" : ""}` }
     : cashOut
       ? { big: money(refiCashOut), unit: "", line: sv < -0.5 ? `cash out, for ${money(sv)}/mo more on principal, interest and mortgage insurance` : "cash out, at the same payment" }
       : sv < -0.5
@@ -80,14 +81,14 @@ export default function RefiVerdict({
       : due > 0.5
         ? { label: "Cash back", value: money(due), sub: Math.abs(cash - due) >= 0.5 ? `net ${fmt(Math.abs(Math.round(cash)))} in hand` : "at closing", good: true }
         : { label: cash >= 0 ? "Net cash in hand" : "Cash to close", value: money(cash), sub: cash >= 0 ? "after closing" : "due at signing", good: cash > 0 },
-    { label: "3-Point Test", value: gap ? "--" : `${passed} of 3`, sub: gap ? "check the current payment" : passed === 3 ? "all clear" : `${3 - passed} to review`, good: passed === 3 },
+    { label: "3-Point Test", value: gap ? "--" : `${passed} of 3`, sub: gap ? "check the current payment" : would ? "at this rate" : passed === 3 ? "all clear" : `${3 - passed} to review`, good: passed === 3 },
   ].filter(Boolean);
 
   return (
     <div ref={ref} style={band} aria-label="Refinance verdict">
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", gap: "14px 24px" }}>
         <div style={{ minWidth: 0, flex: "1 1 300px" }}>
-          <div style={over}>{refiPurpose ? `${refiPurpose} refinance` : "Refinance"} · the verdict</div>
+          <div style={over}>{refiPurpose ? `${refiPurpose} refinance` : "Refinance"} · {would ? `if rates reach ${newRate.toFixed(3)}%` : "the verdict"}</div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 4, marginTop: 6 }}>
             <span style={{ fontFamily: FONT, fontSize: wide ? 60 : 44, fontWeight: 800, letterSpacing: "-0.035em", lineHeight: 1.05, color: (sv > 0.5 || cashOut) && T.plaid ? T.sumGood : "#fff" }}>{head.big}</span>
             {head.unit && <span style={{ fontFamily: FONT, fontSize: wide ? 24 : 19, fontWeight: 700, letterSpacing: "-0.01em", color: "rgba(255,255,255,0.85)" }}>{head.unit}</span>}
