@@ -66,7 +66,7 @@ function CollapsibleSection({ title, T, defaultOpen = true, children, id, subtit
         <div className="bp-sec-tab">
           <span className="bp-sec-no" style={{ fontFamily: MONO }} aria-hidden="true"><i>SHEET</i><b /></span>
           <h2 className="bp-sec-title">{title}</h2>
-          {open && <span className="bp-sec-fill">{inlineText}</span>}
+          {open && <span className="bp-sec-fill">{compact ? null : inlineText}</span>}
           {open && headerRight && <span className="bp-sec-cell" onClick={e => e.stopPropagation()}>{headerRight}</span>}
           {/* Closed, the cap is the same navy bar (Chris 2026-12-07: a white
               tile read as a subsection); the figure, action and summary sit
@@ -406,7 +406,7 @@ function OverviewTabInner(props) {
       {vis("new") && <CollapsibleSection compact={!isDesktop} title={isRefi ? "New Loan" : "Monthly Payment"} T={T} id="overview-payment" heroStyle={true} figure={secFig.payment}
         headerRight={setTab ? (
           <button type="button" className="bp-sec-act" onClick={() => setTab("summary")}>
-            <Icon name="share" size={12} />{shareLabel || "Share"}
+            <Icon name="share" size={12} />{(isDesktop ? shareLabel : shareLabel?.split(" ")[0]) || "Share"}
           </button>
         ) : null}>
         {isDesktop && <CalculatorContent {...props} loanStructureOnly={true} />}

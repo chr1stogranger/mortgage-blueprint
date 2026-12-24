@@ -429,7 +429,7 @@ export default function UnifiedHeader({
   const chipColor = pulse ? T.green : badgeColor;
   // Five figures and "2/3 Pillars" do not fit one phone row (the refinance
   // strip ran into itself, 2026-12-23), so there the pill is its count.
-  const countOnly = !isDesktop && isRefi && barW < 480;
+  const countOnly = !isDesktop && barW < (isRefi ? 480 : 350); // a 320px phone has no room for the words on a purchase either
   const qualBadge = (
     <div
       data-stat-trigger=""
@@ -637,6 +637,17 @@ export default function UnifiedHeader({
   // A phone row that also carries the PDF and "+" buttons keeps the brand
   // short, so the client's name has the room (2026-12-23).
   const shortMark = !isDesktop && barW < 480 && (!!headerActions || !!onCreateNewBlueprint);
+  // On that same narrow phone row nothing is shown cut in half (Chris
+  // 2026-12-24): the wordmark is always whole, and the controls beside it are
+  // round icons so the client's name gets what is left.
+  const roundRow = !isDesktop && barW < 480;
+  const loRow = roundRow && !!onCreateNewBlueprint;
+  // Too many buttons for the row: the idle "Side by side" one steps aside.
+  const liveRoom = !(loRow && liveMode?.tone === "idle" && (updateReady || (isRefi && barW < 350)));
+  // Update waits until a live session is over: the row is full, and a reload
+  // would drop the client out of it. On a 320px phone on a refinance (the PDF
+  // button is there too) "+" waits as well.
+  const loLive = loRow && liveMode?.tone === "live";
   const bookTight = isDesktop && !!bookLabel && barW > 0 && barW < 960;
   return (
     <div ref={headerRef} className={navyBar ? "bp-navy-grid" : undefined} data-tight={bookTight ? "" : undefined} style={{
@@ -678,7 +689,7 @@ export default function UnifiedHeader({
         position: "relative",
       }}>
         {/* Left: Hamburger (mobile) + Logo + Sync */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: isDesktop ? 0 : 1, minWidth: 0, zIndex: 1 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: isDesktop || roundRow ? 0 : 1, minWidth: 0, zIndex: 1 }}>
           {/* Blueprint wordmark + tab breadcrumb. When the user is on the
               Overview tab the wordmark stands alone. On any other tab a
               subtle separator and the tab label appear after it
@@ -790,7 +801,7 @@ export default function UnifiedHeader({
             controls (Christo 2026-09-22) — it had its own row, which cost the
             borrower's share view ~40px of phone screen. Truncates to fit. */}
         {!isDesktop && (
-          <div style={{ display: "flex", justifyContent: "flex-end", minWidth: 88, flex: "1 1 0px" }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", minWidth: 72, flex: "1 1 0px" }}>
             <ScenarioPill compact
               T={T} P={P} scenarioName={scenarioName} scenarioList={scenarioList || []}
               clientLabel={(!isBorrower && activeBorrower && (activeBorrower.name || "").trim()) ? activeBorrower.name.trim() : ""}
@@ -822,12 +833,12 @@ export default function UnifiedHeader({
           {/* New-deploy pill, left of the account controls (Christo 2026-10-28,
               same as RealStack Ops): this tab is running an older bundle than
               production. Hover shows what's new (components/UpdatePill.jsx). */}
-          {updateReady && <UpdatePill P={P} compact={!isDesktop} />}
+          {updateReady && !loLive && <UpdatePill P={P} compact={!isDesktop} round={roundRow} />}
           {/* Who else is in this Blueprint — overlapping avatars just left of
               the "+" (Christo 2026-11-24), like Google Sheets. Click opens
               the Jump / Follow list. Desktop only: phones keep the in-flow
               PresenceBar row. */}
-          {liveMode && <LiveModePill T={T} mode={liveMode} compact={!isDesktop} />}
+          {liveMode && liveRoom && <LiveModePill T={T} mode={liveMode} compact={!isDesktop} short={roundRow} round={loRow} tiny={loRow && barW < 350} />}
           {isDesktop && sync?.onlineUsers?.length > 0 && (
             <span style={{ position: "relative", display: "inline-flex", flexShrink: 0 }}>
               <PresenceStack T={T} users={presenceUsers || sync.onlineUsers} open={presenceOpen}
@@ -877,7 +888,7 @@ export default function UnifiedHeader({
           )}
           {/* Create New Blueprint — Arive-style blue "+" beside the account
               pill (Christo 7.24). LO-only: the parent passes null otherwise. */}
-          {onCreateNewBlueprint && (
+          {onCreateNewBlueprint && !(loLive && isRefi && barW < 350) && (
             <button
               onClick={onCreateNewBlueprint}
               title="Create New Blueprint"
@@ -892,7 +903,7 @@ export default function UnifiedHeader({
               }}
             >+</button>
           )}
-          {!embed && auth?.userPill && <span className={navyBar ? "bp-on-navy" : undefined} style={{ display: "contents" }}>{auth.userPill}</span>}
+          {!embed && auth?.userPill && <span className={`${navyBar ? "bp-on-navy" : ""}${roundRow ? " bp-acct-round" : ""}`} style={{ display: "contents" }}>{auth.userPill}</span>}
           {panelControls}
         </div>
       </div>
@@ -1046,7 +1057,7 @@ function ScenarioPill({ T, P = null, scenarioName, scenarioList, clientLabel, sw
   };
   const nameSpan = lo ? (
     <span style={{ display: "flex", flexDirection: "column", minWidth: 0, lineHeight: 1.15, textAlign: "left" }}>
-      <span className="bp-pill-client" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: "-0.02em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, color: clientLabel ? (nameColor || T.text) : "#F5A524" }}>{clientLabel || "No client"}</span>
+      <span className="bp-pill-client" style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: "-0.02em", /* a name too long drops its last word whole, never half a word */ whiteSpace: "normal", maxHeight: "1.15em", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, color: clientLabel ? (nameColor || T.text) : "#F5A524" }}>{clientLabel || "No client"}</span>
       <span style={{ fontSize: 10.5, fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, color: T.textSecondary }}>{scenarioName || "Scenario 1"}</span>
     </span>
   ) : <span style={{ fontSize: compact ? 12.5 : 13, fontWeight: 700, letterSpacing: "-0.01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{label}</span>;

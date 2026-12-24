@@ -10,7 +10,7 @@ const OWN_SHA = typeof __BUILD_SHA__ !== "undefined" ? __BUILD_SHA__ : ""; // es
 const MAX_LINES = 6;
 const KIND_COLOR = { New: "#12a150", Fixed: "#EF4444", Improved: "#F59E0B" };
 
-export default function UpdatePill({ P, compact = false }) {
+export default function UpdatePill({ P, compact = false, round = false }) {
   const [open, setOpen] = useState(false);
   const [info, setInfo] = useState(null); // { notes, complete } | { error: true }
   const loading = useRef(false);
@@ -45,13 +45,14 @@ export default function UpdatePill({ P, compact = false }) {
         aria-label="Update to the latest version"
         style={{
           background: "#3B6BF5", border: "1px solid #3B6BF5", borderRadius: 9999,
-          padding: compact ? "4px 9px" : "4px 12px", cursor: "pointer",
+          ...(round ? { width: 36, height: 36, justifyContent: "center" } : {}),
+          padding: round ? 0 : compact ? "4px 9px" : "4px 12px", cursor: "pointer",
           display: "flex", alignItems: "center", gap: 5, color: "#fff",
           fontSize: 11, fontWeight: 700, fontFamily: FONT, flexShrink: 0,
         }}
       >
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
-        Update
+        <svg width={round ? 15 : 11} height={round ? 15 : 11} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+        {!round && "Update"}
       </button>
       {open && (
         <div role="tooltip" style={{ position: "absolute", top: "calc(100% + 10px)", right: 0, zIndex: 1000, width: 320, maxWidth: "90vw", background: P.card, border: `1px solid ${P.cardBorder || P.separator}`, borderRadius: 16, boxShadow: "0 12px 32px rgba(15,23,41,.18)", padding: "12px 14px", fontFamily: FONT, color: P.text, textAlign: "left", cursor: "default" }}>

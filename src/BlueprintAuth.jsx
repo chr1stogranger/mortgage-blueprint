@@ -455,8 +455,9 @@ export default function BlueprintAuth({ children }) {
     <span style={{ position: "relative", display: "inline-flex" }}>
       <button onClick={() => setPillOpen(o => !o)} title="Account" style={{ ...styles.userPill, cursor: "pointer" }}>
         {user.picture && <img src={user.picture} alt="" style={styles.avatar} referrerPolicy="no-referrer" />}
-        <span>{user.name?.split(" ")[0]}</span>
-        <span style={{ fontSize: 8, opacity: 0.6, marginLeft: 1 }}>▾</span>
+        {!user.picture && <span className="bp-acct-i">{(user.name || user.email || "?").trim()[0]?.toUpperCase()}</span>}
+        <span className="bp-acct-n">{user.name?.split(" ")[0]}</span>
+        <span className="bp-acct-n" style={{ fontSize: 8, opacity: 0.6, marginLeft: 1 }}>▾</span>
       </button>
       {pillOpen && (
         <>

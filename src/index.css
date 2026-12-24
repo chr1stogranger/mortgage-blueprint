@@ -241,6 +241,14 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
   color: #fff !important;
 }
 
+/* A phone's top bar: the account pill is a round initial (or photo), so the
+   client's name keeps its room (Chris 2026-12-24). */
+.bp-acct-i { display: none; }
+.bp-acct-round button[title="Account"] { width: 36px; height: 36px; padding: 0 !important; justify-content: center; }
+.bp-acct-round .bp-acct-n { display: none; }
+.bp-acct-round .bp-acct-i { display: inline; font-size: 13px; font-weight: 700; }
+.bp-acct-round button[title="Account"] img { width: 26px !important; height: 26px !important; }
+
 /* Overview section bodies (Christo 2026-12-01: "spacing between the headers
    and each card is inconsistent"). The content blocks were built as
    standalone tabs and open with their own top margin (20px, 28px) on top of
@@ -442,7 +450,8 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
 .bp-pay.narrow .ps-sw span { display: none; }
 .bp-pay.narrow .ps-sw { margin-top: 4px; }
 .bp-pay .ps-chip.self { border-style: dashed; border-color: var(--cc); }
-.bp-pay .ps-chip.self .ps-cl em { color: var(--cc); font-family: var(--ps-mono); letter-spacing: .08em; text-transform: uppercase; font-size: 8.5px; }
+.bp-pay .ps-chip.self .ps-cl em { color: var(--cc); font-family: var(--ps-mono); letter-spacing: 0; text-transform: uppercase; font-size: 8px; }
+.bp-pay .ps-chip.self .ps-cl > span { flex-shrink: 0; }
 .bp-pay .ps-chip.on { border-color: var(--cc); box-shadow: 0 12px 22px -10px var(--cc); }
 .bp-pay .ps-cl { font-size: max(10.5px, calc(10.5px * var(--k, 1))); display: flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--ps-t2); }
 .bp-pay .ps-cl > i { width: 7px; height: 7px; border-radius: 50%; background: var(--cc); box-shadow: 0 0 8px var(--cc); flex-shrink: 0; }
@@ -456,7 +465,8 @@ html[data-brand="plaid"] :is(button, a):is([style*="background: rgb(11, 92, 185)
 .bp-pay .ps-chips.tight .ps-cl { font-size: 9px; gap: 3px; letter-spacing: -.01em; }
 .bp-pay .ps-chips.tight .ps-cl > i { width: 5px; height: 5px; }
 /* six across on a big phone: the dot gives its room to the name (the bar keeps the color) */
-.bp-pay .ps-chips.tight[data-cols="6"] .ps-cl > i { display: none; }
+.bp-pay .ps-chips.tight[data-cols="5"] .ps-cl > i, .bp-pay .ps-chips.tight[data-cols="6"] .ps-cl > i { display: none; }
+@media (max-width: 350px) { .bp-pay .ps-chips.tight[data-cols] .ps-chip { padding: 5px 1px 6px; } .bp-pay .ps-chips.tight[data-cols] .ps-cl { font-size: 8.5px; } }
 .bp-pay .ps-chips.tight .ps-cv { font-size: 12px; letter-spacing: -.02em; }
 .bp-pay .ps-cl span { overflow: hidden; text-overflow: ellipsis; }
 .bp-pay .ps-cv { white-space: nowrap; font-size: max(14px, calc(15px * var(--k, 1))); font-weight: 700; margin-top: 2px; color: var(--ps-ink); }
@@ -767,6 +777,21 @@ html[data-theme="dark"] .bp-sec-h { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.
 .bp-sec-side { display: flex; align-items: center; flex-shrink: 0; }
 .bp-sec-h.compact .bp-sec-right .bp-sec-sub { display: none !important; }
 .bp-sec-h.compact .bp-sec-right .bp-sec-fig ~ .bp-sec-side, .bp-sec-h.compact .bp-sec-right .bp-sec-side:has(+ .bp-sec-fig) { display: none; }
+/* A seven-figure price fits its half of a 320px phone */
+@media (max-width: 350px) {
+  .bp-inp { padding-left: 7px !important; padding-right: 7px !important; }
+  .bp-inp input { font-size: 16px !important; }
+}
+/* A phone's bar gives its room to the title: no empty subtitle padding, a
+   tighter action, and on the smallest phones smaller type (2026-12-24). */
+.bp-sec-h.compact .bp-sec-fill { padding-right: 0; }
+.bp-sec-h.compact .bp-sec-title { padding-right: 8px; }
+.bp-sec-h.compact .bp-sec-cell { padding: 0 10px; }
+@media (max-width: 350px) {
+  .bp-sec-h.compact .bp-sec-title { font-size: 14px; padding: 0 6px 0 8px; }
+  .bp-sec-h.compact .bp-sec-no { padding: 0 6px 0 10px; }
+  .bp-sec-h.compact .bp-sec-cell { padding: 0 7px; }
+}
 /* Compare (Chris 2026-12-21): the same navy caps, spaced by the page's own
    gap; the top one does not fold. Under them ONE row of option names: a navy
    glass strip, each name the way into its option. */

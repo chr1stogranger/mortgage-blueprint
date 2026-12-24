@@ -155,6 +155,12 @@
   `index.css`), so the status bar is not a light strip over a dark app.
 - Not checked on a real iPhone from here: ask Chris to confirm after a change.
 
+## Phone top bar and section titles: nothing cut in half (Chris 2026-12-24)
+- On a phone row under 480px (`roundRow` in `UnifiedHeader.jsx`) the wordmark never shrinks, and the controls beside it are 36px rounds (Update, the account's initial, a people icon for "Side by side"; "Live" while presenting or following, the icon alone on a 320px phone). A borrower's pill is one word ("Following"). What is left is the client's name; one too long drops its last word whole. A new button in that row is a 36px round too.
+- With too many buttons the idle "Side by side" one steps aside (`liveRoom`), and Update waits until a live session is over (`loLive`).
+- Payment chips drop their dot at five or six across. At 350px and under the qualification pill is its count, and money boxes (`.bp-inp`) and section titles go a size down. Look at 320, 375 and 430.
+- An open section bar on a phone shows no subtitle, and its action is one word ("Send", not "Send to Dimple").
+
 ## Number and phone formats (Chris 2026-12-23)
 - One helper per kind, never a raw value on screen, in a PDF or an email. Phones: `fmtPhone` to show, `livePhone` in a box (`<TextInp phone>`), `src/lib/phone.js`. Number boxes: `boxText` at rest ($1,234.50; a percent to three decimals), `liveComma` while typing, `src/lib/liveComma.js`. A percent in a sentence: `pctText` (`downPct` is stored uneven, 55.555556, when the down payment is typed in dollars). A short figure turns to M at 999,500, so nothing reads $1000K.
 
