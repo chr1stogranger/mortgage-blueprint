@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { UFMIP_REFUND_PCT, monthsSinceClosing, ufmipRefund, refiUpfrontRate, refiNewLoan, refiMaxLtv, refiEligibleFrom, refiFeeRows, refiCashTable, miTier, eligibleLine } from "./refiUpfront.js";
+import { UFMIP_REFUND_PCT, monthsSinceClosing, ufmipRefund, refiUpfrontRate, refiNewLoan, refiMaxLtv, refiEligibleFrom, refiFeeRows, refiCashTable, refiHeld, miTier, eligibleLine } from "./refiUpfront.js";
 
 const va = { loanType: "VA", currentType: "VA", purpose: "Rate/Term", vaUsage: "First Use" };
 const fha = { loanType: "FHA", currentType: "FHA", purpose: "Rate/Term" };
@@ -64,6 +64,12 @@ describe("the closing table every screen shares", () => {
   const sum = (t) => t.rows.reduce((a, [, v]) => a + v, 0);
   it("rows add up to the engine's figure, the financed fee and refund included", () => {
     const t = refiCashTable(calc); expect(t.received).toBeNull(); expect(sum(t)).toBe(t.total); expect(t.total).toBe(calc.refiEstCashOut);
+  });
+  it("names what is brought in to stay at the insurance step, beside the rows and never in them", () => {
+    const t = refiCashTable({ ...calc, refiCapShort: 2884, refiCapLtv: 90 });
+    expect(t.held).toEqual({ amount: 2884, label: "Brought in to keep the loan at 90% LTV" }); expect(t.rows).toEqual(refiCashTable(calc).rows); expect(sum(t)).toBe(t.total);
+    expect(refiHeld({ refiCapShort: 900, refiCapLtv: 80 }).label).toBe("Brought in to stay at 80% and avoid mortgage insurance");
+    expect([refiHeld(calc), refiHeld({ refiCapShort: 900, refiCapLtv: 80, settledOn: true })]).toEqual([null, null]);
   });
   it("on a statement, money escrow holds is outside the rows and the total", () => {
     const t = refiCashTable({ ...calc, settledOn: true, fundsIn: 300 }); expect(t.received).toBe(300); expect(sum(t)).toBe(t.total); expect(t.total + 300).toBe(calc.refiEstCashOut);

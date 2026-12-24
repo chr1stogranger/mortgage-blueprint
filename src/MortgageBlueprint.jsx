@@ -153,7 +153,7 @@ import { reoIsSellersHome, sellTTCityFromReo } from "./lib/sellFromReo.js";
 import { armWorstCase, DEFAULT_ARM_CAPS } from "./lib/armWorstCase.js";
 import { cleanHunterKey, refiPrefillFromHandoff, canMarkOfferSent } from "./lib/refiHandoff.js";
 import { prebuiltRefiState, homeState, normalizePrebuilt, prebuiltFromOf, illustrationLine, armLine, armLabel, prebuiltVerdict, WAS_PURPOSE } from "./lib/prebuiltRefi.js";
-import { refiFeeRows, eligibleLine } from "./lib/refiUpfront.js";
+import { refiFeeRows, refiHeld, eligibleLine } from "./lib/refiUpfront.js";
 import { refiNewLoan, refiMaxLtv, refiEligibleFrom } from "./lib/refiUpfront.js";
 import { readPrebuildQueue, runPrebuild, QUEUE_KEY, RESULTS_KEY } from "./lib/prebuildRunner.js";
 import { defaultAnnualIns } from "./lib/defaultAnnualIns.js";
@@ -6538,6 +6538,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ln("  Closing Costs", "-" + fmt(c.refiNetClosingCosts));
    ln("  Prepaids & Escrow", "-" + fmt(c.refiNetPrepaids));
    ln((c.refiSecondPayoffAmt > 0 || c.refiThirdPayoffAmt > 0 || c.refiDebtPayoffTotal > 0) ? `  Payoffs (${c.refiLienLabel})` : "  Current Loan Payoff", "-" + fmt(c.refiNetPayoff));
+   const held = refiHeld(c);
+   if (held) lines.push(`    ${held.label}: ${fmt(held.amount)}`);
    if (c.refiNetCredits >= 0.5) ln("  Credits to Borrower", fmt(c.refiNetCredits));
    ln(c.refiEstCashOut < 0 ? "  Estimated Cash to Close" : "  Estimated Cash Out", fmt(Math.abs(c.refiEstCashOut)));
    if (c.refiSkipPmtAmt > 0) ln("  Skip " + refiSkipMonths + " Payment(s)", "+" + fmt(c.refiSkipPmtAmt));
@@ -6546,7 +6548,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    sep();
    lines.push("3-POINT REFI TEST");
    ln("  1. Rate Drop ≥ 0.50%", `${c.refiRateDrop.toFixed(2)}% → ${c.refiTest1Pass ? "✓ PASS" : "✗ FAIL"}`);
-   ln("  2. Breakeven < 2 Years", c.refiGap === "payment" ? "--" : `${c.refiBreakevenMonths} mos → ${c.refiTest2Pass ? "✓ PASS" : "✗ FAIL"}`);
+   ln("  2. Breakeven ≤ 2 Years", c.refiGap === "payment" ? "--" : `${c.refiBreakevenMonths} mos → ${c.refiTest2Pass ? "✓ PASS" : "✗ FAIL"}`);
    ln("  3. Payoff 1yr+ Faster", c.refiGap ? "--" : `${c.refiAccelPayoff.yearsFaster.toFixed(1)} yrs → ${c.refiTest3Pass ? "✓ PASS" : "✗ FAIL"}`);
    ln("  Score", overTimeOr(c.refiGap, `${c.refiTestScore}/3`));
    if (refiWould) lines.push(`  ${refiWould.head}.${refiWould.line ? ` ${refiWould.line}` : ""}`);
@@ -6685,7 +6687,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const prebuildRef = useRef(null);
  prebuildRef.current = async () => {
   try {
-   const q = new URLSearchParams(window.location.search); q.delete("prebuild"); q.delete("rebuild");
+   const q = new URLSearchParams(window.location.search); q.delete("prebuild"); q.delete("rebuild"); q.delete("prune");
    window.history.replaceState(null, "", window.location.pathname + (q.size ? `?${q}` : "") + window.location.hash);
    sessionStorage.removeItem(QUEUE_KEY);
   } catch { /* storage blocked */ }
@@ -6704,7 +6706,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   let results = [], error = null;
   try {
    results = await runPrebuild(prebuildQueue, {
-    fetchImport: (guid) => fetchAriveImport(guid, { partial: true }), fetchBookClients: () => fetchBookClients(), createBorrower, fetchScenarios: apiFetchScenarios, createScenario: apiCreateScenario, updateScenario: apiUpdateScenario,
+    fetchImport: (guid) => fetchAriveImport(guid, { partial: true }), fetchBookClients: () => fetchBookClients(), createBorrower, fetchScenarios: apiFetchScenarios, createScenario: apiCreateScenario, updateScenario: apiUpdateScenario, deleteScenario: deleteScenarioAPI,
     closedState: (payload) => {
      const pf = normalizeArivePrefill(payload.prefill), type = pf.isRefi === true ? "refi" : "purchase";
      return withCurrentMortgage({ ...blankStateRef.current, ...sheetState(type, feeSheetRef.current.sheets[type]), ...withAriveLoan(pf, payload.loan), ...homeState(pf, lookupZip) });
@@ -11258,6 +11260,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    <MRow label="− Closing Costs" value={`-${fmt(calc.refiNetClosingCosts)}`} />
    <MRow label="− Prepaids & Escrow" value={`-${fmt(calc.refiNetPrepaids)}`} />
    <MRow label={(calc.refiSecondPayoffAmt > 0 || calc.refiThirdPayoffAmt > 0 || calc.refiDebtPayoffTotal > 0) ? `− Payoffs (${calc.refiLienLabel})` : "− Current Loan Payoff"} value={`-${fmt(calc.refiNetPayoff)}`} sub={(calc.refiSecondPayoffAmt > 0 || calc.refiThirdPayoffAmt > 0 || calc.refiDebtPayoffTotal > 0) ? [`${fmt(calc.refiPayoffAmount)} first`, calc.refiSecondPayoffAmt > 0 && `${fmt(calc.refiSecondPayoffAmt)} second`, calc.refiThirdPayoffAmt > 0 && `${fmt(calc.refiThirdPayoffAmt)} third`, calc.refiDebtPayoffTotal > 0 && `${fmt(calc.refiDebtPayoffTotal)} debts`].filter(Boolean).join(" + ") : undefined} />
+   {refiHeld(calc) && <div style={{ fontSize: 12, lineHeight: 1.4, color: T.textTertiary, padding: "8px 0" }}>{refiHeld(calc).label}: {fmt(refiHeld(calc).amount)}</div>}
    {calc.refiNetCredits >= 0.5 && <MRow label="+ Credits to Borrower" value={`+${fmt(calc.refiNetCredits)}`} color={T.green} />}
    <div style={{ borderTop: `2px solid ${T.separator}`, marginTop: 8, paddingTop: 8 }}>
     <MRow label={calc.refiEstCashOut >= 0 ? "Estimated Cash Out" : "Estimated Cash to Close"} value={calc.refiEstCashOut >= 0 ? fmt(calc.refiEstCashOut) : fmt(Math.abs(calc.refiEstCashOut))} color={calc.refiEstCashOut >= 0 ? T.green : T.red} bold />
@@ -11419,7 +11422,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    />
    <RefiTestLight
     passed={calc.refiTest2Pass}
-    label="2. Breakeven Under 2 Years"
+    label="2. Breakeven in 2 Years or Less"
     detail={calc.refiTest2Pass !== null ? (calc.refiBreakevenMonths > 0 ? `Breakeven: ${calc.refiBreakevenMonths} months (${(calc.refiBreakevenMonths / 12).toFixed(1)} yrs) ${calc.refiTest2Pass ? "✓" : "✕ too long"}` : "No monthly savings to break even") : calc.refiGap === "payment" ? "Needs the current loan's payment" : "Need monthly savings to calculate"}
    />
    <div style={{ borderBottom: "none" }}>
@@ -11458,7 +11461,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      <div style={{ height: "100%", width: `${Math.min(100, (calc.refiBreakevenMonths / 24) * 100)}%`, background: calc.refiTest2Pass ? T.green : T.red, borderRadius: 99, transition: "width 0.5s" }} />
     </div>
    </div>}
-   <Note label="Breakeven · why" color={calc.refiTest2Pass ? T.green : T.orange}>Under 2 years means you recoup closing costs quickly. If you plan to stay shorter than the breakeven period, the refi doesn't pay for itself.</Note>
+   <Note label="Breakeven · why" color={calc.refiTest2Pass ? T.green : T.orange}>2 years or less means you recoup closing costs quickly. If you plan to stay shorter than the breakeven period, the refi doesn't pay for itself.</Note>
   </Card>
  </Sec>
  <Sec title="Test 3: Accelerated Payoff">

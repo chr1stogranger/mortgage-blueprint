@@ -181,7 +181,7 @@ export default function RefiComparePane({ T }) {
             color: breakEvenMonths <= 24 ? T.green : breakEvenMonths <= 48 ? T.orange : T.red,
           }}>
             {breakEvenMonths <= 12 ? "Excellent: refi pays for itself within a year"
-              : breakEvenMonths <= 24 ? "Good: refi breaks even in under 2 years"
+              : breakEvenMonths <= 24 ? "Good: refi breaks even in 2 years or less"
               : breakEvenMonths <= 48 ? "Consider if you plan to stay 4+ years"
               : "Long breakeven: may not be worth it unless rates drop further"}
           </div>

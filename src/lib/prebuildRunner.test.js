@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parsePrebuildList, pickPrebuildClient, readPrebuildQueue, runPrebuild } from "./prebuildRunner.js";
-import { prebuiltRefiState } from "./prebuiltRefi.js";
+import { prebuiltRefiState, closedIsOf, closedNear, loanFacts } from "./prebuiltRefi.js";
 import { closedFile as file } from "./prebuiltRefi.fixtures.js";
 
 // Ops, in memory. Every call is counted, so a write that should not happen shows.
@@ -99,8 +99,9 @@ describe("rebuild", () => {
   const pilot = (o = {}) => ({ id: "s2", borrower_id: "c1", name: "Refi at 0.5% lower", type: "refi", borrower_visibility: "hidden", created_at: T0, updated_at: T0, ...o,
     state_data: { ...prebuiltRefiState(file(), { today }), ...o.state_data } });
   const closed = { id: "s1", borrower_id: "c1", name: "As closed", type: "purchase", state_data: { isRefi: false, propertyAddress: "", rate: 6.625, salesPrice: 800000, downPct: 25 } };
+  const marked = { ...closed, state_data: { ...closed.state_data, prebuiltFrom: g(1) } };
   const go = async (row, { list = `${g(1)}:rebuild`, flag = false } = {}) => {
-    const w = world({ [g(1)]: file() }, { clients: [person], scenarios: [closed, row] }), updates = [];
+    const w = world({ [g(1)]: file() }, { clients: [person], scenarios: [flag ? { ...closed } : marked, row] }), updates = [];
     w.deps.updateScenario = async (u) => { updates.push(u); return [u]; };
     if (flag) w.deps.refiState = (p, c) => prebuiltRefiState(p, { today, closed: c, illustration: true });
     const [r] = await w.run(list); return { r, updates, w };
@@ -112,6 +113,8 @@ describe("rebuild", () => {
   it("writes over the pilot's untouched refinance, in place, and nothing else", async () => {
     const { r, updates, w } = await go(pilot(), { flag: true });
     expect(r).toMatchObject({ refi: "rebuilt", closed: "exists", refiScenarioId: "s2", error: null });
+    // The as-closed row gets its file's id and not one other key; the refinance is the only one rebuilt.
+    const mark = updates.shift(); expect(mark).toEqual({ id: "s1", state_data: { ...closed.state_data, prebuiltFrom: g(1) } });
     expect(updates.map((u) => u.id)).toEqual(["s2"]); expect(Object.keys(updates[0]).sort()).toEqual(["calc_summary", "id", "state_data"]);
     expect(updates[0].state_data.refiPrebuilt).toMatchObject({ on: true, rate: 6.125 }); expect(updates[0].state_data.refiPrebuilt.sig).toBeGreaterThan(0);
     expect(w.writes).toEqual([]);
@@ -209,7 +212,73 @@ describe("two closed loans for one client", () => {
   it("a person's own changed refinance of the other loan is never renamed or written", async () => {
     const [a] = await oldRows(loans.homes, "A"), [, b] = await oldRows(loans.homes, "B"); b.state_data.processingFee = 1;
     const w = setup(loans.homes, [a, b]), [r] = await w.run(`${g(1)}:rebuild`);
-    expect(b.name).toBe("Refi at 0.5% lower"); expect(w.writes).toEqual(["Refi at 0.5% lower · 123 Main St"]); expect(r.refi).toBe("created");
+    expect(b.name).toBe("Refi at 0.5% lower"); expect(w.writes).toEqual(["update", "Refi at 0.5% lower · 123 Main St"]); expect(r.stamped).toBe(true); expect(r.refi).toBe("created");
+  });
+});
+
+describe("an As closed corrected from its closing statement", () => {
+  const f = (pf = {}, loan = {}) => loanFacts(file({ propertyAddress: "12 Sample St, Oakland, CA 94601", ...pf }, loan), new Date(2026, 11, 24));
+  const s = (o = {}) => ({ isRefi: false, rate: 6.625, salesPrice: 800000, downPct: (1 - 607000 / 800000) * 100, propertyAddress: "12 Sample Street, Oakland, CA", ...o });
+  it("is the file's loan at the same rate within 2%, at the same home, and never at another", () => {
+    expect(closedIsOf(s(), f())).toBe(false); expect(closedNear(s(), f())).toBe("near");
+    expect(closedNear(s({ downPct: 20 }), f())).toBe("rate"); // 640,000: only a lone loan
+    expect(closedNear(s({ rate: 6.5 }), f())).toBe(""); expect(closedNear(s({ isRefi: true, refiNewLoanAmtOverride: 607000 }), f())).toBe("");
+    expect(closedNear(s({ propertyAddress: "99 Other Ave" }), f())).toBe("");
+    // No street on one side: the ZIP, then a closing day within 45 days.
+    const none = { propertyAddress: "" };
+    expect([closedNear(s({ ...none, propertyZip: "94601" }), f()), closedNear(s({ ...none, propertyZip: "90001" }), f())]).toEqual(["near", ""]);
+    const at = (m) => closedNear(s({ ...none, closingYear: 2026, closingMonth: m, closingDay: 20 }), f()); expect([at(5), at(8)]).toEqual(["near", ""]);
+  });
+  const lone = (rows, files = { [g(1)]: file({ propertyAddress: "12 Sample St" }) }) => {
+    const w = world(files, { clients: [{ id: "c1", email: "sample@example.com" }], scenarios: rows });
+    w.deps.updateScenario = async ({ id, ...u }) => { Object.assign(w.scenarios.find((x) => x.id === id), u); w.writes.push("update"); return [{}]; };
+    return w;
+  };
+  const row = (o, id = "s1") => ({ id, borrower_id: "c1", name: "As closed", type: "purchase", borrower_visibility: "hidden", state_data: s(o) });
+  it("a client's one loan matches on the rate alone, with both amounts in the warning; beside another file it does not", async () => {
+    const w = lone([row({ downPct: 20 })]), [r] = await w.run(g(1));
+    expect(r).toMatchObject({ closed: "exists", stamped: true, closedAmountDiffers: { scenario: 640000, file: 600000 } });
+    expect(r.warnings.join()).toContain("closedAmountDiffers: as closed $640,000, Arive file $600,000"); expect(w.writes).toEqual(["update", "Refi at 0.5% lower"]);
+    const two = lone([row({ downPct: 20 }), { ...row({ prebuiltFrom: g(9), rate: 7 }, "s9"), name: "As closed · 9 Else Rd" }]), [q] = await two.run(g(1));
+    expect(q).toMatchObject({ closed: "created" }); expect(q.stamped).toBeUndefined();
+  });
+  it("reads prune=1 from the address only", () => {
+    const store = { getItem: () => g(3) };
+    expect(readPrebuildQueue(`?prebuild=${g(1)}&rebuild=1&prune=1`, store)).toEqual([{ guid: g(1), client: "", rebuild: true, prune: true }]);
+    expect(readPrebuildQueue(`?prebuild=${g(1)}&rebuild=1`, store)[0].prune).toBeUndefined();
+  });
+  // Kept original (a statement on it) and the copy a second run made.
+  const pair = (copy = {}, o = {}) => {
+    const stl = { isRefi: false, price: 800000, loan: 607000, due: 1, date: "2026-04-22", rate: 6.625 };
+    const kept = row({ settled: stl, closingYear: 2026, closingMonth: 4, closingDay: 22 });
+    return [kept, { ...row({}, "s2"), name: "As closed · 12 Sample St", state_data: { isRefi: false, salesPrice: 800000, downPct: 25, prebuiltFrom: g(1), ...copy }, ...o }];
+  };
+  const clean = async (rows, list) => {
+    const w = lone(rows); w.deleted = [];
+    w.deps.closedState = () => ({ isRefi: false, salesPrice: 800000, downPct: 25 });
+    w.deps.refiState = (p, c) => prebuiltRefiState(p, { today: new Date(2026, 11, 24), closed: c, illustration: true });
+    w.deps.deleteScenario = async (id) => { w.deleted.push(id); w.scenarios = w.scenarios.filter((x) => x.id !== id); };
+    const [r] = await runPrebuild(list, w.deps); return { w, r };
+  };
+  const q = (o) => [{ guid: g(1), client: "", ...o }];
+  it("deletes only an untouched copy, only when asked, and only once the refinance is built from the one that stays", async () => {
+    expect((await clean(pair(), q({ rebuild: true })))).toMatchObject({ w: { deleted: [] }, r: { orphan: "s2", closedScenarioId: "s1", originalFrom: "statement" } });
+    const done = await clean(pair(), q({ rebuild: true, prune: true }));
+    expect(done.w.deleted).toEqual(["s2"]); expect(done.r.deleted).toEqual(["s2"]); expect(done.w.scenarios.map((x) => x.name)).toEqual(["As closed", "Refi at 0.5% lower"]);
+    expect(done.w.scenarios[1].state_data).toMatchObject({ refiOriginalAmount: 607000, refiClosedDate: "2026-04-22" });
+  });
+  it.each([["edited", { processingFee: 5 }, {}], ["given a statement", { settled: { isRefi: false } }, {}], ["shown to the client", {}, { borrower_visibility: "view_only" }], ["chosen", {}, { chosen_at: "2026-12-24" }]])("a second one that was %s is never an orphan", async (_, copy, o) => {
+    const { w, r } = await clean(pair(copy, o), q({ rebuild: true, prune: true }));
+    expect(w.deleted).toEqual([]); expect(r.orphan).toBeUndefined(); expect(r.warnings.join()).toMatch(/left alone, look at both/);
+  });
+  it("prune without rebuild, over a refinance somebody edited, or when the rows moved meanwhile, deletes nothing", async () => {
+    const own = { id: "s3", borrower_id: "c1", name: "Refi at 0.5% lower", type: "refi", borrower_visibility: "hidden", state_data: { isRefi: true, prebuiltFrom: g(1), refiPrebuilt: { on: true, sig: 1 }, rate: 6 } };
+    for (const o of [{ prune: true }, { prune: true, rebuild: true }]) {
+      const { w, r } = await clean([...pair(), own], q(o)); expect(w.deleted).toEqual([]); expect(r).toMatchObject({ orphan: "s2", refi: "exists" }); expect(r.warnings.join()).toMatch(/not deleted/);
+    }
+    const w = lone(pair()), reads = []; w.deps.closedState = () => ({ isRefi: false, salesPrice: 800000, downPct: 25 }); w.deps.deleteScenario = async () => { throw new Error("must not"); };
+    w.deps.fetchScenarios = async () => { reads.push(1); return w.scenarios.map((x) => (reads.length > 1 && x.id === "s2" ? { ...x, state_data: { ...x.state_data, hoa: 1 } } : x)); };
+    const [r] = await runPrebuild(q({ rebuild: true, prune: true }), w.deps); expect(r.deleted).toEqual([]); expect(r.warnings.join()).toMatch(/changed while this was running/);
   });
 });
 

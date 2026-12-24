@@ -6,7 +6,7 @@ import Icon from "./Icon";
 import { repayPillar } from "./lib/nonQm.js";
 import { refiGapNote } from "./lib/refiGap.js";
 import { refiShiftRow } from "./lib/refiEscrow.js";
-import { refiFeeRows } from "./lib/refiUpfront.js";
+import { refiFeeRows, refiHeld } from "./lib/refiUpfront.js";
 import useEscape from "./hooks/useEscape.js";
 import SharedBlueprints from "./components/SharedBlueprints";
 import useDeployVersion from "./hooks/useDeployVersion.js";
@@ -285,6 +285,7 @@ export default function UnifiedHeader({
       // The total is the closing table alone, the figure on the bar. What comes
       // back afterwards is listed under it, never netted into it.
       const signedFmt = (v) => (v < 0 ? "−" : "+") + fmt(Math.abs(v));
+      const held = refiHeld(calc);
       const later = (calc.refiSkipPmtAmt || 0) > 0 || (calc.refiEscrowRefund || 0) > 0;
       return { title: refiDue < 0 ? "Cash to Close" : "Cash Back", section: "overview-costs", rows: [
         ["New Loan", fmt(calc.refiNetNewLoan)],
@@ -292,6 +293,7 @@ export default function UnifiedHeader({
         ["Closing Costs", "−" + fmt(calc.refiNetClosingCosts)],
         ["Prepaids & Escrow", "−" + fmt(calc.refiNetPrepaids)],
         ["Current Loan Payoff", "−" + fmt(calc.refiPayoffAmount)],
+        ...(held ? [["__s", `${held.label}: ${fmt(held.amount)}`]] : []),
         ...((calc.refiSecondPayoffAmt || 0) > 0 ? [["2nd Lien Payoff", "−" + fmt(calc.refiSecondPayoffAmt)]] : []),
         ...((calc.refiThirdPayoffAmt || 0) > 0 ? [["3rd Lien Payoff", "−" + fmt(calc.refiThirdPayoffAmt)]] : []),
         ...((calc.refiDebtPayoffTotal || 0) > 0 ? [["Debt Payoffs", "−" + fmt(calc.refiDebtPayoffTotal)]] : []),
@@ -987,6 +989,7 @@ export default function UnifiedHeader({
               })}
               {!c.pillars && c.rows.map((r, i) => {
                 if (r[0] === "__h") return (<div key={i} style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", color: P.blue, fontFamily: FONT, margin: i > 0 ? "9px 0 3px" : "0 0 3px" }}>{r[1]}</div>);
+                if (r[0] === "__s") return (<div key={i} style={{ fontSize: 11, color: P.textTertiary, fontFamily: FONT, lineHeight: 1.35, margin: "2px 0 4px" }}>{r[1]}</div>);
                 if (r[0] === "__n") return (<div key={i} style={{ fontSize: 11, color: P.orange, fontFamily: FONT, lineHeight: 1.35, marginTop: 6 }}>{r[1]}</div>);
                 const isT = r[0] === "__t";
                 const label = isT ? r[1] : r[0];

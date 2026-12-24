@@ -108,7 +108,8 @@ export default function CashToCloseSummary({
           </div>
         )}
         {[...rows, ...settledRows].map((r) => (
-          <div key={r.label} style={{
+          <React.Fragment key={r.label}>
+          <div style={{
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
@@ -138,6 +139,11 @@ export default function CashToCloseSummary({
               }}>{empty && (r.label === "Closing Costs" || r.label === "Prepaid Expenses") ? "--" : money(r.value)}</span>
             </div>
           </div>
+          {/* Already inside the two loan rows: a note with no sign, never a row to add. */}
+          {isRefi && refi.held && r.label === "Old Loan Payoff" && (
+            <div style={{ fontSize: 12, lineHeight: 1.4, color: T.textTertiary, fontFamily: FONT, marginTop: -6 }}>{refi.held.label}: {fmt(refi.held.amount)}</div>
+          )}
+          </React.Fragment>
         ))}
       </div>
 

@@ -24,6 +24,7 @@ export default function PrebuildPanel({ T, fmt, view, onClose }) {
        {r.closed && <>As closed {WORD[r.closed]}. </>}
        {r.refi && <>Refinance {WORD[r.refi]}. </>}
        {r.summary?.monthlySavings != null && <>{fmt(r.summary.monthlySavings)}/mo, {fmt(r.summary.closingCosts)} costs.</>}
+       {r.orphan && <div>{r.deleted?.length ? `Deleted the second as-closed scenario (${r.deleted.join(", ")}).` : `Second as-closed scenario left in place (${(r.orphans || [r.orphan]).join(", ")}).`}</div>}
        {r.error && <div style={{ color: T.red }}>{r.error}</div>}
        {r.warnings.length > 0 && <div style={{ color: T.textSecondary }}>{r.warnings.join("; ")}</div>}
       </div>

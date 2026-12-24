@@ -218,6 +218,13 @@ describe("withAriveLoan: the scenario is the loan Arive has", () => {
     expect(go({ ...refi, loanType: "FHA" }, { base_loan_amount: 400000, total_loan_amount: 407000 }).refiNewLoanAmtOverride).toBe(407000);
     expect(go({ ...refi, loanType: "FHA" }, { base_loan_amount: 400000, total_loan_amount: 450000 }).refiNewLoanAmtOverride).toBe(400000);
   });
+  it("a refinance's insurance follows the home's value, the rule purchases use, unless the file gives a premium", () => {
+    const refi = { isRefi: true, rate: 6, refiHomeValue: 3500000 };
+    expect(go(refi, { base_loan_amount: 900000 })).toMatchObject({ annualIns: 8748, refiAnnualIns: 8748 });
+    expect(go({ ...refi, propType: "Condo" }, {}).annualIns).toBe(900); // a walls-in policy, whatever the value
+    expect(go({ ...refi, annualIns: 4100 }, {})).toMatchObject({ annualIns: 4100, refiAnnualIns: 4100 });
+    expect("annualIns" in go({ isRefi: true, rate: 6 }, {})).toBe(false); expect("annualIns" in go(buy, { base_loan_amount: 800000 })).toBe(false);
+  });
   it("a Non-QM file is Non-QM", () => {
     expect(go(buy, { mortgage_type: "NonQM" }).loanType).toBe("Non-QM");
     expect(go(buy, { mortgage_type: "Conventional" }).loanType).toBe("Conventional");

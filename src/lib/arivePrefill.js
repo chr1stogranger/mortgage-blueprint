@@ -19,6 +19,8 @@
  * incomes/assets/debts produces exactly the same result as before.
  */
 
+import { defaultAnnualIns } from "./defaultAnnualIns.js";
+
 const ASSET_TYPES = ["Checking", "Saving", "Money Market", "Mutual Fund", "Stocks", "Bonds", "Retirement", "Gift", "Gift of Equity", "Trust", "Bridge Loan", "Other"];
 const DEBT_TYPES = ["Mortgage", "HELOC", "Auto Loan", "Auto Lease", "Student Loan", "Revolving", "Installment", "Collection", "Other"];
 const PAY_TYPES = ["Salary", "Hourly", "Overtime", "Bonus", "Commission", "Self-Employment", "RSU", "Rental", "Retirement", "Social Security", "Disability", "Child Support", "Alimony", "Other"];
@@ -216,6 +218,11 @@ export function withAriveLoan(prefill, loan, { today = new Date() } = {}) {
     if (newLoan > 0) pf.refiNewLoanAmtOverride = newLoan;
     const owed = n(file.current_balance) || n(file.payoff_amount);
     if (owed > 0) pf.refiCurrentBalance = owed;
+    // The app's insurance estimate follows the price on purchases only, so a
+    // refinance kept the blank page's flat $1,500 whatever the home is worth.
+    const value = n(pf.salesPrice) || n(pf.refiHomeValue) || n(file.property_value);
+    const premium = n(pf.refiAnnualIns) || n(pf.annualIns) || (value > 0 ? defaultAnnualIns(value, pf.propType) : 0);
+    if (premium > 0) Object.assign(pf, { annualIns: premium, refiAnnualIns: premium });
   } else if (base > 0 && base <= n(pf.salesPrice)) {
     // Never rounded: two decimals of a percent is $100 on a $1,000,000 home.
     pf.downPct = ((pf.salesPrice - base) / pf.salesPrice) * 100;

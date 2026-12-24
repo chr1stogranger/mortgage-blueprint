@@ -18,7 +18,7 @@ import { pctText } from "./pctText.js";
 import { fmtPhone } from "./phone.js";
 import { feeLabel } from "./settlement.js";
 import { refiShiftRow } from "./refiEscrow.js";
-import { refiFeeRows } from "./refiUpfront.js";
+import { refiFeeRows, refiHeld } from "./refiUpfront.js";
 import React from "react";
 import { Document, Page, View, Text, StyleSheet, Font } from "@react-pdf/renderer";
 import interRegular from "../assets/fonts/Inter_400Regular.ttf";
@@ -209,6 +209,7 @@ export function FeesWorksheetPage(p) {
   const est = !!stl && stl.estimated !== false;
   const due = c.balanceDue || 0;
   // On a refinance the money received has its own row, so it is not in these two.
+  const held = refiHeld(c); // a note, not a row
   const refiCredits = (c.refiNetCredits || 0) - (stl ? stl.funds : 0);
   const refiEst = (c.refiEstCashOut || 0) - (stl ? stl.funds : 0);
   // Money that comes back after closing is netted into the last line, so that line is not what is due at signing.
@@ -383,6 +384,7 @@ export function FeesWorksheetPage(p) {
                 <Row label="Closing Costs" value={-(c.refiNetClosingCosts || 0)} />
                 <Row label="Prepaids & Escrow" value={-(c.refiNetPrepaids || 0)} />
                 <Row label={((c.refiSecondPayoffAmt || 0) >= 0.5 || (c.refiThirdPayoffAmt || 0) >= 0.5) ? `Loan Payoffs (${c.refiLienLabel || "1st + 2nd"})` : "Current Loan Payoff"} value={-(c.refiNetPayoff || 0)} />
+                {!!held && <Text style={s.rowLabel}>{held.label}: {usd(held.amount)}</Text>}
                 {refiCredits >= 0.5 && <Row label="Credits to Borrower" value={refiCredits} color={GREEN} />}
                 <Row
                   label={refiEst >= 0 ? "Estimated Cash Out" : "Cash to Close"}

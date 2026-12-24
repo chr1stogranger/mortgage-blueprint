@@ -139,6 +139,13 @@ describe("a prebuilt refinance on paper", () => {
     expect(pageCount(await renderToBuffer(React.createElement(RefiSummaryDoc, { ...p, includeFees: true })))).toBe(2);
     const est = { ...props, calc: { ...refiCalc, refiFromStatement: false } }; // the estimate bar alone used to spill over
     expect(pageCount(await renderToBuffer(React.createElement(RefiSummaryDoc, est)))).toBe(1);
-    expect(flat(RefiSummaryDoc(props))).not.toMatch(/ILLUSTRATION|financed\)/);
+    expect(flat(RefiSummaryDoc(props))).not.toMatch(/ILLUSTRATION|financed\)|Brought in/);
+  });
+  it("prints what is brought in to hold the loan at its insurance step, still on one page and two with fees", async () => {
+    const p = { ...props, illustration: LINE, armNote: "The current loan is a 7/6 ARM with a fixed period ending April 24, 2033. This compares against today's fixed-period rate only.",
+      calc: { ...refiCalc, refiFromStatement: false, refiNetCredits: 900, refiCapShort: 2884, refiCapLtv: 80 } };
+    expect(flat(RefiSummaryDoc(p))).toContain("Brought in to stay at 80% and avoid mortgage insurance: $2,884");
+    expect(pageCount(await renderToBuffer(React.createElement(RefiSummaryDoc, p)))).toBe(1);
+    expect(pageCount(await renderToBuffer(React.createElement(RefiSummaryDoc, { ...p, includeFees: true })))).toBe(2);
   });
 });

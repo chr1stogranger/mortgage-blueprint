@@ -108,6 +108,17 @@ describe("what the prebuilt refinance says about itself", () => {
     expect(closedHomeFigures({ ...s, propertyState: "California" }, { yearlyTax: 10374 }).caDefaults).toBeUndefined();
     expect(closedHomeFigures({}, {})).toEqual({});
   });
+  it("the old flat $1,500 on a refinance is no figure; a person's or a statement's is kept", () => {
+    const s = { isRefi: true, annualInsAuto: true, annualIns: 1500, refiAnnualIns: 1500, salesPrice: 3500000 }, h = closedHomeFigures(s);
+    expect(h.annualIns).toBeUndefined(); expect(h.insDefault).toBe(true);
+    expect(prebuiltRefiState(file({ salesPrice: 3500000 }), { today, closed: h }).refiAnnualIns).toBe(8748);
+    for (const o of [{ annualInsAuto: false }, { annualIns: 2150, refiAnnualIns: 2150 }, { feesFrom: { at: "x" } }, { isRefi: false }]) expect(closedHomeFigures({ ...s, ...o }).annualIns).toBe(o.annualIns || 1500);
+  });
+  it("the statement's note and closing day beat the file's, while the statement is in use", () => {
+    const s = { isRefi: true, refiNewLoanAmtOverride: 607000, rate: 6.625, closingYear: 2026, closingMonth: 5, closingDay: 1, settled: { isRefi: true, loan: 607000, due: 0, date: "2026-05-01", rate: 6.625 } };
+    const st = prebuiltRefiState(file(), { today, closed: closedHomeFigures(s) }); expect(st).toMatchObject({ refiOriginalAmount: 607000, refiClosedDate: "2026-05-01" });
+    expect(closedHomeFigures({ ...s, refiNewLoanAmtOverride: 590000 }).original).toBeUndefined(); expect(closedHomeFigures({ ...s, settled: null }).original).toBeUndefined();
+  });
   it("an edit changes the signature, the app's own additions do not", () => {
     const a = { rate: 6.125, customFees: [{ a: 1, b: 2 }] };
     expect(editSignature({ ...a, somethingNew: 1, customFees: [{ b: 2, a: 1 }] })).toBe(editSignature(a)); expect(editSignature({ ...a, rate: 6 })).not.toBe(editSignature(a));

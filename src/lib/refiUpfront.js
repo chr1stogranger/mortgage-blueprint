@@ -131,18 +131,29 @@ export function refiFeeRows(calc = {}) {
     ...(n(calc.refiNetDebts) >= 0.5 ? [[REFI_DEBTS_ROW, -n(calc.refiNetDebts)]] : []),
   ];
 }
+/**
+ * What the borrower brings so the new loan stays at its insurance step, for every
+ * place that lists a refinance's cash to close: { label, amount }, or null. It
+ * explains the gap between the payoff and the new loan, which those two rows
+ * already hold: print it as a note under the payoff, never add it in.
+ */
+export function refiHeld(calc = {}) {
+  const amount = n(calc.refiCapShort), ltv = n(calc.refiCapLtv);
+  if (amount < 0.5 || calc.settledOn) return null;
+  return { amount, label: ltv === 80 ? "Brought in to stay at 80% and avoid mortgage insurance" : `Brought in to keep the loan at ${ltv}% LTV` };
+}
 export const REFI_DEBTS_ROW = "Debts Paid at Closing";
 
 /**
  * A refinance's closing table: [label, signed amount] rows that add up to
  * `total` (above zero = cash to the borrower), the engine's refiEstCashOut. On
  * a settlement statement the money escrow holds is left out of both and handed
- * back as `received` (null on an estimate).
+ * back as `received` (null on an estimate). `held` is a note, not a row (refiHeld).
  */
 export function refiCashTable(calc = {}) {
   const received = calc.settledOn ? n(calc.fundsIn) : null;
   return {
-    received, total: n(calc.refiEstCashOut) - (received || 0),
+    received, held: refiHeld(calc), total: n(calc.refiEstCashOut) - (received || 0),
     rows: [
       ["New Loan", n(calc.refiNetNewLoan)],
       ...refiFeeRows(calc),

@@ -14,6 +14,7 @@ import { defaultAnnualIns } from "./defaultAnnualIns.js";
 import { calcBalance, calcPI } from "./finance.js";
 import { refiEligibleFrom, firstPaymentDate, miTier, UFMIP_REFUND_PCT } from "./refiUpfront.js";
 import { subjectReoRow } from "./subjectLiens.js";
+import { normalizeSettled, settledOff } from "./settlement.js";
 import { getAutoTaxRate } from "../data/propertyTax.js";
 import { scenarioLimits } from "../data/loanLimits.js";
 import { getTTCitiesForState } from "../data/transferTax.js";
@@ -63,10 +64,15 @@ const FILE_ID = /^[\w-]{6,64}$/;
 /** The Arive file a scenario was built from (state key `prebuiltFrom`), or "". */
 export const prebuiltFromOf = (v) => (typeof v === "string" && FILE_ID.test(v) ? v : "");
 
-/** What tells one closed loan from another: its note, base loan, rate and closing day. */
+/** Street number and name, near enough to say two addresses are the same home. */
+export const streetKey = (v) => String(v || "").trim().toLowerCase().split(",")[0].replace(/[^a-z0-9 ]/g, " ").replace(/\b(north|south|east|west|n|s|e|w)\b/g, " ").trim().split(/\s+/).slice(0, 2).join(" ");
+const zipOf = (zip, address) => String(zip || "").slice(0, 5) || (String(address || "").match(/\b(\d{5})(?:-\d{4})?\s*$/) || [])[1] || "";
+
+/** What tells one closed loan from another: its note, base loan, rate, closing day and home. */
 export function loanFacts(payload, today = new Date()) {
   const { amount, base } = originalLoan(payload, isNonQm(payload) ? "Non-QM" : payload?.prefill?.loanType || "Conventional");
-  return { amount, base, rate: n(payload?.prefill?.rate), closed: closedDayOf(payload, today) };
+  const pf = payload?.prefill || {};
+  return { amount, base, rate: n(pf.rate), closed: closedDayOf(payload, today), isRefi: pf.isRefi === true, street: streetKey(pf.propertyAddress), zip: zipOf(pf.propertyZip, pf.propertyAddress) };
 }
 const same = (a, b, by) => Math.abs(n(a) - n(b)) <= by;
 const sameLoan = (amount, rate, facts) => n(amount) > 0 && n(rate) > 0 && same(rate, facts.rate, 0.0006) && (same(amount, facts.amount, 1) || same(amount, facts.base, 1));
@@ -76,12 +82,62 @@ export function refiIsOf(state, facts) {
   const apart = day && facts.closed ? Math.abs(Date.parse(day) - Date.parse(facts.closed)) / 86400000 : day === facts.closed ? 0 : Infinity;
   return sameLoan(s.refiOriginalAmount, s.refiCurrentRate, facts) && apart <= 10;
 }
+/** The loan an "As closed" scenario states: its statement's, else its own fields'. 0 when it states none. */
+export function closedAmount(state) {
+  const s = state || {}, original = statementOriginal(s);
+  if (original) return original.amount;
+  return cents(s.isRefi === true ? n(s.refiNewLoanAmtOverride) || n(s.refiCurrentBalance) : n(s.loanLock) || n(s.salesPrice) * (1 - n(s.downPct) / 100));
+}
 /** Is this saved "As closed" scenario the file's loan? By amount and rate; by rate alone when the file had no home value, since the row then states no loan. */
 export function closedIsOf(state, facts) {
-  const s = state || {};
-  const amount = s.isRefi === true ? n(s.refiNewLoanAmtOverride) || n(s.refiCurrentBalance) : n(s.loanLock) || n(s.salesPrice) * (1 - n(s.downPct) / 100);
-  return n(amount) > 0 ? sameLoan(amount, s.rate, facts) : n(s.rate) > 0 && same(s.rate, facts.rate, 0.0006);
+  const s = state || {}, amount = closedAmount(s);
+  return amount > 0 ? sameLoan(amount, s.rate, facts) : n(s.rate) > 0 && same(s.rate, facts.rate, 0.0006);
 }
+const NEAR_SHARE = 0.02, NEAR_DAYS = 45;
+/**
+ * The same loan with its amount corrected from the closing statement: "near"
+ * within 2%, "rate" when only the rate agrees (good enough when the client has
+ * one loan), "" when it is not this loan. Same rate and same kind of loan always,
+ * and never another home: the street decides, then the ZIP, then the closing day.
+ */
+export function closedNear(state, facts) {
+  const s = state || {}, amount = closedAmount(s);
+  if (!(n(s.rate) > 0) || !same(s.rate, facts.rate, 0.0006) || !(amount > 0) || (s.isRefi === true) !== (facts.isRefi === true)) return "";
+  const street = streetKey(s.propertyAddress), zip = zipOf(s.propertyZip, s.propertyAddress), day = closingDayOf(s);
+  if (street && facts.street) { if (street !== facts.street) return ""; }
+  else if (zip && facts.zip) { if (zip !== facts.zip) return ""; }
+  else if (day && facts.closed && Math.abs(Date.parse(day) - Date.parse(facts.closed)) / 86400000 > NEAR_DAYS) return "";
+  return [facts.amount, facts.base].some((a) => n(a) > 0 && same(amount, a, a * NEAR_SHARE)) ? "near" : "rate";
+}
+const closingDayOf = (s) => (n(s.closingYear) > 0 ? `${s.closingYear}-${pad(s.closingMonth)}-${pad(s.closingDay)}` : "");
+
+/**
+ * The note and closing day off the statement applied to an "As closed" scenario
+ * (its `settled` lock): a better source than the Arive file. null with none, or
+ * once the scenario has been moved to another loan, price, program or rate.
+ */
+export function statementOriginal(state) {
+  const s = state || {}, stl = normalizeSettled(s.settled);
+  if (!stl || !(stl.loan > 0) || ["type", "price", "loan", "loanType", "rate"].includes(settledOff(stl, s))) return null;
+  return { amount: stl.loan, financed: stl.financed, closed: closingDayOf(s) || stl.date };
+}
+
+// Filled in by the page, not by a person, or different every time it is built.
+const NOT_EDITS = ["borrowerName", "borrowerEmail", "transferTaxCity", "loanOfficer", "loEmail", "loPhone", "loNmls", "companyName", "companyNmls", "darkMode", "themeMode", "prebuiltFrom"];
+const BUILT_IDS = ["id", "linkedReoId", "py1Year", "py2Year"];
+const bare = (v) => (Array.isArray(v) ? v.map(bare) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).filter((k) => !BUILT_IDS.includes(k)).sort().map((k) => [k, bare(v[k])])) : v ?? null);
+/**
+ * What differs between a saved "As closed" scenario and the same file built
+ * again now: [] = exactly as the batch made it. "As closed" carries no signature,
+ * so this reads every key. A key only the new build has is a newer app's.
+ */
+export function closedEdits(state, fresh) {
+  const s = state || {}, f = fresh || {};
+  return Object.keys(s).filter((k) => !NOT_EDITS.includes(k) && JSON.stringify(bare(s[k])) !== JSON.stringify(bare(f[k]))
+    && !((k === "annualIns" || k === "refiAnnualIns") && flatIns(s)));
+}
+/** A refinance still on the blank page's flat $1,500 insurance: nobody typed it and no statement gave it. */
+const flatIns = (s) => s.isRefi === true && s.annualInsAuto === true && n(s.annualIns) === 1500 && n(s.refiAnnualIns) === 1500 && !s.settled && !s.feesFrom;
 
 /** Why a file gets no prebuilt refinance, or "". */
 export function prebuildSkip(payload) {
@@ -183,7 +239,9 @@ const TAX_SETTINGS = ["propTaxMode", "taxBaseRateOverride", "taxRateLocked", "fi
 export function closedHomeFigures(state, calc = {}) {
   const s = state || {}, refi = s.isRefi === true;
   let annualTax = Math.round(n(refi ? s.refiAnnualTax : calc.yearlyTax));
-  const annualIns = n(refi ? s.refiAnnualIns : s.annualIns);
+  const insDefault = flatIns(s); // no figure at all: the home's own estimate stands in
+  const annualIns = insDefault ? 0 : n(refi ? s.refiAnnualIns : s.annualIns);
+  const original = statementOriginal(s);
   const settings = Object.fromEntries(TAX_SETTINGS.filter((k) => s[k] !== undefined).map((k) => [k, s[k]]));
   // A home outside California still on California's two defaults: they come out.
   let caDefaults = false;
@@ -201,7 +259,7 @@ export function closedHomeFigures(state, calc = {}) {
     ...(annualIns > 0 ? { annualIns } : {}),
     ...(s.hoa !== undefined ? { hoa: n(s.hoa) } : {}),
     ...(typeof taxIn === "boolean" ? { taxIn } : {}), ...(typeof insIn === "boolean" ? { insIn } : {}),
-    ...(caDefaults ? { caDefaults } : {}),
+    ...(caDefaults ? { caDefaults } : {}), ...(insDefault ? { insDefault } : {}), ...(original ? { original } : {}),
   };
 }
 
@@ -224,11 +282,14 @@ export function prebuiltRefiState(payload, { drop = REFI_RATE_DROP, today = new 
   const loan = payload?.loan || {};
   const fileType = isNonQm(payload) ? "Non-QM" : p.loanType || "Conventional";
   const currentRate = n(p.rate), term = n(p.term) || 30;
-  const { amount, base } = originalLoan(payload, fileType);
+  // The closing statement, when "As closed" has one, over the Arive file.
+  const file = originalLoan(payload, fileType), stated = closed?.original;
+  const amount = stated?.amount || file.amount;
+  const base = !stated ? file.base : stated.financed > 0 ? stated.amount - stated.financed : file.amount > 0 ? cents(stated.amount * file.base / file.amount) : stated.amount;
   // No appraisal service here: what the home was bought or appraised for.
   const homeValue = n(p.isRefi ? p.refiHomeValue : p.salesPrice) || n(loan.property_value) || n(p.salesPrice) || n(p.refiHomeValue);
   const home = homeState(p, lookupZip);
-  const closedDate = closedDayOf(payload, today), firstPay = firstPaymentDate(closedDate);
+  const closedDate = (stated?.closed && stated.closed <= dayOf(today) ? stated.closed : "") || closedDayOf(payload, today), firstPay = firstPaymentDate(closedDate);
   const paid = firstPay ? Math.max(0, (today.getFullYear() - firstPay.getFullYear()) * 12 + today.getMonth() - firstPay.getMonth()) : 0;
   const owed = firstPay && currentRate > 0 ? calcBalance(amount, currentRate, term, paid) : amount;
   // The app's own rule for "As closed": a conventional loan over the county's
@@ -379,13 +440,13 @@ export function prebuiltWarnings(payload, s, { today = new Date(), closed = null
   if (s.originalAmount > 0 && s.estBalance > s.originalAmount) out.push("estimated balance is over the original amount");
   if (!s.closedDate) out.push("closed date missing");
   else if (s.closedDate > dayOf(today)) out.push("closed date is in the future");
-  if (!isoDay(loan.funded_date) && s.closedDate) out.push("no funding date in the file: used its closing date");
+  if (!isoDay(loan.funded_date) && s.closedDate && !closed?.original) out.push("no funding date in the file: used its closing date");
   if (!(s.homeValue > 0)) out.push("home value missing");
   if (s.ltv > 100 && !s.program) out.push("LTV is over 100%");
   if (!(s.monthlySavings > 0)) out.push("no monthly savings");
   if (!(s.breakevenMonths > 0)) out.push("no breakeven");
   if (!pf.loanType || !KNOWN_TYPES.includes(s.loanType)) out.push("loan type unknown");
-  if (originalLoan(payload, pf.loanType).derived) out.push("loan amount missing: worked out from the price and down payment");
+  if (originalLoan(payload, pf.loanType).derived && !closed?.original) out.push("loan amount missing: worked out from the price and down payment");
   if (vaReadsExempt(loan, pf.loanType)) out.push("VA file financed no funding fee: read as exempt, confirm on the Certificate of Eligibility");
   else if (UPFRONT_FEE.includes(pf.loanType) && !(n(loan.total_loan_amount) > n(loan.base_loan_amount))) out.push(`${pf.loanType} file shows no financed upfront fee`);
   if (s.program && s.eligibleFrom && s.eligibleFrom > dayOf(today)) out.push(`${s.program === "irrrl" ? "VA IRRRL" : "FHA streamline"} cannot close before ${s.eligibleFrom}`);
@@ -402,6 +463,7 @@ export function prebuiltWarnings(payload, s, { today = new Date(), closed = null
   // One plain word, so a list of results can be sorted by it.
   if ((s.monthlySavings > 0 && s.monthlySavings < 75) || s.breakevenMonths > 60) out.push("weak");
   if (closed?.caDefaults) out.push("the as-closed scenario uses California's tax exemption and assessments outside California: left out here");
+  if (closed?.insDefault) out.push("the as-closed scenario is on the old flat $1,500 insurance estimate: this one uses the estimate for the home's value");
   if (Array.isArray(payload?.missing) && payload.missing.length) out.push(`Arive did not give: ${payload.missing.join(", ")}`);
   if (closed?.taxIn === undefined && typeof pf.includeEscrow !== "boolean" && typeof pf.refiNewEscrowTax !== "boolean") out.push("escrow answer missing: assumed tax and insurance are in the payment");
   return out;

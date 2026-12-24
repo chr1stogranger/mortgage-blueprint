@@ -5,9 +5,10 @@ import { describe, it, expect, beforeAll, vi, afterAll } from "vitest";
 import { loadEngine } from "./engine.mjs";
 import { sheetState } from "../../src/lib/feeDefaults.js";
 import { normalizeArivePrefill, withAriveLoan, withCurrentMortgage } from "../../src/lib/arivePrefill.js";
-import { homeState, prebuiltRefiState, editSignature, loanFacts, refiIsOf, closedIsOf, prebuiltVerdict, armLabel, REFI_NAME } from "../../src/lib/prebuiltRefi.js";
+import { homeState, prebuiltRefiState, editSignature, loanFacts, refiIsOf, closedIsOf, prebuiltVerdict, armLabel, REFI_NAME, closedEdits } from "../../src/lib/prebuiltRefi.js";
 import { runPrebuild } from "../../src/lib/prebuildRunner.js";
 import { closedFile } from "../../src/lib/prebuiltRefi.fixtures.js";
+import { stampSettled, normalizeSettled, settledTerms } from "../../src/lib/settlement.js";
 import { refiCashTable, eligibleLine } from "../../src/lib/refiUpfront.js";
 import { changedKeys } from "../../src/hooks/useBlueprintSync.js";
 
@@ -134,6 +135,7 @@ describe.each(DAYS)("nineteen closed loans on %s", (on) => {
     for (const [name, x] of Object.entries(out)) {
       if (!x.s) continue;
       const t = refiCashTable(x.calc), sum = t.rows.reduce((a, [, v]) => a + v, 0);
+      expect(t.held?.amount || 0, name).toBeCloseTo(x.s.cappedAtLtv?.cash || 0, 1); // the note is beside the rows, not in the sum
       expect(sum, name).toBeCloseTo(t.total, 4); expect(t.total, name).toBeCloseTo(x.calc.refiEstCashOut, 4); expect(-t.total, name).toBeCloseTo(x.s.cashToClose, 1);
       const fee = t.rows.find(([l]) => /financed/.test(l)); expect(!!fee, name).toBe(x.s.upfrontFee > 0);
       if (fee) expect(-fee[1], name).toBeCloseTo(x.s.upfrontFee, 1);
@@ -193,8 +195,9 @@ describe.each(DAYS)("nineteen closed loans on %s", (on) => {
     for (const [name, x] of Object.entries(out)) {
       if (!x.s) continue;
       expect(x.calc.refiMonthlyTotalSavings, name).toBeCloseTo(x.calc.refiPiMiSavings, 2);
-      if (!x.closed.isRefi && x.s.homeValue > 0) expect(x.state.refiAnnualIns, name).toBeCloseTo(x.closed.annualIns, 2);
+      if (x.s.homeValue > 0) expect(x.state.refiAnnualIns, name).toBeCloseTo(x.closed.isRefi ? x.closed.refiAnnualIns : x.closed.annualIns, 2);
     }
+    expect(out["cash-out file"].closed.refiAnnualIns).toBe(2256); // 0.25% of $900,000, not the blank page's $1,500
     const tx = out.Texas; // no California exemption, no California assessments
     expect(tx.state.refiAnnualTax).toBe(Math.round(600000 * tx.state.taxBaseRateOverride / 100));
     expect(tx.closed.fixedAssessments).toBe(0);
@@ -233,15 +236,16 @@ describe("one client with two closed loans", () => {
       closedFile({ propertyAddress: "123 Main St, Oakland, CA", isRefi: true, refiPurpose: "Rate/Term", refiHomeValue: 820000, salesPrice: undefined, downPct: undefined, refiCurrentBalance: 598000, rate: 6.5 }, { funded_date: "2026-10-16", purpose: "Refinance", base_loan_amount: 604000, total_loan_amount: 604000, property_value: 820000 })],
   };
   const others = Array.from({ length: 8 }, () => closedFile({ salesPrice: 650000 }, { base_loan_amount: 487500, total_loan_amount: 487500 }, { name: "Other Person", email: "other@example.com" }));
-  const run = async (pair, list, rows = []) => {
+  const run = async (pair, list, rows = [], { prune = false, log = [] } = {}) => {
     vi.setSystemTime(today);
     const files = [pair[0], ...others, pair[1]], scen = rows.map((s) => ({ ...s }));
     const blank = createEngine().save(), e = createEngine();
-    const results = await runPrebuild(list.map(([i, rebuild]) => ({ guid: `file-${i}`, client: i === 0 || i === 9 ? "c1" : "c2", rebuild })), {
+    const results = await runPrebuild(list.map(([i, rebuild]) => ({ guid: `file-${i}`, client: i === 0 || i === 9 ? "c1" : "c2", rebuild, prune })), {
+      deleteScenario: async (id) => { log.push(["delete", id]); scen.splice(scen.findIndex((s) => s.id === id), 1); },
       sleep: async () => {}, now: () => today.getTime(), fetchImport: async (g) => files[Number(g.slice(5))],
       fetchBookClients: async () => [{ id: "c1", name: "Sample Person", email: "sample@example.com" }, { id: "c2", name: "Other Person", email: "other@example.com" }],
-      fetchScenarios: async (id) => scen.filter((s) => s.borrower_id === id), createScenario: async (s) => { const r = { id: `n${scen.length}`, ...s }; scen.push(r); return r; },
-      updateScenario: async ({ id, ...u }) => { Object.assign(scen.find((s) => s.id === id), u); },
+      fetchScenarios: async (id) => scen.filter((s) => s.borrower_id === id), createScenario: async (s) => { const r = { id: `n${scen.length}`, ...s }; scen.push(r); log.push(["create", s.name]); return r; },
+      updateScenario: async ({ id, ...u }) => { log.push(["update", id, structuredClone(u)]); Object.assign(scen.find((s) => s.id === id), u); },
       closedState: (p) => { const pf = normalizeArivePrefill(p.prefill); return withCurrentMortgage({ ...blank, ...sheetState(pf.isRefi ? "refi" : "purchase", null, 1), ...withAriveLoan(pf, p.loan), ...homeState(pf, null) }); },
       refiState: (p, closed) => ({ ...blank, ...sheetState("refi", null, 1), ...prebuiltRefiState(p, { today, closed, illustration: true }) }),
       compute: async (state) => { e.load(blank); e.load(state); return { calc: e.read().calc, state: e.save(), calcSummary: {} }; },
@@ -274,6 +278,74 @@ describe("one client with two closed loans", () => {
       for (const s of mine.filter((x) => x.name.startsWith(REFI_NAME))) expect(s.state_data.refiPrebuilt.sig, what).toBe(editSignature(s.state_data));
     }
   }, 120000);
+});
+
+// The loan officer corrected "As closed" from the closing statement (another
+// loan amount), and an earlier batch, not knowing it, made a second one.
+describe("an As closed corrected from its statement", () => {
+  const today = new Date("2026-12-24T10:00:00");
+  const files = {
+    bought: closedFile({ propertyAddress: "123 Main St, Oakland, CA", salesPrice: 700000, downPct: 10, creditScore: 720 }, { funded_date: "2026-05-14", base_loan_amount: 630000, total_loan_amount: 630000, property_value: 700000 }),
+    refinanced: closedFile({ propertyAddress: "123 Main St, Oakland, CA", isRefi: true, refiPurpose: "Rate/Term", refiHomeValue: 3500000, salesPrice: undefined, downPct: undefined, refiCurrentBalance: 2000000, rate: 6.25, loanType: "Jumbo" }, { funded_date: "2026-05-14", purpose: "Refinance", base_loan_amount: 2000000, total_loan_amount: 2000000, property_value: 3500000 }),
+  };
+  const run = async (file, rows, opts, other = null) => {
+    vi.setSystemTime(today);
+    const scen = structuredClone(rows), log = [], blank = createEngine().save(), e = createEngine(), all = { "file-a": file, "file-b": other };
+    const results = await runPrebuild((other ? ["file-a", "file-b"] : ["file-a"]).map((guid) => ({ guid, client: "c1", ...opts })), {
+      sleep: async () => {}, now: () => today.getTime(), fetchImport: async (g) => all[g], fetchBookClients: async () => [{ id: "c1", name: "Sample Person" }],
+      fetchScenarios: async () => structuredClone(scen),
+      createScenario: async (s) => { const r = { id: `n${scen.length}`, ...structuredClone(s) }; scen.push(r); log.push(["create", s.name]); return r; },
+      updateScenario: async ({ id, ...u }) => { log.push(["update", id]); Object.assign(scen.find((s) => s.id === id), structuredClone(u)); },
+      deleteScenario: async (id) => { log.push(["delete", id]); scen.splice(scen.findIndex((s) => s.id === id), 1); },
+      closedState: (p) => { const pf = normalizeArivePrefill(p.prefill); return withCurrentMortgage({ ...blank, ...sheetState(pf.isRefi ? "refi" : "purchase", null, 1), ...withAriveLoan(pf, p.loan), ...homeState(pf, null) }); },
+      refiState: (p, closed) => ({ ...blank, ...sheetState("refi", null, 1), ...prebuiltRefiState(p, { today, closed, illustration: true }) }),
+      compute: async (state) => { e.load(blank); e.load(state); return { calc: e.read().calc, state: e.save(), calcSummary: {} }; },
+    });
+    return { results, scen, log };
+  };
+  /** The rows as they stand on the account: an unmarked, corrected original; the marked copy; the refinance named for the street. */
+  const broken = async (file, loan) => {
+    const { scen: [copy, refi] } = await run(file, [], {}), p = file.prefill;
+    const { prebuiltFrom: _g, ...first } = copy.state_data;
+    const settled = normalizeSettled({ isRefi: !!p.isRefi, price: p.salesPrice || 0, loan, due: 1000, date: "2026-05-13", rate: p.rate, loanType: p.loanType });
+    const state = { ...first, ...settledTerms(settled) }; state.settled = stampSettled(settled, state);
+    if (!p.isRefi) Object.assign(state, { annualIns: 3100, annualInsAuto: false });
+    const e = createEngine(); e.load(state);
+    const flat = p.isRefi ? { annualIns: 1500, refiAnnualIns: 1500 } : {}; // as the batch made it before the value-based estimate
+    return [{ ...copy, id: "orig", name: "As closed", state_data: e.save() }, { ...copy, id: "copy", name: "As closed · 123 Main St", state_data: { ...copy.state_data, ...flat } }, { ...refi, id: "refi", name: `${REFI_NAME} · 123 Main St` }]
+      .map((s) => { const { prebuiltFrom, ...rest } = s.state_data; return { ...s, borrower_id: "c1", state_data: s.id === "orig" ? rest : { ...rest, prebuiltFrom } }; });
+  };
+  it.each([["bought", 637500], ["refinanced", 2000600]])("%s: marks the original, rebuilds the one refinance from it, names the copy, creates nothing; prune removes that copy alone", async (which, loan) => {
+    const file = files[which], rows = await broken(file, loan), { results: [r], scen, log } = await run(file, rows, { rebuild: true });
+    expect(r.error).toBeNull(); expect(log).toEqual([["update", "orig"], ["update", "refi"]]);
+    expect(r).toMatchObject({ closed: "exists", closedScenarioId: "orig", refi: "rebuilt", refiScenarioId: "refi", orphan: "copy", stamped: true, originalFrom: "statement", pair: "first", loanIndex: 1, closedAmountDiffers: { scenario: loan, file: file.loan.base_loan_amount } });
+    const by = (id) => scen.find((s) => s.id === id), { prebuiltFrom, ...rest } = by("orig").state_data;
+    expect(prebuiltFrom).toBe("file-a"); expect(rest).toEqual(rows[0].state_data); expect({ ...by("orig"), state_data: 0 }).toEqual({ ...rows[0], state_data: 0 }); // the mark and nothing else
+    expect(by("refi").name).toBe(REFI_NAME); expect(by("refi").state_data).toMatchObject({ refiOriginalAmount: loan, refiClosedDate: "2026-05-13", ...(which === "bought" ? { refiAnnualIns: 3100 } : {}) });
+    expect(by("copy")).toEqual(rows[1]);
+    const cut = await run(file, scen, { rebuild: true, prune: true });
+    expect(cut.log).toEqual([["update", "refi"], ["delete", "copy"]]); expect(cut.results[0]).toMatchObject({ orphan: "copy", deleted: ["copy"] }); expect(cut.scen.map((s) => s.name)).toEqual(["As closed", REFI_NAME]);
+    const after = await run(file, cut.scen, {}); expect(after.log).toEqual([]); expect(after.results[0]).toMatchObject({ closed: "exists", refi: "exists", originalFrom: "statement" }); expect(after.results[0].orphan).toBeUndefined();
+  }, 60000);
+  it("with neither flag it marks the original and reports; an edited copy is never an orphan", async () => {
+    const rows = await broken(files.bought, 637500), { results: [r], log } = await run(files.bought, rows, {});
+    expect(log).toEqual([["update", "orig"]]); expect(r.orphan).toBe("copy"); expect(r.warnings.join()).toMatch(/rebuild=1/);
+    rows[1].state_data.processingFee = 1; const q = await run(files.bought, rows, { rebuild: true, prune: true });
+    expect(q.log.some(([k]) => k === "delete")).toBe(false); expect(q.results[0].warnings.join()).toMatch(/processingFee/);
+  }, 60000);
+  it("two real loans at one rate and nearly one amount stay two pairs, prune or not", async () => {
+    const other = closedFile({ ...files.bought.prefill, propertyAddress: "77 Oak Ave, Oakland, CA" }, { ...files.bought.loan, funded_date: "2026-05-20", base_loan_amount: 632000, total_loan_amount: 632000 });
+    const first = await run(files.bought, [], {}, other), again = await run(files.bought, first.scen, { rebuild: true, prune: true }, other);
+    expect(again.log.every(([k]) => k === "update")).toBe(true); expect(again.results.map((r) => [r.orphan, r.pair])).toEqual([[undefined, "first"], [undefined, "second"]]);
+    expect(again.scen.map((s) => s.name)).toEqual(["As closed", REFI_NAME, "As closed · 77 Oak Ave", `${REFI_NAME} · 77 Oak Ave`]);
+    // The first corrected and unmarked, and only the second file run: it is not the second's.
+    const rows = await broken(files.bought, 637500), solo = await run(other, [rows[0]], { rebuild: true });
+    expect(solo.results[0]).toMatchObject({ closed: "created", pair: "second" }); expect(solo.scen[0]).toEqual(rows[0]);
+  }, 60000);
+  it("a copy reads as built after it is opened and saved over another file", async () => {
+    const rows = await broken(files.bought, 637500), e = createEngine(); e.load(rows[2].state_data); e.load(rows[1].state_data);
+    expect(closedEdits(e.save(), rows[1].state_data)).toEqual([]);
+  }, 60000);
 });
 
 describe("what a person does next", () => {

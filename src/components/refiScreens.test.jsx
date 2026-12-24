@@ -19,6 +19,11 @@ describe("a refinance's Cash To Close card", () => {
     expect(t).toContain("Old Loan Payoff|−|$400,500");
     expect(t).toContain("Estimated Cash to Close");
   });
+  it("says what is brought in to hold the loan at its insurance step", () => {
+    const calc = { refiNetNewLoan: 702000, refiNetPayoff: 704884, refiNetClosingCosts: 7000, refiEstCashOut: -9884, refiCapShort: 2884, refiCapLtv: 90 };
+    const t = text(<CashToCloseSummary T={T} ACCENT="#3B6BF5" fmt={fmt} refi={refiCashTable(calc)} />);
+    expect(t).toMatch(/\$704,884\|Brought in to keep the loan at 90% LTV: \$2,884/);
+  });
   it("a purchase still lists its own rows", () => {
     const t = text(<CashToCloseSummary T={T} ACCENT="#3B6BF5" fmt={fmt} downPayment={100000} closingCosts={9000} prepaids={4000} credits={3000} />);
     expect(t).toContain("Down Payment");

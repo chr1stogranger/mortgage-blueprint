@@ -3,8 +3,11 @@
 // The ?prebuild= batch (Chris 2026-12-24): for each closed Arive file, find or
 // make the client, then add "As closed" and "Refi at 0.5% lower" where they do
 // not exist yet. Safe to run again: what exists is read, never written, except
-// that a rebuild replaces a refinance no person has touched (machineMade). It
-// only ever reads Arive, and it calls nothing that sends, shares or invites.
+// that a rebuild replaces a refinance no person has touched (machineMade), and an
+// "As closed" from before rows carried their file is marked with it (that one key
+// and nothing else). Nothing is deleted without prune, and then only a second
+// "As closed" this tool made by mistake (orphans). It only ever reads Arive, and
+// it calls nothing that sends, shares or invites.
 //
 // A client can have two closed loans, so a scenario is matched by the Arive file
 // it was built from (state key prebuiltFrom), and one from before that key by its
@@ -15,7 +18,7 @@
 // which runs one state through the app's own engine.
 
 import { householdCoEmail } from "./arivePrefill.js";
-import { CLOSED_NAME, REFI_NAME, REFI_RATE_DROP, PREBUILT_VISIBILITY, prebuildSkip, prebuiltSummary, prebuiltWarnings, closedHomeFigures, editSignature, loanFacts, refiIsOf, closedIsOf } from "./prebuiltRefi.js";
+import { CLOSED_NAME, REFI_NAME, REFI_RATE_DROP, PREBUILT_VISIBILITY, prebuildSkip, prebuiltSummary, prebuiltWarnings, closedHomeFigures, editSignature, loanFacts, refiIsOf, closedIsOf, closedNear, closedAmount, closedEdits, streetKey } from "./prebuiltRefi.js";
 
 export const QUEUE_KEY = "bp_prebuild_queue";
 export const RESULTS_KEY = "bp_prebuild_results";
@@ -51,14 +54,12 @@ export function parsePrebuildList(text) {
 /** The queue this page was opened with: the URL first, then the tab's own list. */
 export function readPrebuildQueue(search, storage) {
   let list = [];
-  let all = false;
-  try { const q = new URLSearchParams(search); list = parsePrebuildList(q.get("prebuild")); all = q.get("rebuild") === "1"; } catch { /* none */ }
+  let all = false, prune = false;
+  try { const q = new URLSearchParams(search); list = parsePrebuildList(q.get("prebuild")); all = q.get("rebuild") === "1"; prune = q.get("prune") === "1"; } catch { /* none */ }
   if (!list.length) { try { list = parsePrebuildList(storage.getItem(QUEUE_KEY)); } catch { /* storage blocked */ } }
-  return all ? list.map((x) => ({ ...x, rebuild: true })) : list;
+  return all || prune ? list.map((x) => ({ ...x, ...(all ? { rebuild: true } : {}), ...(prune ? { prune } : {}) })) : list;
 }
 
-/** Street number and name, near enough to say two addresses are the same home. */
-const streetKey = (v) => low(v).split(",")[0].replace(/[^a-z0-9 ]/g, " ").replace(/\b(north|south|east|west|n|s|e|w)\b/g, " ").trim().split(/\s+/).slice(0, 2).join(" ");
 const near = (a, b, by = 1) => Math.abs((Number(a) || 0) - (Number(b) || 0)) <= by;
 /** "As closed · 123 Main St" → "123 Main St"; "" for the plain name; null for any other name. */
 const labelOf = (name, base) => {
@@ -95,16 +96,21 @@ export function machineMade(row, want) {
   if (row.borrower_visibility !== PREBUILT_VISIBILITY) return "it has been shown to the client";
   if (s.prebuiltFrom && want.prebuiltFrom && s.prebuiltFrom !== want.prebuiltFrom) return "it is another loan's";
   if (s.refiPrebuilt) return untouched(row) ? "" : "somebody has changed it";
-  const thisLoan = near(s.refiCurrentRate, want.refiCurrentRate, 0.0006) && near(s.refiOriginalAmount, want.refiOriginalAmount) && s.refiClosedDate === want.refiClosedDate;
+  const thisLoan = near(s.refiCurrentRate, want.refiCurrentRate, 0.0006) && near(s.refiOriginalAmount, want.refiOriginalAmount) && (s.refiClosedDate || "") === (want.refiClosedDate || "");
   return thisLoan && untouched(row) ? "" : "it does not read as built by this tool";
 }
 
 /**
  * This file's own two rows among the client's scenarios, and the other loans'
  * rows that carry the tool's names. By the file's id first; a row without one is
- * this file's only when its own loan agrees (refiIsOf, closedIsOf).
+ * this file's only when its own loan agrees (refiIsOf, closedIsOf), or, for an
+ * "As closed", when it is that loan with the amount corrected from its closing
+ * statement (closedNear). `only`: no other file of this client has been seen, so
+ * one unmarked "As closed" at the file's rate is enough.
+ * `closeds` = every "As closed" this loan has: more than one is a mistake
+ * (settleClosed says which to keep).
  */
-export function loanRows(rows, guid, facts) {
+export function loanRows(rows, guid, facts, { only = false } = {}) {
   const kindOf = (r) => {
     const s = r?.state_data;
     if (labelOf(r?.name, REFI_NAME) !== null) return "refi";
@@ -112,7 +118,7 @@ export function loanRows(rows, guid, facts) {
     return s?.prebuiltFrom ? (s.refiPrebuilt ? "refi" : "closed") : "";
   };
   const named = (r) => labelOf(r.name, REFI_NAME) !== null || labelOf(r.name, CLOSED_NAME) !== null;
-  const out = { closed: null, refi: null, others: [] };
+  const out = { closed: null, refi: null, others: [], closeds: [] };
   // A copy somebody made keeps the id under a name of its own: the tool's name wins.
   const list = (rows || []).filter((r) => r && kindOf(r)).sort((a, b) => named(b) - named(a));
   const claim = (r) => { const k = kindOf(r); if (out[k]) return false; out[k] = r; return true; };
@@ -123,7 +129,31 @@ export function loanRows(rows, guid, facts) {
     const mine = !s?.prebuiltFrom && s && (kindOf(r) === "refi" ? refiIsOf(s, facts) : closedIsOf(s, facts));
     if (!(mine && claim(r))) out.others.push(r);
   }
+  // The same loan under a corrected amount: an unmarked row, when none of this
+  // file's own is there or the one that is was made by this tool.
+  const loose = out.closed && out.closed.state_data?.prebuiltFrom !== guid ? [] : out.others.filter((r) => kindOf(r) === "closed" && r.state_data && !r.state_data.prebuiltFrom);
+  const near = loose.filter((r) => closedNear(r.state_data, facts) === "near");
+  const lone = only && loose.length === 1 && !out.others.some((r) => kindOf(r) === "refi") && closedNear(loose[0].state_data, facts) ? loose : [];
+  const found = near.length ? near : lone;
+  if (found.length) { out.others = out.others.filter((r) => !found.includes(r)); out.closed ||= found[0]; }
+  out.closeds = [...new Set([out.closed, ...list.filter((r) => kindOf(r) === "closed" && named(r) && r.state_data?.prebuiltFrom === guid), ...found])].filter(Boolean);
   return out;
+}
+
+/**
+ * Which of a loan's "As closed" rows is the loan, and which are second copies
+ * this tool made (`orphans`: marked with this file, hidden, no statement, never
+ * the chosen scenario, and reading key for key as it is built). The one with a
+ * statement wins, then the one a person has worked on, then the plain name.
+ */
+export function settleClosed(closeds, guid, fresh) {
+  const rows = closeds.map((row, i) => {
+    const s = row.state_data || {}, edits = closedEdits(s, fresh);
+    return { row, i, edits, statement: !!s.settled, marked: s.prebuiltFrom === guid, plain: labelOf(row.name, CLOSED_NAME) === "",
+      copy: s.prebuiltFrom === guid && row.borrower_visibility === PREBUILT_VISIBILITY && !row.chosen_at && !s.settled && !s.feesFrom && !edits.length };
+  }).sort((a, b) => b.statement - a.statement || a.copy - b.copy || b.marked - a.marked || b.plain - a.plain || String(a.row.created_at || "").localeCompare(String(b.row.created_at || "")) || a.i - b.i);
+  const [kept, ...rest] = rows;
+  return { closed: kept.row, orphans: rest.filter((x) => x.copy).map((x) => x.row), left: rest.filter((x) => !x.copy) };
 }
 
 const monthYear = (day) => {
@@ -216,8 +246,28 @@ async function settleLabel({ mine, rows, payload, facts, rebuild, deps, r }) {
 }
 
 /**
+ * Deletes the orphans settleClosed found, once the client's rows, read again, say
+ * nothing has moved: the kept "As closed" and its refinance are there and marked
+ * with this file, and the orphan is as it was a moment ago. → "" or why not.
+ */
+async function pruneOrphans({ orphans, keep, refi, guid, clientId, deps, read, r }) {
+  const now = await read(() => deps.fetchScenarios(clientId));
+  const by = (id) => (Array.isArray(now) ? now : []).find((x) => x.id === id), marked = (id) => by(id)?.state_data?.prebuiltFrom === guid;
+  if (!marked(keep) || !marked(refi)) return "the scenarios that stay could not be confirmed";
+  r.deleted = [];
+  for (const o of orphans) {
+    const x = by(o.id);
+    if (!x || x.id === keep || x.id === refi || x.chosen_at || x.borrower_visibility !== PREBUILT_VISIBILITY || JSON.stringify(x.state_data) !== JSON.stringify(o.state_data)) return "it changed while this was running";
+    await deps.deleteScenario(o.id);
+    r.deleted.push(o.id);
+  }
+  return "";
+}
+
+/**
  * deps: fetchImport(guid), fetchBookClients(), createBorrower(body),
  *   fetchScenarios(clientId), createScenario(body), updateScenario({ id, state_data, calc_summary, name? }),
+ *   deleteScenario(id)  used with prune only,
  *   closedState(payload), refiState(payload, closed)  complete states to start
  *     from; closed = closedHomeFigures() of the client's "As closed" scenario,
  *   compute(state) → { state, calc, calcSummary }  the app's engine; saves nothing,
@@ -225,7 +275,7 @@ async function settleLabel({ mine, rows, payload, facts, rebuild, deps, r }) {
  */
 export async function runPrebuild(queue, deps) {
   const { onProgress = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() } = deps;
-  const results = [];
+  const results = [], filesOf = new Map(); // client id → the funded files this run has read for them
   let book = null, stop = "";
   // Reads only: asking twice for a write could make two.
   const read = async (f) => {
@@ -237,7 +287,7 @@ export async function runPrebuild(queue, deps) {
   };
 
   for (let i = 0; i < queue.length; i += 1) {
-    const { guid, client: named, rebuild } = queue[i];
+    const { guid, client: named, rebuild, prune } = queue[i];
     const r = { guid, clientId: null, pair: null, loanIndex: null, closed: null, refi: null, refiScenarioId: null, closedScenarioId: null, error: null, warnings: [], summary: null };
     results.push(r);
     const say = (step) => onProgress({ done: i, total: queue.length, guid, step, results });
@@ -283,8 +333,10 @@ export async function runPrebuild(queue, deps) {
       } else { r.client = "exists"; r.clientStatus = client.status || null; } // read only: their label is never changed here
       r.clientId = client.id;
 
-      const rows = await read(() => deps.fetchScenarios(client.id));
+      let rows = await read(() => deps.fetchScenarios(client.id));
       if (!Array.isArray(rows)) throw new Error("could not read the client's scenarios");
+      const seen = filesOf.get(client.id) || new Set();
+      filesOf.set(client.id, seen.add(guid));
       if (byName) {
         if (otherHome(rows, payload)) throw new Error("a client with this name has a different property address: run it again as guid:<client id> or guid:new");
         r.warnings.push("client matched by name, not email");
@@ -307,7 +359,32 @@ export async function runPrebuild(queue, deps) {
       };
 
       const facts = loanFacts(payload, new Date(now()));
-      const mine = loanRows(rows, guid, facts), { closed, refi } = mine;
+      const only = [...seen, ...rows.map((x) => x.state_data?.prebuiltFrom).filter(Boolean)].every((x) => x === guid);
+      const mine = loanRows(rows, guid, facts, { only });
+      let orphans = [];
+      if (mine.closeds.length > 1) {
+        say("Two as-closed scenarios for this loan: reading them");
+        const two = settleClosed(mine.closeds, guid, (await build(deps.closedState(payload))).state);
+        mine.closed = two.closed; orphans = two.orphans;
+        if (orphans.length) { r.orphan = orphans[0].id; if (orphans.length > 1) r.orphans = orphans.map((x) => x.id); }
+        mine.others.push(...two.left.map((x) => x.row));
+        for (const x of two.left) r.warnings.push(`a second as-closed scenario (${x.row.id}) is not an untouched copy${x.edits.length ? ` (${x.edits.slice(0, 5).join(", ")})` : ""}: left alone, look at both`);
+        rows = rows.filter((x) => !orphans.includes(x));
+      }
+      const { closed, refi } = mine;
+      if (closed?.state_data && !closed.state_data.prebuiltFrom) {
+        // The mark and nothing else: every other key goes back as it was read.
+        await deps.updateScenario({ id: closed.id, state_data: { ...closed.state_data, prebuiltFrom: guid } });
+        closed.state_data = { ...closed.state_data, prebuiltFrom: guid };
+        r.stamped = true;
+      }
+      if (closed) {
+        const amount = closedAmount(closed.state_data);
+        if (amount > 0 && !near(amount, facts.amount) && !near(amount, facts.base)) {
+          r.closedAmountDiffers = { scenario: amount, file: facts.amount };
+          r.warnings.push(`closedAmountDiffers: as closed $${amount.toLocaleString("en-US")}, Arive file $${facts.amount.toLocaleString("en-US")}`);
+        }
+      }
       const { label, refiLabel } = await settleLabel({ mine, rows, payload, facts, rebuild, deps, r });
       let home = null; // the as-closed scenario's tax, insurance, HOA and escrow
       if (closed) {
@@ -325,7 +402,9 @@ export async function runPrebuild(queue, deps) {
 
       say(refi ? "Reading the refinance already there" : "Building the refinance");
       const want = { ...deps.refiState(payload, home), prebuiltFrom: guid };
-      const keep = refi && rebuild ? machineMade(refi, want) : "";
+      // One from before the mark was built on the file's own figures, whatever a statement has said since.
+      const asFile = { prebuiltFrom: guid, refiCurrentRate: facts.rate, refiOriginalAmount: facts.amount, refiClosedDate: facts.closed };
+      const keep = refi && rebuild ? machineMade(refi, want) && machineMade(refi, asFile) : "";
       if (keep) r.warnings.push(`not rebuilt: ${keep}`);
       if (refi && rebuild && !keep) {
         say("Rebuilding the refinance");
@@ -340,11 +419,18 @@ export async function runPrebuild(queue, deps) {
         r.summary = prebuiltSummary(c.state, c.calc);
         // Built before this loan's own "As closed" was there to read the tax,
         // insurance and HOA from: they may be another loan's.
+        if (orphans.length) r.warnings.push(keep ? "this refinance may be built from the second as-closed scenario" : "this loan has a second as-closed scenario: run it again with rebuild=1");
         if (r.closed === "created") r.warnings.push("this refinance was made before its own As closed scenario: rebuild it so tax, insurance and HOA come from the same loan");
       } else {
         const c = await add(withLabel(REFI_NAME, refiLabel), "refi", want);
         r.refi = "created"; r.refiScenarioId = c.id;
         r.summary = prebuiltSummary(c.state, c.calc);
+      }
+      r.originalFrom = home?.original && near(r.summary.originalAmount, home.original.amount) ? "statement" : "file";
+      if (orphans.length && prune) {
+        say("Removing the second as-closed scenario");
+        const why = r.refi !== "rebuilt" && r.refi !== "created" ? "its refinance was not rebuilt from the one that stays (add rebuild=1)" : await pruneOrphans({ orphans, keep: r.closedScenarioId, refi: r.refiScenarioId, guid, clientId: client.id, deps, read, r });
+        if (why) r.warnings.push(`not deleted: ${why}`);
       }
       r.warnings.push(...prebuiltWarnings(payload, r.summary, { today: new Date(now()), closed: home }));
     } catch (e) {

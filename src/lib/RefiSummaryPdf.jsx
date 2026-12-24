@@ -13,7 +13,7 @@
 import { fmtPhone } from "./phone.js";
 import React from "react";
 import { Document, Page, View, Text, StyleSheet } from "@react-pdf/renderer";
-import { refiFeeRows, REFI_DEBTS_ROW } from "./refiUpfront.js";
+import { refiFeeRows, refiHeld, REFI_DEBTS_ROW } from "./refiUpfront.js";
 import { FeesWorksheetPage } from "./FeesWorksheetPdf.jsx";
 import { RateLadderPage } from "./RateLadderPdf.jsx";
 import { VaResidualPage } from "./VaResidualPdf.jsx";
@@ -99,7 +99,7 @@ const monthName = (m) => ["January","February","March","April","May","June","Jul
 
 export function RefiSummaryDoc(p) {
   const c = p.calc || {};
-  const s = p.illustration || p.armNote || p.refiArmViewLabel || c.refiFromStatement === false || refiFeeRows(c).length ? TIGHT : ROOMY;
+  const s = p.illustration || p.armNote || p.refiArmViewLabel || c.refiFromStatement === false || refiFeeRows(c).length || refiHeld(c) ? TIGHT : ROOMY;
   const dateStr = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
   const propLine = p.propertyTBD ? "TBD" : (p.propertyAddress || "—");
   const locLine = `${p.city || ""}${p.propertyState ? ", " + p.propertyState : ""}${p.propertyZip ? " " + p.propertyZip : ""}`;
@@ -355,6 +355,7 @@ export function RefiSummaryDoc(p) {
     ["Loans / Debts to Payoff", "−", (c.refiNetPayoff || 0) + (c.refiNetDebts || 0)],
     ...((c.refiNetCredits || 0) >= 0.5 ? [["Credits to Borrower", "+", c.refiNetCredits]] : []),
   ];
+  const held = refiHeld(c); // a note under the payoff row, not a row
   const skipRows = (() => {
     const n = Number(p.refiSkipMonths) || 0;
     if (n <= 0 || noPay || !(c.refiCurTotalPmt > 0)) return [];
@@ -502,10 +503,13 @@ export function RefiSummaryDoc(p) {
           <View style={s.col}>
             <View style={s.secHead}><Text style={s.secHeadText}>Cash to Close Summary</Text></View>
             {cashRows.map(([l, sign, v], i) => (
-              <View key={i} style={s.line}>
-                <Text style={s.lineLabel}>{l}</Text>
-                <Text style={s.lineValue}>{sign} {usd2(v)}</Text>
-              </View>
+              <React.Fragment key={i}>
+                <View style={s.line}>
+                  <Text style={s.lineLabel}>{l}</Text>
+                  <Text style={s.lineValue}>{sign} {usd2(v)}</Text>
+                </View>
+                {!!held && l === "Loans / Debts to Payoff" && <View style={s.line}><Text style={[s.lineLabel, { color: MUTED }]}>{`${held.label}: ${usd(held.amount)}`}</Text></View>}
+              </React.Fragment>
             ))}
             <View style={s.lineTotal}>
               <Text style={[s.lineLabel, s.bold, { color: INK }]}>{(c.refiEstCashOut || 0) >= 0 ? "Estimated Cash Out" : "Estimated Cash to Close"}</Text>
@@ -542,7 +546,7 @@ export function RefiSummaryDoc(p) {
             {/* Blank filler rows so this column's total band lands at the SAME
                 height as Estimated Cash to Close on the left (cashRows there;
                 2 + skip count here) — Christo 7.24. */}
-            {Array.from({ length: Math.max(0, cashRows.length - (2 + skipRows.length)) }, (_, i) => (
+            {Array.from({ length: Math.max(0, cashRows.length + (held ? 1 : 0) - (2 + skipRows.length)) }, (_, i) => (
               <View key={"pad" + i} style={s.line}>
                 <Text style={s.lineLabel}> </Text>
                 <Text style={s.lineValue}> </Text>
