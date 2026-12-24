@@ -25,18 +25,23 @@ export const RT_CASH_BACK_PCT = 0.01;
  * @param {number} c.closingCosts calc.totalClosingCosts
  * @param {number} c.prepaids    calc.totalPrepaidExp
  * @param {number} c.credits     calc.refiNetCredits
+ * @param {number} c.feeRate     the program's upfront fee as a share of the base loan, financed (calc.refiUpfrontRate)
+ * @param {number} c.feeFlat     that fee in dollars when it was typed by hand, instead of a rate
+ * @param {number} c.refund      FHA's refund of the old upfront premium
  * @returns {{ bring: number, zero: number, cash: number }} whole-dollar loan amounts
  */
-export function refiStructureTargets({ payoff = 0, closingCosts = 0, prepaids = 0, credits = 0 }) {
-  const p = Math.max(0, Number(payoff) || 0);
+export function refiStructureTargets({ payoff = 0, closingCosts = 0, prepaids = 0, credits = 0, feeRate = 0, feeFlat = 0, refund = 0 }) {
+  const p = Math.max(0, (Number(payoff) || 0) - (Number(refund) || 0));
+  const withFee = (base) => (base > 0 ? base * (1 + feeRate) + feeFlat : 0);
   const rolled = p + (Number(closingCosts) || 0) + (Number(prepaids) || 0) - (Number(credits) || 0);
-  const bring = Math.round(p);
+  const bring = Math.round(withFee(p));
   // Round up so cash to close never shows a few dollars owed.
-  const zero = Math.ceil(Math.max(rolled, 0));
+  const zero = Math.ceil(withFee(Math.max(rolled, 0)));
   // Cash back = max(floor, 1% of L) on top of the rolled amount. Solve for L:
-  // below the crossover the floor wins; above it, L = rolled / (1 - 1%).
-  let cash = rolled + RT_CASH_BACK_FLOOR;
-  if (cash * RT_CASH_BACK_PCT > RT_CASH_BACK_FLOOR) cash = rolled / (1 - RT_CASH_BACK_PCT);
+  // below the crossover the floor wins; above it, L = rolled / (1 - 1%), with
+  // the financed fee inside L.
+  let cash = withFee(rolled + RT_CASH_BACK_FLOOR);
+  if (cash * RT_CASH_BACK_PCT > RT_CASH_BACK_FLOOR) cash = withFee((rolled + RT_CASH_BACK_PCT * feeFlat) / (1 - RT_CASH_BACK_PCT * (1 + feeRate)));
   // Round down so the cash back never exceeds the limit.
   cash = Math.floor(Math.max(cash, 0));
   return { bring, zero, cash };

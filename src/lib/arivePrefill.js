@@ -208,7 +208,10 @@ export function withAriveLoan(prefill, loan, { today = new Date() } = {}) {
   const base = n(file.base_loan_amount);
   if (pf.isRefi) {
     // Ops puts the file's loan amount in the old loan's balance; it is the new loan.
-    const newLoan = base || n(pf.refiCurrentBalance);
+    // The amount field is the whole new loan, so FHA, VA and USDA take the
+    // file's total, the financed fee in it (a total far over the base is a second).
+    const total = n(file.total_loan_amount);
+    const newLoan = (["FHA", "VA", "USDA"].includes(pf.loanType) && base > 0 && total > base && total <= base * 1.04 ? total : base) || n(pf.refiCurrentBalance);
     delete pf.refiCurrentBalance;
     if (newLoan > 0) pf.refiNewLoanAmtOverride = newLoan;
     const owed = n(file.current_balance) || n(file.payoff_amount);

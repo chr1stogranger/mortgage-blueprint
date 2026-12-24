@@ -36,12 +36,12 @@ function termFromProduct(p) {
  * so leaving this at $0 charged the borrower on one side only: Daniel Da Mata
  * Spada, 95% LTV, read -$122/mo. The statement's figure replaces it.
  */
-export function estimateCurrentMi({ loanType, originalAmount, homeValue, creditScore }) {
+export function estimateCurrentMi({ loanType, originalAmount, homeValue, creditScore, term = 30 }) {
   const amount = Number(originalAmount) || 0;
   const value = Number(homeValue) || 0;
   if (amount <= 0) return 0;
   const ltv = value > 0 ? amount / value : 0;
-  if (loanType === "FHA") return Math.round((amount * getFHAMipRate(amount, ltv)) / 12);
+  if (loanType === "FHA") return Math.round((amount * getFHAMipRate(amount, ltv, term)) / 12);
   if (loanType === "USDA") return Math.round((amount * 0.0035) / 12);
   if (loanType !== "Conventional" || ltv <= 0.8 || ltv > 1.05) return 0;
   return Math.round((amount * getPMIRate(ltv, creditScore)) / 12);
@@ -58,7 +58,7 @@ export function refiPrefillFromHandoff(h, { rateDrop = 0.5 } = {}) {
   const amount = Number(h?.loan_amount) || 0;
   const term = termFromProduct(h?.product);
   const type = blueprintLoanType(h?.loan_type);
-  const currentMi = estimateCurrentMi({ loanType: type, originalAmount: amount }); // no value here, so FHA/USDA only
+  const currentMi = estimateCurrentMi({ loanType: type, originalAmount: amount, term }); // no value here, so FHA/USDA only
   return {
     isRefi: true,
     loanPurpose: "Refi Rate/Term",

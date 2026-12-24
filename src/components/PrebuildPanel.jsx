@@ -2,7 +2,7 @@ import { FONT, MONO } from "../lib/fonts.js";
 
 // The ?prebuild= batch on screen (lib/prebuildRunner.js). It covers the whole
 // page: the engine under it is running other files' numbers. No client names.
-const WORD = { created: "created", exists: "already there", skipped: "skipped", error: "failed" };
+const WORD = { created: "created", exists: "already there", rebuilt: "rebuilt", skipped: "skipped", error: "failed" };
 
 export default function PrebuildPanel({ T, fmt, view, onClose }) {
  const { done, total, step, guid, results = [], finished, error } = view;

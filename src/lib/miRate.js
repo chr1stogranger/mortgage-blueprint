@@ -27,9 +27,9 @@ export function autoPmiRateFor(ltv, p = {}) {
 // Annual rate as a fraction of the base loan. Jumbo, VA and the loan types
 // with no monthly mortgage insurance are 0.
 export function miRateFor(p) {
- const { loanType, ltv, baseLoan, locked = true, override = 0 } = p;
+ const { loanType, ltv, baseLoan, locked = true, override = 0, mipTerm } = p; // mipTerm: a refinance's term, for FHA's shorter schedule
  if (loanType === "Conventional") return conventionalPmiRate({ ltv, autoRate: autoPmiRateFor(ltv, p), locked, override });
- if (loanType === "FHA") return getFHAMipRate(baseLoan, ltv);
+ if (loanType === "FHA") return getFHAMipRate(baseLoan, ltv, mipTerm);
  if (loanType === "USDA") return USDA_ANNUAL_RATE;
  return 0;
 }

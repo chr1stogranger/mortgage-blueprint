@@ -127,3 +127,12 @@ describe("FeesWorksheetDoc + VaResidualPage", () => {
     expect(buf.subarray(0, 5).toString()).toBe("%PDF-");
   });
 });
+
+describe("a prebuilt refinance's fees worksheet", () => {
+  it("carries the illustration line; an ordinary one does not", async () => {
+    const line = "Prebuilt illustration: 0.5% below this client's current rate of 6.5%. Not today's rate. Re-price before sending.";
+    const flat = (p) => JSON.stringify(FeesWorksheetPage(p), (k, v) => (k === "_owner" ? undefined : v));
+    expect(flat({ ...baseProps, illustration: line })).toContain(line); expect(flat(baseProps)).not.toContain("illustration");
+    const buf = await renderToBuffer(React.createElement(FeesWorksheetDoc, { ...baseProps, illustration: line })); expect(buf.length).toBeGreaterThan(1000);
+  });
+});

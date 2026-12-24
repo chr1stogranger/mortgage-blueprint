@@ -94,6 +94,13 @@ const reoPropType = (propType) => {
 const n = (v) => (typeof v === "number" && isFinite(v) ? v : Number(v) || 0);
 const r2 = (v) => Math.round(n(v) * 100) / 100;
 
+/** The refinanced home as its own REO row, with no Debts row behind it. */
+export function subjectReoRow({ id, address = "", value = 0, propType = "", loanPurpose = "", balance = 0, payment = 0 }) {
+  const occupancy = subjectOccupancy(loanPurpose);
+  return { id, address, propType: reoPropType(propType), occupancy, propUse: occupancyToPropUse(occupancy), value: n(value), mortgageBalance: r2(balance), payment: r2(payment),
+    includesTI: false, reoTax: 0, reoIns: 0, reoHoa: 0, rentalIncome: 0, linkedDebtIdx: -1 };
+}
+
 // Pure: returns the next { debts, reos } plus a list of what changed.
 //   first  — { servicer, balance, rate, payment, months, escrowed } (required)
 //   second — { kind: 'heloc'|'closed', balance, rate, payment } or null

@@ -485,8 +485,10 @@ export async function searchAriveLoans(q) {
 }
 
 // Full import payload for one loan: { borrower, coborrower, prefill, deal_team, loan }
-export async function fetchAriveImport(loanId) {
-  return authFetch(`/api/arive?action=blueprint-import&id=${encodeURIComponent(loanId)}`, { method: 'POST' });
+// partial: take what can be read when Arive refuses the file's detail (the
+// payload then carries partial, missing and reason). Only for a caller that reads those.
+export async function fetchAriveImport(loanId, { partial = false } = {}) {
+  return authFetch(`/api/arive?action=blueprint-import&id=${encodeURIComponent(loanId)}${partial ? "&partial=1" : ""}`, { method: 'POST' });
 }
 
 // Arive files whose application just came in (Ops' Blueprint Sync job):

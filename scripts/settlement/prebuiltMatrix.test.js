@@ -1,0 +1,173 @@
+// The whole ?prebuild= batch over fourteen made-up closed loans, through the
+// app's own engine, on six different days. The arithmetic is done again here on
+// its own (nothing below imports the app's math). PRINT=1 prints the table.
+import { describe, it, expect, beforeAll, vi, afterAll } from "vitest";
+import { loadEngine } from "./engine.mjs";
+import { sheetState } from "../../src/lib/feeDefaults.js";
+import { normalizeArivePrefill, withAriveLoan, withCurrentMortgage } from "../../src/lib/arivePrefill.js";
+import { homeState, prebuiltRefiState, REFI_NAME } from "../../src/lib/prebuiltRefi.js";
+import { runPrebuild } from "../../src/lib/prebuildRunner.js";
+import { closedFile } from "../../src/lib/prebuiltRefi.fixtures.js";
+
+const DAYS = ["2026-12-24", "2027-01-31", "2027-02-28", "2028-02-29", "2027-03-15", "2027-03-05"];
+const pad = (v) => String(v).padStart(2, "0");
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const day = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+/** The 10th, `months` before today. */
+const ago = (today, months) => iso(new Date(today.getFullYear(), today.getMonth() - months, 10));
+
+const files = (t) => {
+  const f = (months, pf, loan) => closedFile(pf, { funded_date: ago(t, months), ...loan });
+  const amt = (base, total = base, rest = {}) => ({ base_loan_amount: base, total_loan_amount: total, ...rest });
+  return {
+    "conv 80%": f(5, { salesPrice: 1000000, downPct: 20 }, amt(800000)),
+    "conv 90% MI": f(6, { salesPrice: 700000, downPct: 10, creditScore: 720 }, amt(630000)),
+    "cash-out file": f(7, { isRefi: true, refiPurpose: "Cash-Out", refiHomeValue: 900000, salesPrice: undefined, refiCurrentBalance: 540000 }, amt(540000, 540000, { purpose: "Refinance", property_value: 900000 })),
+    "FHA 4 mo": f(4, { loanType: "FHA", salesPrice: 500000, downPct: 3.5, creditScore: 680 }, amt(482500, 490943.75, { mortgage_type: "FHA" })),
+    "FHA 30 mo": f(30, { loanType: "FHA", salesPrice: 500000, downPct: 3.5, creditScore: 680 }, amt(482500, 490943.75, { mortgage_type: "FHA" })),
+    "VA 2 mo": f(2, { loanType: "VA", salesPrice: 700000, downPct: 0 }, amt(700000, 715050, { mortgage_type: "VA" })),
+    "VA exempt": f(2, { loanType: "VA", salesPrice: 700000, downPct: 0 }, amt(700000, 700000, { mortgage_type: "VA" })),
+    "15-year": f(5, { term: 15, rate: 5.99, salesPrice: 800000, downPct: 25 }, amt(600000)),
+    "20-year": f(5, { term: 20, rate: 6.25, salesPrice: 800000, downPct: 25 }, amt(600000)),
+    "7/6 ARM jumbo": f(5, { loanType: "Jumbo", rate: 6.125, salesPrice: 2500000, downPct: 24 }, amt(1900000, 1900000, { product: "Jumbo 7/6 SOFR ARM" })),
+    "Non-QM": f(5, { loanType: "Conventional", rate: 7.375, salesPrice: 1200000, downPct: 25 }, amt(900000, 900000, { mortgage_type: "NonQM" })),
+    Texas: f(5, { city: "Austin", propertyState: "Texas", salesPrice: 600000, downPct: 25 }, amt(450000)),
+    "no value": f(5, { salesPrice: undefined, downPct: undefined }, amt(500000, 500000, { property_value: null })),
+    HELOC: f(5, {}, { mortgage_type: "HELOC" }),
+  };
+};
+
+const pi = (loan, rate, years) => { const r = rate / 1200, k = years * 12; return loan * r * (1 + r) ** k / ((1 + r) ** k - 1); };
+const cents = (v) => Math.round(v * 100) / 100;
+
+/** The loan worked out by hand: one payment a month from the 2nd month after funding. */
+function byHand(state, s, today) {
+  const { originalAmount: orig, currentRate: rate } = s, years = state.refiOriginalTerm, pay = pi(orig, rate, years);
+  const [fy, fm] = s.closedDate.split("-").map(Number), close = day(s.newClosing);
+  const step = (b) => b - (pay - b * rate / 1200);
+  let bal = orig, due = new Date(fy, fm + 1, 1), thru = new Date(fy, fm, 1); // interest is prepaid to the 1st after funding
+  while (due <= today) { bal = step(bal); thru = due; due = new Date(due.getFullYear(), due.getMonth() + 1, 1); }
+  const now = bal;
+  const dow = new Date(close.getFullYear(), close.getMonth(), 15).getDay(), grace = dow === 6 ? 17 : dow === 0 ? 16 : 15;
+  const last = close.getDate() > grace ? new Date(close.getFullYear(), close.getMonth(), 1) : new Date(close.getFullYear(), close.getMonth() - 1, 1);
+  while (due <= last) { bal = step(bal); thru = due; due = new Date(due.getFullYear(), due.getMonth() + 1, 1); }
+  const days = Math.max(0, Math.round((close - thru) / 86400000));
+  return { pay, now, principal: bal, payoff: bal + bal * rate / 100 / 365 * days + 300 };
+}
+
+let createEngine;
+beforeAll(async () => { ({ createEngine } = await loadEngine()); vi.useFakeTimers({ toFake: ["Date"] }); }, 240000);
+afterAll(() => vi.useRealTimers());
+
+async function batch(on, { asClosed = {} } = {}) {
+  const today = new Date(`${on}T10:00:00`); vi.setSystemTime(today);
+  const all = files(today), names = Object.keys(all), saved = [];
+  const blank = createEngine().save(), e = createEngine();
+  const compute = async (state) => { e.load(blank); e.load(state); const { calc } = e.read(); return { calc, state: e.save(), calcSummary: {} }; };
+  const results = await runPrebuild(names.map((_, i) => ({ guid: `file-${i}`, client: "new" })), {
+    sleep: async () => {}, now: () => today.getTime(),
+    fetchImport: async (g) => all[names[Number(g.slice(5))]], fetchBookClients: async () => [], createBorrower: async (b) => ({ id: `c${saved.length}`, ...b }),
+    fetchScenarios: async () => [], createScenario: async (s) => { saved.push(s); return { id: `s${saved.length}` }; },
+    closedState: (p) => { const pf = normalizeArivePrefill(p.prefill); return withCurrentMortgage({ ...blank, ...sheetState(pf.isRefi ? "refi" : "purchase", null, 1), ...withAriveLoan(pf, p.loan), ...homeState(pf, null), ...asClosed }); },
+    refiState: (p, closed) => ({ ...blank, ...sheetState("refi", null, 1), ...prebuiltRefiState(p, { today, closed, illustration: true }) }),
+    compute,
+  });
+  const out = {};
+  for (let i = 0, k = 0; i < names.length; i += 1) {
+    const r = results[i]; if (r.refi !== "created") { out[names[i]] = { r }; continue; }
+    const closed = saved[k++], refi = saved[k++]; expect(refi.name).toBe(REFI_NAME);
+    out[names[i]] = { r, s: r.summary, closed: closed.state_data, state: refi.state_data, ...(await compute(refi.state_data)) };
+  }
+  return { out, today };
+}
+
+const line = (n, { r, s }) => (s ? [n, s.originalAmount, s.estBalance, s.newRate, s.newLoan, s.newPI, `${s.currentMI}/${s.newMI}`, `${s.upfrontFee}-${s.upfrontRefund}`, s.monthlySavings, s.closingCosts, s.cashToClose, s.breakevenMonths, s.ltv, s.newClosing, s.eligibleFrom || "-", r.warnings.join("; ") || "-"] : [n, r.refi, r.reason || r.error]).join(" | ");
+
+describe.each(DAYS)("fourteen closed loans on %s", (on) => {
+  let out, today;
+  beforeAll(async () => { ({ out, today } = await batch(on)); if (process.env.PRINT) console.log([on, ...Object.entries(out).map(([n, x]) => line(n, x))].join("\n")); });
+
+  it("P&I, balance, payoff, new loan, savings, cash and breakeven agree with the sums done by hand", () => {
+    for (const [name, { s, state, calc, r }] of Object.entries(out)) {
+      if (!s) { expect(name).toBe("HELOC"); expect(r.refi).toBe("skipped"); continue; }
+      const h = byHand(state, s, today), at = (a, b, digits = 1) => expect(a, name).toBeCloseTo(b, digits);
+      at(s.currentPI, h.pay); at(s.estBalance, h.now); at(calc.refiPayoffBalance, h.principal); at(calc.refiPayoffAmount, h.payoff);
+      const base = h.payoff - s.upfrontRefund - s.cappedAt80;
+      const feeRate = { irrrl: name === "VA exempt" ? 0 : 0.005, streamline: 0.0175 }[s.program] || 0;
+      at(s.upfrontFee, base * feeRate); at(s.newLoan, base * (1 + feeRate)); at(s.newPI, pi(base * (1 + feeRate), s.newRate, s.term));
+      at(s.monthlySavings, h.pay + s.currentMI - s.newPI - s.newMI);
+      at(s.cashToClose, s.closingCosts + calc.totalPrepaidExp - calc.refiNetCredits + s.cappedAt80);
+      expect(s.breakevenMonths, name).toBe(s.monthlySavings > 0 ? Math.ceil(s.closingCosts / calc.refiPiMiSavings) : null);
+      if (s.homeValue > 0) at(s.ltv, base / s.homeValue * 100);
+      expect(s.newRate, name).toBe(cents((s.currentRate - 0.5) * 1000) / 1000);
+      expect(r.error, name).toBeNull();
+    }
+  });
+
+  it("80% stays at 80%: no insurance added, the difference in the cash to close", () => {
+    const { s, r } = out["conv 80%"];
+    expect(s.newLoan).toBeLessThanOrEqual(800000); expect(s.newMI).toBe(0);
+    if (s.cappedAt80) { expect(s.newLoan).toBe(800000); expect(r.warnings.join()).toMatch(/held at 80%/); }
+    for (const [name, x] of Object.entries(out)) if (x.s && !(x.s.currentMI > 0)) { expect(x.s.newMI, name).toBe(0); expect(x.r.warnings.join(), name).not.toMatch(/adds mortgage insurance/); }
+    expect(out["conv 90% MI"].s.newMI).toBeGreaterThan(0); expect(out["conv 90% MI"].s.cappedAt80).toBe(0);
+  });
+
+  it("VA to VA is an IRRRL and FHA to FHA a streamline, closing no earlier than either allows", () => {
+    for (const name of ["FHA 4 mo", "FHA 30 mo", "VA 2 mo", "VA exempt"]) {
+      const { s, r, calc } = out[name], [y, m] = s.closedDate.split("-").map(Number);
+      const sevenMonthsOn = new Date(y, m + 1, 1 + 210); // the longer of 210 days and the sixth payment
+      expect(s.eligibleFrom, name).toBe(iso(sevenMonthsOn)); expect(s.newClosing >= s.eligibleFrom, name).toBe(true);
+      expect(calc.refiMaxLtv, name).toBeNull(); expect(calc.refiLtvOk ?? true, name).toBe(true);
+      expect(/cannot close before/.test(r.warnings.join()), name).toBe(s.eligibleFrom > iso(today));
+      expect(calc.refiNewLoanAmt - calc.refiNewBaseLoan, name).toBeCloseTo(calc.vaFundingFee + calc.fhaUp, 2);
+    }
+    expect(out["VA exempt"].s.upfrontFee).toBe(0); expect(out["VA exempt"].r.warnings.join()).toMatch(/read as exempt/);
+    // FHA's refund: 82% less 2 for each month since closing, of the 1.75% paid.
+    const f = out["FHA 30 mo"].s, a = day(f.closedDate), b = day(f.newClosing);
+    const months = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() + (b.getDate() > a.getDate() ? 1 : 0);
+    expect(f.upfrontRefund).toBeCloseTo((490943.75 - 482500) * (82 - 2 * months) / 100, 1);
+    for (const n of ["conv 80%", "Non-QM", "7/6 ARM jumbo"]) { expect(out[n].s.eligibleFrom).toBe(""); expect(out[n].s.upfrontFee).toBe(0); }
+  });
+
+  it("tax, insurance and escrow are the as-closed scenario's, the same on both loans", () => {
+    for (const [name, x] of Object.entries(out)) {
+      if (!x.s) continue;
+      expect(x.calc.refiMonthlyTotalSavings, name).toBeCloseTo(x.calc.refiPiMiSavings, 2);
+      if (!x.closed.isRefi && x.s.homeValue > 0) expect(x.state.refiAnnualIns, name).toBeCloseTo(x.closed.annualIns, 2);
+    }
+    const tx = out.Texas; // no California exemption, no California assessments
+    expect(tx.state.refiAnnualTax).toBe(Math.round(600000 * tx.state.taxBaseRateOverride / 100));
+    expect(tx.closed.fixedAssessments).toBe(0);
+  });
+
+  it("the ARM is named and marked, with the end of its fixed period and no invented cap", () => {
+    const { s, r, state } = out["7/6 ARM jumbo"];
+    expect(s.arm).toBe("7/6"); expect(r.warnings.join()).toMatch(/ARM \(7\/6\)/);
+    expect(state.refiPrebuilt).toMatchObject({ on: true, arm: 1, armYears: 7, armEvery: 6, was: 1 });
+    expect(state.refiCurrentRateType).toBe("Fixed");
+    for (const v of Object.values(state.refiPrebuilt)) expect(["number", "boolean"]).toContain(typeof v);
+  });
+
+  it("nothing is left unanswered, and saving and opening again changes no figure", async () => {
+    for (const [name, x] of Object.entries(out)) {
+      if (!x.s) continue;
+      if (x.s.homeValue > 0) expect([x.state.ownsProperties, x.state.reos.length], name).toEqual([true, 1]);
+      const e = createEngine(); e.load(x.state); const before = e.read().calc; e.reopen(); const after = e.read().calc;
+      for (const k of ["refiNewLoanAmt", "refiPiMiSavings", "refiEstCashOut", "refiBreakevenMonths", "refiNewMI"]) expect(after[k], `${name} ${k}`).toBe(before[k]);
+      expect(e.read().state.refiPrebuilt.on, name).toBe(true);
+    }
+  });
+});
+
+describe("what a person does next", () => {
+  it("typing a rate ends the illustration and keeps the 80% rule; the as-closed tax and insurance carry over", async () => {
+    const { out } = await batch("2026-12-24", { asClosed: { annualIns: 2150, annualInsAuto: false, taxBaseRateOverride: 1.31, taxRateLocked: false, includeEscrow: false } });
+    const x = out["conv 80%"];
+    expect(x.state.refiAnnualIns).toBe(2150); expect(x.state.refiAnnualTax).toBe(Math.round((1000000 - 7000) * 0.0131 + x.closed.fixedAssessments));
+    expect([x.state.refiCurEscrowTax, x.state.refiNewEscrowTax, x.state.refiNewEscrowIns]).toEqual([false, false, false]);
+    const e = createEngine(); e.load(x.state); e.set("rate", 5.875);
+    const { state, calc } = e.read();
+    expect(state.refiPrebuilt.on).toBe(false); expect(calc.refiNewMI).toBe(0);
+    e.set("rate", x.state.rate); expect(e.read().state.refiPrebuilt.on).toBe(false);
+  });
+});

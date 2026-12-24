@@ -46,6 +46,29 @@ export function defaultRefiMessage({ firstName = "" } = {}) {
   ].join("\n");
 }
 
+/**
+ * A refinance the software built off the closed loan at a rate nobody has
+ * quoted (calc has no such rate today): what it would look like, never an offer.
+ */
+export function illustrationSubject({ firstName = "", rate } = {}) {
+  const what = `what a refinance at ${Number(rate) || 0}% would look like`;
+  return firstName ? `${firstName}, ${what}` : `${what[0].toUpperCase()}${what.slice(1)}`;
+}
+export function illustrationMessage({ firstName = "", rate } = {}) {
+  const at = `${Number(rate) || 0}%`;
+  return [
+    firstName ? `Hi ${firstName},` : "Hi there,",
+    "",
+    `Attached is what a refinance would look like if rates reach ${at}. That is not today's rate and it is not an offer. It shows where the numbers would start to work for you.`,
+    "",
+    "What happens next:",
+    "1. I keep an eye on rates for you.",
+    `2. If they get near ${at}, I run your loan again at the real rate that day and we look at it together.`,
+    "",
+    "Nothing to do for now. Reply with any questions.",
+  ].join("\n");
+}
+
 export function defaultPurchaseSubject({ firstName = "" } = {}) {
   return firstName ? `${firstName}, your purchase fees worksheet` : "Your purchase fees worksheet";
 }
@@ -95,7 +118,7 @@ export function purchaseEmailFigures({ calc = {}, rate, term, loanType, salesPri
  * { label, value, sub?, tone? } with tone "good" for money the client keeps.
  * Nothing is shown until the current loan is entered.
  */
-export function refiEmailFigures({ calc = {}, rate, term, loanType, currentRate, breakeven = true } = {}) {
+export function refiEmailFigures({ calc = {}, rate, term, loanType, currentRate, breakeven = true, illustration = false } = {}) {
   const out = [];
   const known = [calc.refiTest1Pass, calc.refiTest2Pass, calc.refiTest3Pass].some((t) => t === true || t === false);
   if (!known) return out;
@@ -112,9 +135,9 @@ export function refiEmailFigures({ calc = {}, rate, term, loanType, currentRate,
   if (r > 0) {
     const was = Number(currentRate) || 0;
     out.push({
-      label: "New rate",
+      label: illustration ? "Rate shown" : "New rate",
       value: `${r.toFixed(3)}%`,
-      sub: [was > 0 && Math.abs(was - r) >= 0.001 ? `Current loan ${was.toFixed(3)}%` : "", term ? `${term}-year` : "", loanType || ""].filter(Boolean).join(" · "),
+      sub: [illustration ? "An illustration, not today's rate" : "", was > 0 && Math.abs(was - r) >= 0.001 ? `Current loan ${was.toFixed(3)}%` : "", term ? `${term}-year` : "", loanType || ""].filter(Boolean).join(" · "),
     });
   }
   const be = Number(calc.refiBreakevenMonths) || 0;

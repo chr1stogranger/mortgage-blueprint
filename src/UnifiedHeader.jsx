@@ -6,6 +6,7 @@ import Icon from "./Icon";
 import { repayPillar } from "./lib/nonQm.js";
 import { refiGapNote } from "./lib/refiGap.js";
 import { refiShiftRow } from "./lib/refiEscrow.js";
+import { refiFeeRows } from "./lib/refiUpfront.js";
 import useEscape from "./hooks/useEscape.js";
 import SharedBlueprints from "./components/SharedBlueprints";
 import useDeployVersion from "./hooks/useDeployVersion.js";
@@ -190,6 +191,8 @@ export default function UnifiedHeader({
   // Top-bar payment = full PITI + MI + HOA (Christo 2026-11-30), not the
   // escrow-dependent servicer payment. Standalone HELOC keeps its own payment.
   const allInPayment = calc.housingPayment || calc.displayPayment || 0;
+  // A refinance's cash at the closing table: minus = the client brings it.
+  const refiDue = Math.round(Number(calc.refiEstCashOut ?? calc.refiNetCashInHand) || 0);
   const statContent = (key) => {
     if (key === "price") {
       const dp = Math.max(0, salesPrice - (calc.baseLoan || 0));
@@ -197,8 +200,8 @@ export default function UnifiedHeader({
         [isRefi ? "Home Value" : "Purchase Price", fmt(salesPrice)],
         [isRefi ? "New Loan" : "Loan Amount", fmt(isRefi ? calc.refiNewLoanAmt : calc.loan)],
         ...(!isRefi ? [["Down Payment", `${fmt(dp)} (${(downPct || 0).toFixed(0)}%)`]] : []),
-        ...(!isRefi && calc.fhaUp > 0 ? [["Financed UFMIP", fmt(calc.fhaUp)]] : []),
-        ...(!isRefi && calc.vaFundingFee > 0 ? [["Financed VA Fee", fmt(calc.vaFundingFee)]] : []),
+        ...(calc.fhaUp > 0 ? [["Financed UFMIP", fmt(calc.fhaUp)]] : []),
+        ...(calc.vaFundingFee > 0 ? [["Financed VA Fee", fmt(calc.vaFundingFee)]] : []),
         ["__t", "LTV", pct(isRefi ? calc.refiNewLTV : calc.ltv, 1)],
       ] };
     }
@@ -279,18 +282,25 @@ export default function UnifiedHeader({
       ] };
     }
     if (key === "netcash") {
-      return { title: "Net Cash in Hand", section: "overview-costs", rows: [
+      // The total is the closing table alone, the figure on the bar. What comes
+      // back afterwards is listed under it, never netted into it.
+      const signedFmt = (v) => (v < 0 ? "−" : "+") + fmt(Math.abs(v));
+      const later = (calc.refiSkipPmtAmt || 0) > 0 || (calc.refiEscrowRefund || 0) > 0;
+      return { title: refiDue < 0 ? "Cash to Close" : "Cash Back", section: "overview-costs", rows: [
         ["New Loan", fmt(calc.refiNetNewLoan)],
+        ...refiFeeRows(calc).map(([l, v]) => [l, signedFmt(v)]),
         ["Closing Costs", "−" + fmt(calc.refiNetClosingCosts)],
         ["Prepaids & Escrow", "−" + fmt(calc.refiNetPrepaids)],
         ["Current Loan Payoff", "−" + fmt(calc.refiPayoffAmount)],
         ...((calc.refiSecondPayoffAmt || 0) > 0 ? [["2nd Lien Payoff", "−" + fmt(calc.refiSecondPayoffAmt)]] : []),
         ...((calc.refiThirdPayoffAmt || 0) > 0 ? [["3rd Lien Payoff", "−" + fmt(calc.refiThirdPayoffAmt)]] : []),
         ...((calc.refiDebtPayoffTotal || 0) > 0 ? [["Debt Payoffs", "−" + fmt(calc.refiDebtPayoffTotal)]] : []),
-        ...(calc.settledOn && (calc.refiNetCredits || 0) >= 0.5 ? [["Credits & Money Received", "+" + fmt(calc.refiNetCredits)]] : []),
+        ...((calc.refiNetCredits || 0) >= 0.5 ? [[calc.settledOn ? "Credits & Money Received" : "Credits", "+" + fmt(calc.refiNetCredits)]] : []),
+        ["__t", refiDue < 0 ? "Cash to Close" : "Cash Back", fmt(Math.abs(refiDue))],
+        ...(later ? [["__h", "After closing"]] : []),
         ...((calc.refiSkipPmtAmt || 0) > 0 ? [["Skipped Payments", "+" + fmt(calc.refiSkipPmtAmt)]] : []),
         ...((calc.refiEscrowRefund || 0) > 0 ? [["Escrow Refund", "+" + fmt(calc.refiEscrowRefund)]] : []),
-        ["__t", "Net Cash", fmt(Math.round(calc.refiNetCashInHand || 0))],
+        ...(later ? [["Net Cash in Hand", (calc.refiNetCashInHand < 0 ? "−" : "") + fmt(Math.abs(Math.round(calc.refiNetCashInHand || 0)))]] : []),
       ] };
     }
     if (key === "payment" && calc.heloc && calc.heloc.standalone) {
@@ -530,8 +540,8 @@ export default function UnifiedHeader({
 
   // ── The stat row, shared by the desktop and mobile strips ──
   // REFI (Christo 2026-07-22): Value · Loan Amount · Savings · Payment ·
-  // Net Cash. Replaces Down (meaningless on a refi), Refi Cost (the borrower
-  // decision numbers are savings and walk-away cash; costs live in the
+  // Cash to Close (or Cash Back). Replaces Down (meaningless on a refi), Refi
+  // Cost (the borrower decision numbers are savings and cash; costs live in the
   // popovers and the Costs tab), and DTI (still in the pillars/badge).
   // PURCHASE: unchanged.
   // No price yet: show placeholders instead of the fee-only defaults
@@ -569,7 +579,7 @@ export default function UnifiedHeader({
     <Stat label="Loan Amount" short="Loan" value={fmtBar(calc.refiNewLoanAmt || 0)} sub={barW >= 1200 && (calc.refiNewLoanAmt || 0) > 0 ? `${pct(calc.refiNewLTV, 0)} LTV` : null} statKey="price" />
     <Stat label="Savings" value={calc.refiGap === "payment" ? "--" : `${(calc.refiMonthlyTotalSavings || 0) < 0 ? "−" : ""}${fmtBar(Math.abs(Math.round(calc.refiMonthlyTotalSavings || 0)))}${isDesktop ? "/mo" : ""}`} color={calc.refiGap === "payment" ? T.textTertiary : (calc.refiMonthlyTotalSavings || 0) >= 0 ? T.green : T.red} statKey="savings" />
     <Stat label={roomy ? "Monthly Payment" : "Payment"} value={fmtBar(allInPayment)} statKey="payment" />
-    <Stat label="Net Cash" value={`${(calc.refiNetCashInHand || 0) < 0 ? "−" : ""}${fmtBar(Math.abs(Math.round(calc.refiNetCashInHand || 0)))}`} color={(calc.refiNetCashInHand || 0) >= 0 ? T.green : T.red} statKey="netcash" />
+    <Stat label={refiDue < 0 ? (isDesktop ? (barW >= 760 ? "Cash to Close" : "To Close") : "Cash Close") : "Cash Back"} short={refiDue < 0 ? "To Close" : undefined} value={fmtBar(Math.abs(refiDue))} color={refiDue >= 0 ? T.green : T.red} statKey="netcash" />
   </>) : (<>
     <Stat label={roomy ? "Purchase Price" : "Price"} value={fmtBig(salesPrice)} statKey="price" />
     <Stat label={roomy ? "Down Payment" : "Down"} value={((downPct || 0)).toFixed(0) + "%"} sub={roomy && !noPrice ? fmtFull((Number(salesPrice) || 0) * (downPct || 0) / 100) : null} statKey="down" />

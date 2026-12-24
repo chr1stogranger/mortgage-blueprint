@@ -126,3 +126,19 @@ describe("RefiSummaryDoc", () => {
     expect(pageCount(buf)).toBe(2);
   });
 });
+
+describe("a prebuilt refinance on paper", () => {
+  const LINE = "Prebuilt illustration: 0.5% below this client's current rate of 6.5%. Not today's rate. Re-price before sending.";
+  const flat = (el) => JSON.stringify(el, (k, v) => (k === "_owner" ? undefined : v));
+  it("says it is an illustration and that the old loan is an ARM, with the fee rows, still on one page and two with fees", async () => {
+    const calc = { ...refiCalc, refiFromStatement: false, fhaUp: 7000, refiNetUpfrontFee: 7000, refiNetUpfrontRefund: 2100, refiNetCredits: 900 };
+    const p = { ...props, calc, illustration: LINE, armNote: "The current loan is a 7/6 ARM with a fixed period ending April 24, 2033. This compares against today's fixed-period rate only." };
+    const tree = flat(RefiSummaryDoc(p));
+    for (const t of [LINE, "7/6 ARM", "FHA Upfront MIP, less $2,100 old refund", "estimated from its original note"]) expect(tree).toContain(t);
+    expect(pageCount(await renderToBuffer(React.createElement(RefiSummaryDoc, p)))).toBe(1);
+    expect(pageCount(await renderToBuffer(React.createElement(RefiSummaryDoc, { ...p, includeFees: true })))).toBe(2);
+    const est = { ...props, calc: { ...refiCalc, refiFromStatement: false } }; // the estimate bar alone used to spill over
+    expect(pageCount(await renderToBuffer(React.createElement(RefiSummaryDoc, est)))).toBe(1);
+    expect(flat(RefiSummaryDoc(props))).not.toMatch(/ILLUSTRATION|financed\)/);
+  });
+});

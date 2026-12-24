@@ -45,3 +45,14 @@ describe("activeRefiStructure", () => {
     expect(activeRefiStructure(410000, t)).toBe(null);
   });
 });
+
+describe("with an upfront government fee", () => {
+  it("the targets are whole loans, the financed fee in them", () => {
+    const c = { payoff: 400000, closingCosts: 4000, prepaids: 1000 };
+    expect(refiStructureTargets({ ...c, feeRate: 0.005 })).toMatchObject({ bring: 402000, zero: Math.ceil(405000 * 1.005) });
+    expect(refiStructureTargets({ ...c, feeRate: 0.0175, refund: 5000 }).bring).toBe(Math.round(395000 * 1.0175));
+    expect(refiStructureTargets({ ...c, feeFlat: 1500 }).bring).toBe(401500);
+    const { cash } = refiStructureTargets({ ...c, feeRate: 0.005 }); // cash back is 1% of the whole loan
+    expect(cash / 1.005 - 405000).toBeCloseTo(cash * 0.01, -1);
+  });
+});

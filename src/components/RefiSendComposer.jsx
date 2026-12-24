@@ -33,7 +33,7 @@ import { MAX_B64_CHARS, blobToBase64, renderWorksheetBlob, worksheetFileName } f
 import {
   buildRefiEmailHtml, buildRefiEmailText, clearRefiTemplate, defaultRefiMessage, defaultRefiSubject,
   fillRefiTemplate, loadRefiTemplate, saveRefiTemplate,
-  defaultPurchaseMessage, defaultPurchaseSubject, defaultCompareMessage, defaultCompareSubject,
+  defaultPurchaseMessage, defaultPurchaseSubject, defaultCompareMessage, defaultCompareSubject, illustrationMessage, illustrationSubject,
 } from "../lib/refiEmail.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -78,18 +78,21 @@ export default function RefiSendComposer({
   attachExtra,              // optional node beside the attachment toggles (household rate)
   onViewPdf, onDownloadPdf, onPrintPdf, pdfBusy = false,
   onSent,                   // (recipients[]) => void once it has gone out
+  illustration = 0,         // the rate of a prebuilt refinance nobody has priced (0 = a real quote)
 }) {
-  const copy = COPY[docKind] || COPY.refi;
+  // An illustration never opens on wording that offers the rate, a saved default included.
+  const shown = docKind === "refi" && illustration > 0;
+  const copy = shown ? { ...COPY.refi, subject: (o) => illustrationSubject({ ...o, rate: illustration }), message: (o) => illustrationMessage({ ...o, rate: illustration }) } : COPY[docKind] || COPY.refi;
   const isRefiDoc = docKind === "refi";
   const [wrapRef, width] = useWidth();
   const twoCol = width >= TWO_COL_MIN;
   // Seeded once per mount: the page remounts it per scenario (key on the parent).
   const [seed] = useState(() => {
-    const tpl = loadRefiTemplate(docKind);
-    return { saved: !!tpl, message: tpl ? fillRefiTemplate(tpl, { firstName }) : COPY[docKind].message({ firstName }) };
+    const tpl = shown ? null : loadRefiTemplate(docKind);
+    return { saved: !!tpl, message: tpl ? fillRefiTemplate(tpl, { firstName }) : copy.message({ firstName }) };
   });
   const [to, setTo] = useState(defaultTo || "");
-  const [subject, setSubject] = useState(() => (COPY[docKind] || COPY.refi).subject({ firstName }));
+  const [subject, setSubject] = useState(() => copy.subject({ firstName }));
   const [message, setMessage] = useState(seed.message);
   const messageRef = useRef(null);
   const [showFigures, setShowFigures] = useState(true);
@@ -292,7 +295,7 @@ export default function RefiSendComposer({
               style={{ ...input, fontSize: 15, resize: "vertical", lineHeight: 1.5, minHeight: 210 }} />
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 16px", marginBottom: 18 }}>
-            <button type="button" onClick={saveDefault} style={quiet}>Save as my default wording</button>
+            {!shown && <button type="button" onClick={saveDefault} style={quiet}>Save as my default wording</button>}
             {usingSaved && <button type="button" onClick={resetDefault} style={{ ...quiet, color: T.textSecondary }}>Reset to built-in</button>}
             {savedNote && <span role="status" style={{ fontSize: 12.5, color: T.green, fontFamily: FONT, display: "inline-flex", alignItems: "center", gap: 5 }}><Icon name="check" size={12} />{savedNote}</span>}
           </div>

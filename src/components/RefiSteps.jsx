@@ -7,10 +7,10 @@ import { REFI_STEPS } from "../lib/refiSteps.js";
 // Christo 2026-10-31: "steps for everyone", with a Show everything switch).
 //
 // The bar heads every step: the steps on the left, the verdict on the right —
-// the three 3-Point Test dots, monthly savings, breakeven and net cash. It is
+// the three 3-Point Test dots, monthly savings, breakeven and cash at closing. It is
 // NOT sticky: html/body/#root carry overflow-x:hidden (MortgageBlueprint), which
 // makes sticky scroll away, so it sits at the top of each step instead (step
-// changes scroll to the top) while the fixed header keeps savings and net cash
+// changes scroll to the top) while the fixed header keeps savings and cash at closing
 // in view. OverviewTab decides which existing sections each step shows.
 //
 // Props: T, isDesktop, step, onStep(i), calc, fmt, onShowAll
@@ -21,7 +21,7 @@ export default function RefiSteps({ T, isDesktop, step, onStep, calc = {}, fmt, 
   const known = tests.some((t) => t === true || t === false);
   const savings = Number(calc.refiPiMiSavings) || 0;
   const be = Number(calc.refiBreakevenMonths) || 0;
-  const cash = Number(calc.refiNetCashInHand) || 0;
+  const cash = Number(calc.refiEstCashOut ?? calc.refiNetCashInHand) || 0;
   const signed = (v) => (v < 0 ? "−" : "") + fmt(Math.abs(Math.round(v)));
   // The bar's own width, not the window's: with the PDF preview docked the
   // page column can be narrow on a wide screen. Narrow → steps scroll in one
@@ -110,10 +110,10 @@ export default function RefiSteps({ T, isDesktop, step, onStep, calc = {}, fmt, 
           <div style={figure(T.text)}>{be > 0 ? `${be} mo` : "—"}</div>
         </div>
         <div>
-          {/* This is net cash in hand (after skipped payments and the escrow
-              refund), the top bar's Net Cash: never call it cash to close. */}
-          <div style={label}>{!known ? "Cash back" : "Net cash"}</div>
-          <div style={figure(!known ? T.textSecondary : cash >= 0 ? T.green : T.red)}>{known ? `${cash < -0.5 ? "\u2212" : ""}${fmt(Math.abs(Math.round(cash)))}` : "—"}</div>
+          {/* The closing table alone, the top bar's figure. Skipped payments and
+              the escrow refund come later and are never netted in here. */}
+          <div style={label}>{!known || cash > -0.5 ? "Cash back" : "Cash to close"}</div>
+          <div style={figure(!known ? T.textSecondary : cash >= 0 ? T.green : T.red)}>{known ? fmt(Math.abs(Math.round(cash))) : "—"}</div>
         </div>
         {onShowAll && (
           <button type="button" onClick={onShowAll} title="Show every section on one page"

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildRefiEmailHtml, buildRefiEmailText, defaultRefiMessage, defaultRefiSubject,
   fillRefiTemplate, refiEmailFigures, splitOpening,
-  defaultPurchaseMessage, defaultPurchaseSubject, purchaseEmailFigures,
+  defaultPurchaseMessage, defaultPurchaseSubject, purchaseEmailFigures, illustrationMessage, illustrationSubject,
 } from "./refiEmail.js";
 
 const calc = {
@@ -146,5 +146,16 @@ describe("purchase worksheet email", () => {
     expect(html).toContain("Your payment, closing costs and cash to close.");
     expect(html).not.toContain("savings summary on one page");
     expect(defaultPurchaseSubject({ firstName: "Ana" })).toBe("Ana, your purchase fees worksheet");
+  });
+});
+
+describe("a refinance nobody has priced", () => {
+  it("is written as what it would look like, never as an offer", () => {
+    const m = illustrationMessage({ firstName: "Pat", rate: 6.125 });
+    expect(m).toMatch(/^Hi Pat,/); expect(m).toMatch(/would look like if rates reach 6\.125%/);
+    expect(m + illustrationSubject({ firstName: "Pat", rate: 6.125 })).not.toMatch(/lock|available|move forward|\u2014/i);
+    expect(illustrationSubject({ rate: 6 })).toBe("What a refinance at 6% would look like");
+    const at = (illustration) => refiEmailFigures({ calc, rate: 6.125, currentRate: 6.625, illustration }).find((f) => /rate/i.test(f.label));
+    expect(at(true)).toMatchObject({ label: "Rate shown" }); expect(at(true).sub).toMatch(/not today's rate/); expect(at(false).label).toBe("New rate");
   });
 });

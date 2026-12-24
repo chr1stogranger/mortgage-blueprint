@@ -13,6 +13,7 @@
 import { fmtPhone } from "./phone.js";
 import React from "react";
 import { Document, Page, View, Text, StyleSheet } from "@react-pdf/renderer";
+import { refiFeeRows } from "./refiUpfront.js";
 import { FeesWorksheetPage } from "./FeesWorksheetPdf.jsx";
 import { RateLadderPage } from "./RateLadderPdf.jsx";
 import { VaResidualPage } from "./VaResidualPdf.jsx";
@@ -38,7 +39,7 @@ const RED = "#e5484d";
 const TINT = "#EFF3FE";
 const GREEN_TINT = "#E8F7EE";
 
-const s = StyleSheet.create({
+const ROOMY = StyleSheet.create({
   page: { paddingTop: 14, paddingBottom: 12, paddingHorizontal: 34, fontFamily: "Inter", fontSize: 9, color: INK, backgroundColor: "#FFFFFF" },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
   loName: { fontFamily: "Inter-Bold", fontSize: 15 },
@@ -83,10 +84,22 @@ const s = StyleSheet.create({
   footGen: { fontSize: 6.5, color: MUTED, marginTop: 2 },
 });
 
+// A notice bar (estimate, illustration, ARM) or a financed fee row takes the
+// little room page 1 has left, so the rows close up to keep it on one page.
+const TIGHT = { ...ROOMY,
+  page: { ...ROOMY.page, paddingTop: 10, paddingBottom: 8 },
+  rule: { ...ROOMY.rule, marginTop: 4, marginBottom: 4 }, metaRow: { ...ROOMY.metaRow, marginBottom: 5 },
+  estimateBar: { ...ROOMY.estimateBar, paddingVertical: 3, marginBottom: 3 }, estimateText: { ...ROOMY.estimateText, fontSize: 7.5 },
+  secHead: { ...ROOMY.secHead, paddingVertical: 2.5, marginTop: 4, marginBottom: 2 },
+  th: { ...ROOMY.th, paddingVertical: 2 }, tr: { ...ROOMY.tr, paddingVertical: 1.3 }, trTotal: { ...ROOMY.trTotal, paddingVertical: 3 },
+  line: { ...ROOMY.line, paddingVertical: 1.4 }, lineTotal: { ...ROOMY.lineTotal, paddingVertical: 3 }, foot: { marginTop: 5 },
+};
+
 const monthName = (m) => ["January","February","March","April","May","June","July","August","September","October","November","December"][((m - 1) % 12 + 12) % 12];
 
 export function RefiSummaryDoc(p) {
   const c = p.calc || {};
+  const s = p.illustration || p.armNote || p.refiArmViewLabel || c.refiFromStatement === false || refiFeeRows(c).length ? TIGHT : ROOMY;
   const dateStr = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
   const propLine = p.propertyTBD ? "TBD" : (p.propertyAddress || "—");
   const locLine = `${p.city || ""}${p.propertyState ? ", " + p.propertyState : ""}${p.propertyZip ? " " + p.propertyZip : ""}`;
@@ -332,6 +345,16 @@ export function RefiSummaryDoc(p) {
   };
 
   // ── Cash to close + net cash ──
+  // One row for the financed fee and FHA's refund together: this page is full.
+  const feeRows = refiFeeRows(c), feeNet = feeRows.reduce((t, [, v]) => t + v, 0);
+  const cashRows = [
+    ["Future Loan", "+", c.refiNetNewLoan],
+    ...(feeRows.length ? [[feeRows.length > 1 ? `FHA Upfront MIP, less ${usd(feeRows[1][1])} old refund` : feeRows[0][0], feeNet < 0 ? "−" : "+", Math.abs(feeNet)]] : []),
+    ["Closing Costs", "−", c.refiNetClosingCosts],
+    ["Prepaid Expenses", "−", c.refiNetPrepaids],
+    ["Loans / Debts to Payoff", "−", c.refiNetPayoff],
+    ...((c.refiNetCredits || 0) >= 0.5 ? [["Credits to Borrower", "+", c.refiNetCredits]] : []),
+  ];
   const skipRows = (() => {
     const n = Number(p.refiSkipMonths) || 0;
     if (n <= 0 || noPay || !(c.refiCurTotalPmt > 0)) return [];
@@ -383,9 +406,21 @@ export function RefiSummaryDoc(p) {
             <Text style={s.estimateText}>{p.refiArmViewLabel}</Text>
           </View>
         ) : null}
+        {/* A refinance the software built off a closed loan, not priced yet. */}
+        {p.illustration ? (
+          <View style={s.estimateBar}>
+            <Text style={s.estimateTag}>ILLUSTRATION</Text>
+            <Text style={s.estimateText}>{p.illustration}{p.armNote ? ` ${p.armNote}` : ""}{c.refiFromStatement === false ? " The current loan is estimated from its original note." : ""}</Text>
+          </View>
+        ) : p.armNote ? (
+          <View style={s.estimateBar}>
+            <Text style={s.estimateTag}>ARM</Text>
+            <Text style={s.estimateText}>{p.armNote}</Text>
+          </View>
+        ) : null}
         {/* No statement → the current loan was rebuilt from the original note.
             Say so on the page the borrower holds (Refi Hunter Phase 2). */}
-        {c.refiFromStatement === false && (
+        {c.refiFromStatement === false && !p.illustration && (
           <View style={s.estimateBar}>
             <Text style={s.estimateTag}>ESTIMATE</Text>
             <Text style={s.estimateText}>Your current balance and payment are estimated from the original loan, not read from a statement. Send your latest statement to firm these numbers up.</Text>
@@ -466,13 +501,7 @@ export function RefiSummaryDoc(p) {
         <View style={s.twoCol}>
           <View style={s.col}>
             <View style={s.secHead}><Text style={s.secHeadText}>Cash to Close Summary</Text></View>
-            {[
-              ["Future Loan", "+", c.refiNetNewLoan],
-              ["Closing Costs", "−", c.refiNetClosingCosts],
-              ["Prepaid Expenses", "−", c.refiNetPrepaids],
-              ["Loans / Debts to Payoff", "−", c.refiNetPayoff],
-              ...((c.refiNetCredits || 0) >= 0.5 ? [["Credits to Borrower", "+", c.refiNetCredits]] : []),
-            ].map(([l, sign, v], i) => (
+            {cashRows.map(([l, sign, v], i) => (
               <View key={i} style={s.line}>
                 <Text style={s.lineLabel}>{l}</Text>
                 <Text style={s.lineValue}>{sign} {usd2(v)}</Text>
@@ -511,9 +540,9 @@ export function RefiSummaryDoc(p) {
               <Text style={s.lineValue}>+ {usd2(c.refiEscrowRefund)}</Text>
             </View>
             {/* Blank filler rows so this column's total band lands at the SAME
-                height as Estimated Cash to Close on the left (4 rows there;
+                height as Estimated Cash to Close on the left (cashRows there;
                 2 + skip count here) — Christo 7.24. */}
-            {Array.from({ length: Math.max(0, 4 - (2 + skipRows.length)) }, (_, i) => (
+            {Array.from({ length: Math.max(0, cashRows.length - (2 + skipRows.length)) }, (_, i) => (
               <View key={"pad" + i} style={s.line}>
                 <Text style={s.lineLabel}> </Text>
                 <Text style={s.lineValue}> </Text>

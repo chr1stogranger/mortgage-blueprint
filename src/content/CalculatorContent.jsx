@@ -16,6 +16,7 @@ import InsuranceAreaLine, { InsuranceRowChips } from "../components/InsuranceAre
 import { useSharedOpen } from "../lib/sharedOpen.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import { refiStructureTargets, activeRefiStructure } from "../lib/refiStructures.js";
+import { refiUpfrontRate } from "../lib/refiUpfront.js";
 import { NV_CITY_TAX_RATES } from "../citiesData.js";
 import CityTaxRatesSheet from "../components/CityTaxRatesSheet.jsx";
 import { canFrameTaxSite, openTaxSitePanel, openSite } from "../components/TaxSitePanel.jsx";
@@ -482,7 +483,7 @@ export default function CalculatorContent(props) {
   const miOff = miRemoval({ kind: miKindOf(loanType), ltv: isRefi ? (calc.refiNewLTV || 0) : (calc.ltv || 0), termYears: term });
   const miOffDates = (() => {
     if (!miOff || loanType !== "Conventional") return null;
-    const L = isRefi ? (calc.refiNewLoanAmt || 0) : (calc.baseLoan || calc.loan || 0);
+    const L = isRefi ? (calc.refiNewBaseLoan || 0) : (calc.baseLoan || calc.loan || 0);
     const l = isRefi ? (calc.refiNewLTV || 0) : (calc.ltv || 0);
     const d = l > 0 ? pmiDropOff({ loan: L, annualRate: rate, termYears: term, value: L / l, firstPayment: calc.firstPayDate || null }) : null;
     if (!d) return null;
@@ -497,10 +498,10 @@ export default function CalculatorContent(props) {
   const miLabel = loanType === "FHA" ? "Mortgage Insurance Premium (MIP)"
                 : loanType === "VA"  ? "VA Funding Fee"
                 : "Private Mortgage Insurance (PMI)";
-  // On a refi these must come from the NEW loan (refiNewLoanAmt / refiNewLTV /
+  // On a refi these must come from the NEW loan (refiNewBaseLoan / refiNewLTV /
   // refiMiRate / refiNewMI) — calc.baseLoan/ltv/pmiRate/monthlyMI are
   // purchase-shaped and wrong there, same story as the dispPI note below.
-  const miLoan = isRefi ? (calc.refiNewLoanAmt || 0) : (calc.baseLoan || calc.loan);
+  const miLoan = isRefi ? (calc.refiNewBaseLoan || 0) : (calc.baseLoan || calc.loan);
   const miLtv = isRefi ? (calc.refiNewLTV || 0) : (calc.ltv || 0);
   const miRate = isRefi ? (calc.refiMiRate || 0) : (calc.pmiRate || 0);
   const monthlyMI = isRefi ? (calc.refiNewMI || 0) : (calc.monthlyMI || 0);
@@ -571,7 +572,7 @@ export default function CalculatorContent(props) {
      { label: rp.label,   ok: rp.ok,                                                                     sub: rp.ok === null && rp.label === "DTI" ? "—" : rpSub },
      helocAlone
       ? { label: "CLTV",  ok: refiLtvCheck === "Good!" ? true : refiLtvCheck === "—" ? null : false,     sub: calc.heloc.line.cltv > 0 ? `${pct(calc.heloc.line.cltv, 0)}/${Math.round(HELOC_RULES.maxCltv * 100)}%` : "—" }
-      : { label: "LTV",   ok: refiLtvCheck === "Good!" ? true : refiLtvCheck === "—" ? null : false,     sub: calc.refiNewLTV > 0 ? `${pct(calc.refiNewLTV, 0)}/${refiPurpose === "Cash-Out" ? "80%" : "95%"}` : "—" },
+      : { label: "LTV",   ok: refiLtvCheck === "Good!" ? true : refiLtvCheck === "—" ? null : false,     sub: calc.refiNewLTV > 0 ? `${pct(calc.refiNewLTV, 0)}${calc.refiMaxLtv == null ? "" : `/${Math.round(calc.refiMaxLtv * 100)}%`}` : "—" },
     ] : [
      { label: "FICO",     ok: calc.ficoCheck === "Good!" ? true : calc.ficoCheck === "—" ? null : false, sub: creditScore > 0 ? `${creditScore}/${calc.ficoMin}+` : "—" },
      { label: "Down",     ok: !(salesPrice > 0) ? null : calc.dpWarning === null,                         sub: salesPrice > 0 ? `${pctText(downPct)}%/${calc.minDPpct}%+` : "—" },
@@ -705,7 +706,7 @@ export default function CalculatorContent(props) {
   const showMonths = Math.round((Number(term) || 0) * 12);
   const showTimeOk = !noPrice && !helocAlone && !(helocPmt > 0) && !isFlip(loanType) && !isAio(loanType)
     && showLoan > 0 && showMonths >= 12 && Math.abs(amortPayment(showLoan, showRate, showMonths) - dispPI) < 1.5;
-  const showValue = isRefi ? (calc.refiNewLTV > 0 ? showLoan / calc.refiNewLTV : 0) : (Number(salesPrice) || 0);
+  const showValue = isRefi ? (calc.refiNewLTV > 0 ? (calc.refiNewBaseLoan || showLoan) / calc.refiNewLTV : 0) : (Number(salesPrice) || 0);
   const showMi = !(dispMI > 0) ? null
     : loanType === "FHA" ? (showValue > 0 && showLoan / showValue <= 0.9 ? { monthly: dispMI, mode: "months", months: 132 } : { monthly: dispMI, mode: "life" })
     : loanType === "USDA" ? { monthly: dispMI, mode: "life" }
@@ -1177,12 +1178,12 @@ export default function CalculatorContent(props) {
         {/* Standalone HELOC: the first stays put; the line is set in the HELOC panel. */}
         {!helocAlone && <div>
          <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 6, height: 22, fontSize: 13, fontWeight: 500, color: T.textSecondary, fontFamily: FONT }}>
-          New Loan Amount<InfoTip text="Defaults to your payoff amount. Override if your new loan amount differs (e.g., rolling in closing costs)." />
+          New Loan Amount<InfoTip text="Defaults to your payoff amount, plus the VA funding fee, FHA upfront MIP or USDA guarantee fee when there is one. An amount you type is the whole new loan, that fee included. Override if your new loan amount differs (e.g., rolling in closing costs)." />
          </div>
          <Inp value={refiNewLoanAmtOverride || Math.round(calc.refiAutoLoanAmt || 0)} onChange={v => setRefiNewLoanAmtOverride(v)} prefix="$" />
          {(calc.refiPayoffAmount || 0) > 0 && (
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4, fontSize: 11, color: T.textTertiary }}>
-           <span>Estimated payoff: {fmt((calc.refiPayoffAmount || 0) + (calc.refiSecondPayoffAmt || 0) + (calc.refiThirdPayoffAmt || 0))}{((calc.refiSecondPayoffAmt || 0) > 0 || (calc.refiThirdPayoffAmt || 0) > 0) ? " (incl. junior liens)" : ""}</span>
+           <span>Estimated payoff: {fmt((calc.refiPayoffAmount || 0) + (calc.refiSecondPayoffAmt || 0) + (calc.refiThirdPayoffAmt || 0))}{((calc.refiSecondPayoffAmt || 0) > 0 || (calc.refiThirdPayoffAmt || 0) > 0) ? " (incl. junior liens)" : ""}{(calc.refiNetUpfrontFee || 0) >= 0.5 ? ` + ${fmt(calc.refiNetUpfrontFee)} ${loanType === "FHA" ? "upfront MIP" : loanType === "VA" ? "VA funding fee" : "guarantee fee"}` : ""}{(calc.refiNetUpfrontRefund || 0) >= 0.5 ? ` less ${fmt(calc.refiNetUpfrontRefund)} old MIP refund` : ""}</span>
            {refiNewLoanAmtOverride > 0 && refiNewLoanAmtOverride !== Math.round(calc.refiAutoLoanAmt || 0) && (
             <button onClick={() => setRefiNewLoanAmtOverride(0)} style={{ background: "none", border: "none", color: T.blue, fontSize: 11, fontWeight: 600, cursor: "pointer", padding: 0, fontFamily: FONT }}>↺ Reset</button>
            )}
@@ -1194,7 +1195,10 @@ export default function CalculatorContent(props) {
            Tool): each pill just sets New Loan Amount. Rate/Term only; a
            cash-out sets its own amount. lib/refiStructures.js has the math. */}
        {!helocAlone && refiPurpose !== "Cash-Out" && (calc.refiNetPayoff || 0) > 0 && (() => {
-        const targets = refiStructureTargets({ payoff: calc.refiNetPayoff, closingCosts: calc.totalClosingCosts, prepaids: calc.totalPrepaidExp, credits: calc.totalCredits });
+        const feeIn = (calc.refiNetUpfrontFee || 0) > 0, byRate = Math.abs((calc.refiUpfrontFee || 0) - (calc.refiNewBaseLoan || 0) * (calc.refiUpfrontRate || 0)) < 1;
+        const targets = refiStructureTargets({ payoff: calc.refiNetPayoff, closingCosts: calc.totalClosingCosts, prepaids: calc.totalPrepaidExp, credits: calc.totalCredits,
+         feeRate: feeIn && byRate ? calc.refiUpfrontRate : 0, feeFlat: feeIn && !byRate ? calc.refiUpfrontFee : 0, refund: calc.refiNetUpfrontRefund || 0 });
+        if (calc.refiCapShort > 0) targets.bring = Math.round(calc.refiAutoLoanAmt); // held at 80% of the value
         const current = refiNewLoanAmtOverride || Math.round(calc.refiAutoLoanAmt || 0);
         const active = activeRefiStructure(current, targets);
         const opts = [
@@ -1522,7 +1526,11 @@ export default function CalculatorContent(props) {
      const pc = (r) => `${parseFloat((r * 100).toFixed(2))}%`;
      const names = { "First Use": "First use", "Subsequent": "Used before", "Disabled": "Exempt" };
      const exempt = vaUsage === "Disabled";
+     // A refinance has no down payment tiers, and a VA to VA rate and term one
+     // (IRRRL) is 0.5% whatever the use.
+     const feeFor = (v) => (isRefi ? refiUpfrontRate({ loanType, currentType: calc.refiProgram === "irrrl" ? "VA" : "", purpose: refiPurpose, vaUsage: v }) : vaFundingFeeRate(v, dn));
      const hint = exempt ? "No funding fee with VA disability compensation or a Purple Heart"
+      : isRefi ? (calc.refiProgram === "irrrl" ? "VA to VA, rate and term (IRRRL): 0.5% for a first or a later use" : "A refinance from another loan type or a cash-out pays the full fee")
       : dn >= 10 ? "The lowest fee: 10% down or more"
       : dn >= 5 ? `10% down brings it to ${pc(vaFundingFeeRate(vaUsage, 10))}`
       : `5% down brings it to ${pc(vaFundingFeeRate(vaUsage, 5))}, 10% to ${pc(vaFundingFeeRate(vaUsage, 10))}`;
@@ -1535,7 +1543,7 @@ export default function CalculatorContent(props) {
          return (
           <button key={v} type="button" role="radio" aria-checked={on} onClick={() => setVaUsage(v)}
            style={{ display: "inline-flex", border: "none", ...(isDesktop ? { alignItems: "baseline", gap: 6, borderRadius: 9999, padding: "6px 13px" } : { flexDirection: "column", alignItems: "center", gap: 1, borderRadius: 13, padding: "7px 4px", minWidth: 0 }), cursor: "pointer", fontFamily: FONT, fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", background: on ? T.blue : "transparent", color: on ? "#fff" : T.textSecondary }}>
-           {names[v] || v}<span style={{ fontSize: 12, fontWeight: 500, opacity: on ? 0.85 : 0.7 }}>{pc(vaFundingFeeRate(v, dn))}</span>
+           {names[v] || v}<span style={{ fontSize: 12, fontWeight: 500, opacity: on ? 0.85 : 0.7 }}>{pc(feeFor(v))}</span>
           </button>
          );
         })}
@@ -1890,7 +1898,7 @@ export default function CalculatorContent(props) {
      { l: "CLTV", v: pct(calc.heloc.line.cltv, 0), c: T.orange, s: `first ${fmt(calc.heloc.firstBalance)}`, tip: "Combined loan-to-value: the first mortgage balance plus the full HELOC line, divided by the home's value." },
      { l: "Drawn at Close", v: fmt(calc.heloc.pmts ? calc.heloc.pmts.drawn : 0), c: T.green, s: `${fmt(calc.heloc.pmts ? calc.heloc.pmts.ioPayment : 0)}/mo interest`, tip: "Cash from the line on day one. Closing costs on a HELOC are usually small or lender-paid; confirm with the lender." },
     ] : isRefi ? [
-     { l: "New Loan", v: fmt(calc.refiNewLoanAmt || calc.loan), c: T.blue, s: refiPurpose === "Cash-Out" ? `incl ${fmt(refiCashOut)} cash-out` : calc.loanCategory, tip: "Your new loan amount after refinancing. For rate/term refis, this equals your current balance. For cash-out, it includes the additional amount." },
+     { l: "New Loan", v: fmt(calc.refiNewLoanAmt || calc.loan), c: T.blue, s: refiPurpose === "Cash-Out" ? `incl ${fmt(refiCashOut)} cash-out` : calc.loanCategory, tip: "Your new loan amount after refinancing. For rate/term refis, this is what pays off the current loan, plus any financed VA, FHA or USDA fee. For cash-out, it includes the additional amount." },
      { l: "New LTV", v: pct(calc.refiNewLTV || calc.ltv, 0), c: T.orange, s: `${calc.refiNewEquity < -0.5 ? "−" : ""}${fmt(Math.abs(calc.refiNewEquity || 0))} equity`, tip: "New Loan-to-Value ratio after refinancing. Based on your current home value and new loan amount. Below 80% = no PMI on conventional." },
      { l: "Refi Costs", v: fmt(calc.totalClosingCosts), c: T.green, tip: "Total closing costs for your refinance. Includes lender fees, title, appraisal, and government fees. No down payment or transfer tax on a refi." }
     ] : [

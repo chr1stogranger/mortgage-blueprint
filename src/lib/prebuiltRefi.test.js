@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { prebuiltRefiState, prebuildSkip, originalLoan, prebuiltWarnings, prebuiltSummary } from "./prebuiltRefi.js";
+import { prebuiltRefiState, prebuildSkip, originalLoan, prebuiltWarnings, prebuiltSummary, illustrationLine, armOf, armLine, normalizePrebuilt, closedHomeFigures, editSignature } from "./prebuiltRefi.js";
 import { closedFile as file } from "./prebuiltRefi.fixtures.js";
 
 const today = new Date(2026, 11, 24);
@@ -83,5 +83,33 @@ describe("what is skipped and what is flagged", () => {
     const s = prebuiltSummary({ borrowerName: "Sample Person", borrowerEmail: "s@example.com" }, { refiGap: "payment", refiPiMiSavings: 5 });
     expect(JSON.stringify(s)).not.toMatch(/Sample|example/);
     expect([s.monthlySavings, s.breakevenMonths]).toEqual([null, null]);
+  });
+});
+
+describe("what the prebuilt refinance says about itself", () => {
+  const pre = { on: true, from: 6.625, rate: 6.125, drop: 0.5 };
+  it("one line while nobody has priced it, none after", () => {
+    expect(illustrationLine(pre, 6.625)).toBe("Prebuilt illustration: 0.5% below this client's current rate of 6.625%. Not today's rate. Re-price before sending.");
+    expect(illustrationLine({ ...pre, on: false }, 6.625)).toBe(""); expect(illustrationLine(null, 6.625)).toBe("");
+  });
+  it("reads an ARM off the product, and only an ARM", () => {
+    expect([armOf("7/6 SOFR ARM"), armOf("30 Year Fixed"), armOf(""), armOf("Adjustable Rate")]).toEqual([{ years: 7, every: 6 }, null, null, { years: 0, every: 0 }]);
+    expect(armLine({ arm: 1, armYears: 7, armEvery: 6 }, "2026-04-24")).toBe("The current loan is a 7/6 ARM with a fixed period ending April 24, 2033. This compares against today's fixed-period rate only.");
+    expect(armLine({ arm: 1 }, "2026-04-24")).not.toMatch(/ending/); expect(armLine(null, "")).toBe("");
+  });
+  it("the mark holds numbers and true or false, whatever is put in it", () => {
+    expect(normalizePrebuilt({ on: true, rate: "6.125", name: "Someone", arm: 1, was: 2, x: {} })).toEqual({ on: true, rate: 6.125, arm: 1, was: 2 });
+    expect([normalizePrebuilt(null), normalizePrebuilt("x"), normalizePrebuilt([1])]).toEqual([null, null, null]);
+  });
+  it("an As closed scenario still on California's defaults in another state gives them up", () => {
+    const s = { isRefi: false, propertyState: "Texas", salesPrice: 500000, taxBaseRateOverride: 1.8, fixedAssessments: 1500, fixedAssessmentsAuto: true, taxExemptionOverride: 7000, taxExemptionLocked: true, annualIns: 2400, hoa: 90, includeEscrow: true, escrowInsWaived: true };
+    expect(closedHomeFigures(s, { yearlyTax: 493000 * 0.018 + 1500 })).toMatchObject({ annualTax: 9000, annualIns: 2400, hoa: 90, taxIn: true, insIn: false, caDefaults: true });
+    expect(closedHomeFigures({ ...s, fixedAssessments: 0, fixedAssessmentsAuto: false }, { yearlyTax: 8874 })).toMatchObject({ annualTax: 8874 });
+    expect(closedHomeFigures({ ...s, propertyState: "California" }, { yearlyTax: 10374 }).caDefaults).toBeUndefined();
+    expect(closedHomeFigures({}, {})).toEqual({});
+  });
+  it("an edit changes the signature, the app's own additions do not", () => {
+    const a = { rate: 6.125, customFees: [{ a: 1, b: 2 }] };
+    expect(editSignature({ ...a, somethingNew: 1, customFees: [{ b: 2, a: 1 }] })).toBe(editSignature(a)); expect(editSignature({ ...a, rate: 6 })).not.toBe(editSignature(a));
   });
 });

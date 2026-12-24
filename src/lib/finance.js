@@ -345,11 +345,18 @@ export function conventionalPmiRate({ ltv, autoRate, locked, override }) {
  *   Base ≤ $726,200: LTV > 95% → 0.55% ; ≤ 95% → 0.50%
  * @param {number} baseLoan base loan amount ($)
  * @param {number} ltv LTV as a fraction
+ * Terms of 15 years or less have a schedule of their own (HUD ML 2023-05). Only
+ * a refinance passes its term today; a purchase reads the 30-year rates.
+ * @param {number} [termYears]
  * @returns {number} annual MIP rate as a fraction (0.0055 = 0.55%)
  */
-export function getFHAMipRate(baseLoan, ltv) {
+export function getFHAMipRate(baseLoan, ltv, termYears = 30) {
  const ltvPct = ltv * 100;
  const overLimit = baseLoan > 726200;
+ if (termYears > 0 && termYears <= 15) {
+  if (overLimit) return ltvPct > 90 ? 0.0065 : ltvPct > 78 ? 0.0040 : 0.0015;
+  return ltvPct > 90 ? 0.0040 : 0.0015;
+ }
  if (overLimit) return ltvPct > 95 ? 0.0075 : 0.0070;
  return ltvPct > 95 ? 0.0055 : 0.0050;
 }

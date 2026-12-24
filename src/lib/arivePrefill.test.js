@@ -214,6 +214,9 @@ describe("withAriveLoan: the scenario is the loan Arive has", () => {
     expect(out.refiNewLoanAmtOverride).toBe(410000);
     expect("refiCurrentBalance" in out).toBe(false);
     expect(go(refi, { base_loan_amount: 410000, current_balance: 398000 }).refiCurrentBalance).toBe(398000);
+    // FHA, VA and USDA: the whole loan, financed fee included; never a total far over the base.
+    expect(go({ ...refi, loanType: "FHA" }, { base_loan_amount: 400000, total_loan_amount: 407000 }).refiNewLoanAmtOverride).toBe(407000);
+    expect(go({ ...refi, loanType: "FHA" }, { base_loan_amount: 400000, total_loan_amount: 450000 }).refiNewLoanAmtOverride).toBe(400000);
   });
   it("a Non-QM file is Non-QM", () => {
     expect(go(buy, { mortgage_type: "NonQM" }).loanType).toBe("Non-QM");

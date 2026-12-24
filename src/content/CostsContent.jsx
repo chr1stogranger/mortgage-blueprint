@@ -213,7 +213,7 @@ function LetterSection({ letter, title, total, totalColor, children, lockable = 
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginLeft: "auto" }}>
           {lockable && (
             <button
-              type="button"
+              type="button" className="bp-ls-edit"
               onClick={() => toggleLock(letter)}
               aria-label={unlocked ? "Lock section" : "Unlock section to edit"}
               style={{
@@ -581,6 +581,7 @@ function FeeRow({
   calcFirst = false,             // math + ⓘ ride line 1 next to the label; prefixEditor drops to line 2
   escrow = false,                // the figure is the settlement statement's own (calc.settledFig)
   editorInline = false,          // with calcFirst: a small prefixEditor stays on line 1, after the ⓘ
+  editorBelow = false,           // phones: a wide prefixEditor takes its own line under the label AND the amount
 }) {
   const { T, fmt2, Inp, escrowEstimate } = useContext(CostsCtx);
   const { unlocked: sectionUnlocked, inSection } = useContext(LockCtx);
@@ -627,7 +628,7 @@ function FeeRow({
               <span style={{ color: T.textTertiary, fontSize: 11, marginLeft: 8, fontFamily: FONT, fontWeight: 500, minWidth: 0, overflowWrap: "anywhere" }}>· {calc}</span>
             )}
             {calcFirst && <InfoTipBubble explainer={explainer} more={explainerMore} />}
-            {prefixEditor && (
+            {prefixEditor && !editorBelow && (
               /* flexShrink 1 + wrap (was flexShrink 0): at narrow widths the
                  pill group wraps to its own line instead of colliding with
                  the amount column (Prepaid Interest overlap bug, 2026-07-06).
@@ -685,6 +686,7 @@ function FeeRow({
           )}
         </div>
       </div>
+      {prefixEditor && editorBelow && <div style={{ paddingBottom: 8 }}>{prefixEditor}</div>}
       {note && (editable || readOnly) && (
         <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 4, paddingBottom: 4 }}>{note}</div>
       )}
@@ -1462,6 +1464,7 @@ export default function CostsContent(props) {
             value={calc.prepaidInt}
             readOnly
             autoBadge escrow={stl?.interest != null}
+            editorBelow={!isDesktop}
             prefixEditor={(() => {
               const iso = `${closingYear || new Date().getFullYear()}-${String(closingMonth).padStart(2, "0")}-${String(closingDay).padStart(2, "0")}`;
               // First payment = 1st of the SECOND month after closing (prepaid

@@ -18,6 +18,7 @@ import { pctText } from "./pctText.js";
 import { fmtPhone } from "./phone.js";
 import { feeLabel } from "./settlement.js";
 import { refiShiftRow } from "./refiEscrow.js";
+import { refiFeeRows } from "./refiUpfront.js";
 import React from "react";
 import { Document, Page, View, Text, StyleSheet, Font } from "@react-pdf/renderer";
 import interRegular from "../assets/fonts/Inter_400Regular.ttf";
@@ -210,6 +211,8 @@ export function FeesWorksheetPage(p) {
   // On a refinance the money received has its own row, so it is not in these two.
   const refiCredits = (c.refiNetCredits || 0) - (stl ? stl.funds : 0);
   const refiEst = (c.refiEstCashOut || 0) - (stl ? stl.funds : 0);
+  // Money that comes back after closing is netted into the last line, so that line is not what is due at signing.
+  const netsLater = (c.refiSkipPmtAmt || 0) >= 0.5 || (c.refiEscrowRefund || 0) >= 0.5;
   const received = stl ? (
     <>
       {stl.funds >= 0.01 && <Row label="Funds Received by Escrow" value={-stl.funds} color={GREEN} cents />}
@@ -250,6 +253,7 @@ export function FeesWorksheetPage(p) {
           Your actual rate, payment and costs could be higher. Get an official Loan Estimate before choosing a loan.
         </Text>
         {est && <Text style={s.advisory}>{ESTIMATE_LINE}</Text>}
+        {!!p.illustration && <Text style={s.advisory}>{p.illustration}</Text>}
         <View style={s.metaRow}>
           <Text>Scenario: {p.scenarioName || "—"}</Text>
           <Text>Preparation Date: {dateStr} {timeStr}</Text>
@@ -375,6 +379,7 @@ export function FeesWorksheetPage(p) {
             ) : (
               <Box title="Net Cash Out" grow>
                 <Row label="New Loan Amount" value={c.refiNetNewLoan} />
+                {refiFeeRows(c).map(([l, v]) => <Row key={l} label={l} value={v} color={v > 0 ? GREEN : undefined} />)}
                 <Row label="Closing Costs" value={-(c.refiNetClosingCosts || 0)} />
                 <Row label="Prepaids & Escrow" value={-(c.refiNetPrepaids || 0)} />
                 <Row label={((c.refiSecondPayoffAmt || 0) >= 0.5 || (c.refiThirdPayoffAmt || 0) >= 0.5) ? `Loan Payoffs (${c.refiLienLabel || "1st + 2nd"})` : "Current Loan Payoff"} value={-(c.refiNetPayoff || 0)} />
@@ -387,7 +392,7 @@ export function FeesWorksheetPage(p) {
                 {c.refiSkipPmtAmt >= 0.5 && <Row label={`Skip ${p.refiSkipMonths} Payment(s)`} value={c.refiSkipPmtAmt} color={GREEN} />}
                 {c.refiEscrowRefund >= 0.5 && <Row label="Escrow Balance Refund" value={c.refiEscrowRefund} color={GREEN} />}
                 {received || <><Spacer /><TotalBar
-                  label={c.refiNetCashInHand >= 0 ? "Net Cash in Hand" : "Cash to Close at Signing"}
+                  label={c.refiNetCashInHand >= 0 ? "Net Cash in Hand" : netsLater ? "Net Cost After Skipped Payments" : "Cash to Close at Signing"}
                   value={Math.abs(c.refiNetCashInHand || 0)}
                 /></>}
               </Box>

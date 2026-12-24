@@ -1119,6 +1119,8 @@ html[data-brand="plaid"] .bp-ls-disc { background: radial-gradient(circle at 32%
 .bp-ls-t { flex: 1 1 0; min-width: 0; }
 /* a narrow phone: Edit and the subtotal drop under a title they would run into */
 @media (max-width: 480px) { .bp-ls-h { flex-wrap: wrap; row-gap: 6px; } .bp-ls-t { flex-basis: 104px; } }
+/* A thumb needs 36px; a mouse does not. */
+@media (max-width: 767px) { .bp-ls-edit { min-height: 36px; padding: 0 14px !important; } }
 .bp-ls-fig { font-size: 14.5px; font-weight: 700; padding: 3px 10px; border-radius: 9999px; white-space: nowrap; }
 
 /* A section's body the first time it comes on screen */
