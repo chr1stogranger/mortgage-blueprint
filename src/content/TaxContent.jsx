@@ -45,7 +45,18 @@ export default function TaxContent(props) {
   return (<>
 
 {/* ── SECOND HOME: No tax savings applicable ── */}
-{loanPurpose === "Purchase 2nd Home" ? (
+{loanPurpose === "Refi Investment" ? (
+ <div style={{ marginTop: 20 }}>
+  <Card pad={20}>
+   <div style={{ textAlign: "center", padding: "30px 20px" }}>
+    <div style={{ fontSize: 18, fontWeight: 700, color: T.text, marginBottom: 8 }}>Investment Property: No Homeowner Tax Benefit</div>
+    <div style={{ fontSize: 13, color: T.textSecondary, lineHeight: 1.7, maxWidth: 480, margin: "0 auto" }}>
+     Interest, property tax and insurance on a rental are deducted against its rent on Schedule E, not as a homeowner. That is not worked out here for a refinance. Please confirm with your CPA or tax professional.
+    </div>
+   </div>
+  </Card>
+ </div>
+) : loanPurpose === "Purchase 2nd Home" || loanPurpose === "Refi 2nd Home" ? (
  <div style={{ marginTop: 20 }}>
   <Card pad={20}>
    <div style={{ textAlign: "center", padding: "30px 20px" }}>

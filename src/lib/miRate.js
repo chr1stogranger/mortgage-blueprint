@@ -1,5 +1,6 @@
 import { getPMIRate, conventionalPmiRate, getFHAMipRate, vaFundingFeeRate } from "./finance.js";
 import { getUwmPmiRate } from "./uwmPmi.js";
+import { isInvestmentPurpose, refiOccupancyOf } from "./occupancy.js";
 
 // What a loan pays in mortgage insurance, decided once. The live engine
 // (purchase and refinance) and Compare's estimate of a scenario that isn't
@@ -13,7 +14,7 @@ const bucketOf = (ltv) => { const p = ltv * 100; return p > 95 ? 97 : p > 90 ? 9
 // The card behind the automatic rate: Radian's (default) or UWM's.
 export function pmiCardRateFor(ltv, { source, creditScore, borrowers, term, loanPurpose } = {}) {
  return source === "uwm"
-  ? getUwmPmiRate({ ltv, fico: creditScore, borrowers, termYears: term, occupancy: loanPurpose === "Purchase Investment" ? "investment" : "primary" })
+  ? getUwmPmiRate({ ltv, fico: creditScore, borrowers, termYears: term, occupancy: isInvestmentPurpose(loanPurpose) ? "investment" : refiOccupancyOf(loanPurpose) })
   : getPMIRate(ltv, creditScore);
 }
 

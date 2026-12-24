@@ -232,7 +232,7 @@ function OverviewTabInner(props) {
   // Collapsed Quick Start on phones (Christo 2026-12-01, mockup A): chips
   // under a plain banner, instead of a summary cut off inside it. Price lives
   // in the top bar, so it isn't repeated here.
-  const OCC_SHORT = { "Purchase Primary": "Primary", "Purchase 2nd Home": "2nd home", "Purchase Investment": "Investment", "Refi Rate/Term": "Rate/term", "Refi Cash-Out": "Cash-out" };
+  const OCC_SHORT = { "Purchase Primary": "Primary", "Purchase 2nd Home": "2nd home", "Purchase Investment": "Investment", "Refi Rate/Term": "Rate/term", "Refi Cash-Out": "Cash-out", "Refi 2nd Home": "2nd home", "Refi Investment": "Investment" };
   const PROP_SHORT = { "Single Family": "SFR" };
   const setupChips = [
     { k: "tx", v: isRefi ? "Refinance" : "Purchase" },

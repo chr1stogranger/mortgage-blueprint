@@ -12,7 +12,8 @@ import { normalizeArivePrefill } from "./arivePrefill.js";
 import { estimateCurrentMi } from "./refiHandoff.js";
 import { defaultAnnualIns } from "./defaultAnnualIns.js";
 import { calcBalance, calcPI } from "./finance.js";
-import { refiEligibleFrom, firstPaymentDate, miTier, UFMIP_REFUND_PCT } from "./refiUpfront.js";
+import { refiEligibleFrom, firstPaymentDate, firstPaymentLag, earlyFirstPayment, paymentsMade, miTier, UFMIP_REFUND_PCT } from "./refiUpfront.js";
+import { occupancyIn, refiOccupancyOf, refiPurposeFor } from "./occupancy.js";
 import { subjectReoRow } from "./subjectLiens.js";
 import { normalizeSettled, settledOff } from "./settlement.js";
 import { getAutoTaxRate } from "../data/propertyTax.js";
@@ -119,7 +120,8 @@ const closingDayOf = (s) => (n(s.closingYear) > 0 ? `${s.closingYear}-${pad(s.cl
 export function statementOriginal(state) {
   const s = state || {}, stl = normalizeSettled(s.settled);
   if (!stl || !(stl.loan > 0) || ["type", "price", "loan", "loanType", "rate"].includes(settledOff(stl, s))) return null;
-  return { amount: stl.loan, financed: stl.financed, closed: closingDayOf(s) || stl.date };
+  const closed = closingDayOf(s) || stl.date;
+  return { amount: stl.loan, financed: stl.financed, closed, firstPay: earlyFirstPayment(closed, stl.interest) };
 }
 
 // Filled in by the page, not by a person, or different every time it is built.
@@ -156,7 +158,7 @@ export function armOf(product) {
   return m && Number(m[1]) > 0 && Number(m[1]) <= 15 ? { years: Number(m[1]), every: Number(m[2]) } : { years: 0, every: 0 };
 }
 
-const FLAG_NUMBERS = ["from", "rate", "drop", "capLtv", "arm", "armYears", "armEvery", "was", "sig"];
+const FLAG_NUMBERS = ["from", "rate", "drop", "capLtv", "arm", "armYears", "armEvery", "was", "sig", "firstPay", "closedOn", "closedBy"];
 /** What the closed loan was, as the flag's `was` number (index) and as the comparison prints it. */
 export const WAS_PURPOSE = ["", "Purchase", "Rate/Term", "Cash-Out"];
 /** The saved mark of a refinance the software built: numbers and true/false only, or null. */
@@ -165,6 +167,19 @@ export function normalizePrebuilt(v) {
   const out = { on: v.on === true };
   for (const k of FLAG_NUMBERS) if (Number.isFinite(Number(v[k])) && Number(v[k]) > 0) out[k] = Number(v[k]);
   return out;
+}
+
+const dayNumber = (iso) => Number(String(iso || "").replace(/-/g, "")) || 0;
+/** Where the current loan's closing date came from, for its label. A date changed since it was built is nobody's but the person's. */
+export function closedSource(pre, closed) {
+  if (!pre) return "from the property profile";
+  if (!pre.closedOn) return "from the Arive file"; // built before the mark kept its date
+  return pre.closedOn !== dayNumber(closed) ? "changed by hand" : pre.closedBy === 2 ? "from the closing statement" : "from the Arive file";
+}
+/** The closed loan's first payment as this refinance counts it: { firstPayment, firstPaymentFrom }, null with no closing date. */
+export function firstPaymentOf(state) {
+  const s = state || {}, early = s.refiPrebuilt?.firstPay, d = firstPaymentDate(s.refiClosedDate, early);
+  return { firstPayment: d ? dayOf(d) : null, firstPaymentFrom: d ? (firstPaymentLag(s.refiClosedDate, early) ? "standard" : "interest credit") : null };
 }
 
 const rateText = (v) => `${Number(n(v).toFixed(3))}%`;
@@ -253,6 +268,7 @@ export function closedHomeFigures(state, calc = {}) {
       Object.assign(settings, { fixedAssessments: 0, fixedAssessmentsAuto: false, taxExemptionOverride: 0, taxExemptionLocked: false });
     }
   }
+  const occupancy = occupancyIn(s.loanPurpose);
   const [taxIn, insIn] = refi ? [s.refiNewEscrowTax, s.refiNewEscrowIns] : [s.includeEscrow, typeof s.includeEscrow === "boolean" ? s.includeEscrow && s.escrowInsWaived !== true : undefined];
   return {
     ...(annualTax > 0 ? { annualTax, settings } : {}),
@@ -260,6 +276,7 @@ export function closedHomeFigures(state, calc = {}) {
     ...(s.hoa !== undefined ? { hoa: n(s.hoa) } : {}),
     ...(typeof taxIn === "boolean" ? { taxIn } : {}), ...(typeof insIn === "boolean" ? { insIn } : {}),
     ...(caDefaults ? { caDefaults } : {}), ...(insDefault ? { insDefault } : {}), ...(original ? { original } : {}),
+    ...(occupancy ? { occupancy } : {}), ...(s.propertyCounty ? { county: s.propertyCounty, countyState: s.propertyState || "" } : {}),
   };
 }
 
@@ -289,9 +306,13 @@ export function prebuiltRefiState(payload, { drop = REFI_RATE_DROP, today = new 
   // No appraisal service here: what the home was bought or appraised for.
   const homeValue = n(p.isRefi ? p.refiHomeValue : p.salesPrice) || n(loan.property_value) || n(p.salesPrice) || n(p.refiHomeValue);
   const home = homeState(p, lookupZip);
-  const closedDate = (stated?.closed && stated.closed <= dayOf(today) ? stated.closed : "") || closedDayOf(payload, today), firstPay = firstPaymentDate(closedDate);
-  const paid = firstPay ? Math.max(0, (today.getFullYear() - firstPay.getFullYear()) * 12 + today.getMonth() - firstPay.getMonth()) : 0;
-  const owed = firstPay && currentRate > 0 ? calcBalance(amount, currentRate, term, paid) : amount;
+  // A ZIP the table does not know: the county "As closed" already has, off its
+  // address, rather than the state's default limit.
+  if (!home.propertyCounty && !p.propertyCounty && closed?.county && closed.countyState === (home.propertyState || p.propertyState || "")) home.propertyCounty = closed.county;
+  const statedDay = stated?.closed && stated.closed <= dayOf(today) ? stated.closed : "";
+  const closedDate = statedDay || closedDayOf(payload, today), firstPay = statedDay ? stated.firstPay : 0;
+  const paid = paymentsMade(closedDate, firstPay, today);
+  const owed = closedDate && currentRate > 0 ? calcBalance(amount, currentRate, term, paid) : amount;
   // The app's own rule for "As closed": a conventional loan over the county's
   // limit is Jumbo. Set here, or the page switches it on open and says so.
   const limit = scenarioLimits(home.propertyState || p.propertyState || "California", home.propertyCounty || p.propertyCounty, p.propType).highBalance;
@@ -309,14 +330,16 @@ export function prebuiltRefiState(payload, { drop = REFI_RATE_DROP, today = new 
   const mustEscrow = loanType === "FHA" || loanType === "VA"; // the app's own rule for the new loan
 
   const taxRate = home.taxBaseRateOverride ?? 0;
-  const primary = !/invest|2nd|second/i.test(`${p.loanPurpose || ""} ${loan.occupancy || ""}`);
+  // A refinance file's purpose does not say who lives there; its occupancy does.
+  const occupancy = closed?.occupancy || occupancyIn(`${p.loanPurpose || ""} ${loan.occupancy || ""}`) || "primary";
+  const primary = occupancy === "primary";
   const exemption = primary && home.taxExemptionLocked !== false ? 7000 : 0;
   const estTax = homeValue > 0 && taxRate > 0 ? Math.round(Math.max(0, homeValue - exemption) * taxRate / 100 + home.fixedAssessments) : 0;
   const yearlyTax = closed?.annualTax || estTax;
   const yearlyIns = closed?.annualIns || (homeValue > 0 ? defaultAnnualIns(homeValue, p.propType) : 0);
 
   const refiCurrentLoanType = closedType === "Non-QM" ? "Conventional" : closedType;
-  const eligible = refiEligibleFrom({ loanType, currentType: refiCurrentLoanType, closed: closedDate });
+  const eligible = refiEligibleFrom({ loanType, currentType: refiCurrentLoanType, closed: closedDate, early: firstPay });
   const soon = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 30);
   const [ey, em, ed] = eligible.split("-").map(Number);
   const close = eligible && eligible > dayOf(soon) ? new Date(ey, em - 1, ed) : soon;
@@ -324,7 +347,7 @@ export function prebuiltRefiState(payload, { drop = REFI_RATE_DROP, today = new 
   const arm = armOf(loan.product);
   // The home itself is a property they own: the subject row answers the question
   // on Debts, and every debt and reserve sum already skips it.
-  const reos = homeValue > 0 ? [subjectReoRow({ id: 1, address: p.propertyAddress, value: homeValue, propType: p.propType, loanPurpose: primary ? "" : /invest/i.test(`${p.loanPurpose || ""} ${loan.occupancy || ""}`) ? "Investment" : "2nd Home",
+  const reos = homeValue > 0 ? [subjectReoRow({ id: 1, address: p.propertyAddress, value: homeValue, propType: p.propType, loanPurpose: refiPurposeFor(occupancy),
     balance: owed, payment: currentRate > 0 ? calcPI(amount, currentRate, term) : 0 })] : [];
   // The policy renews on the anniversary of the closing month.
   const m = closedDate ? Number(closedDate.slice(5, 7)) : 0;
@@ -333,14 +356,13 @@ export function prebuiltRefiState(payload, { drop = REFI_RATE_DROP, today = new 
   return {
     ...rest,
     ...home,
-    ...(primary ? {} : { taxExemptionOverride: 0, taxExemptionLocked: false }), // the purpose below reads as a primary home
     ...(closed?.settings || {}),
     ...(closed?.hoa !== undefined ? { hoa: closed.hoa } : {}),
     ...(reos.length ? { ownsProperties: true, reos } : {}),
     // What was paid off when this loan closed is gone.
     ...(Array.isArray(debts) ? { debts: debts.filter((d) => !/^yes/i.test(String(d?.payoff || ""))) } : {}),
     isRefi: true,
-    loanPurpose: "Refi Rate/Term",
+    loanPurpose: refiPurposeFor(occupancy),
     refiPurpose: "Rate/Term", // whatever the closed loan was
     refiCashOut: 0,
     // ── the closed loan, now the one being paid off ──
@@ -379,7 +401,8 @@ export function prebuiltRefiState(payload, { drop = REFI_RATE_DROP, today = new 
     closingDay: close.getDate(),
     refiSkipMonths: close.getDate() <= 15 ? 2 : 1, // the app's own rule
     propertyTBD: false,
-    ...(illustration ? { refiPrebuilt: normalizePrebuilt({ on: true, from: currentRate, rate: newRate, drop, capLtv: 80, was: !p.isRefi ? 1 : /cash/i.test(p.refiPurpose || "") ? 3 : 2, ...(arm ? { arm: 1, armYears: arm.years, armEvery: arm.every } : {}) }) } : {}),
+    ...(illustration ? { refiPrebuilt: normalizePrebuilt({ on: true, from: currentRate, rate: newRate, drop, capLtv: 80, was: !p.isRefi ? 1 : /cash/i.test(p.refiPurpose || "") ? 3 : 2, ...(arm ? { arm: 1, armYears: arm.years, armEvery: arm.every } : {}),
+      ...(closedDate ? { closedOn: dayNumber(closedDate), closedBy: statedDay ? 2 : 1, firstPay } : {}) }) } : {}),
   };
 }
 
@@ -427,6 +450,7 @@ export function prebuiltSummary(state = {}, calc = {}) {
     eligibleFrom: calc.refiEligibleFrom || "",
     arm: pre?.arm ? (pre.armYears ? `${pre.armYears}/${pre.armEvery}` : "ARM") : "",
     loanType: state.loanType || "", purpose: state.refiPurpose || "", term: n(state.term),
+    occupancy: refiOccupancyOf(state.loanPurpose), maxLtv: Math.round(n(calc.refiMaxLtv) * 100) || null,
   };
 }
 
@@ -443,6 +467,7 @@ export function prebuiltWarnings(payload, s, { today = new Date(), closed = null
   if (!isoDay(loan.funded_date) && s.closedDate && !closed?.original) out.push("no funding date in the file: used its closing date");
   if (!(s.homeValue > 0)) out.push("home value missing");
   if (s.ltv > 100 && !s.program) out.push("LTV is over 100%");
+  else if (s.occupancy && s.occupancy !== "primary" && s.maxLtv && s.ltv > s.maxLtv) out.push(`LTV is over the ${s.maxLtv}% limit for ${s.occupancy === "second" ? "a second home" : "an investment property"}`);
   if (!(s.monthlySavings > 0)) out.push("no monthly savings");
   if (!(s.breakevenMonths > 0)) out.push("no breakeven");
   if (!pf.loanType || !KNOWN_TYPES.includes(s.loanType)) out.push("loan type unknown");

@@ -40,6 +40,7 @@ import EscrowHit from "../components/EscrowHit.jsx";
 import { Roll } from "../components/Motion.jsx";
 import { playRateFx, RATE_FX_FLIGHT } from "../lib/rateFx.js";
 import { amortPayment } from "../lib/payoffSim.js";
+import { isInvestmentPurpose } from "../lib/occupancy.js";
 
 // Dark mode, read off the theme: light type means a dark ground.
 const isDarkTheme = (T) => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(String(T && T.text || "").replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i, "#$1$1$2$2$3$3")); const r = m ? m.slice(1).map((h) => parseInt(h, 16)) : (String(T && T.text || "").match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(Number); return (r[0] * 299 + r[1] * 587 + r[2] * 114) / 1000 > 150; };
@@ -289,7 +290,7 @@ export default function CalculatorContent(props) {
     return () => window.removeEventListener("resize", onResize);
   }, []);
   // Dev-only guard for curated-props drift (see src/lib/devPropCheck.js).
-  if (import.meta.env.DEV) devCheckProps("CalculatorContent", props, ["T", "isDesktop", "calc", "fmt", "fmt2", "pct", "changedFields", "paySegs", "salesPrice", "setSalesPrice", "city", "taxState", "isRefi", "downPct", "setDownPct", "downMode", "setDownMode", "loanType", "setLoanType", "firstTimeBuyer", "includeEscrow", "setIncludeEscrow", "loanPurpose", "setLoanPurpose", "refiCurrentRate", "rate", "setRate", "term", "setTerm", "refiPurpose", "refiCashOut", "refiNewLoanAmtOverride", "setRefiNewLoanAmtOverride", "isPulse", "markTouched", "fetchRates", "ratesLoading", "ratesError", "liveRates", "fredApiKey", "userLoanTypeRef", "setAutoJumboSwitch", "autoJumboSwitch", "LOAN_TYPES", "vaUsage", "setVaUsage", "VA_USAGE", "getHighBalLimit", "UNIT_COUNT", "propType", "setPropType", "PROP_TYPES", "subjectRentalIncome", "setSubjectRentalIncome", "rentMode", "setRentMode", "unitRents", "setUnitRents", "occupiedUnits", "setOccupiedUnits", "rentUnitCount", "appreciationRate", "setAppreciationRate", "propertyState", "setPropertyState", "setCity", "propertyCounty", "setPropertyCounty", "STATE_NAMES_PROP", "CITY_NAMES", "STATE_CITIES", "propTaxMode", "STATE_PROPERTY_TAX_RATES", "taxRateLocked", "setTaxRateLocked", "taxExemptionLocked", "setTaxExemptionLocked", "taxBaseRateOverride", "setTaxBaseRateOverride", "propTaxExpanded", "setPropTaxExpanded", "fixedAssessments", "setFixedAssessments", "CITY_TAX_RATES", "taxExemptionOverride", "setTaxExemptionOverride", "propTaxCustomize", "setPropTaxCustomize", "pmiRateLocked", "setPmiRateLocked", "pmiRateOverride", "setPmiRateOverride", "pmiChartOverrides", "setPmiChartOverrides", "annualIns", "setAnnualIns", "setRefiAnnualIns", "refiAnnualTax", "setRefiAnnualTax", "refiTaxAssessedMode", "setRefiTaxAssessedMode", "refiNewEscrowTax", "setRefiNewEscrowTax", "refiNewEscrowIns", "setRefiNewEscrowIns", "hoa", "setHoa", "buydownType", "setBuydownType", "buydownPaidBy", "setBuydownPaidBy", "underwritingFee", "processingFee", "propertyZip", "setPropertyZip", "creditScore", "StopLight", "handlePillarClick", "allGood", "someGood", "refiPillarCount", "purchPillarCount", "refiLtvCheck", "PayRing", "Card", "Inp", "Sel", "Note", "SearchSelect", "InfoTip", "Icon", "GuidedNextButton", "ClusterContinue"]);
+  if (import.meta.env.DEV) devCheckProps("CalculatorContent", props, ["T", "isDesktop", "refiPrebuiltRate", "calc", "fmt", "fmt2", "pct", "changedFields", "paySegs", "salesPrice", "setSalesPrice", "city", "taxState", "isRefi", "downPct", "setDownPct", "downMode", "setDownMode", "loanType", "setLoanType", "firstTimeBuyer", "includeEscrow", "setIncludeEscrow", "loanPurpose", "setLoanPurpose", "refiCurrentRate", "rate", "setRate", "term", "setTerm", "refiPurpose", "refiCashOut", "refiNewLoanAmtOverride", "setRefiNewLoanAmtOverride", "isPulse", "markTouched", "fetchRates", "ratesLoading", "ratesError", "liveRates", "fredApiKey", "userLoanTypeRef", "setAutoJumboSwitch", "autoJumboSwitch", "LOAN_TYPES", "vaUsage", "setVaUsage", "VA_USAGE", "getHighBalLimit", "UNIT_COUNT", "propType", "setPropType", "PROP_TYPES", "subjectRentalIncome", "setSubjectRentalIncome", "rentMode", "setRentMode", "unitRents", "setUnitRents", "occupiedUnits", "setOccupiedUnits", "rentUnitCount", "appreciationRate", "setAppreciationRate", "propertyState", "setPropertyState", "setCity", "propertyCounty", "setPropertyCounty", "STATE_NAMES_PROP", "CITY_NAMES", "STATE_CITIES", "propTaxMode", "STATE_PROPERTY_TAX_RATES", "taxRateLocked", "setTaxRateLocked", "taxExemptionLocked", "setTaxExemptionLocked", "taxBaseRateOverride", "setTaxBaseRateOverride", "propTaxExpanded", "setPropTaxExpanded", "fixedAssessments", "setFixedAssessments", "CITY_TAX_RATES", "taxExemptionOverride", "setTaxExemptionOverride", "propTaxCustomize", "setPropTaxCustomize", "pmiRateLocked", "setPmiRateLocked", "pmiRateOverride", "setPmiRateOverride", "pmiChartOverrides", "setPmiChartOverrides", "annualIns", "setAnnualIns", "setRefiAnnualIns", "refiAnnualTax", "setRefiAnnualTax", "refiTaxAssessedMode", "setRefiTaxAssessedMode", "refiNewEscrowTax", "setRefiNewEscrowTax", "refiNewEscrowIns", "setRefiNewEscrowIns", "hoa", "setHoa", "buydownType", "setBuydownType", "buydownPaidBy", "setBuydownPaidBy", "underwritingFee", "processingFee", "propertyZip", "setPropertyZip", "creditScore", "StopLight", "handlePillarClick", "allGood", "someGood", "refiPillarCount", "purchPillarCount", "refiLtvCheck", "PayRing", "Card", "Inp", "Sel", "Note", "SearchSelect", "InfoTip", "Icon", "GuidedNextButton", "ClusterContinue"]);
   const {
   T, isDesktop, calc, fmt, fmt2, pct,
   changedFields, paySegs,
@@ -297,7 +298,7 @@ export default function CalculatorContent(props) {
   isRefi, downPct, setDownPct, downMode, setDownMode, loanLock = null, setLoanLock,
   loanType, setLoanType, firstTimeBuyer,
   includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived,
-  loanPurpose, setLoanPurpose,
+  loanPurpose, setLoanPurpose, refiPrebuiltRate = false,
   refiCurrentRate: refiCurrentRateRaw, rate, setRate, term, setTerm,
   refiPurpose, refiCashOut,
   refiNewLoanAmtOverride, setRefiNewLoanAmtOverride,
@@ -1459,14 +1460,16 @@ export default function CalculatorContent(props) {
     <div data-field="calc-occupancy" className={isPulse && isPulse("calc-occupancy")} onChange={() => markTouched && markTouched("calc-occupancy-done")}>
     <Sel label="Occupancy" value={loanPurpose} onChange={v => {
      // Preserve investment rate auto-adjustment (+1%) from the original Occupancy dropdown
-     if (v === "Purchase Investment" && loanPurpose !== "Purchase Investment") {
+     // A prebuilt refinance's rate is the client's own, less 0.5%: the home's use is already in it.
+     if (refiPrebuiltRate) { /* the rate stays */ }
+     else if (isInvestmentPurpose(v) && !isInvestmentPurpose(loanPurpose)) {
       setRate(prev => Math.round((prev + 1.0) * 1000) / 1000);
-     } else if (v !== "Purchase Investment" && loanPurpose === "Purchase Investment") {
+     } else if (!isInvestmentPurpose(v) && isInvestmentPurpose(loanPurpose)) {
       setRate(prev => Math.round(Math.max(0, prev - 1.0) * 1000) / 1000);
      }
      setLoanPurpose(v);
     }} options={isRefi
-     ? [{value:"Refi Rate/Term",label:"Primary (R/T)"},{value:"Refi Cash-Out",label:"Primary (Cash-Out)"}]
+     ? [{value:"Refi Rate/Term",label:"Primary (R/T)"},{value:"Refi Cash-Out",label:"Primary (Cash-Out)"},{value:"Refi 2nd Home",label:"Second Home"},{value:"Refi Investment",label:"Investment"}]
      : [{value:"Purchase Primary",label:"Primary"},{value:"Purchase 2nd Home",label:"Second Home"},{value:"Purchase Investment",label:"Investment"}]
     } req sm={!isDesktop} />
     </div>
@@ -1630,7 +1633,7 @@ export default function CalculatorContent(props) {
        style={alertBtn}>Make it Investment</button> },
    { key: "dscr-refi", label: "Loan type · check", show: isRefi && loanType === "DSCR", color: T.red,
      title: "DSCR refinances aren't modeled yet",
-     body: "Refi occupancy is primary-only here, and DSCR needs a rental. Price it as a purchase-style DSCR or switch loan type.",
+     body: "Price it as a purchase-style DSCR or switch loan type.",
      action: <button type="button" onClick={() => { setLoanType("Conventional"); userLoanTypeRef.current = "Conventional"; }}
        style={alertBtn}>Conventional</button> },
    { key: "flip-occupancy", label: "Loan type · check", show: !isRefi && isFlip(loanType) && loanPurpose !== "Purchase Investment", color: T.red,
@@ -1658,7 +1661,7 @@ export default function CalculatorContent(props) {
    { key: "heloc-rate", label: "Rate · estimate", fact: { value: calc.heloc ? calc.heloc.rate.toFixed(3) : "", unit: "%", label: "Estimated" }, show: loanType === "HELOC" && !!calc.heloc && calc.heloc.rateEstimated && (calc.heloc.standalone || (calc.heloc.split && calc.heloc.split.heloc > 0)), color: T.orange,
      title: "HELOC rate is an estimate",
      body: "First-lien rate + 1.25% until you enter the HELOC quote below." },
-   { key: "investment", label: "Rate · investment", fact: { value: "+1.000", unit: "%", label: "Added to the rate" }, show: loanPurpose === "Purchase Investment" && !isFlip(loanType), color: T.orange,
+   { key: "investment", label: "Rate · investment", fact: { value: "+1.000", unit: "%", label: "Added to the rate" }, show: isInvestmentPurpose(loanPurpose) && !refiPrebuiltRate && !isFlip(loanType), color: T.orange,
      title: "Investment property",
      body: "Typical range 0.750–1.250%. Change the rate if your lender quotes differently." },
    { key: "three-pct", label: "Down payment · 3%", show: !isRefi && !calhfaOn && loanType === "Conventional" && !calc.threePctPath && downPct >= 3 && downPct < 5, color: T.orange,

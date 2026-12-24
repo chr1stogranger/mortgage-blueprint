@@ -102,7 +102,7 @@ export function pointsText(m) {
   return "None";
 }
 
-const OCC = { "Purchase Primary": "Primary residence", "Purchase 2nd Home": "Second home", "Purchase Investment": "Investment property" };
+const OCC = { "Purchase Primary": "Primary residence", "Purchase 2nd Home": "Second home", "Purchase Investment": "Investment property", "Refi 2nd Home": "Second home", "Refi Investment": "Investment property" };
 const same = vals => vals.length > 0 && vals.every(v => v != null && v !== "" && v === vals[0]) ? vals[0] : null;
 
 /** What every option shares, for the header: each key only when all agree. */

@@ -18,7 +18,7 @@
 // which runs one state through the app's own engine.
 
 import { householdCoEmail } from "./arivePrefill.js";
-import { CLOSED_NAME, REFI_NAME, REFI_RATE_DROP, PREBUILT_VISIBILITY, prebuildSkip, prebuiltSummary, prebuiltWarnings, closedHomeFigures, editSignature, loanFacts, refiIsOf, closedIsOf, closedNear, closedAmount, closedEdits, streetKey } from "./prebuiltRefi.js";
+import { CLOSED_NAME, REFI_NAME, REFI_RATE_DROP, PREBUILT_VISIBILITY, prebuildSkip, prebuiltSummary, prebuiltWarnings, closedHomeFigures, editSignature, loanFacts, refiIsOf, closedIsOf, closedNear, closedAmount, closedEdits, streetKey, firstPaymentOf } from "./prebuiltRefi.js";
 
 export const QUEUE_KEY = "bp_prebuild_queue";
 export const RESULTS_KEY = "bp_prebuild_results";
@@ -406,9 +406,10 @@ export async function runPrebuild(queue, deps) {
       const asFile = { prebuiltFrom: guid, refiCurrentRate: facts.rate, refiOriginalAmount: facts.amount, refiClosedDate: facts.closed };
       const keep = refi && rebuild ? machineMade(refi, want) && machineMade(refi, asFile) : "";
       if (keep) r.warnings.push(`not rebuilt: ${keep}`);
+      let built = refi?.state_data;
       if (refi && rebuild && !keep) {
         say("Rebuilding the refinance");
-        const c = await build(want);
+        const c = await build(want); built = c.state;
         const name = withLabel(REFI_NAME, refiLabel);
         await deps.updateScenario({ id: refi.id, state_data: c.state, calc_summary: c.calcSummary, ...(name !== refi.name && !nameTaken(rows, name, refi.id) ? { name } : {}) });
         r.refi = "rebuilt"; r.refiScenarioId = refi.id;
@@ -422,9 +423,14 @@ export async function runPrebuild(queue, deps) {
         if (orphans.length) r.warnings.push(keep ? "this refinance may be built from the second as-closed scenario" : "this loan has a second as-closed scenario: run it again with rebuild=1");
         if (r.closed === "created") r.warnings.push("this refinance was made before its own As closed scenario: rebuild it so tax, insurance and HOA come from the same loan");
       } else {
-        const c = await add(withLabel(REFI_NAME, refiLabel), "refi", want);
+        const c = await add(withLabel(REFI_NAME, refiLabel), "refi", want); built = c.state;
         r.refi = "created"; r.refiScenarioId = c.id;
         r.summary = prebuiltSummary(c.state, c.calc);
+      }
+      Object.assign(r, firstPaymentOf(built));
+      if (r.refi === "exists" && built?.refiPrebuilt?.on) {
+        if (built.refiClosedDate === want.refiClosedDate && r.firstPayment !== firstPaymentOf(want).firstPayment) r.warnings.push("the closing statement shows no interest owed to the end of the month: the first payment was a month earlier than this refinance counts. Run it again with rebuild=1");
+        if (built.loanPurpose === "Refi Rate/Term" && want.loanPurpose && want.loanPurpose !== built.loanPurpose) r.warnings.push("this refinance says primary home and the closed loan is not one: run it again with rebuild=1");
       }
       r.originalFrom = home?.original && near(r.summary.originalAmount, home.original.amount) ? "statement" : "file";
       if (orphans.length && prune) {

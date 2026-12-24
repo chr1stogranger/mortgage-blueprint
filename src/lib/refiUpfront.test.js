@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { UFMIP_REFUND_PCT, monthsSinceClosing, ufmipRefund, refiUpfrontRate, refiNewLoan, refiMaxLtv, refiEligibleFrom, refiFeeRows, refiCashTable, refiHeld, miTier, eligibleLine } from "./refiUpfront.js";
+import { UFMIP_REFUND_PCT, monthsSinceClosing, ufmipRefund, refiUpfrontRate, refiNewLoan, refiMaxLtv, refiEligibleFrom, refiFeeRows, refiCashTable, refiHeld, miTier, eligibleLine, earlyFirstPayment, firstPaymentLag, firstPaymentDate, paymentsMade } from "./refiUpfront.js";
 
 const va = { loanType: "VA", currentType: "VA", purpose: "Rate/Term", vaUsage: "First Use" };
 const fha = { loanType: "FHA", currentType: "FHA", purpose: "Rate/Term" };
@@ -92,5 +92,46 @@ describe("limits, seasoning and rows", () => {
   it("prints the fee out and the refund in, and nothing when there is none", () => {
     expect(refiFeeRows({ fhaUp: 7000, refiNetUpfrontFee: 7000, refiNetUpfrontRefund: 500 })).toEqual([["FHA Upfront MIP (financed)", -7000], ["Old FHA Upfront MIP Refund", 500]]);
     expect(refiFeeRows({ vaFundingFee: 2000, refiNetUpfrontFee: 2000 })[0][0]).toBe("VA Funding Fee (financed)"); expect(refiFeeRows({})).toEqual([]);
+  });
+});
+
+describe("a closed loan's first payment", () => {
+  const first = (closed, interest) => { const d = firstPaymentDate(closed, earlyFirstPayment(closed, interest)); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+  it("is the 1st of the second month, or of the next one when the interest came back", () => {
+    expect(first("2026-03-03", -210.5)).toBe("2026-4-1"); // a credit
+    expect(first("2026-03-20", 940)).toBe("2026-5-1");
+    expect(first("2026-03-01", 2600)).toBe("2026-5-1");
+    expect(first("2026-03-01", 0)).toBe("2026-4-1"); expect(first("2026-03-05", 0)).toBe("2026-4-1");
+    expect(first("2026-03-06", 0)).toBe("2026-5-1");
+    for (const silent of [null, undefined, "", "0"]) expect(first("2026-03-01", silent)).toBe("2026-5-1");
+  });
+  it("goes over a year's end and a leap day", () => {
+    expect(first("2026-12-02", -90)).toBe("2027-1-1"); expect(first("2026-12-02", 90)).toBe("2027-2-1"); expect(first("2026-11-30", 90)).toBe("2027-1-1");
+    expect(first("2028-02-01", 0)).toBe("2028-3-1"); expect(first("2028-01-31", 100)).toBe("2028-3-1"); expect(first("2028-02-29", 100)).toBe("2028-4-1");
+  });
+  it("a credit on a closing late in the month is money that went out the month after", () => {
+    expect(first("2026-03-29", -120)).toBe("2026-5-1");
+  });
+  it("the usual month is back once the closing date is another month's", () => {
+    const early = earlyFirstPayment("2026-03-03", -210.5); expect(early).toBe(20260401);
+    expect([firstPaymentLag("2026-03-03", early), firstPaymentLag("2026-04-03", early), firstPaymentLag("2026-03-03"), firstPaymentLag("", early)]).toEqual([0, 1, 1, 1]);
+  });
+  it("counts the payments due so far", () => {
+    const at = (d, early) => paymentsMade("2026-03-03", early, new Date(2026, ...d));
+    expect([at([2, 31]), at([3, 30]), at([4, 1]), at([5, 1])]).toEqual([0, 0, 1, 2]);
+    expect([at([2, 31], 20260401), at([3, 1], 20260401), at([5, 1], 20260401)]).toEqual([0, 1, 3]);
+  });
+  it("moves the first day an FHA or VA refinance can close", () => {
+    const va = { loanType: "VA", currentType: "VA", closed: "2026-10-02" };
+    expect(refiEligibleFrom({ ...va, early: 20261101 }) < refiEligibleFrom(va)).toBe(true);
+  });
+});
+
+describe("the LTV limit follows who lives there", () => {
+  const max = (loanPurpose, purpose = "Rate/Term", units = 1, loanType = "Conventional") => refiMaxLtv({ loanType, currentType: loanType, purpose, loanPurpose, units });
+  it("second home 90 / 75, investment 75 / 75 (70 on 2 to 4 units), primary as before", () => {
+    expect([max("Refi 2nd Home"), max("Refi 2nd Home", "Cash-Out"), max("Refi Investment"), max("Refi Investment", "Cash-Out"), max("Refi Investment", "Cash-Out", 3)]).toEqual([0.9, 0.75, 0.75, 0.75, 0.7]);
+    expect([max("Refi Rate/Term"), max(undefined), max("Refi Cash-Out", "Cash-Out"), max("Purchase Investment")]).toEqual([0.95, 0.95, 0.8, 0.95]);
+    expect(max("Refi Investment", "Rate/Term", 1, "VA")).toBeNull();
   });
 });

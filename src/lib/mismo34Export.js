@@ -38,6 +38,7 @@ import { reoRow, reoPayIncludes, reoExtra } from "./reoDti.js";
 import { isRefiSubjectLien } from "./subjectLiens.js";
 import { ownerSlot } from "./assetOwners.js";
 import { lienToMismo } from "./lienPosition.js";
+import { refiOccupancyOf } from "./occupancy.js";
 
 const ARC = "urn:fdc:mismo.org:2009:residential/";
 
@@ -445,7 +446,8 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
   if (subj.line && !subj.city) subj.city = String(zipCity || "").trim();
   if (!subj.line) notes.push(isRefi ? "No property address yet, so the file has none." : "No property address yet (still shopping), so the file has none.");
   const purpose = String(s.loanPurpose || "");
-  const usage = !isRefi && /investment/i.test(purpose) ? "Investment" : !isRefi && /2nd|second/i.test(purpose) ? "SecondHome" : "PrimaryResidence";
+  const said = isRefi ? refiOccupancyOf(purpose) : "";
+  const usage = said === "investment" || (!isRefi && /investment/i.test(purpose)) ? "Investment" : said === "second" || (!isRefi && /2nd|second/i.test(purpose)) ? "SecondHome" : "PrimaryResidence";
   const price = Number(s.salesPrice) || 0;
   const value = Number(figures.value) || 0;
   const attached = s.propType === "Condo" || s.propType === "Townhouse";

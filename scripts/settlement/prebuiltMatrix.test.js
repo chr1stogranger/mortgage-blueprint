@@ -50,11 +50,11 @@ const pi = (loan, rate, years) => { const r = rate / 1200, k = years * 12; retur
 const cents = (v) => Math.round(v * 100) / 100;
 
 /** The loan worked out by hand: one payment a month from the 2nd month after funding. */
-function byHand(state, s, today) {
+function byHand(state, s, today, early = 0) {
   const { originalAmount: orig, currentRate: rate } = s, years = state.refiOriginalTerm, pay = pi(orig, rate, years);
   const [fy, fm] = s.closedDate.split("-").map(Number), close = day(s.newClosing);
   const step = (b) => b - (pay - b * rate / 1200);
-  let bal = orig, due = new Date(fy, fm + 1, 1), thru = new Date(fy, fm, 1); // interest is prepaid to the 1st after funding
+  let bal = orig, due = new Date(fy, fm + 1 - early, 1), thru = new Date(fy, fm - early, 1); // interest is prepaid to the 1st after funding
   while (due <= today) { bal = step(bal); thru = due; due = new Date(due.getFullYear(), due.getMonth() + 1, 1); }
   const now = bal;
   const dow = new Date(close.getFullYear(), close.getMonth(), 15).getDay(), grace = dow === 6 ? 17 : dow === 0 ? 16 : 15;
@@ -68,16 +68,16 @@ let createEngine;
 beforeAll(async () => { ({ createEngine } = await loadEngine()); vi.useFakeTimers({ toFake: ["Date"] }); }, 240000);
 afterAll(() => vi.useRealTimers());
 
-async function batch(on, { asClosed = {} } = {}) {
+async function batch(on, { asClosed = {}, make = files } = {}) {
   const today = new Date(`${on}T10:00:00`); vi.setSystemTime(today);
-  const all = files(today), names = Object.keys(all), saved = [];
+  const all = make(today), names = Object.keys(all), saved = [];
   const blank = createEngine().save(), e = createEngine();
   const compute = async (state) => { e.load(blank); e.load(state); const { calc } = e.read(); return { calc, state: e.save(), calcSummary: {} }; };
   const results = await runPrebuild(names.map((_, i) => ({ guid: `file-${i}`, client: "new" })), {
     sleep: async () => {}, now: () => today.getTime(),
     fetchImport: async (g) => all[names[Number(g.slice(5))]], fetchBookClients: async () => [], createBorrower: async (b) => ({ id: `c${saved.length}`, ...b }),
     fetchScenarios: async () => [], createScenario: async (s) => { saved.push(s); return { id: `s${saved.length}` }; },
-    closedState: (p) => { const pf = normalizeArivePrefill(p.prefill); return withCurrentMortgage({ ...blank, ...sheetState(pf.isRefi ? "refi" : "purchase", null, 1), ...withAriveLoan(pf, p.loan), ...homeState(pf, null), ...asClosed }); },
+    closedState: (p) => { const pf = normalizeArivePrefill(p.prefill); return withCurrentMortgage({ ...blank, ...sheetState(pf.isRefi ? "refi" : "purchase", null, 1), ...withAriveLoan(pf, p.loan), ...homeState(pf, null), ...(typeof asClosed === "function" ? asClosed(p) : asClosed) }); },
     refiState: (p, closed) => ({ ...blank, ...sheetState("refi", null, 1), ...prebuiltRefiState(p, { today, closed, illustration: true }) }),
     compute,
   });
@@ -346,6 +346,56 @@ describe("an As closed corrected from its statement", () => {
     const rows = await broken(files.bought, 637500), e = createEngine(); e.load(rows[2].state_data); e.load(rows[1].state_data);
     expect(closedEdits(e.save(), rows[1].state_data)).toEqual([]);
   }, 60000);
+});
+
+// Made-up files whose closing statement says when interest starts, and homes
+// nobody lives in all year.
+describe.each(["2026-12-24", "2028-03-15"])("the first payment and who lives there, on %s", (on) => {
+  const make = (t) => {
+    const at = (months, d) => iso(new Date(t.getFullYear(), t.getMonth() - months, d));
+    const f = (closed, pf, loan) => closedFile({ salesPrice: 800000, downPct: 25, ...pf }, { funded_date: closed, ...loan });
+    return {
+      credit: f(at(5, 3)), "none, on the 1st": f(at(5, 1)), "paid to the end": f(at(5, 1)), "no statement": f(at(5, 1)), "credit over new year": f(`${t.getFullYear() - 1}-12-02`),
+      "second home": f(at(5, 10), { loanPurpose: "Purchase 2nd Home" }, { occupancy: "second home" }),
+      investment: f(at(5, 10), { loanPurpose: "Purchase Investment" }, { occupancy: "investment property" }),
+      "investment refinance": f(at(5, 10), { isRefi: true, loanPurpose: "Refi Rate/Term", refiPurpose: "Rate/Term", refiHomeValue: 800000, salesPrice: undefined, downPct: undefined, refiCurrentBalance: 600000 }, { purpose: "Refinance", occupancy: "investment property" }),
+      "second home over 90%": f(at(2, 10), { loanPurpose: "Purchase 2nd Home", salesPrice: 700000, downPct: 5, creditScore: 720 }, { occupancy: "second home", base_loan_amount: 665000, total_loan_amount: 665000, property_value: 700000 }),
+    };
+  };
+  const interest = { credit: -410.25, "none, on the 1st": 0, "paid to the end": 3300, "credit over new year": -190 };
+  let out, today;
+  beforeAll(async () => {
+    const all = make(new Date(`${on}T10:00:00`)), nameOf = (p) => Object.keys(all).find((k) => JSON.stringify(all[k]) === JSON.stringify(p));
+    // Two files are the same but for their statement: told apart by turn.
+    let i = 0; const names = Object.keys(all);
+    ({ out, today } = await batch(on, { make, asClosed: (p) => {
+      const name = names[i]; i += 1; expect(nameOf(p)).toBeTruthy();
+      if (interest[name] === undefined) return {};
+      const settled = normalizeSettled({ isRefi: false, price: 800000, loan: 600000, due: 1000, date: p.loan.funded_date, rate: p.prefill.rate, loanType: "Conventional", interest: interest[name] });
+      const state = settledTerms(settled); return { ...state, settled: stampSettled(settled, { ...p.prefill, ...state }) };
+    } }));
+    if (process.env.PRINT) console.log([on, ...Object.entries(out).map(([n, x]) => [line(n, x), x.r.firstPayment, x.r.firstPaymentFrom, x.state.loanPurpose])].join("\n"));
+  });
+  it("the balance, payoff and result follow the statement's first payment", () => {
+    for (const [name, { s, state, calc, r }] of Object.entries(out)) {
+      const early = interest[name] <= 0 ? 1 : 0, h = byHand(state, s, today, early), [y, m] = s.closedDate.split("-").map(Number);
+      expect([r.error, r.firstPayment, r.firstPaymentFrom], name).toEqual([null, iso(new Date(y, m + 1 - early, 1)), early ? "interest credit" : "standard"]);
+      expect(s.estBalance, name).toBeCloseTo(h.now, 1); expect(calc.refiPayoffBalance, name).toBeCloseTo(h.principal, 1); expect(calc.refiPayoffAmount, name).toBeCloseTo(h.payoff, 1);
+      expect(Number(state.reos[0].mortgageBalance), name).toBeCloseTo(h.now, -1); // the property row agrees with the screen
+    }
+    expect(out.credit.s.estBalance).toBeLessThan(out["no statement"].s.estBalance);
+    expect(out["paid to the end"].s.estBalance).toBe(out["no statement"].s.estBalance);
+  });
+  it("a second home and a rental stay that, with no primary home exemption", () => {
+    for (const [name, purpose, limit] of [["second home", "Refi 2nd Home", 0.9], ["investment", "Refi Investment", 0.75], ["investment refinance", "Refi Investment", 0.75], ["credit", "Refi Rate/Term", 0.95]]) {
+      const { state, calc, r } = out[name];
+      expect([state.loanPurpose, state.refiPurpose, calc.refiMaxLtv], name).toEqual([purpose, "Rate/Term", limit]);
+      if (purpose !== "Refi Rate/Term") { expect(calc.refiTax ?? null, name).toBeNull(); expect(calc.isInvestment, name).toBe(purpose === "Refi Investment"); }
+      expect(/limit for/.test(r.warnings.join()), name).toBe(purpose !== "Refi Rate/Term" && calc.refiNewLTV * 100 > limit * 100 + 0.005);
+    }
+    expect(out["second home"].s.newRate).toBe(out.credit.s.newRate); // the client's own rate less 0.5%, nothing added
+    expect(out["second home over 90%"].r.warnings.join()).toMatch(/over the 90% limit for a second home/);
+  });
 });
 
 describe("what a person does next", () => {

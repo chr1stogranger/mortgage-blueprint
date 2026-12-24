@@ -12,6 +12,7 @@
 // June 2009.
 
 import { vaFundingFeeRate } from "./finance.js";
+import { refiOccupancyOf } from "./occupancy.js";
 
 export const FHA_UPFRONT_RATE = 0.0175;
 export const USDA_UPFRONT_RATE = 0.01;
@@ -165,16 +166,49 @@ export function refiCashTable(calc = {}) {
   };
 }
 
-/** The highest LTV a rate and term or cash-out refinance allows here; null = the program has no limit. */
-export function refiMaxLtv({ loanType, currentType, purpose }) {
+/** The highest LTV a rate and term or cash-out refinance allows here; null = the program has no limit. A second home and a rental stop at Fannie Mae's own limits. */
+export function refiMaxLtv({ loanType, currentType, purpose, loanPurpose, units = 1 }) {
   if (refiProgramOf({ loanType, currentType, purpose })) return null;
+  const home = refiOccupancyOf(loanPurpose);
+  if (home !== "primary") return purpose !== "Cash-Out" ? (home === "second" ? 0.90 : 0.75) : home === "investment" && units > 1 ? 0.70 : 0.75;
   return purpose === "Cash-Out" ? 0.80 : 0.95;
 }
 
-/** A closed loan's first payment: the 1st of the second month after closing. */
-export function firstPaymentDate(closed) {
+/**
+ * The first payment (YYYYMMDD) when the closing statement shows it came a month
+ * early, else 0. A loan closed in the first days of a month can be given its
+ * interest back to the 1st (a credit, `interest` below zero) or be charged none:
+ * the first payment is then the 1st of the NEXT month. null = the statement is
+ * silent. A credit on a closing late in the month is money that went out the
+ * month after, so the usual date is already right.
+ */
+export function earlyFirstPayment(closed, interest) {
   const d = dayFrom(closed);
-  return d ? new Date(d.getFullYear(), d.getMonth() + 2, 1) : null;
+  if (!d || typeof interest !== "number" || !(interest < 0 ? d.getDate() <= 15 : interest === 0 && d.getDate() <= 5)) return 0;
+  const f = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+  return f.getFullYear() * 10000 + (f.getMonth() + 1) * 100 + 1;
+}
+
+/**
+ * Months skipped between closing and the first payment: 1, or 0 when `early`
+ * (earlyFirstPayment) is the 1st of the month after THIS closing day. Move the
+ * closing date and it no longer is, so the usual month is back.
+ */
+export function firstPaymentLag(closed, early = 0) {
+  const d = dayFrom(closed), f = d && new Date(d.getFullYear(), d.getMonth() + 1, 1);
+  return f && n(early) === f.getFullYear() * 10000 + (f.getMonth() + 1) * 100 + 1 ? 0 : 1;
+}
+
+/** A closed loan's first payment: the 1st of the second month after closing, or of the next when its statement says so. */
+export function firstPaymentDate(closed, early = 0) {
+  const d = dayFrom(closed);
+  return d ? new Date(d.getFullYear(), d.getMonth() + 1 + firstPaymentLag(closed, early), 1) : null;
+}
+
+/** Payments due on a closed loan up to and including `today`. */
+export function paymentsMade(closed, early = 0, today = new Date()) {
+  const f = firstPaymentDate(closed, early);
+  return f ? Math.max(0, (today.getFullYear() - f.getFullYear()) * 12 + today.getMonth() - f.getMonth() + 1) : 0;
 }
 
 /**
@@ -182,9 +216,9 @@ export function firstPaymentDate(closed) {
  * first payment was due, with six payments made. "" when no such rule applies
  * or the closing day is not known.
  */
-export function refiEligibleFrom({ loanType, currentType, purpose = "Rate/Term", closed }) {
+export function refiEligibleFrom({ loanType, currentType, purpose = "Rate/Term", closed, early = 0 }) {
   if (!refiProgramOf({ loanType, currentType, purpose })) return "";
-  const first = firstPaymentDate(closed);
+  const first = firstPaymentDate(closed, early);
   if (!first) return "";
   const days = new Date(first.getFullYear(), first.getMonth(), first.getDate() + 210);
   const sixth = new Date(first.getFullYear(), first.getMonth() + 5, 1);

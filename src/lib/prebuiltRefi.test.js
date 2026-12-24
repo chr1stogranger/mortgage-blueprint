@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { prebuiltRefiState, prebuildSkip, originalLoan, prebuiltWarnings, prebuiltSummary, illustrationLine, armOf, armLine, normalizePrebuilt, closedHomeFigures, editSignature } from "./prebuiltRefi.js";
+import { prebuiltRefiState, prebuildSkip, originalLoan, prebuiltWarnings, prebuiltSummary, illustrationLine, armOf, armLine, normalizePrebuilt, closedHomeFigures, editSignature, firstPaymentOf, closedSource } from "./prebuiltRefi.js";
 import { closedFile as file } from "./prebuiltRefi.fixtures.js";
 
 const today = new Date(2026, 11, 24);
@@ -118,6 +118,36 @@ describe("what the prebuilt refinance says about itself", () => {
     const s = { isRefi: true, refiNewLoanAmtOverride: 607000, rate: 6.625, closingYear: 2026, closingMonth: 5, closingDay: 1, settled: { isRefi: true, loan: 607000, due: 0, date: "2026-05-01", rate: 6.625 } };
     const st = prebuiltRefiState(file(), { today, closed: closedHomeFigures(s) }); expect(st).toMatchObject({ refiOriginalAmount: 607000, refiClosedDate: "2026-05-01" });
     expect(closedHomeFigures({ ...s, refiNewLoanAmtOverride: 590000 }).original).toBeUndefined(); expect(closedHomeFigures({ ...s, settled: null }).original).toBeUndefined();
+  });
+  const statement = (o = {}, s = {}) => ({ isRefi: true, refiNewLoanAmtOverride: 607000, rate: 6.625, closingYear: 2026, closingMonth: 5, closingDay: 4, ...s, settled: { isRefi: true, loan: 607000, due: 0, date: "2026-05-04", rate: 6.625, ...o } });
+  const refiOf = (s, f = file()) => prebuiltRefiState(f, { today, illustration: true, closed: s && closedHomeFigures(s) });
+  it("counts the first payment the statement's way, and says which", () => {
+    expect(firstPaymentOf(refiOf(statement({ interest: -300 })))).toEqual({ firstPayment: "2026-06-01", firstPaymentFrom: "interest credit" });
+    expect(firstPaymentOf(refiOf(statement({ interest: 0 })))).toEqual({ firstPayment: "2026-06-01", firstPaymentFrom: "interest credit" });
+    for (const s of [statement({ interest: 2900 }), statement(), { ...statement({ interest: -300 }), refiNewLoanAmtOverride: 590000 }]) expect(firstPaymentOf(refiOf(s)).firstPaymentFrom).toBe("standard");
+    expect(firstPaymentOf(refiOf(null))).toEqual({ firstPayment: "2026-06-01", firstPaymentFrom: "standard" }); // the file closed in April
+    expect(firstPaymentOf({})).toEqual({ firstPayment: null, firstPaymentFrom: null });
+    const s = refiOf(statement({ interest: -300 })); expect(firstPaymentOf({ ...s, refiClosedDate: "2026-06-04" }).firstPayment).toBe("2026-08-01");
+  });
+  it("says where the closing date came from", () => {
+    const st = refiOf(statement()), fi = refiOf(null);
+    expect(closedSource(st.refiPrebuilt, st.refiClosedDate)).toBe("from the closing statement"); expect(closedSource(fi.refiPrebuilt, fi.refiClosedDate)).toBe("from the Arive file");
+    expect(closedSource(st.refiPrebuilt, "2026-05-09")).toBe("changed by hand"); expect(closedSource(null, "2026-05-09")).toBe("from the property profile");
+    expect(closedSource({ on: true, rate: 6.125 }, "2026-05-09")).toBe("from the Arive file");
+  });
+  it("carries who lives there from As closed, else from the file", () => {
+    const of = (pf, loan, closed) => prebuiltRefiState(file(pf, loan), { today, closed }).loanPurpose;
+    expect(of({}, {})).toBe("Refi Rate/Term");
+    expect([of({ loanPurpose: "Purchase 2nd Home" }), of({ loanPurpose: "Purchase Investment" })]).toEqual(["Refi 2nd Home", "Refi Investment"]);
+    const refi = { isRefi: true, loanPurpose: "Refi Rate/Term", refiHomeValue: 800000 }; // the purpose alone does not say
+    expect([of(refi, { occupancy: "second home" }), of(refi, { occupancy: "investment property" }), of(refi, { occupancy: null })]).toEqual(["Refi 2nd Home", "Refi Investment", "Refi Rate/Term"]);
+    expect(of({}, {}, closedHomeFigures({ loanPurpose: "Purchase Investment" }))).toBe("Refi Investment");
+    expect(of(refi, { occupancy: "second home" }, closedHomeFigures({ isRefi: true, loanPurpose: "Refi Rate/Term" }))).toBe("Refi 2nd Home");
+  });
+  it("keeps the county As closed has when the ZIP is not known, in the same state only", () => {
+    const of = (closed, opts = {}) => prebuiltRefiState(file(), { today, closed: closedHomeFigures(closed), ...opts }).propertyCounty;
+    expect(of({ propertyCounty: "Alameda", propertyState: "California" })).toBe("Alameda");
+    expect(of({ propertyCounty: "Travis", propertyState: "Texas" })).toBeFalsy(); expect(of({})).toBeFalsy();
   });
   it("an edit changes the signature, the app's own additions do not", () => {
     const a = { rate: 6.125, customFees: [{ a: 1, b: 2 }] };
