@@ -34,7 +34,7 @@ node .claude/skills/verify/look.mjs "http://localhost:5174/" /tmp/verify --click
 **Read both screenshots.** A passing exit code only says nothing crashed.
 
 - `--click="words"` clicks a button, link or text after the page loads (the first visit shows a welcome card: "Get started" closes it). `--wait=ms` changes the 4 second settle time.
-- Dev-only previews, no sign-in needed: `/?quick=1` (the three-step quick start), `/?settle=1` and `/?settle=all` (the settlement statement strip and review, reading the test fixture), `/?guest=realtor` (a realtor guest's sections and tabs), `/?theme=dark`.
+- Dev-only previews, no sign-in needed: `/?quick=1` (the three-step quick start), `/?settle=1` and `/?settle=all` (the settlement statement strip and review, reading the test fixture), `/?guest=realtor` (a realtor guest's sections and tabs). Dark mode has no link (`?theme=` is ignored since 2026-12-01): pick it in Settings, Appearance, or in a Playwright script set `localStorage.bp_theme_mode = 'dark'` (with `bp_theme_light_default_v1 = '1'`) before the page loads.
 - To see a scenario with numbers in it, write a short Playwright script (copy the launch and screenshot lines from `look.mjs`): type a price and ZIP into Quick Start, then screenshot the section you changed. Click with `el.evaluate(n => n.click())` when a simulated click times out on an animating element.
 
 What cannot be seen from here: anything behind a sign-in or a share link (a loan officer's tools, My Pipeline, the Pricing tab, Changes, a borrower's shared Blueprint), live follow and presenting (needs two people), the iOS app, and anything that reads Ops. For those, the tests are the check here; say plainly that the screen itself was not seen.

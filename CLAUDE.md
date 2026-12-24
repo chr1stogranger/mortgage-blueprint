@@ -69,8 +69,11 @@
 - **PricePoint in the split pane, and its map pins (Chris 2026-12-04):** in the pane (`fill`, under 1000px) the For Sale / Sold card is `paneStack` in `PricePoint.jsx`: the photo across the full width on top, then the home's details (address, specs, prediction, the read in small type; the column scrolls on a short window) on the left and the live map on the right. Never photo-over-details there: it read as the phone layout. With a mouse a pin previews on hover and opens the home on one click (`PPMapView.jsx`, `canHover`); clicking another pin on the card's map changes the card. Touch keeps tap for the preview and its button to open. "Request this city" never shows for a city that is already a market or while a PricePoint home is being followed (`marketForCity`). After a call is locked the map stays beside it on desktop and in the pane (`lockedMap`, Chris 2026-12-05), and Next Property goes to the nearest home still to call, measured from the one just called (`nearestUnguessedLiveIdx`; the Near me list keeps its own order).
 - **PricePoint's wide card is two columns (2026-12-02):** with 1000px or more beside the sidebar (`TWO_COL_MIN`), Sold / For Sale / challenge cards put the home, the prediction and the read in a left rail and the whole photo on the right with the map under it. The photo is never cropped there (`contain` on `PhotoCarouselBase`: the full photo over a blurred copy of itself). Narrower desktops keep photo | map across the top, capped so the photo box never gets taller than 4:3.
 - **Light is the default (2026-11-04)**, whatever the OS is set to. Dark only
-  from a saved choice (`bp_theme_mode`), `?theme=dark`, or Match Ops inside the
-  Ops panel. Pre-React CSS keys off `html[data-theme="dark"]`, never
+  from a saved choice (`bp_theme_mode`) or Match Ops inside the Ops panel.
+  **A `?theme=` on a link is ignored and stripped (Chris 2026-12-01):** old
+  marketing links carried `?theme=dark` and left visitors in dark mode, so
+  every device was put back to light once (`bp_theme_light_default_v1`; the
+  rule is in `index.html` and `src/lib/themeMode.js`). Pre-React CSS keys off `html[data-theme="dark"]`, never
   `prefers-color-scheme`.
 - **Background setting (2026-10-31):** Settings → Appearance → Background =
   Blueprint default (the per-mode canvas above) / Match Ops / any of Ops'
