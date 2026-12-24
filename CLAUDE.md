@@ -95,6 +95,14 @@
 ## Workflow
 - Deploy target: `https://blueprint.realstack.app` (Vercel auto-deploy from
   `main`). `npm run build` must pass before any commit.
+- **CI** (`.github/workflows/ci.yml`, every push to `main`): tests, build,
+  lint. Lint is `npm run lint:ci` (`src/lib`, `src/content`, `api`) and
+  **blocks since 2026-12-24**: the errors that existed that day are counted
+  per file and rule in `eslint-suppressions.json`, so only a new one fails.
+  Fix a new error; never add it to that file. `MortgageBlueprint.jsx` is not
+  linted (ESLint runs out of memory on it). The build minifies with esbuild
+  (terser took 45 of its 60 seconds); `console.log / info / debug / warn` are
+  still stripped from the build, `console.error` kept.
 - **Parallel sessions use separate `git worktree`s** — three working-tree
   collisions to date (July 2026). Never `git add -A` at repo root; stage
   exact paths. Never touch `Chris Saves Here/` (scratch folder).
