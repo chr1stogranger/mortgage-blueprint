@@ -8,7 +8,7 @@ import { normalizeArivePrefill, withAriveLoan, withCurrentMortgage } from "../..
 import { homeState, prebuiltRefiState, editSignature, loanFacts, refiIsOf, closedIsOf, prebuiltVerdict, armLabel, REFI_NAME, closedEdits } from "../../src/lib/prebuiltRefi.js";
 import { runPrebuild } from "../../src/lib/prebuildRunner.js";
 import { closedFile } from "../../src/lib/prebuiltRefi.fixtures.js";
-import { stampSettled, normalizeSettled, settledTerms } from "../../src/lib/settlement.js";
+import { stampSettled, normalizeSettled, settledTerms, statementFromReading, buildPlan, planPatch, CURRENT_KEYS } from "../../src/lib/settlement.js";
 import { refiCashTable, eligibleLine } from "../../src/lib/refiUpfront.js";
 import { changedKeys } from "../../src/hooks/useBlueprintSync.js";
 
@@ -345,6 +345,56 @@ describe("an As closed corrected from its statement", () => {
   it("a copy reads as built after it is opened and saved over another file", async () => {
     const rows = await broken(files.bought, 637500), e = createEngine(); e.load(rows[2].state_data); e.load(rows[1].state_data);
     expect(closedEdits(e.save(), rows[1].state_data)).toEqual([]);
+  }, 60000);
+});
+
+// A cash-out refinance on a rental, imported before the import read who lives
+// there, with its closing statement applied since.
+describe("an As closed that says primary home where the file does not", () => {
+  const today = new Date("2026-12-24T10:00:00");
+  const file = closedFile({ propertyAddress: "123 Main St, Oakland, CA", isRefi: true, loanPurpose: "Refi Cash-Out", refiPurpose: "Cash-Out", refiHomeValue: 800000, salesPrice: undefined, downPct: undefined, refiCurrentBalance: 500000 },
+    { funded_date: "2026-05-14", purpose: "Refinance", base_loan_amount: 500000, total_loan_amount: 500000, property_value: 800000, occupancy: "Investment Property" });
+  const run = async (rows, opts, payload = file) => {
+    vi.setSystemTime(today);
+    const scen = structuredClone(rows), log = [], blank = createEngine().save(), e = createEngine();
+    const [r] = await runPrebuild([{ guid: "file-a", client: "c1", ...opts }], {
+      sleep: async () => {}, now: () => today.getTime(), fetchImport: async () => payload, fetchBookClients: async () => [{ id: "c1", name: "Sample Person" }], fetchScenarios: async () => structuredClone(scen),
+      createScenario: async (s) => { const x = { id: `n${scen.length}`, ...structuredClone(s) }; scen.push(x); return x; },
+      updateScenario: async ({ id, ...u }) => { log.push([id, Object.keys(u)]); Object.assign(scen.find((s) => s.id === id), structuredClone(u)); },
+      closedState: (p) => { const pf = normalizeArivePrefill(p.prefill); return withCurrentMortgage({ ...blank, ...sheetState("refi", null, 1), ...withAriveLoan(pf, p.loan), ...homeState(pf, null) }); },
+      refiState: (p, closed) => ({ ...blank, ...sheetState("refi", null, 1), ...prebuiltRefiState(p, { today, closed, illustration: true }) }),
+      compute: async (state) => { e.load(blank); e.load(state); return { calc: e.read().calc, state: e.save(), calcSummary: { loanPurpose: state.loanPurpose, k: 1 } }; },
+    });
+    return { r, scen, log };
+  };
+  const L = (section, description, debit, credit = null) => ({ section, description, debit, credit });
+  const { statement } = statementFromReading({ kind: "settlement_statement", estimated: false, settlement_date: "2026-05-13", sale_price: null, loan_amount: 500000, due_from_buyer: null, due_to_buyer: 96100,
+    lines: [L("Loan", "Loan Amount", null, 500000), L("Payoffs", "Payoff of First Mortgage Loan to Sample Bank", 400000), L("Title Charges", "Title - Escrow Fee", 1500), L("Loan Charges", "Underwriting Fee", 900), L("Miscellaneous", "Homeowner's Insurance Premium", 1500)] }, "", { isRefi: true });
+  /** As the batch made the row then: a primary home, with or without the statement. */
+  const oldRow = async (settle) => {
+    const { scen } = await run([], {}, { ...file, loan: { ...file.loan, occupancy: "" } }), e = createEngine();
+    e.load(scen[0].state_data);
+    if (settle) { const { state, calc } = e.read(); e.patch(planPatch(buildPlan(statement, { isRefi: true, loanType: state.loanType, monthlyNow: {} }), statement, Object.fromEntries(CURRENT_KEYS.map((k) => [k, state[k]])), { exemption: calc.exemption || 0 })); }
+    return { ...scen[0], state_data: { ...e.save(), prebuiltFrom: "file-a" }, borrower_id: "c1" };
+  };
+  it("a new import is the rental, cash-out, at the rental's limit", async () => {
+    const { r, scen } = await run([], {}), e = createEngine(); e.load(scen[0].state_data);
+    expect(scen[0].state_data).toMatchObject({ loanPurpose: "Refi Investment", refiPurpose: "Cash-Out" });
+    expect(e.read().calc).toMatchObject({ refiMaxLtv: 0.75, isInvestment: true }); expect(r.occupancyFixed).toBeUndefined();
+  }, 60000);
+  it.each([["as built", false], ["with its statement applied", true]])("%s: a rebuild sets the purpose and nothing else", async (_, settle) => {
+    const row = await oldRow(settle); expect(row.state_data.loanPurpose).toBe("Refi Cash-Out"); expect(!!row.state_data.settled).toBe(settle);
+    const { r, scen, log } = await run([row], { rebuild: true });
+    expect(r).toMatchObject({ error: null, closed: "exists", occupancyFixed: true }); expect(log).toEqual([[row.id, ["state_data", "calc_summary"]]]);
+    expect(scen[0]).toEqual({ ...row, state_data: { ...row.state_data, loanPurpose: "Refi Investment" }, calc_summary: { ...row.calc_summary, loanPurpose: "Refi Investment" } });
+    expect(scen[1].state_data.loanPurpose).toBe("Refi Investment");
+    const again = await run(scen, { rebuild: true }); expect(again.r.occupancyFixed).toBeUndefined(); expect(again.scen[0]).toEqual(scen[0]);
+  }, 60000);
+  it("never without rebuild, on a row somebody changed or shared, or where the file says primary", async () => {
+    const row = await oldRow(true), same = async (x, opts, payload) => { const { r, scen } = await run([x], opts, payload); expect(scen[0]).toEqual(x); expect(r.occupancyFixed).toBeUndefined(); return r.warnings.join(); };
+    await same(row, {}); await same(row, { rebuild: true }, { ...file, loan: { ...file.loan, occupancy: "Primary" } });
+    expect(await same({ ...row, state_data: { ...row.state_data, creditScore: 701 } }, { rebuild: true })).toMatch(/left alone.*creditScore/);
+    expect(await same({ ...row, borrower_visibility: "visible" }, { rebuild: true })).toMatch(/shown to the client/);
   }, 60000);
 });
 

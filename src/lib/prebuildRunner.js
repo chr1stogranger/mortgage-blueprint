@@ -5,7 +5,8 @@
 // not exist yet. Safe to run again: what exists is read, never written, except
 // that a rebuild replaces a refinance no person has touched (machineMade), and an
 // "As closed" from before rows carried their file is marked with it (that one key
-// and nothing else). Nothing is deleted without prune, and then only a second
+// and nothing else), and a rebuild puts right one that says primary home where the
+// file says second home or rental (its purpose and nothing else). Nothing is deleted without prune, and then only a second
 // "As closed" this tool made by mistake (orphans). It only ever reads Arive, and
 // it calls nothing that sends, shares or invites.
 //
@@ -18,7 +19,7 @@
 // which runs one state through the app's own engine.
 
 import { householdCoEmail } from "./arivePrefill.js";
-import { CLOSED_NAME, REFI_NAME, REFI_RATE_DROP, PREBUILT_VISIBILITY, prebuildSkip, prebuiltSummary, prebuiltWarnings, closedHomeFigures, editSignature, loanFacts, refiIsOf, closedIsOf, closedNear, closedAmount, closedEdits, streetKey, firstPaymentOf } from "./prebuiltRefi.js";
+import { CLOSED_NAME, REFI_NAME, REFI_RATE_DROP, PREBUILT_VISIBILITY, prebuildSkip, prebuiltSummary, prebuiltWarnings, closedHomeFigures, editSignature, loanFacts, refiIsOf, closedIsOf, closedNear, closedAmount, closedEdits, closedPurposeOff, closedHandEdits, streetKey, firstPaymentOf } from "./prebuiltRefi.js";
 
 export const QUEUE_KEY = "bp_prebuild_queue";
 export const RESULTS_KEY = "bp_prebuild_results";
@@ -145,10 +146,11 @@ export function loanRows(rows, guid, facts, { only = false } = {}) {
  * this tool made (`orphans`: marked with this file, hidden, no statement, never
  * the chosen scenario, and reading key for key as it is built). The one with a
  * statement wins, then the one a person has worked on, then the plain name.
+ * `freshOf(state)` is the file built again for that row (freshClosed).
  */
-export function settleClosed(closeds, guid, fresh) {
+export function settleClosed(closeds, guid, freshOf) {
   const rows = closeds.map((row, i) => {
-    const s = row.state_data || {}, edits = closedEdits(s, fresh);
+    const s = row.state_data || {}, edits = closedEdits(s, freshOf(s));
     return { row, i, edits, statement: !!s.settled, marked: s.prebuiltFrom === guid, plain: labelOf(row.name, CLOSED_NAME) === "",
       copy: s.prebuiltFrom === guid && row.borrower_visibility === PREBUILT_VISIBILITY && !row.chosen_at && !s.settled && !s.feesFrom && !edits.length };
   }).sort((a, b) => b.statement - a.statement || a.copy - b.copy || b.marked - a.marked || b.plain - a.plain || String(a.row.created_at || "").localeCompare(String(b.row.created_at || "")) || a.i - b.i);
@@ -362,9 +364,19 @@ export async function runPrebuild(queue, deps) {
       const only = [...seen, ...rows.map((x) => x.state_data?.prebuiltFrom).filter(Boolean)].every((x) => x === guid);
       const mine = loanRows(rows, guid, facts, { only });
       let orphans = [];
+      // The file as "As closed" is built now. A row from before the import read who
+      // lives there says primary: it is compared with a build that says so too.
+      const builds = new Map();
+      const freshClosed = async (s) => {
+        const file = deps.closedState(payload), key = closedPurposeOff(s, file.loanPurpose) ? s.loanPurpose : file.loanPurpose;
+        if (!builds.has(key)) builds.set(key, (await build({ ...file, loanPurpose: key })).state);
+        return builds.get(key);
+      };
       if (mine.closeds.length > 1) {
         say("Two as-closed scenarios for this loan: reading them");
-        const two = settleClosed(mine.closeds, guid, (await build(deps.closedState(payload))).state);
+        const fresh = new Map();
+        for (const x of mine.closeds) fresh.set(x.state_data, await freshClosed(x.state_data));
+        const two = settleClosed(mine.closeds, guid, (s) => fresh.get(s));
         mine.closed = two.closed; orphans = two.orphans;
         if (orphans.length) { r.orphan = orphans[0].id; if (orphans.length > 1) r.orphans = orphans.map((x) => x.id); }
         mine.others.push(...two.left.map((x) => x.row));
@@ -377,6 +389,19 @@ export async function runPrebuild(queue, deps) {
         await deps.updateScenario({ id: closed.id, state_data: { ...closed.state_data, prebuiltFrom: guid } });
         closed.state_data = { ...closed.state_data, prebuiltFrom: guid };
         r.stamped = true;
+      }
+      const filePurpose = rebuild && closed ? deps.closedState(payload).loanPurpose : "";
+      if (closedPurposeOff(closed?.state_data, filePurpose)) {
+        say("Checking who lives in the home");
+        const edits = closed.borrower_visibility !== PREBUILT_VISIBILITY ? ["shown to the client"] : closedHandEdits(closed.state_data, await freshClosed(closed.state_data));
+        if (edits.length) r.warnings.push(`as closed says primary home and the file does not: left alone, somebody has worked on it (${edits.slice(0, 5).join(", ")})`);
+        else {
+          // The purpose, and the list's copy of it. Every other key goes back as it was read.
+          const summary = closed.calc_summary?.loanPurpose !== undefined ? { calc_summary: { ...closed.calc_summary, loanPurpose: filePurpose } } : {};
+          await deps.updateScenario({ id: closed.id, state_data: { ...closed.state_data, loanPurpose: filePurpose }, ...summary });
+          Object.assign(closed, { state_data: { ...closed.state_data, loanPurpose: filePurpose }, ...summary });
+          r.occupancyFixed = true;
+        }
       }
       if (closed) {
         const amount = closedAmount(closed.state_data);

@@ -1469,7 +1469,7 @@ export default function CalculatorContent(props) {
      }
      setLoanPurpose(v);
     }} options={isRefi
-     ? [{value:"Refi Rate/Term",label:"Primary (R/T)"},{value:"Refi Cash-Out",label:"Primary (Cash-Out)"},{value:"Refi 2nd Home",label:"Second Home"},{value:"Refi Investment",label:"Investment"}]
+     ? [{value:"Refi Rate/Term",label:"Primary (R/T)"},{value:"Refi Cash-Out",label:"Primary (Cash-Out)"},...[["Refi 2nd Home", "Second Home"], ["Refi Investment", "Investment"]].map(([value, label]) => ({ value, label: refiPurpose === "Cash-Out" ? `${label} (Cash-Out)` : label }))]
      : [{value:"Purchase Primary",label:"Primary"},{value:"Purchase 2nd Home",label:"Second Home"},{value:"Purchase Investment",label:"Investment"}]
     } req sm={!isDesktop} />
     </div>

@@ -31,13 +31,14 @@
 import { FEE_META, FEE_KEYS, feeMetaFor } from "./feeDefaults.js";
 import { parseStreet } from "./taxBill.js";
 import { subjectFirstRow } from "./subjectLiens.js";
+import { statedHoa } from "./settlementHoa.js";
 
 const money = { type: ["number", "null"] };
 
 export const SETTLEMENT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["kind", "estimated", "property_address", "settlement_date", "disbursement_date", "date_issued", "sale_price", "loan_amount", "lines", "subtotal_debit", "subtotal_credit", "due_from_buyer", "due_to_buyer", "escrow_account", "tax_in_escrow", "insurance_in_escrow", "monthly_taxes_insurance", "summary_lines"],
+  required: ["kind", "estimated", "property_address", "settlement_date", "disbursement_date", "date_issued", "sale_price", "loan_amount", "lines", "subtotal_debit", "subtotal_credit", "due_from_buyer", "due_to_buyer", "escrow_account", "tax_in_escrow", "insurance_in_escrow", "monthly_taxes_insurance", "summary_lines", "insurance_paid_outside"],
   properties: {
     kind: { type: "string", enum: ["settlement_statement", "closing_disclosure", "seller_only", "not_a_statement"], description: "settlement_statement = an escrow or title company's settlement statement (ALTA, HUD-1, estimated or final closing statement) that has a buyer / borrower column. closing_disclosure = the lender's Closing Disclosure or a Loan Estimate. seller_only = a statement with only the seller's figures. not_a_statement = anything else." },
     estimated: { type: ["boolean", "null"], description: "true when the statement says Estimated or Preliminary, false when it (or a stamp on it) says Final or Certified. null if it says neither. A Loan Estimate is always true." },
@@ -83,6 +84,18 @@ export const SETTLEMENT_SCHEMA = {
           section: { type: "string", enum: ["K", "L"], description: "K = Due from Borrower at Closing (sale price, adjustments for items paid by seller in advance). L = Paid Already by or on Behalf of Borrower (deposit, loan amount, seller credit, other credits, adjustments for items unpaid by seller)." },
           description: { type: "string", description: "The row's name with its dates, e.g. 'County Taxes 01/01/2026 to 03/10/2026'" },
           amount: { type: "number", description: "Dollars as printed, positive" },
+        },
+      },
+    },
+    // Never part of any column (2026-12-24): the year's premium, for the payment.
+    insurance_paid_outside: {
+      type: "array",
+      description: "Homeowner's, hazard, fire, flood or earthquake insurance premiums printed as paid outside closing (POC) or, on a Closing Disclosure, in the Borrower-Paid Before Closing column. Empty when there are none. Never a premium charged in the buyer's column.",
+      items: {
+        type: "object", additionalProperties: false, required: ["description", "amount"],
+        properties: {
+          description: { type: "string", description: "The policy as printed, with its month count when there is one, without the company or any person's name" },
+          amount: { type: "number", description: "The amount printed as paid outside closing, dollars, positive" },
         },
       },
     },
@@ -509,6 +522,11 @@ export function statementFromReading(reading, address = "", { isRefi = false } =
       return { id: `l${i}`, ...l, ...(moved ? { moved } : {}), label: is.role === "proration" ? prorationLabel(l.description) : is.role === "payoff" ? payoffLabel(l.description) : cleanLabel(l.description), ...is };
     });
   if (!lines.some((l) => l.role === "fee" || l.role === "points")) return { reason: "unclear" };
+  // Premiums paid outside closing: never in a sum, only the year's insurance.
+  const outside = [...(Array.isArray(r.insurance_paid_outside) ? r.insurance_paid_outside : []),
+    ...read.filter((l) => !num(l?.debit) && !num(l?.credit) && pocOf(l?.description)).map((l) => ({ description: l.description, amount: pocOf(l.description) }))]
+    .map((o) => ({ description: String(o?.description || "").replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 140), amount: num(o?.amount) }))
+    .filter((o) => o.amount && isPolicy(o.description));
   // Under "New Loans" one line is the loan. Another credit there that never says
   // loan is something the lender gave back.
   const loans = lines.filter((l) => l.role === "loan");
@@ -550,7 +568,7 @@ export function statementFromReading(reading, address = "", { isRefi = false } =
       date: (disclosure && day(r.disbursement_date)) || day(r.settlement_date),
       price: num(r.sale_price) || sum(lines.filter((l) => l.role === "price"), (l) => l.debit) || 0,
       loan: num(r.loan_amount) || sum(lines.filter((l) => l.role === "loan"), (l) => l.credit) || 0,
-      lines,
+      lines, outside,
       debit, credit, printedDebit: pDebit, printedCredit: pCredit, sumsOk,
       dueFrom, dueTo, balance, lineBalance, dueOk, dueFlipped, deposits,
       sellerLine: sumsOk === false ? sellersLine(lines, sellers, { debit, credit, pDebit, pCredit }) : null,
@@ -610,8 +628,9 @@ export function isLenderLine(line, pick = {}) {
  * printed balance (checksOut), final or not. It needs a whole statement (canLock): a purchase's
  * price or a refinance's new loan, never a bare fee sheet.
  *
- * `monthly`: { ins, tax } true or false, take the statement's monthly insurance
- * or tax for the payment. Left off, yes on a statement in use that checks out. `monthlyNow` is what the scenario has; a figure already the same is
+ * `monthly`: { ins, tax, hoa } true or false, take the statement's monthly
+ * insurance, tax or HOA dues for the payment. Dues the scenario already has at
+ * another figure stay unless taken. Left off, yes on a statement in use that checks out. `monthlyNow` is what the scenario has; a figure already the same is
  * not offered.
  *
  * `balanceNow` is the current first mortgage's balance on a refinance and
@@ -629,6 +648,7 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
   const info = [];
   let points = null;
   let hoaTransferFee = null;
+  const dues = statedHoa(statement);
 
   const lines = statement?.lines || [];
   // As read, before any line is moved in the review: filing a new fee under B
@@ -642,6 +662,8 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
   // mortgage insurance paid at closing is a charge with its own row in B.
   const financesFee = (l) => !isRefi && (loanType ? FINANCED_FEE_LOANS.includes(loanType) : /funding|guarantee|\bmip\b|up-?front/i.test(l.description));
   const own = isRefi ? "C" : "H";
+  const takeHoa = dues.amount !== null && dues.amount !== cents(hoa || 0) && (typeof monthly.hoa === "boolean" ? monthly.hoa : !(hoa > 0) && locked && checksOut(statement));
+  const hasHoa = hoa > 0 || takeHoa;
 
   lines.forEach((l) => {
     const p = picks[l.id] || {};
@@ -681,7 +703,7 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
     }
     if (l.role !== "fee") { if (INFO_ROLES.includes(l.role)) info.push({ id: l.id, role: l.role, label: l.label, amount: cents(l.debit - l.credit) }); return; }
     if (key === "hoaTransferFee") {
-      if (hoa > 0 && !isRefi) hoaTransferFee = cents((hoaTransferFee || 0) + l.debit);
+      if (hasHoa && !isRefi) hoaTransferFee = cents((hoaTransferFee || 0) + l.debit);
       else custom.push({ section: own, label: l.label, amount: l.debit });
       return;
     }
@@ -706,7 +728,10 @@ export function buildPlan(statement, { isRefi = false, hoa = 0, picks = {}, lend
   plan.settled = locked ? settledFrom(statement, plan, { isRefi, picks, loanType, financesFee }) : null;
   const stated = statedMonthly(statement);
   plan.monthly = ["ins", "tax"].filter((k) => stated[k] !== null && !(typeof monthlyNow[k] === "number" && cents(monthlyNow[k]) === stated[k]))
-    .map((k) => ({ key: k, amount: stated[k], use: typeof monthly[k] === "boolean" ? monthly[k] : locked && checksOut(statement), ...(stated.parts[k].length > 1 ? { of: stated.parts[k] } : {}) }));
+    .map((k) => ({ key: k, amount: stated[k], use: typeof monthly[k] === "boolean" ? monthly[k] : locked && checksOut(statement), ...(stated.parts[k].length > 1 ? { of: stated.parts[k] } : {}), ...(k === "ins" ? stated.insurance : {}) }));
+  if (dues.amount !== null && dues.amount !== cents(hoa || 0)) plan.monthly.push({ key: "hoa", amount: dues.amount, use: takeHoa, ...(dues.parts.length > 1 ? { of: dues.parts } : {}), ...(dues.how === "split" ? { split: true } : {}) });
+  // Dues are charged and the monthly figure is not printed: the review says so.
+  plan.hoaUnclear = dues.seen && dues.amount === null;
   const pick = (v) => (typeof v === "boolean" ? v : checksOut(statement));
   const old = plan.settled && balanceNow !== null ? balanceOffer(plan.settled, balanceNow) : null;
   plan.balance = old && { ...old, use: old.blank || pick(balance) };
@@ -815,22 +840,59 @@ export function monthlyOf(line) {
   return Number.isInteger(n) && n > 0 && total % n === 0 ? total / n / 100 : null;
 }
 
+// A policy of its own: never the homeowner's premium, unless it is the only one.
+const APART = /flood|earthquake|\bhoa\b|association|\bmaster\b/i;
+const isPolicy = (d) => HOME_INS.test(String(d).toLowerCase()) && !/title|disclos|mortgage insurance/i.test(d);
+const POC = /\$\s*(\d[\d,]*(?:\.\d+)?)\s*\(?\s*(?:p\.?\s?o\.?\s?c\b|paid (?:outside|before|prior))|(?:\bp\.?\s?o\.?\s?c\b\.?|outside (?:of )?closing)\)?[^$\d]{0,20}\$\s*(\d[\d,]*(?:\.\d+)?)/i;
+/** "$405.00 paid outside closing" inside a description: 405, else 0. */
+const pocOf = (d) => { const m = POC.exec(String(d || "")); return m ? num(Number((m[1] || m[2]).replace(/,/g, ""))) : 0; };
+// What still counts as the same premium, a month: past it both figures are shown.
+const INS_GAP = 3;
+
+/** The year's premium off the premium lines and what was paid outside closing, or null. Two policies add up; one for part of a year, or part of a premium, leaves it unknown. */
+function yearlyPremium(lines, outside) {
+  const paid = lines.map((l) => { const poc = pocOf(l.description), at = cents(l.debit - l.credit); return { description: l.description, at, poc, total: poc && poc !== at ? cents(at + poc) : at }; });
+  // The same premium copied in both places is one premium.
+  const extra = outside.filter((o) => !paid.some((p) => [p.at, p.poc, p.total].includes(o.amount))).map((o) => ({ description: o.description, total: o.amount, poc: o.amount }));
+  const all = [...paid, ...extra];
+  const whole = (p) => { const m = Number(MONTHS.exec(p.description)?.[1]) || 12; return p.total > 0 && m === 12 && !/balance|remaining|partial|install?ment|down ?payment/i.test(p.description); };
+  return all.length && all.every(whole) ? { year: sum(all, (p) => p.total), parts: all.map((p) => p.total), outside: sum(all, (p) => p.poc || 0) } : null;
+}
+
 /**
- * { ins, tax } a month off the impound lines, and the figures behind each in
- * `parts`. Two policies held in the account (a homeowner's and a fire one) add
- * up: each line is a monthly amount. A year's premium is not one, and a line
- * that does not say leaves that figure null: never a guess.
+ * { ins, tax } a month, and the figures behind each in `parts`. Tax comes off
+ * the impound lines alone. Insurance comes off its impound line (what the
+ * servicer collects), else a twelfth of the year's premium, paid at closing or
+ * outside it. Two policies held in the account (a homeowner's and a fire one)
+ * add up; flood, earthquake and an association's policy stay out. A line that
+ * does not say leaves its figure null: never a guess.
+ *   insurance: { from: "premium", year, outside? } when the premium gave it,
+ *     { year } when both agree, { other: { month, year } } when they do not,
+ *     and `apart` when a flood or earthquake policy was left out.
  */
 export function statedMonthly(statement) {
   const lines = (statement?.lines || []).filter((l) => l.role === "impound" && !/aggregate/i.test(l.description));
   const isMi = (d) => /mortgage insurance|\bmip\b|\bpmi\b/i.test(d);
-  const add = (of) => {
-    const each = lines.filter((l) => of(l.description.toLowerCase())).map((l) => (/premium|annual|yearly/i.test(l.description) && !(Number(MONTHS.exec(l.description)?.[1]) < 12) ? null : monthlyOf(l)));
+  const add = (list) => {
+    const each = list.map((l) => (/premium|annual|yearly/i.test(l.description) && !(Number(MONTHS.exec(l.description)?.[1]) < 12) ? null : monthlyOf(l)));
     return each.length && !each.includes(null) ? each : [];
   };
-  const parts = { ins: add((d) => !isMi(d) && /insurance|hazard/.test(d)), tax: add(propTax) };
   const total = (l) => (l.length ? cents(l.reduce((t, v) => t + v, 0)) : null);
-  return { ins: total(parts.ins), tax: total(parts.tax), parts };
+  const held = lines.filter((l) => !isMi(l.description) && /insurance|hazard/i.test(l.description));
+  const premiums = (statement?.lines || []).filter((l) => l.role === "premium");
+  const outside = statement?.outside || [];
+  const policies = [...held, ...premiums, ...outside];
+  const main = policies.some((l) => !APART.test(l.description)) ? (l) => !APART.test(l.description) : () => true;
+  const parts = { ins: add(held.filter(main)), tax: add(lines.filter((l) => propTax(l.description.toLowerCase()))) };
+  let ins = total(parts.ins);
+  const paid = yearlyPremium(premiums.filter(main), outside.filter(main));
+  const month = paid ? cents(paid.year / 12) : null;
+  const insurance = {};
+  if (paid && ins === null) { ins = month; parts.ins = paid.parts.length > 1 ? paid.parts : []; Object.assign(insurance, { from: "premium", year: paid.year }, paid.outside ? { outside: paid.outside } : {}); }
+  else if (paid && ins === month) { if (paid.year !== cents(ins * 12)) insurance.year = paid.year; }
+  else if (paid && Math.abs(ins - month) > INS_GAP) insurance.other = { month, year: paid.year };
+  if (ins !== null && !policies.every(main)) insurance.apart = true;
+  return { ins, tax: total(parts.tax), parts, insurance };
 }
 
 /**
@@ -842,8 +904,9 @@ export function statedMonthly(statement) {
 export function monthlyFields(plan, current = {}, { exemption = 0, price } = {}) {
   const out = {};
   const refi = plan.type === "refi";
-  (plan.monthly || []).filter((m) => m.use).forEach(({ key, amount }) => {
-    const year = cents(amount * 12);
+  (plan.monthly || []).filter((m) => m.use).forEach(({ key, amount, year: printed }) => {
+    if (key === "hoa") { out.hoa = amount; return; }
+    const year = printed || cents(amount * 12);
     if (key === "ins") Object.assign(out, { annualIns: year, annualInsAuto: false }, refi ? { refiAnnualIns: year } : {});
     else if (refi) Object.assign(out, { refiAnnualTax: year, refiTaxAssessedMode: false });
     else {
@@ -1091,7 +1154,7 @@ export const PATCH_KEYS = [
   "customFees", "hiddenFees", "feeLabels", "feesFrom", "hoaTransferFee", ...CREDIT_KEYS, "sellerCreditPct",
   "salesPrice", "downPct", "loanLock", "closingYear", "closingMonth", "closingDay", "refiNewLoanAmtOverride", "rateCustom", "settled",
   "annualIns", "annualInsAuto", "taxBaseRateOverride", "taxRateLocked", "fixedAssessments", "fixedAssessmentsAuto", "refiAnnualIns", "refiAnnualTax", "refiTaxAssessedMode",
-  "refiHasStatement", "refiCurrentBalance", "refiPayoffFees", "refiCashOut",
+  "hoa", "refiHasStatement", "refiCurrentBalance", "refiPayoffFees", "refiCashOut",
   "refiSecondLien", "refiSecondKind", "refiSecondBalance", "refiSecondPlan", "refiThirdLien", "refiThirdBalance", "refiThirdPlan",
   "includeEscrow", "escrowInsWaived", "refiNewEscrowTax", "refiNewEscrowIns",
   "subjectDebt", // not a field: the current mortgage's own row under Debts (subjectDebtAt)

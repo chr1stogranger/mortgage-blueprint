@@ -20,6 +20,7 @@
  */
 
 import { defaultAnnualIns } from "./defaultAnnualIns.js";
+import { occupancyIn, refiOccupancyOf, refiPurposeFor } from "./occupancy.js";
 
 const ASSET_TYPES = ["Checking", "Saving", "Money Market", "Mutual Fund", "Stocks", "Bonds", "Retirement", "Gift", "Gift of Equity", "Trust", "Bridge Loan", "Other"];
 const DEBT_TYPES = ["Mortgage", "HELOC", "Auto Loan", "Auto Lease", "Student Loan", "Revolving", "Installment", "Collection", "Other"];
@@ -209,6 +210,13 @@ export function withAriveLoan(prefill, loan, { today = new Date() } = {}) {
 
   const base = n(file.base_loan_amount);
   if (pf.isRefi) {
+    // Ops says only rate and term or cash-out here, which both read as a primary
+    // home; who lives there is the file's own occupancy. refiPurpose keeps the other half.
+    const use = occupancyIn(file.occupancy);
+    if (use && refiOccupancyOf(pf.loanPurpose) === "primary") {
+      if (!pf.refiPurpose && /cash/i.test(pf.loanPurpose || "")) pf.refiPurpose = "Cash-Out";
+      pf.loanPurpose = refiPurposeFor(use);
+    }
     // Ops puts the file's loan amount in the old loan's balance; it is the new loan.
     // The amount field is the whole new loan, so FHA, VA and USDA take the
     // file's total, the financed fee in it (a total far over the base is a second).

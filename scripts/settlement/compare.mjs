@@ -23,7 +23,7 @@ export function truthToReading(t) {
     sale_price: t.sale_price ?? null,
     loan_amount: t.loan_amount ?? null,
     lines: (t.lines || []).map((l) => ({ section: l.section || "", description: l.description || "", ...(l.side ? { side: l.side } : {}), debit: l.debit ?? null, credit: l.credit ?? null })),
-    ...Object.fromEntries(["summary_lines", "escrow_account", "tax_in_escrow", "insurance_in_escrow", "monthly_taxes_insurance"].filter((k) => t[k] != null).map((k) => [k, t[k]])),
+    ...Object.fromEntries(["summary_lines", "escrow_account", "tax_in_escrow", "insurance_in_escrow", "monthly_taxes_insurance", "insurance_paid_outside"].filter((k) => t[k] != null).map((k) => [k, t[k]])),
     subtotal_debit: t.subtotal_debit ?? null,
     subtotal_credit: t.subtotal_credit ?? null,
     due_from_buyer: t.due_from_borrower ?? t.due_from_buyer ?? null,
@@ -42,7 +42,7 @@ export function savedToReading(j) {
     sale_price: s.price || null, loan_amount: s.loan || null,
     // A figure the reader had in parentheses goes back to the column it was in.
     lines: s.lines.map((l) => (l.moved && !(l.debit && l.credit) ? { ...l, debit: l.credit ? -l.credit : null, credit: l.debit ? -l.debit : null } : l)),
-    escrow_account: said(s.escrow?.account), tax_in_escrow: said(s.escrow?.tax), insurance_in_escrow: said(s.escrow?.ins), monthly_taxes_insurance: s.escrow?.monthly ?? null,
+    escrow_account: said(s.escrow?.account), tax_in_escrow: said(s.escrow?.tax), insurance_in_escrow: said(s.escrow?.ins), monthly_taxes_insurance: s.escrow?.monthly ?? null, insurance_paid_outside: s.outside,
     subtotal_debit: s.printedDebit, subtotal_credit: s.printedCredit, due_from_buyer: s.dueFrom || null, due_to_buyer: s.dueTo || null,
   });
 }

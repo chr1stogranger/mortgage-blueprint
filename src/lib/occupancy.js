@@ -15,5 +15,7 @@ export const refiPurposeFor = (occupancy) => (occupancy === "second" ? REFI_SECO
 export const isInvestmentPurpose = (loanPurpose) => loanPurpose === "Purchase Investment" || loanPurpose === REFI_INVESTMENT;
 /** "second", "investment" or "" (primary, or it does not say), out of a file's own words. */
 export const occupancyIn = (text) => (/invest|rental|non[\s_-]*owner/i.test(text || "") ? "investment" : /2nd|second|vacation/i.test(text || "") ? "second" : "");
+/** Any loanPurpose that says a primary home, or nothing. */
+export const isPrimaryPurpose = (loanPurpose) => !occupancyIn(loanPurpose);
 /** The same home on a purchase, for a scenario switched from refinance to purchase. */
 export const purchasePurposeOf = (loanPurpose) => (loanPurpose === REFI_SECOND ? "Purchase 2nd Home" : loanPurpose === REFI_INVESTMENT ? "Purchase Investment" : loanPurpose);

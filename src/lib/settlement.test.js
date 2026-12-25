@@ -584,7 +584,7 @@ describe("the monthly insurance and tax", () => {
     expect(monthlyOf(imp("Homeowner's Insurance", 724.5))).toBe(null);
   });
   it("adds up two of a kind, and one that does not say leaves it unknown", () => {
-    const two = [imp("Homeowner's Insurance 3 mo @ $100.00/mo", 300), imp("Flood Insurance 3 mo @ $50.00/mo", 150), imp("County Taxes 4 mo @ $500.00/mo", 2000), imp("Mortgage Insurance 2 mo @ $80.00/mo", 160)];
+    const two = [imp("Homeowner's Insurance 3 mo @ $100.00/mo", 300), imp("Fire Insurance 3 mo @ $50.00/mo", 150), imp("County Taxes 4 mo @ $500.00/mo", 2000), imp("Mortgage Insurance 2 mo @ $80.00/mo", 160)];
     expect(statedMonthly({ lines: two })).toMatchObject({ ins: 150, tax: 500 });
     expect(statedMonthly({ lines: [...two, imp("City Taxes", 90)] })).toMatchObject({ ins: 150, tax: null });
   });
@@ -710,7 +710,7 @@ describe("the old loan and the escrow account follow a final document", () => {
   it("tells a disclosure's one monthly total and never divides it up", () => {
     const s = refi({ escrow_account: "no", monthly_taxes_insurance: 812.4 });
     expect(unsplitMonthly(s)).toBe(812.4);
-    const p = plan(s); expect(p.monthly).toEqual([]);
+    const p = plan({ ...s, lines: s.lines.filter((l) => l.role !== "premium") }); expect(p.monthly).toEqual([]);
     const patch = planPatch(p, s, {});
     ["refiAnnualTax", "refiAnnualIns", "annualIns"].forEach((k) => expect(patch[k]).toBe(undefined));
     expect(unsplitMonthly(refi())).toBe(null);

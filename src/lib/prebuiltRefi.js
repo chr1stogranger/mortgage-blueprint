@@ -13,9 +13,9 @@ import { estimateCurrentMi } from "./refiHandoff.js";
 import { defaultAnnualIns } from "./defaultAnnualIns.js";
 import { calcBalance, calcPI } from "./finance.js";
 import { refiEligibleFrom, firstPaymentDate, firstPaymentLag, earlyFirstPayment, paymentsMade, miTier, UFMIP_REFUND_PCT } from "./refiUpfront.js";
-import { occupancyIn, refiOccupancyOf, refiPurposeFor } from "./occupancy.js";
+import { occupancyIn, isPrimaryPurpose, refiOccupancyOf, refiPurposeFor } from "./occupancy.js";
 import { subjectReoRow } from "./subjectLiens.js";
-import { normalizeSettled, settledOff } from "./settlement.js";
+import { normalizeSettled, settledOff, PATCH_KEYS } from "./settlement.js";
 import { getAutoTaxRate } from "../data/propertyTax.js";
 import { scenarioLimits } from "../data/loanLimits.js";
 import { getTTCitiesForState } from "../data/transferTax.js";
@@ -138,6 +138,13 @@ export function closedEdits(state, fresh) {
   return Object.keys(s).filter((k) => !NOT_EDITS.includes(k) && JSON.stringify(bare(s[k])) !== JSON.stringify(bare(f[k]))
     && !((k === "annualIns" || k === "refiAnnualIns") && flatIns(s)));
 }
+// What applying a closing statement changes: its own fields, the old loan's row
+// under Debts, and the skipped payments that follow the closing day.
+const STATEMENT_WRITES = [...PATCH_KEYS, "debts", "refiSkipMonths"];
+/** The file says second home or rental (`filePurpose`) and the "As closed" scenario still says primary. */
+export const closedPurposeOff = (state, filePurpose) => !!state && !isPrimaryPurpose(filePurpose) && isPrimaryPurpose(state.loanPurpose);
+/** closedEdits, less what an applied closing statement wrote: [] = no person has changed it. */
+export const closedHandEdits = (state, fresh) => closedEdits(state, fresh).filter((k) => !((state.settled || state.feesFrom) && STATEMENT_WRITES.includes(k)));
 /** A refinance still on the blank page's flat $1,500 insurance: nobody typed it and no statement gave it. */
 const flatIns = (s) => s.isRefi === true && s.annualInsAuto === true && n(s.annualIns) === 1500 && n(s.refiAnnualIns) === 1500 && !s.settled && !s.feesFrom;
 

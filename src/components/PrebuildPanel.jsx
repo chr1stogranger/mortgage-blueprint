@@ -22,6 +22,7 @@ export default function PrebuildPanel({ T, fmt, view, onClose }) {
       <div key={r.guid} style={{ padding: "8px 0", borderBottom: `1px solid ${T.separator}`, fontSize: 13, lineHeight: 1.5 }}>
        <span style={{ fontFamily: MONO, color: T.textSecondary }}>{r.guid.slice(0, 8)}</span>{" "}
        {r.closed && <>As closed {WORD[r.closed]}. </>}
+       {r.occupancyFixed && <>Its occupancy was corrected. </>}
        {r.refi && <>Refinance {WORD[r.refi]}. </>}
        {r.summary?.monthlySavings != null && <>{fmt(r.summary.monthlySavings)}/mo, {fmt(r.summary.closingCosts)} costs.</>}
        {r.orphan && <div>{r.deleted?.length ? `Deleted the second as-closed scenario (${r.deleted.join(", ")}).` : `Second as-closed scenario left in place (${(r.orphans || [r.orphan]).join(", ")}).`}</div>}

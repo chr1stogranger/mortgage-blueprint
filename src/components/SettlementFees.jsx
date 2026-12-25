@@ -236,6 +236,20 @@ function insNote(current, isRefi, fmt2) {
   if (!year) return "";
   return !isRefi && current.annualInsAuto ? "Replaces the Blueprint's estimate for this price." : `Replaces the ${fmt2(year)} a year set on this scenario.`;
 }
+const MONTHLY_NAME = { ins: "Monthly insurance", tax: "Monthly property tax", hoa: "Monthly HOA dues" };
+/** Where the monthly figure comes from, in the statement's own numbers. */
+function sourceNote(m, paper, fmt2) {
+  const parts = m.of ? m.of.map((v) => fmt2(v)).join(" + ") : "";
+  if (m.key === "hoa") {
+    return [m.of ? `${m.of.length} associations on the ${paper}: ${parts} a month.` : `${m.split ? "Worked out from the days on" : "The dues on"} the ${paper}.`, "Transfer, move-in, document and other one-time HOA charges are not in it."].join(" ");
+  }
+  if (m.from === "premium") {
+    const paid = m.outside ? (m.outside < m.year ? `, ${fmt2(m.outside)} of it paid outside closing` : ", paid outside closing") : "";
+    return `A twelfth of the year's premium on the ${paper}, ${fmt2(m.year)}${paid}${m.of ? `: ${parts}` : ""}.`;
+  }
+  const lines = m.of ? `${m.of.length} lines on the ${paper}: ${parts} a month.` : "";
+  return m.other ? `${lines} The impound line collects ${fmt2(m.amount)} a month; the year's premium, ${fmt2(m.other.year)}, comes to ${fmt2(m.other.month)}. The impound line's is used.`.trim() : lines;
+}
 function taxNote(f, current, isRefi, fmt2) {
   if (isRefi) return current.refiTaxAssessedMode ? "Replaces the tax worked out from the home's value." : Number(current.refiAnnualTax) > 0 ? `Replaces the ${fmt2(Number(current.refiAnnualTax))} a year set on this scenario.` : "";
   const typed = current.taxRateLocked === false && Number(current.taxBaseRateOverride) > 0;
@@ -286,6 +300,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
     balance: balance ?? undefined, balanceNow: terms.balance ?? null, escrow: escrow ?? undefined, escrowNow: { tax: !!terms.escrow?.tax, ins: !!terms.escrow?.ins } }),
   [statement, isRefi, hoa, picks, loanType, lender, lock, monthly, terms.ins, terms.tax, balance, terms.balance, escrow, terms.escrow?.tax, terms.escrow?.ins]);
   const unsplit = unsplitMonthly(statement);
+  const hasHoa = hoa > 0 || plan.monthly.some((m) => m.key === "hoa" && m.use); // the transfer fee's own row
   const early = interestEarly(statement);
   const sellers = statement.lines.find((l) => l.id === statement.sellerLine);
   const paper = statement.kind === "closing_disclosure" ? "Closing Disclosure" : "statement";
@@ -305,7 +320,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
   // What each monthly figure would write, ticked or not, to say what it replaces.
   const monthlyRows = plan.monthly.map((m) => {
     const f = monthlyFields({ ...plan, monthly: [{ ...m, use: true }] }, current, { exemption: terms.exemption || 0 });
-    return { ...m, now: Number(terms[m.key]) || 0, note: m.key === "ins" ? insNote(current, isRefi, fmt2) : taxNote(f, current, isRefi, fmt2), writes: Object.keys(f).length > 0 };
+    return { ...m, now: m.key === "hoa" ? Number(hoa) || 0 : Number(terms[m.key]) || 0, note: m.key === "ins" ? insNote(current, isRefi, fmt2) : m.key === "hoa" ? (hoa > 0 ? `This scenario has ${fmt2(hoa)} a month.` : "") : taxNote(f, current, isRefi, fmt2), source: sourceNote(m, paper, fmt2), writes: Object.keys(f).length > 0 };
   }).filter((m) => m.writes);
   const silentParts = plan.settled ? ["points", "A", "B", "interest", "premium", "impounds"].filter((k) => plan.settled.parts[k] === null).map((k) => partName(k).replace(/^[A-Z](?=[a-z])/, (x) => x.toLowerCase())) : [];
   const used = (l) => picks[l.id]?.use !== false;
@@ -324,7 +339,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
     const sec = key === "hoaTransferFee" ? "H" : key ? sectionOfKey(key) : (p.sec !== undefined ? p.sec : l.sec) || (isRefi ? "C" : "H");
     return { key: key || null, sec };
   };
-  const rowsIn = (sec) => [...meta.filter((m) => m.section === sec), ...(sec === "H" && hoa > 0 && !meta.some((m) => m.key === "hoaTransferFee") ? [{ key: "hoaTransferFee", label: "HOA Transfer Fee" }] : [])];
+  const rowsIn = (sec) => [...meta.filter((m) => m.section === sec), ...(sec === "H" && hasHoa && !meta.some((m) => m.key === "hoaTransferFee") ? [{ key: "hoaTransferFee", label: "HOA Transfer Fee" }] : [])];
   const secCell = (l) => {
     if (l.role === "points") return <span style={{ color: T.textSecondary }}>A · Origination</span>;
     if (l.role === "credit" || l.role === "other" || back(l)) return <span style={{ color: T.textSecondary }}>{l.role === "other" && !back(l) ? "Nets to zero" : isRefi ? "Credits to borrower" : "Credits to buyer"}</span>;
@@ -510,25 +525,33 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
           )}
           {unsplit !== null && (
             <div style={{ fontSize: 12.5, color: T.textSecondary, lineHeight: 1.5, marginBottom: 14 }}>
-              The {paper} puts taxes, insurance and assessments at <strong style={{ color: T.text }}>{fmt2(unsplit)}</strong> a month together and does not print the split, so the monthly tax and insurance here ({fmt2(Number(terms.tax) || 0)} and {fmt2(Number(terms.ins) || 0)}, {fmt2((Number(terms.tax) || 0) + (Number(terms.ins) || 0))} together) stay as they are.
+              The {paper} puts taxes, insurance and assessments at <strong style={{ color: T.text }}>{fmt2(unsplit)}</strong> a month together and does not print the split, {plan.monthly.some((m) => m.key === "ins" || m.key === "tax")
+                ? "so it is only told here: what the lines do show is under Monthly payment."
+                : <>so the monthly tax and insurance here ({fmt2(Number(terms.tax) || 0)} and {fmt2(Number(terms.ins) || 0)}, {fmt2((Number(terms.tax) || 0) + (Number(terms.ins) || 0))} together) stay as they are.</>}
             </div>
           )}
 
+          {plan.hoaUnclear && (
+            <div style={{ fontSize: 12.5, color: T.textSecondary, lineHeight: 1.5, marginBottom: 14 }}>
+              The {paper} charges HOA dues, but not for a period that says what a month is. Monthly HOA dues here stay at <strong style={{ color: T.text }}>{fmt2(Number(hoa) || 0)}</strong>: set them by hand if that is wrong.
+            </div>
+          )}
           {monthlyRows.length > 0 && (
             <div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "10px 14px", marginBottom: 14 }}>
               <div style={{ fontSize: 13.5, fontWeight: 700 }}>Monthly payment</div>
               <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.45, marginTop: 2 }}>
-                What the statement collects each month for the impound account.{statement.estimated === false ? "" : " This is not a final statement, so it can still change."} Cash to close does not depend on it.
+                What the {paper} says tax, insurance and HOA dues come to each month.{statement.estimated === false ? "" : " This is not a final statement, so it can still change."} Cash to close does not depend on it.
               </div>
               {monthlyRows.map((m) => (
-                <label key={m.key} style={{ display: "flex", gap: 10, alignItems: "flex-start", minHeight: phone ? 40 : 0, padding: "8px 0 2px", cursor: "pointer" }}>
-                  <input type="checkbox" checked={m.use} onChange={(e) => { const v = e.target.checked; setMonthly((p) => ({ ...p, [m.key]: v })); }} style={{ width: 18, height: 18, accentColor: T.blue, cursor: "pointer", margin: 0, flexShrink: 0 }} />
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: "block", fontSize: 13.5, fontWeight: 600, color: m.use ? T.text : T.textSecondary }}>{m.key === "ins" ? "Monthly insurance" : "Monthly property tax"} {fmt2(m.now)} → {fmt2(m.amount)}</span>
-                    {m.of && <span style={{ display: "block", fontSize: 12, color: T.textTertiary, lineHeight: 1.45, marginTop: 1 }}>{m.of.length} lines on the {paper}: {m.of.map((v) => fmt2(v)).join(" + ")} a month.</span>}
+                <div key={m.key} style={{ display: "flex", flexWrap: "wrap", gap: "6px 12px", alignItems: "center", padding: "10px 0 2px" }}>
+                  <span style={{ flex: "1 1 260px", minWidth: 0 }}>
+                    <span style={{ display: "block", fontSize: 13.5, fontWeight: 600, color: m.use ? T.text : T.textSecondary }}>{MONTHLY_NAME[m.key]} {fmt2(m.now)} → {fmt2(m.amount)}</span>
+                    {m.source && <span style={{ display: "block", fontSize: 12, color: T.textTertiary, lineHeight: 1.45, marginTop: 1 }}>{m.source}</span>}
+                    {m.apart && <span style={{ display: "block", fontSize: 12, color: T.textTertiary, lineHeight: 1.45, marginTop: 1 }}>A flood, earthquake or association policy on the {paper} is not in it.</span>}
                     {m.note && <span style={{ display: "block", fontSize: 12, color: T.textTertiary, lineHeight: 1.45, marginTop: 1 }}>{m.note}</span>}
                   </span>
-                </label>
+                  <TwoWay T={T} phone={phone} label={`Whose ${MONTHLY_NAME[m.key].toLowerCase()} to use`} on={m.use} off="Keep mine" yes={`Use the ${statement.kind === "closing_disclosure" ? "disclosure" : "statement"}'s`} set={(v) => setMonthly((p) => ({ ...p, [m.key]: v }))} />
+                </div>
               ))}
             </div>
           )}

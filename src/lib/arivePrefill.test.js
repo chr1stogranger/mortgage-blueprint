@@ -225,6 +225,15 @@ describe("withAriveLoan: the scenario is the loan Arive has", () => {
     expect(go({ ...refi, annualIns: 4100 }, {})).toMatchObject({ annualIns: 4100, refiAnnualIns: 4100 });
     expect("annualIns" in go({ isRefi: true, rate: 6 }, {})).toBe(false); expect("annualIns" in go(buy, { base_loan_amount: 800000 })).toBe(false);
   });
+  it("a refinance carries who lives there; cash-out stays cash-out", () => {
+    const refi = (loanPurpose, refiPurpose, occupancy) => { const o = go({ isRefi: true, rate: 6, loanPurpose, refiPurpose }, { occupancy }); return [o.loanPurpose, o.refiPurpose]; };
+    expect(refi("Refi Cash-Out", "Cash-Out", "InvestmentProperty")).toEqual(["Refi Investment", "Cash-Out"]);
+    expect(refi("Refi Cash-Out", undefined, "Second Home")).toEqual(["Refi 2nd Home", "Cash-Out"]);
+    expect(refi("Refi Rate/Term", "Rate/Term", "SecondHome")).toEqual(["Refi 2nd Home", "Rate/Term"]);
+    expect(refi("Refi Cash-Out", "Cash-Out", "PrimaryResidence")).toEqual(["Refi Cash-Out", "Cash-Out"]);
+    expect(refi("Refi Rate/Term", "Rate/Term", undefined)).toEqual(["Refi Rate/Term", "Rate/Term"]);
+    expect(go({ ...buy, loanPurpose: "Purchase 2nd Home" }, { occupancy: "Second Home" }).loanPurpose).toBe("Purchase 2nd Home");
+  });
   it("a Non-QM file is Non-QM", () => {
     expect(go(buy, { mortgage_type: "NonQM" }).loanType).toBe("Non-QM");
     expect(go(buy, { mortgage_type: "Conventional" }).loanType).toBe("Conventional");

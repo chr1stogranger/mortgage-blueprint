@@ -1,8 +1,12 @@
 import React from "react";
 import { describe, it, expect, vi, afterAll } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+vi.mock("react-dom", async (real) => ({ ...(await real()), createPortal: (x) => x })); // the review is drawn in place
+vi.stubGlobal("document", { body: {} });
 vi.stubGlobal("window", { location: { origin: "http://localhost", search: "" }, innerWidth: 375 }); // a phone
 const { default: SettlementFees } = await import("./SettlementFees.jsx");
+const { statementFromReading } = await import("../lib/settlement.js");
+const { BUYER_SAMPLE } = await import("../lib/settlement.sample.js");
 afterAll(() => vi.unstubAllGlobals());
 
 const T = new Proxy({}, { get: (_, k) => (k === "plaid" ? false : "#123456") });
@@ -30,5 +34,31 @@ describe("the strip above the fees", () => {
     const h = strip(false, { why: "rate" });
     expect(h).toContain("flex-direction:column");
     ["Put the statement", "Use my own figures"].forEach((t) => expect(h).toMatch(new RegExp(`min-height:40px[^>]*>${t}`)));
+  });
+});
+
+describe("the monthly figures in the review", () => {
+  const L = (section, description, debit) => ({ section, description, debit, credit: null });
+  // Totals left out: nothing to disagree with.
+  const review = (lines, props = {}, drop = /Insurance/) => {
+    const { statement } = statementFromReading({ ...BUYER_SAMPLE, subtotal_debit: null, subtotal_credit: null, due_to_buyer: null, lines: [...BUYER_SAMPLE.lines.filter((l) => !drop.test(l.description) || /Title/.test(l.description)), ...lines] });
+    return renderToStaticMarkup(<SettlementFees T={T} Note={({ children }) => <p>{children}</p>} fmt={fmt2} fmt2={fmt2} feesFrom={{ kind: "settlement_statement", estimated: false, date: "", loan: 0, price: 0, at: "x" }} terms={{ ins: 729, tax: 900 }} current={{ annualIns: 8748 }} state={{ status: "review", statement }} {...props} />).replace(/&#x27;/g, "'");
+  };
+  const DUES = [L("Homeowners Association", "HOA Dues August", 120), L("Homeowners Association", "HOA Dues August", 480)];
+  const picked = (h, label) => new RegExp(`aria-label="${label}"[^>]*>.*?aria-checked="true"[^>]*>([^<]*)<`).exec(h)?.[1];
+  it("lists old and new, where each comes from, and starts on the statement's", () => {
+    const h = review([...DUES, L("Miscellaneous", "Homeowner's Insurance Premium $400.00 paid outside closing", 2600)]);
+    expect(h).toContain("Monthly insurance $729.00 → $250.00"); expect(h).toContain("Replaces the $8748.00 a year"); expect(h).toContain("$3000.00, $400.00 of it paid outside closing");
+    expect(h).toContain("Monthly HOA dues $0.00 → $600.00"); expect(h).toContain("2 associations on the statement: $120.00 + $480.00 a month");
+    expect(picked(h, "Whose monthly hoa dues to use")).toBe("Use the statement's"); expect(picked(h, "Whose monthly insurance to use")).toBe("Use the statement's");
+  });
+  it("keeps dues the scenario already has, showing both", () => {
+    const h = review(DUES, { hoa: 450 });
+    expect(h).toContain("Monthly HOA dues $450.00 → $600.00"); expect(picked(h, "Whose monthly hoa dues to use")).toBe("Keep mine");
+  });
+  it("shows a premium and an impound line that disagree, and dues with no period", () => {
+    const h = review([L("Impounds", "Homeowner's Insurance 3 mo(s) @$250.00/mo", 750), L("Miscellaneous", "Homeowner's Insurance Premium", 1200), L("Homeowners Association", "HOA Dues", 640)]);
+    expect(h).toContain("The impound line collects $250.00 a month; the year's premium, $1200.00, comes to $100.00.");
+    expect(h).toContain("charges HOA dues, but not for a period"); expect(h).not.toContain("Monthly HOA dues $0.00 →");
   });
 });

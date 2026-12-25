@@ -129,17 +129,17 @@ async function run(dir) {
     engine.load(state);
     const before = engine.read();
     const opts = { isRefi, hoa: before.state.hoa || 0, loanType: before.state.loanType };
-    const monthlyOnScreen = (c) => ({ ins: cents(isRefi ? c.refiNewMonthlyIns : c.ins), tax: cents(isRefi ? c.refiNewMonthlyTax : c.monthlyTax) });
-    opts.monthlyNow = monthlyOnScreen(before.calc);
+    const monthlyOnScreen = (c, st) => ({ hoa: cents(st.hoa), ins: cents(isRefi ? c.refiNewMonthlyIns : c.ins), tax: cents(isRefi ? c.refiNewMonthlyTax : c.monthlyTax) });
+    opts.monthlyNow = monthlyOnScreen(before.calc, before.state);
     const plan = buildPlan(statement, { ...opts, ...(out.optIn ? { lock: true } : {}) });
     engine.patch(planPatch(plan, statement, Object.fromEntries(CURRENT_KEYS.map((k) => [k, before.state[k]])), { idBase: 1, exemption: before.calc.exemption || 0 }));
     const verdict = () => {
       const { calc, state: now } = engine.read();
-      const lines = landings(statement, { labels, sections, hoa: opts.hoa, plan });
+      const lines = landings(statement, { labels, sections, hoa: now.hoa, plan });
       const bp = blueprintLedger(calc, plan, { isRefi, salesPrice: now.salesPrice });
       const own = plan.settled && calc.settledOn ? settledCheck(plan.settled, calc, { isRefi, salesPrice: now.salesPrice }) : null;
       const ledger = reconcile(st, bp, lines);
-      const on = monthlyOnScreen(calc);
+      const on = monthlyOnScreen(calc, now);
       const monthly = plan.monthly.map((m) => ({ ...m, was: opts.monthlyNow[m.key], now: on[m.key], ok: !m.use || on[m.key] === m.amount }));
       return { monthly, calc, state: now, lines, bp, ledger, own, match: ledger.match && !!own?.match && monthly.every((m) => m.ok) };
     };

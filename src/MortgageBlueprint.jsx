@@ -10428,7 +10428,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   annualIns: setAnnualIns, annualInsAuto: (v) => setAnnualInsAuto(v === true), refiAnnualIns: setRefiAnnualIns, refiAnnualTax: setRefiAnnualTax, refiTaxAssessedMode: (v) => setRefiTaxAssessedMode(v === true),
   taxBaseRateOverride: setTaxBaseRateOverride, taxRateLocked: (v) => setTaxRateLocked(v !== false), fixedAssessments: setFixedAssessments, fixedAssessmentsAuto: (v) => setFixedAssessmentsAuto(v === true),
   appraisalPaid: (v) => setAppraisalPaid(v === true),
-  hoaTransferFee: setHoaTransferFee, sellerCredit: setSellerCredit, sellerCreditPct: setSellerCreditPct,
+  hoa: (v) => setHoa(Number(v) || 0), hoaTransferFee: setHoaTransferFee, sellerCredit: setSellerCredit, sellerCreditPct: setSellerCreditPct,
   realtorCredit: setRealtorCredit, lenderCredit: setLenderCredit,
   emd: setEmd, emdPct: setEmdPct, emdPaid: setEmdPaid, emdLocked: setEmdLocked, emdFlat: setEmdFlat,
   buyerPaysComm: setBuyerPaysComm, buyerCommPct: setBuyerCommPct,
