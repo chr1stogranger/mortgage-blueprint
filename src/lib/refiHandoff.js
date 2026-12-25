@@ -33,8 +33,8 @@ function termFromProduct(p) {
 /**
  * Estimated monthly MI on the loan being refinanced, from the original amount
  * and the value at funding (Christo 2026-11-02). The new loan always prices MI,
- * so leaving this at $0 charged the borrower on one side only: Daniel Da Mata
- * Spada, 95% LTV, read -$122/mo. The statement's figure replaces it.
+ * so leaving this at $0 charged the borrower on one side only: one client,
+ * 95% LTV, read -$122/mo. The statement's figure replaces it.
  */
 export function estimateCurrentMi({ loanType, originalAmount, homeValue, creditScore, term = 30 }) {
   const amount = Number(originalAmount) || 0;

@@ -4,6 +4,9 @@
 - Three short files hold the rules that keep coming up, so they are not re-derived from the per-feature notes below: `docs/PRODUCT.md` (how we decide what Blueprint does), `docs/DESIGN.md` (the look, the shared parts and when to use which), `docs/SECURITY.md` (what we protect, from whom, and what is deliberately fine). **Read the one that applies before designing a feature, a screen or anything that touches access, saving, sending or a model.** When a decision changes a principle, change the file in the same commit.
 - **Check your work with the `verify` skill** (`.claude/skills/verify/`): tests, build, then the app opened at desktop and phone width.
 
+## Never a real client's name (2026-12-25)
+- No client's name, email, phone, address or loan number goes in this repo: not in a comment, a test, a mockup, this file or a commit message. Write "a client", or use a made-up name (Willard Sample). The figures of a case may stay when nothing ties them to a person. Team members, lenders and partners may be named.
+
 ## Product naming (adopted 2026-07-24)
 - Consumer products are product-first with a platform badge:
   **Mortgage Blueprint — powered by RealStack** and
@@ -255,7 +258,7 @@
   header and on the highlighted Recent row. Closing the open client is the
   "Close <name>" row at the top of the search dropdown.
 
-- **The search finds everyone in the book (Chris 2026-12-16).** William Foster,
+- **The search finds everyone in the book (Chris 2026-12-16).** Willard Foxley,
   saved as a lead, was on My Pipeline and not in the search: it looked through
   `borrowerList`, which is active clients only (500 at most). Every client
   search reads `searchableClients` / `thisBookClients` (that list plus Ops'
@@ -575,7 +578,7 @@
 - Rate and points always move through `rungFields`. A credit is stored in dollars, so `creditForLoan` moves it when the loan changes; one typed by hand is left alone.
 
 ## One rate sheet per down payment (Chris 2026-12-21)
-- "Would the rate change if I put less down?" On William Morthel's file a sheet priced at 20% down ($800,000) showed the client 7.125% with no points at 5% down, where it cost 1.553 points. Pricing is not a fixed offset: the product changes (no MI at 80% and under, MI above it, high balance past the conforming limit) and so do the LTV adjustments. **Each down payment needs its own priced sheet, and a sheet is never shown at a down payment it was not priced for.**
+- "Would the rate change if I put less down?" On Willard Sample's file a sheet priced at 20% down ($800,000) showed the client 7.125% with no points at 5% down, where it cost 1.553 points. Pricing is not a fixed offset: the product changes (no MI at 80% and under, MI above it, high balance past the conforming limit) and so do the LTV adjustments. **Each down payment needs its own priced sheet, and a sheet is never shown at a down payment it was not priced for.**
 - **One engine, `src/lib/downPricing.js`** (pinned in its test to his four sheets, to the cent). `rateLadder.priced` is what the matrix was priced for ({ loan, ltv, down, cls }); `rateLadder.alts` holds the other down payments' sheets as borrower prices (rate + points, comp in, like the rungs). A sheet fits (`fitsPricing`) in the same LTV pricing band on the same side of the county's loan limits. `sheetNow` is the one answer to "which ladder is shown at today's loan": the matrix, another down payment's sheet, or none (`misfit`).
 - **Where the lender's rows live:** the Ops lender sheet's `alts` (loan officers only, `cleanLenderSheet` in loan-pipeline). In Lender pricing a pasted sheet whose loan amount is not the main sheet's is kept as that down payment's sheet; one with no loan amount takes the "% down" box. The main sheet's comp goes on every one. The client price is always raw plus comp; raw is never on the scenario.
 - **The guardrail:** the client's shortlist, the locked Rate card (`rateLockApi.options` / `misfit`) and the PDF read `effSheet` in `MortgageBlueprint.jsx`. With no sheet for the down payment they show a "Rates · down payment" Note and no options. The loan officer's matrix stays the main sheet, under a note saying which sheet the client sees. A ladder typed by hand has no `priced` and is never held back. Purchases only.
@@ -1643,7 +1646,7 @@
   - `settled` belongs to one scenario: a duplicate or a new scenario never carries it (`withoutSettled`), never in `SHARED_FEE_KEYS`, and `withSharedFees` skips a scenario that holds one.
   - **No line is dropped.** One nobody can name is listed in the review and becomes a row or a credit. Tests for "N months at $X" and a tax installment come before premium and fee in `classifyLine`. The direction of the balance comes from the lines (charges less credits); the printed one is a check (`dueFlipped`, `dueOk`).
   - **`node scripts/settlement-compare.mjs <dir>` is the acceptance test**: it runs the app's own `calcBase`, `loadState` and effects (sliced out of `MortgageBlueprint.jsx` by `scripts/settlement/engine.mjs`) on real statements kept outside the repo, from matching terms and from deliberately wrong ones, saved and reopened. `scripts/settlement/compare.test.js` does the same on made-up ones. A renamed function the engine slices fails loudly: fix the slice there.
-- **Lender fees (sections A and B): Keep mine | Use the statement's (Chris 2026-12-22, the same day).** Escrow's first fee sheet has only escrow's and title's own fees, and reading it was about to take off every Section A and B row on William Morthel's file. The review has a switch (`lender` on `buildPlan`, `plan.keepLender`): **Keep mine** never takes a lender row, the points or the origination fee off or sets one to zero, though a lender line the statement does list, or a line filed under A or B in the review, is still written; **Use the statement's** makes A and B the statement's. It starts on Keep mine when the statement as read lists no lender fee (`plan.hasLender`, judged before any line is moved), else on Use the statement's. Sections C, E and H are always the statement's. `planPatch` merges with `current` when keeping (its A / B custom rows, hidden rows and names).
+- **Lender fees (sections A and B): Keep mine | Use the statement's (Chris 2026-12-22, the same day).** Escrow's first fee sheet has only escrow's and title's own fees, and reading it was about to take off every Section A and B row on Willard Sample's file. The review has a switch (`lender` on `buildPlan`, `plan.keepLender`): **Keep mine** never takes a lender row, the points or the origination fee off or sets one to zero, though a lender line the statement does list, or a line filed under A or B in the review, is still written; **Use the statement's** makes A and B the statement's. It starts on Keep mine when the statement as read lists no lender fee (`plan.hasLender`, judged before any line is moved), else on Use the statement's. Sections C, E and H are always the statement's. `planPatch` merges with `current` when keeping (its A / B custom rows, hidden rows and names).
 - **Two columns per line: Section, then Name in the Blueprint (Chris 2026-12-22).** The section (A, B, C, E, H) is read off the statement and can be changed; the name is a standard row of that section or "New row, named below" with a box for its name (`picks[id].name`). Never one combined "Goes to" menu again. Lines under a recording heading ("Deed", "Deed of Trust") add up into Recording Fees.
 - Undo puts back every field that read wrote (the price, loan and date too, on a final statement). A loan officer's apply leaves one text block on the Notes page (`statementNoteText`: figures and fee names, never a name), rewritten by the next read, taken back by Undo.
 - **This scenario | All scenarios** (`feesShared`, shown once the client has another purchase scenario; cloud clients only): All scenarios writes the contract's fees and names to every other purchase scenario's saved state (`copyFeesToAll`, `withSharedFees`, `SHARED_FEE_KEYS`), and later fee edits follow after 1.5s to the scenarios still switched on. **Never points or the lender credit** (they are each scenario's own pricing); an origination percent stays a percent. A scenario switched back to This scenario keeps its fees and stops following. A new scenario made while it is on starts on them. A note says when the lender's title insurance was priced for another loan amount.
@@ -1812,7 +1815,7 @@
   "fix" it to `my_tenant_ids()`.
 
 ## Opening a client: name and numbers together (2026-12-17)
-- Chris saw William Morthel's name over a test client's 11 scenarios: his
+- Chris saw Willard Sample's name over a test client's 11 scenarios: his
   12-hour sign-in had run out, the scenarios were refused, and the name had
   already changed on the click. Nothing was lost; the page was wrong.
 - `openClient` changes the name, the scenario list and the numbers in one step,
@@ -2128,7 +2131,7 @@ Work that no user would notice (refactors, fixes that restore the described beha
   uploaded.
 - Jumbo goes over as Conventional; DSCR, Fix & Flip, Asset Qualifier, HELOC
   and All In One as "Other" with a note to set the program in Arive.
-- **Checked against Arive on a real file (Jon Hooper, 2026-12-07).** Arive
+- **Checked against Arive on a real file (2026-12-07).** Arive
   took it with no SSN: loan, payment, income, employer, assets, debts and the
   three owned homes all landed, and Arive's own "Export MISMO 3.4" of that
   loan reads back the same containers. What Arive taught us, now in the

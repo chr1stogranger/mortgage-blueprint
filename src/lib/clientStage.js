@@ -16,7 +16,7 @@
 // approved" banner reads) when the client is open. It wins over a missing or
 // lead row, so the badge and the banner never disagree (Chris 2026-12-16).
 // `answered` is false while My Pipeline could not be read: the saved label is
-// not trusted then. William Morthel, conditionally approved, read Lead.
+// not trusted then. Willard Sample, conditionally approved, read Lead.
 
 // `short` is the sidebar badge, where a row has little room (Pre-Approved
 // took a third of it, Chris 2026-12-03); `label` everywhere else.

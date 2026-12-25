@@ -1,7 +1,7 @@
 // src/lib/downPricing.js
 //
-// "Would the rate change if I put less down?" (Chris 2026-12-21, on William
-// Morthel's file.) A lender's sheet is priced for ONE loan: the product changes
+// "Would the rate change if I put less down?" (Chris 2026-12-21, on Willard
+// Sample's file.) A lender's sheet is priced for ONE loan: the product changes
 // with the down payment (no MI at 80% and under, MI above it, high balance once
 // the loan passes the conforming limit) and so do the LTV adjustments. A sheet
 // priced at 20% down showed a client 7.125% with no points at 5% down, where

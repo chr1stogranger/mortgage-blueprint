@@ -1,9 +1,9 @@
-// Finding a client by what someone types (Chris 2026-12-16: William Foster was
+// Finding a client by what someone types (Chris 2026-12-16: Willard Foxley was
 // on My Pipeline and not in "Find or add client"). One rule for every client
 // search: the sidebar bar, My Pipeline and Create New Client.
 //
 // Each word typed has to be somewhere in the name, emails or phone, in any
-// order: "william foster" finds "Foster, William".
+// order: "willard foxley" finds "Foxley, Willard".
 import { clientStage } from "./clientStage.js";
 
 const plain = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();

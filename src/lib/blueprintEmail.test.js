@@ -9,18 +9,18 @@ const lo = { loanOfficer: "Chris Granger", loNmls: "111", companyName: "Xpert Ho
 
 describe("default wording", () => {
   it("greets by first name and never claims the numbers are final", () => {
-    const msg = defaultBlueprintMessage({ firstName: "William" });
-    expect(msg.startsWith("Hi William,")).toBe(true);
+    const msg = defaultBlueprintMessage({ firstName: "Willard" });
+    expect(msg.startsWith("Hi Willard,")).toBe(true);
     expect(msg).toMatch(/I update it as your application and documents come in/);
     expect(msg).not.toMatch(/everything is filled in|final|looks off/i);
   });
   it("falls back without a name", () => {
     expect(defaultBlueprintMessage().startsWith("Hi there,")).toBe(true);
     expect(defaultBlueprintSubject({ isRefi: true })).toBe("Your Refinance Blueprint is ready");
-    expect(defaultBlueprintSubject({ firstName: "William" })).toBe("William, your Purchase Blueprint is ready");
+    expect(defaultBlueprintSubject({ firstName: "Willard" })).toBe("Willard, your Purchase Blueprint is ready");
   });
   it("takes the first name from a full name", () => {
-    expect(firstNameOf("William J Foster")).toBe("William");
+    expect(firstNameOf("Willard J Foxley")).toBe("Willard");
     expect(firstNameOf("")).toBe("");
   });
 });

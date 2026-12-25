@@ -1466,7 +1466,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const name = (borrower.name || '').trim();
   if (!name) return 'Client';
   // A name that already contains a comma is already "Last, First" — re-splitting
-  // it on spaces is how "Mathias, Masem," rendered as "Masem,, Mathias,"
+  // it on spaces is how "Marcus, Sample," rendered as "Sample,, Marcus,"
   // (Christo 2026-08-04). Just tidy the commas and keep the stored order.
   if (name.includes(',')) return name.split(',').map(x => x.trim()).filter(Boolean).join(', ');
   const parts = name.split(/\s+/);
@@ -3481,7 +3481,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // the sync pull re-applied the scenario's stale copy mid-keystroke.)
   if (s.borrowerName !== undefined) setBorrowerName(s.borrowerName);
   if (s.realtorName !== undefined) setRealtorName(s.realtorName);
-  if (s.propertyAddress !== undefined) setPropertyAddress(dashZip(s.propertyAddress));   // an older Arive import: 945027720 → 94502-7720
+  if (s.propertyAddress !== undefined) setPropertyAddress(dashZip(s.propertyAddress));   // an older Arive import: 900001234 → 90000-1234
   if (s.propertyTBD !== undefined) setPropertyTBD(s.propertyTBD);
   if (s.propertyZip !== undefined) setPropertyZip(s.propertyZip);
   if (s.propertyCounty !== undefined) setPropertyCounty(s.propertyCounty);
@@ -3862,7 +3862,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Say whether my mouse pointer can show up on their screen, so theirs can
  // explain a missing one: "touch" (phone / tablet, nothing to send), "off"
  // (switched off), "mouse". A client from before this sends nothing, which
- // means an older version still open (Christo 2026-11-30: William's avatar
+ // means an older version still open (Christo 2026-11-30: Willard's avatar
  // showed but his pointer didn't). A borrower also says whether they're
  // following the LO or exploring on their own.
  useEffect(() => {
@@ -4412,7 +4412,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  }, [isCloud]);
 
  // ── Everyone in the book, for every client search (Chris 2026-12-16) ──
- // The list above is active clients only, so a lead (William Foster), a closed
+ // The list above is active clients only, so a lead (Willard Foxley), a closed
  // or an archived client could not be found by name. These are search rows, read
  // in the background and again when the search opens; opening one reads the
  // full record. Someone who works in two books finds the other book's clients
@@ -4787,7 +4787,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     // whatever scenario happened to be open. Before this, a no-prefill create
     // skipped loadState entirely, so the previous client's numbers stayed on
     // screen and the autosave cloned them into the new file (Christo
-    // 2026-08-25: new client opened with Mathias Masem's whole blueprint).
+    // 2026-08-25: new client opened with Marcus Sample's whole blueprint).
     // The loan officer's own fee sheet, as "New scenario" gets (Chris
     // 2026-12-15: a new client's first scenario started on the standard fees).
     const sheetType = prefillState.isRefi === true ? "refi" : "purchase";
@@ -5108,7 +5108,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // The name, the scenario list and the numbers change together, once the new
   // client's scenarios are in hand. The name used to change on the click, so a
   // load that failed (or came back late) left one client's numbers under
-  // another's name (Chris 2026-12-17: William Morthel over a test file).
+  // another's name (Chris 2026-12-17: Willard Sample over a test file).
   const seq = ++openClientSeqRef.current;
   const stale = () => openClientSeqRef.current !== seq;
   const who = entry.borrowerName || b.name || 'That client';
@@ -5158,7 +5158,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  };
 
  // ── Refresh keeps the open client (Christo 2026-08-04) ──
- // "If I'm on Mathias Masem's page when I refresh, I want to stay on that
+ // "If I'm on Marcus Sample's page when I refresh, I want to stay on that
  // page." Remember the open client + scenario on this device; the boot
  // restore below reopens it once the borrower list lands. Device-local like
  // the theme — never synced.
@@ -5214,8 +5214,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // (no cloud) and the borrower-facing share view are left untouched. (2026-07-08)
  useEffect(() => {
   if (!isCloud || isBorrower) return;
-  // Tidy stray commas from the stored record ("Mathias, Masem," → "Mathias,
-  // Masem") so the header, Borrower Name field and PDFs never print doubles.
+  // Tidy stray commas from the stored record ("Marcus, Sample," → "Marcus,
+  // Sample") so the header, Borrower Name field and PDFs never print doubles.
   const clientName = (activeBorrower?.name || "").split(',').map(x => x.trim()).filter(Boolean).join(', ');
   if (!clientName) return;
   setBorrowerName(prev => (prev === clientName ? prev : clientName));
@@ -5245,7 +5245,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (b) { go(b); return; }
   // The list holds active clients only, so a lead opened from Ops' Leads tab
   // was not in it and the link silently showed the local sample file instead
-  // (Chris 2026-11-23: William Foster's link opened "John Doe"). Ask Ops for
+  // (Chris 2026-11-23: Willard Foxley's link opened "John Doe"). Ask Ops for
   // that one record; it answers only for a client this LO may open.
   // Someone who works in two books may have followed a link to the other one's
   // client: look there, and open that book on them.
@@ -9000,7 +9000,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const refiPayoffDays = refiPayoff.days;
   const refiPayoffInterest = refiPayoff.interest;
   const refiPayoffAmount = refiPayoff.amount;
-  // ── Second-lien payoff (the Mathias Masem case, 2026-08-04) ──
+  // ── Second-lien payoff (the Marcus Sample case, 2026-08-04) ──
   // When the plan is "pay off", the new first swallows the second's balance
   // plus its own per-diem to closing — and the savings math gets credit for
   // the payment that disappears. Interest bills in arrears on the second too,
@@ -13848,7 +13848,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 {tab === "summary" && (() => {
  // A refinance walked in steps ends on Review & send, whose Share button
  // lands here. The train comes along so the way back is right there (Chris
- // 2026-12-03, John Meeney's refi: the train vanished and there was no way
+ // 2026-12-03, a client's refi: the train vanished and there was no way
  // back). Any station returns to that step on the Overview.
  const refiTrain = isRefi && !(() => { try { return localStorage.getItem("bp_refi_show_all") === "1"; } catch { return false; } })() ? (
   <RefiSteps would={refiWould} T={T} isDesktop={isDesktop} step={REFI_STEPS.length - 1} calc={calc} fmt={fmt}

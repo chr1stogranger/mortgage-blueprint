@@ -135,7 +135,7 @@ describe("rowsFromReading", () => {
 });
 
 describe("a locked loan's sheet", () => {
-  // William Morthel's 15% down sheet, 2026-12-21: locked base, locked final,
+  // Willard Sample's 15% down sheet, 2026-12-21: locked base, locked final,
   // today's base, today's final. The file prices off the lock.
   it("reads the locked final price off a screenshot, never today's", () => {
     const r = rowsFromReading({ loan_amount: 850000, rows: [

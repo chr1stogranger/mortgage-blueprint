@@ -3,18 +3,18 @@ import { searchClients, matchesClient, mergeBook, indexPipeline } from './client
 
 const book = [
   { id: 'a', name: 'Anna Williamson', email: 'anna@demo.example', status: 'active' },
-  { id: 'f', name: 'Foster, William', email: 'wf@demo.example', phone: '(510) 555-0142', status: 'lead' },
+  { id: 'f', name: 'Foxley, Willard', email: 'wf@demo.example', phone: '(510) 555-0142', status: 'lead' },
   { id: 'j', name: 'José Núñez', email: '', coborrower_email: 'mia@demo.example', status: 'closed' },
 ];
 const ids = (q) => searchClients(book, q).map((c) => c.id);
 
 describe('client search', () => {
   it('finds a name typed in either order, whatever the saved status', () => {
-    for (const q of ['William Foster', 'foster william', 'Foster, Will', 'fost']) expect(ids(q)).toEqual(['f']);
+    for (const q of ['Willard Foxley', 'foxley willard', 'Foxley, Will', 'foxl']) expect(ids(q)).toEqual(['f']);
   });
   it('puts names that start with the words first', () => {
     expect(ids('will')).toEqual(['a', 'f']);
-    expect(ids('william f')).toEqual(['f']);
+    expect(ids('willard f')).toEqual(['f']);
     expect(ids('demo.example')).toEqual(['a', 'f', 'j']);
     expect(searchClients([{ id: 1, name: 'Ann Goodwill' }, { id: 2, name: 'Will Hay' }], 'will').map((c) => c.id)).toEqual([2, 1]);
   });
@@ -25,7 +25,7 @@ describe('client search', () => {
     expect(ids('mia@')).toEqual(['j']);
   });
   it('needs every word', () => {
-    expect(ids('william nunez')).toEqual([]);
+    expect(ids('willard nunez')).toEqual([]);
     expect(matchesClient('  ', book[0])).toBe(false);
   });
 });
@@ -37,7 +37,7 @@ describe('the whole book', () => {
   it('badges by the Arive stage and lists files with no Blueprint', () => {
     const p = {
       loans: [{ borrower: 'Pat Stone', class: 'live' }, { borrower: 'Pat Stone', class: 'live' }],
-      leads: [{ borrower: 'William Foster', class: 'lead', status: 'PREAPPROVED' }, { borrower: 'A W', bpClientId: 'a', class: 'lead', status: 'QUALIFICATION' }],
+      leads: [{ borrower: 'Willard Foxley', class: 'lead', status: 'PREAPPROVED' }, { borrower: 'A W', bpClientId: 'a', class: 'lead', status: 'QUALIFICATION' }],
     };
     const x = indexPipeline(p, book);
     expect(book.map(x.stageOf)).toEqual(['lead', 'pre_approved', '']);

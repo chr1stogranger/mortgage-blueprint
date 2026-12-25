@@ -6,7 +6,7 @@ import {
 } from "./downPricing.js";
 import { getUwmPmiRate } from "./uwmPmi.js";
 
-// William Morthel, 2026-12-21: $1,000,000 primary in Alameda County, 774,
+// Willard Sample, 2026-12-21: $1,000,000 primary in Alameda County, 774,
 // conventional 30-year fixed, sheet locked Dec 15, comp 1.900 points. Raw
 // lender prices by down payment (the 85% and 90 / 95% sheets were read off
 // small screenshots: each ties out to base price plus the sheet's adjustments).
@@ -137,8 +137,8 @@ describe("side by side", () => {
   });
 
   it("the text for the client", () => {
-    const t = clientText({ cmp: at(7.125), first: "William", price: PRICE, lockLine: "Rate sheet locked Dec 15, good through Jan 8", limits: LIMITS });
-    expect(t).toMatch(/^Hi William, here is what a smaller down payment does at 7\.125% on the \$1,000,000 home:/);
+    const t = clientText({ cmp: at(7.125), first: "Willard", price: PRICE, lockLine: "Rate sheet locked Dec 15, good through Jan 8", limits: LIMITS });
+    expect(t).toMatch(/^Hi Willard, here is what a smaller down payment does at 7\.125% on the \$1,000,000 home:/);
     expect(t).toMatch(/20% down \(\$800,000 loan\): no points, \$5,390 a month principal and interest, no mortgage insurance\./);
     expect(t).toMatch(/5% down \(\$950,000 loan\): \$14,754 in points, \$6,551 a month \(\$6,400 principal and interest \+ \$150 mortgage insurance\)\./);
     expect(t).toMatch(/The jump at 10% down is the loan size/);

@@ -18,8 +18,8 @@ function getToken() {
 }
 
 // ── A loan officer session lasts 12 hours and used to run out mid-day: every
-//    call after that was refused until a reload (Chris 2026-12-17: William
-//    Morthel's scenarios would not load). The person's account session is still
+//    call after that was refused until a reload (Chris 2026-12-17: Willard
+//    Sample's scenarios would not load). The person's account session is still
 //    good, so trade it for a new one, once for everyone waiting. Only ever for
 //    the address that was signed in, and never after a deliberate sign-out. ──
 let renewing = null;
