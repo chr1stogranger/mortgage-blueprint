@@ -50,6 +50,7 @@ import SendWorksheetModal, { downloadWorksheetPdf, renderWorksheetBlob, Borrower
 import RefiVerdict from "./components/RefiVerdict.jsx";
 import { refiSavingsGap, refiGapNote, knownOr, overTimeOr } from "./lib/refiGap.js";
 import { refiEscrowShift, refiEscrowNote, followEscrow } from "./lib/refiEscrow.js";
+import { refiBillRows, refiPayTotals, refiTotalLabel } from "./lib/refiPayTable.js";
 import { refiEmailFigures, purchaseEmailFigures } from "./lib/refiEmail.js";
 import { firstNameOf } from "./lib/blueprintEmail.js";
 import PlacesAddressInput, { STATE_MAP } from "./components/AddressAutocomplete.jsx";
@@ -11053,7 +11054,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        to keep the analysis (and the PDF) on the numbers that actually move. */}
    <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
     <button onClick={toggleRefiShowTaxIns} style={{ padding: "4px 12px", borderRadius: 9999, fontSize: 11, fontWeight: 600, fontFamily: FONT, cursor: "pointer", background: refiShowTaxIns ? T.pillBg : `${T.blue}18`, color: refiShowTaxIns ? T.textSecondary : T.blue, border: `1px solid ${refiShowTaxIns ? T.separator : T.blue + "55"}` }}>
-     {refiShowTaxIns ? "Hide taxes & insurance" : "Show taxes & insurance"}
+     {`${refiShowTaxIns ? "Hide" : "Show"} ${hoa > 0 ? "taxes, insurance & HOA" : "taxes & insurance"}`}
     </button>
    </div>
    {/* Header */}
@@ -11068,10 +11069,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     const curInt = calc.refiCurIntThisMonth;
     const newPrin = calc.refiNewPrinThisMonth;
     const newInt = calc.refiNewIntThisMonth;
-    const curTax = calc.refiCurMonthlyTax;
-    const curIns = calc.refiCurMonthlyIns;
-    const newTax = calc.refiNewMonthlyTax;
-    const newIns = calc.refiNewMonthlyIns;
     const curMI = refiCurrentMI;
     const newMI = calc.refiNewMI;
     const rows = [
@@ -11081,12 +11078,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      // the sum of the two (see calc).
      { label: "Principal", cur: curPrin, nw: newPrin, unknown: gapped, edit: { override: refiCurPrinOverride, set: setRefiCurPrinOverride } },
      { label: "Interest", cur: curInt, nw: newInt, unknown: gapped, edit: { override: refiCurIntOverride, set: setRefiCurIntOverride } },
-     ...(!refiShowTaxIns ? [] : calc.refiCurHasTax || refiNewEscrowTax ? [
-      { label: "Taxes", cur: calc.refiCurHasTax ? curTax : 0, nw: refiNewEscrowTax ? newTax : 0, moved: calc.refiCurHasTax !== !!refiNewEscrowTax, note: !refiNewEscrowTax ? "leaves the payment, the owner pays it directly" : !calc.refiCurHasTax ? "newly escrowed" : undefined },
-     ] : refiAnnualTax > 0 ? [{ label: "Taxes", cur: curTax, nw: curTax, note: "paid separately" }] : []),
-     ...(!refiShowTaxIns ? [] : calc.refiCurHasIns || refiNewEscrowIns ? [
-      { label: "Insurance", cur: calc.refiCurHasIns ? curIns : 0, nw: refiNewEscrowIns ? newIns : 0, moved: calc.refiCurHasIns !== !!refiNewEscrowIns, note: !refiNewEscrowIns ? "leaves the payment, the owner pays it directly" : !calc.refiCurHasIns ? "newly escrowed" : undefined },
-     ] : refiAnnualIns > 0 ? [{ label: "Insurance", cur: curIns, nw: curIns, note: "paid separately" }] : []),
+     // Tax, insurance and HOA on both sides (lib/refiPayTable.js, the PDF's too).
+     ...(refiShowTaxIns ? refiBillRows({ calc, hoa }) : []),
      { label: "MI/MIP", cur: curMI, nw: newMI },
      // One row per junior lien, always visible while the lien exists — even at
      // $0/$0 (CalHFA/ZIP deferred liens bill nothing but still get retired at
@@ -11118,7 +11111,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      }] : []),
     ].filter(r => r.cur > 0 || r.nw > 0 || r.note);
     return rows.map((r, i) => {
-     const delta = r.nw - r.cur;
+     const noBill = r.cur === null; // nothing entered for today: no delta either
+     const delta = noBill ? 0 : r.nw - r.cur;
      // Two override dialects: the classic P&I fields treat >0 as "manual" (0
      // can't be a real P&I split), lien payments use null = auto so a manual
      // $0 sticks — deferred DPA liens genuinely bill nothing.
@@ -11129,7 +11123,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
         {r.label}
         {r.note && <span style={{ fontSize: 9, color: T.orange, display: "block", marginTop: 1 }}>({r.note})</span>}
        </span>
-       {r.unknown ? (
+       {r.unknown || noBill ? (
         <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600, color: T.textTertiary }}>--</span>
        ) : r.edit ? (
         <span style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4 }}>
@@ -11154,8 +11148,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
         <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600 }}>{fmt(r.cur)}</span>
        )}
        <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600, color: T.blue }}>{fmt(r.nw)}</span>
-       <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600, fontSize: 12, color: gapped || r.moved ? T.textTertiary : delta < -0.5 ? T.green : delta > 0.5 ? T.red : T.textTertiary }}>
-        {gapped ? "--" : Math.abs(delta) < 0.5 ? "—" : (delta > 0 ? "+" : "") + fmt(delta)}
+       <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 600, fontSize: 12, color: gapped || noBill ? T.textTertiary : delta < -0.5 ? T.green : delta > 0.5 ? T.red : T.textTertiary }}>
+        {gapped || noBill ? "--" : Math.abs(delta) < 0.5 ? "—" : (delta > 0 ? "+" : "") + fmt(delta)}
        </span>
       </div>
      );
@@ -11163,26 +11157,18 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    })()}
    {/* Total row */}
    {(() => {
-    // Current side carries every junior lien's payment so the column sums to
-    // what the borrower actually pays today; the new side keeps subordinated
-    // liens' payments (they continue billing). With tax/ins hidden, the totals
-    // drop to P&I + MI (+ liens) so the columns still sum on their face.
-    // Comparison basis: bills, not the servicer's escrow collection — so this
-    // total foots against the tax/ins rows printed above it.
-    const curTotalAll = (refiShowTaxIns
-     ? calc.refiCurCmpTotalPmt
-     : calc.refiEffPI + (Number(refiCurrentMI) || 0)) + (calc.refiLienPmtCur || 0) + (calc.refiDebtPmtSaved || 0);
-    const newTotalAll = (refiShowTaxIns ? calc.refiNewTotalPmt : calc.refiNewPi + calc.refiNewMI) + (calc.refiLienPmtNew || 0);
+    // Every row above, both columns: a paid-off lien or debt is on the current
+    // side only, a lien that stays is on both. With the bills hidden it is
+    // P&I + MI (+ liens), so the columns still sum on their face.
+    const { cur: curTotalAll, nw: newTotalAll } = refiPayTotals({ calc, currentMI: refiCurrentMI, bills: refiShowTaxIns ? refiBillRows({ calc, hoa }) : [] });
     const totalDelta = newTotalAll - curTotalAll;
     const gapped = calc.refiGap === "payment";
-    // Colored by what is saved, not by a bill leaving the payment.
-    const realDelta = totalDelta + (refiShowTaxIns ? calc.refiEscrowMoved : 0);
     return (
      <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr", gap: 0, padding: "10px 0", borderTop: `2px solid ${T.separator}`, marginTop: 4, fontSize: 14 }}>
-      <span style={{ fontWeight: 700 }}>{refiShowTaxIns ? "Total Payment" : "Total P&I + MI"}</span>
+      <span style={{ fontWeight: 700 }}>{refiTotalLabel(refiShowTaxIns)}</span>
       <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700 }}>{gapped ? "--" : fmt(curTotalAll)}</span>
       <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700, color: T.blue }}>{fmt(newTotalAll)}</span>
-      <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700, fontSize: 13, color: gapped ? T.textTertiary : realDelta < -0.5 ? T.green : realDelta > 0.5 ? T.red : T.textTertiary }}>
+      <span style={{ textAlign: "right", fontFamily: FONT, fontWeight: 700, fontSize: 13, color: gapped ? T.textTertiary : totalDelta < -0.5 ? T.green : totalDelta > 0.5 ? T.red : T.textTertiary }}>
        {gapped ? "--" : Math.abs(totalDelta) < 0.5 ? "—" : (totalDelta > 0 ? "+" : "") + fmt(totalDelta)}
       </span>
      </div>

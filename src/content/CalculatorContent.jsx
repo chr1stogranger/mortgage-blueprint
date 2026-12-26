@@ -71,7 +71,7 @@ function InlineEditValue({ value, onChange, T, cents }) {
     ? (editStr !== null ? editStr : (value === 0 ? "" : fmtComma(round2(value))))
     : `$${fmtComma(cents || round2(value || 0) % 1 ? round2(value || 0).toFixed(2) : round2(value || 0))}`;
   return (
-    <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+    <div style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
       <input
         ref={inputRef}
         type="text"
@@ -1661,9 +1661,9 @@ export default function CalculatorContent(props) {
    { key: "heloc-rate", label: "Rate · estimate", fact: { value: calc.heloc ? calc.heloc.rate.toFixed(3) : "", unit: "%", label: "Estimated" }, show: loanType === "HELOC" && !!calc.heloc && calc.heloc.rateEstimated && (calc.heloc.standalone || (calc.heloc.split && calc.heloc.split.heloc > 0)), color: T.orange,
      title: "HELOC rate is an estimate",
      body: "First-lien rate + 1.25% until you enter the HELOC quote below." },
-   { key: "investment", label: "Rate · investment", fact: { value: "+1.000", unit: "%", label: "Added to the rate" }, show: isInvestmentPurpose(loanPurpose) && !refiPrebuiltRate && !isFlip(loanType), color: T.orange,
+   { key: "investment", label: "Rate · investment", fact: { value: "0.750–1.250", unit: "%", label: "Typical for a rental" }, show: isInvestmentPurpose(loanPurpose) && !refiPrebuiltRate && !isFlip(loanType), color: T.orange,
      title: "Investment property",
-     body: "Typical range 0.750–1.250%. Change the rate if your lender quotes differently." },
+     body: "Rentals usually price this much above a primary home. Picking Investment raises the rate 1.000%; a rate that came with the loan stays as it is." },
    { key: "three-pct", label: "Down payment · 3%", show: !isRefi && !calhfaOn && loanType === "Conventional" && !calc.threePctPath && downPct >= 3 && downPct < 5, color: T.orange,
      title: "3% down needs HomeReady or a first-time buyer",
      body: `Conforming primary purchase, plus FTHB or income ≤ 80% of area median${calc.homeReadyLimit > 0 ? ` (${fmt(calc.homeReadyLimit)}/yr here)` : ""}. Or go to 5%.` },
@@ -2008,8 +2008,10 @@ export default function CalculatorContent(props) {
       const onToggle = row.jumpTo === "tax" ? toggleTaxInline : row.jumpTo === "pmi" ? togglePmiInline : row.pi ? togglePiInline : null;
       return (
       <React.Fragment key={i}>
-       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 28 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, ...(row.annual && !insAnnualOpen ? { flex: "1 1 0", minWidth: 0 } : {}) }}>
+       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, minHeight: 28 }}>
+        {/* The tag and links go to a second line when the row is too narrow (a
+            phone), never under the amount. */}
+        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "2px 6px", minWidth: 0, ...(row.annual && !insAnnualOpen ? { flex: "1 1 0" } : {}) }}>
          <span style={{ width: 8, height: 8, borderRadius: 4, background: row.pi ? `linear-gradient(90deg, ${T.cyan || T.blue} 50%, ${T.blue} 50%)` : row.color, flexShrink: 0, opacity: row.excluded ? 0.4 : 1 }} />
          <span style={{ fontSize: 13, color: row.excluded ? T.textTertiary : T.textSecondary, fontFamily: FONT }}>{row.label}</span>
          {row.excluded && (
@@ -2093,7 +2095,7 @@ export default function CalculatorContent(props) {
         {row.editable && !(noPrice && row.label === "Insurance")
          ? <InlineEditValue value={row.value} onChange={row.onChange} T={T} cents={showCents()} />
          : (
-          <div style={{ display: "inline-flex", alignItems: "baseline", gap: 3 }}>
+          <div style={{ display: "inline-flex", alignItems: "baseline", gap: 3, flexShrink: 0 }}>
            <span style={{ fontSize: 14, fontWeight: 600, color: row.excluded ? T.textTertiary : T.text, fontFamily: FONT }}>{noPrice ? "--" : <Pennies fmt={fmt2} n={row.value} />}</span>
            <span style={{ fontSize: 11, color: T.textTertiary, fontFamily: FONT }}>/mo</span>
           </div>

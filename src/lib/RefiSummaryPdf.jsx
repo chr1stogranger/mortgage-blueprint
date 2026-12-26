@@ -13,6 +13,7 @@
 import { fmtPhone } from "./phone.js";
 import React from "react";
 import { Document, Page, View, Text, StyleSheet } from "@react-pdf/renderer";
+import { refiBillRows, refiPayTotals, refiTotalLabel } from "./refiPayTable.js";
 import { refiFeeRows, refiHeld, REFI_DEBTS_ROW } from "./refiUpfront.js";
 import { FeesWorksheetPage } from "./FeesWorksheetPdf.jsx";
 import { RateLadderPage } from "./RateLadderPdf.jsx";
@@ -113,8 +114,6 @@ export function RefiSummaryDoc(p) {
   // every paid-off junior. Deferred DPA liens (CalHFA MyHome / ZIP) print at
   // $0/$0 — no payment, but the client sees the lien is handled.
   const lienPmtSaved = c.refiLienPmtSaved || 0;
-  const lienPmtCur = c.refiLienPmtCur || 0;
-  const lienPmtNew = c.refiLienPmtNew || 0;
   const liens = c.refiLiens || [];
   // Consolidated consumer debts (2026-08-25): same treatment as paid-off
   // liens — their payments sit on the CURRENT side and vanish on the new.
@@ -135,8 +134,7 @@ export function RefiSummaryDoc(p) {
     loan: c.refiCurTotalDebt ?? (c.refiEffBalance || 0),
     rate: secondInPayoff && c.refiBlendedRate > 0 ? c.refiBlendedRate : (Number(p.refiCurrentRate) || 0),
     prin: c.refiCurPrinThisMonth || 0, int: c.refiCurIntThisMonth || 0,
-    tax: c.refiCurMonthlyTax || 0, ins: c.refiCurMonthlyIns || 0,
-    mi: Number(p.refiCurrentMI) || 0, hoa: Number(p.hoa) || 0,
+    mi: Number(p.refiCurrentMI) || 0,
   };
   // Each total is the sum of the rows printed above it — nothing else
   // (Christo 2026-08-14). refiCurTotalPmt carries the servicer's escrow
@@ -145,14 +143,16 @@ export function RefiSummaryDoc(p) {
   // disagree with the P&I+MI verdict by an invisible $262/mo, and neither
   // total counted the HOA row both columns print. A client footing a column
   // with a calculator now lands exactly on the total.
-  cur.total = cur.prin + cur.int + cur.mi + lienPmtCur + debtPmtSaved + (showTI ? cur.tax + cur.ins + cur.hoa : 0);
+  // The rows and totals are the screen's own (lib/refiPayTable.js).
+  const bills = showTI ? refiBillRows({ calc: c, hoa: p.hoa }) : [];
+  const totals = refiPayTotals({ calc: c, currentMI: cur.mi, bills });
+  cur.total = totals.cur;
   const nw = {
     loan: c.refiNewLoanAmt || 0, rate: Number(p.rate) || 0,
     prin: c.refiNewPrinThisMonth || 0, int: c.refiNewIntThisMonth || 0,
-    tax: c.refiNewMonthlyTax || 0, ins: c.refiNewMonthlyIns || 0,
-    mi: c.refiNewMI || 0, hoa: Number(p.hoa) || 0,
+    mi: c.refiNewMI || 0,
   };
-  nw.total = nw.prin + nw.int + nw.mi + lienPmtNew + (showTI ? nw.tax + nw.ins + nw.hoa : 0);
+  nw.total = totals.nw;
   const savings = cur.total - nw.total; // positive = saving money
   // The verdict figure is P&I + MI only (doc 7.23) — taxes/insurance/HOA carry
   // over unchanged on a refi, so they cancel out of the savings math.
@@ -175,15 +175,11 @@ export function RefiSummaryDoc(p) {
     [secondInPayoff ? `Blended Rate (${lienLabel})` : "Rate", cur.rate.toFixed(3) + "%", nw.rate.toFixed(3) + "%", (nw.rate - cur.rate > 0 ? "+" : "") + (nw.rate - cur.rate).toFixed(3) + "%"],
     ["Principal", usd2(cur.prin), usd2(nw.prin), signed2(nw.prin - cur.prin)],
     ["Interest", usd2(cur.int), usd2(nw.int), signed2(nw.int - cur.int)],
-    ...(showTI ? [
-      ["Taxes", usd2(cur.tax), usd2(nw.tax), signed2(nw.tax - cur.tax)],
-      ["Insurance", usd2(cur.ins), usd2(nw.ins), signed2(nw.ins - cur.ins)],
-    ] : []),
+    ...bills.map((r) => [r.short ? `${r.label} (${r.short})` : r.label, r.cur == null ? "--" : usd2(r.cur), usd2(r.nw), r.cur == null ? "--" : signed2(r.nw - r.cur)]),
     ...(lienRows.length ? (hasMi ? [pmiRow, ...lienRows] : lienRows) : [pmiRow]),
     // Consolidated debts — one aggregate row at the bottom, per Christo
     // 2026-08-25: today's payments vs $0 after the refi retires them.
     ...(paidDebts.length ? [[`Other Debts (${paidDebts.length} paid off)`, usd2(debtPmtSaved), usd2(0), signed2(-debtPmtSaved)]] : []),
-    ...(showTI ? [["HOA", usd2(cur.hoa), usd2(nw.hoa), signed2(nw.hoa - cur.hoa)]] : []),
   ];
   const rows1 = noPay ? rowsAll.map((r, i) => (r[0] === "Principal" || r[0] === "Interest" ? [r[0], "--", r[2], "--"] : i > 1 ? [r[0], r[1], r[2], "--"] : r)) : rowsAll;
 
@@ -445,7 +441,7 @@ export function RefiSummaryDoc(p) {
           </View>
         ))}
         <View style={s.trTotal}>
-          <Text style={[s.cLabel, s.bold, { color: INK }]}>{showTI ? "Monthly Payment" : "Monthly P&I + MI"}</Text>
+          <Text style={[s.cLabel, s.bold, { color: INK }]}>{refiTotalLabel(showTI)}</Text>
           <Text style={[s.cNum, s.bold]}>{noPay ? "--" : usd2(cur.total)}</Text>
           <Text style={[s.cNum, s.bold]}>{usd2(nw.total)}</Text>
           <Text style={[s.cNum, s.bold, { color: noPay ? SUB : savings >= 0 ? GREEN : RED }]}>{noPay ? "--" : savings >= 0 ? usd2(savings) + " saved" : signed2(nw.total - cur.total)}</Text>

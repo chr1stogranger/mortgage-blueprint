@@ -70,6 +70,20 @@ describe("RefiSummaryDoc", () => {
     expect(pageCount(buf)).toBe(1);
   });
 
+  // The table is the screen's own rows (lib/refiPayTable.js): HOA only when
+  // there are dues, and a total that holds every bill, escrowed or not.
+  it("prints HOA and a total of every monthly bill, and still saves the same", async () => {
+    const flat = (el) => JSON.stringify(el, (k, v) => (k === "_owner" ? undefined : v));
+    const calc = { ...refiCalc, refiCurHasTax: false, refiCurHasIns: false, refiNewEscrowTax: false, refiNewEscrowIns: false };
+    const t = flat(RefiSummaryDoc({ ...props, calc, hoa: 400 }));
+    for (const s of ["\"HOA\"", "$400.00", "Taxes (paid directly)", "Total Monthly Payment", "$6,793.38", "$6,492.78", "$300.60 saved"]) expect(t).toContain(s);
+    expect(flat(RefiSummaryDoc(props))).not.toContain("\"HOA\"");
+    const off = flat(RefiSummaryDoc({ ...props, calc, hoa: 400, refiShowTaxIns: false }));
+    expect(off).toContain("Total P&I + MI");
+    expect(off).not.toContain("\"HOA\"");
+    expect(pageCount(await renderToBuffer(React.createElement(RefiSummaryDoc, { ...props, calc, hoa: 400 })))).toBe(1);
+  });
+
   // The send composer's Breakeven chip: the savings, cost and months lines
   // under the payment table leave the page together.
   it("leaves the breakeven lines off when the loan officer hides it", () => {

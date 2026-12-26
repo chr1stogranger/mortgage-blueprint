@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  statementFromReading, classifyLine, buildPlan, planPatch, cleanLabel, statementNoteText, statementName,
+  statementFromReading, classifyLine, buildPlan, planPatch, cleanLabel, headingUnder, statementNoteText, statementName,
   withSharedFees, sharedFeesSig, SHARED_FEE_KEYS, feeLabel, normalizeFeeLabels, settledOff, settledTerms, normalizeSettled, stampSettled, paidByScenario, withoutSettled, settledTotals, PATCH_KEYS,
   prorationLabel, prorationText, monthlyOf, statedMonthly, monthlyFields, statementDate, payoffSplit, payoffFields, balanceOffer, escrowFields, unsplitMonthly, withSubjectDebt, subjectDebtNow,
   isFinal, checksOut, withoutLine, prorationKind, interestEarly,
@@ -969,5 +969,22 @@ describe("monthly insurance off two lines, and interest before closing", () => {
     const at = (d) => interestEarly({ date: "2026-04-27", lines: [{ role: "interest", description: `Prepaid Interest ${d} to 05/01/26 @$10.00/day` }] });
     expect(at("04/22/26")).toBe("2026-04-22");
     expect(at("04/27/26")).toBe("");
+  });
+});
+
+describe("a fee is named once", () => {
+  it("a heading read into its own line is said once", () => {
+    expect(cleanLabel("Recording Fees Recording Fees")).toBe("Recording Fees");
+    expect(cleanLabel("RECORDING FEES - Recording Fees")).toBe("RECORDING FEES");
+    expect(cleanLabel("Recording Fees Recording Fees Deed: $41.00 Mortgage: $97.00")).toBe("Recording Fees");
+    expect(cleanLabel("Recording Fee and Recording Service")).toBe("Recording Fee and Recording Service");
+    expect(normalizeFeeLabels({ recordingFee: "Recording Fees Recording Fees", escrowFee: "Sample Fee Sample Fee" })).toEqual({ escrowFee: "Sample Fee" });
+  });
+  it("the heading is printed under a name only when it adds something", () => {
+    expect(headingUnder("Recording Fees", "Recording Fees")).toBe("");
+    expect(headingUnder("RECORDING  FEES", "Recording fees - Deed")).toBe("");
+    expect(headingUnder("Title Charges", "Escrow Fee")).toBe("Title Charges");
+    expect(headingUnder("Title", "Titleholder Search")).toBe("Title");
+    expect(headingUnder("", "Escrow Fee")).toBe("");
   });
 });

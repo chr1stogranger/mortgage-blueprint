@@ -206,9 +206,23 @@ const PRICE = "\\$\\s?\\d[\\d,]*(?:\\.\\d{1,2})?";
 const JOIN = "[\\s,;/&–-]*(?:\\band\\s+)?";
 const KNOWN_PARTS = new RegExp(`(?:${JOIN}\\b${PART}(?:\\s*:\\s*\\$?\\s?\\d[\\d,]*(?:\\.\\d{1,2})?|\\s+${PRICE}))+\\s*$`, "i");
 const ANY_PARTS = new RegExp(`\\s*:\\s*${PRICE}(?:${JOIN}[A-Za-z][\\w' ]{0,40}?:?\\s*${PRICE})*\\s*$`);
+/** "Recording Fees Recording Fees" (a heading read into its own line) is said once. */
+const saidOnce = (s) => s.replace(/^(\S.{2,}?)[\s:;,/–-]+\1$/i, "$1");
+/**
+ * The heading to print under a line's name, or "" when the name already says
+ * it: a "Recording Fees" line under "Recording Fees" read as the same words twice.
+ */
+export function headingUnder(section, label) {
+  const words = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const h = words(section), l = words(label);
+  return !h || `${l} `.startsWith(`${h} `) || l.replace(/ /g, "") === h.replace(/ /g, "") ? "" : String(section).trim();
+}
+
 /** A fee's name without the amounts it is made of. Never empty. */
 export function withoutParts(s) {
-  const text = String(s || "").trim();
+  return saidOnce(nameOnly(String(s || "").trim()));
+}
+function nameOnly(text) {
   const name = text.replace(KNOWN_PARTS, "").replace(/[\s,;:/&–-]+$/, "");
   // "Satisfaction of Mortgage: $50.00" and a bare "Deed: $75.00" are the name itself.
   if (name !== text && name && !/\b(of|to|for|and|the|from)$/i.test(name)) return name;

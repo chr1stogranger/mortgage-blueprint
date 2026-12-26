@@ -6,7 +6,7 @@ import { apiUrl } from "../apiBase";
 import { useWidth } from "../lib/useWidth.js";
 import { toBase64, shrinkPhoto } from "../lib/useTaxBill.js";
 import { FEE_SECTIONS, feeMetaFor, feeSectionsFor } from "../lib/feeDefaults.js";
-import { buildPlan, planPatch, monthlyFields, statementName, statementDate, prorationText, feeLabel, statementFromReading, sectionOfKey, partName, unsplitMonthly, withoutLine, interestEarly } from "../lib/settlement.js";
+import { buildPlan, planPatch, monthlyFields, statementName, statementDate, prorationText, feeLabel, headingUnder, statementFromReading, sectionOfKey, partName, unsplitMonthly, withoutLine, interestEarly } from "../lib/settlement.js";
 
 /**
  * SettlementFees: the strip at the top of Costs for a file in contract (Chris
@@ -569,7 +569,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
             const name = (
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 13.5, fontWeight: 600, color: used(l) ? T.text : T.textTertiary, textDecoration: used(l) ? "none" : "line-through", overflowWrap: "anywhere" }}>{l.label}</div>
-                {l.section && <div style={{ fontSize: 11.5, color: T.textTertiary, marginTop: 1 }}>{l.section}</div>}
+                {headingUnder(l.section, l.label) && <div style={{ fontSize: 11.5, color: T.textTertiary, marginTop: 1 }}>{headingUnder(l.section, l.label)}</div>}
               </div>
             );
             if (phone) {
