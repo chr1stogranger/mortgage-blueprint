@@ -13,7 +13,7 @@ import { Document, Page, View, Text, StyleSheet, Svg, Path } from "@react-pdf/re
 import qrcode from "qrcode-generator";
 import "./FeesWorksheetPdf.jsx";
 
-const NAVY = "#0B2545", BLUE = "#3B6BF5", INK = "#171717", SUB = "#525252", MUTED = "#737373", HAIR = "#E1E6EE", GREEN = "#0E8A45", TINT = "#EEF3FB", GTINT = "#E7F6EC";
+const NAVY = "#0B2545", BLUE = "#3B6BF5", INK = "#171717", SUB = "#525252", MUTED = "#737373", HAIR = "#E1E6EE", GREEN = "#0E8A45", TINT = "#EEF3FB";
 
 const s = StyleSheet.create({
   page: { paddingTop: 24, paddingBottom: 62, paddingHorizontal: 34, fontFamily: "Inter", fontSize: 8.5, color: INK, backgroundColor: "#FFFFFF" },

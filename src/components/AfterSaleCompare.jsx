@@ -35,7 +35,6 @@ export default function AfterSaleCompare({ T, isDesktop, fmt, v, salesPrice, pri
   const lead = v.better === "recast" && v.recast ? "recast" : "refi";
   const leadName = lead === "recast" ? "Recast" : "Refinance";
 
-  const overline = { fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: "0.15em", textTransform: "uppercase", color: T.textTertiary };
   const card = { background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 14, boxShadow: T.cardShadow };
   const stepBox = { ...card, padding: "14px 16px", minWidth: 0 };
   const stepBig = { fontSize: isDesktop ? 26 : 22, fontWeight: 800, fontFamily: FONT, letterSpacing: "-0.03em", lineHeight: 1.2, margin: "6px 0 6px" };

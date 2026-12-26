@@ -305,47 +305,12 @@ export const deleteSharedScenario = (shareToken, id) => sharedScenarioCall('DELE
 // Ops sets sort_order = index for each id that's the borrower's and not hidden.
 export const reorderSharedScenarios = (shareToken, ids) => sharedScenarioCall('PATCH', shareToken, { order: ids });
 
-// ─── Field Locks (LO only) ──────────────────────────────────────────────────
-
-export async function lockField(scenarioId, fieldKey, action = 'locked') {
-  return authFetch('/api/collab?resource=locks', {
-    method: 'POST',
-    body: { scenario_id: scenarioId, field_key: fieldKey, action },
-  });
-}
-
-export async function fetchLockHistory(scenarioId) {
-  return authFetch(`/api/collab?resource=locks&scenario_id=${scenarioId}`);
-}
-
 // ─── Version History ────────────────────────────────────────────────────────
-
-export async function fetchScenarioChanges(scenarioId, limit = 100) {
-  return authFetch(`/api/collab?resource=changes&scenario_id=${scenarioId}&limit=${limit}`);
-}
 
 // Everything the borrower side changed on one client, all scenarios (loan
 // team only: Ops checks the roster and the workspace).
 export async function fetchClientChanges(borrowerId, limit = 500) {
   return authFetch(`/api/collab?resource=client-changes&borrower_id=${encodeURIComponent(borrowerId)}&limit=${limit}`);
-}
-
-export async function createScenarioChange(data) {
-  return authFetch('/api/collab?resource=changes', { method: 'POST', body: data });
-}
-
-// ─── Activity Digest (LO only) ─────────────────────────────────────────────
-
-export async function fetchActivityDigest(days = 7) {
-  return authFetch(`/api/collab?resource=digest&days=${days}&unsent=false`);
-}
-
-export async function computeActivityDigest(date = null) {
-  const d = date || new Date().toISOString().split('T')[0];
-  return authFetch('/api/collab?resource=digest&action=compute', {
-    method: 'POST',
-    body: { date: d },
-  });
 }
 
 // ─── My Pipeline (LO only) ──────────────────────────────────────────────────
@@ -748,20 +713,6 @@ export async function fetchPlan(token) {
     throw err;
   }
   return res.json();
-}
-
-// ─── Auth helpers ───────────────────────────────────────────────────────────
-
-export function isAuthenticated() {
-  return !!getToken();
-}
-
-export function setToken(token) {
-  localStorage.setItem('bp_token', token);
-}
-
-export function clearToken() {
-  localStorage.removeItem('bp_token');
 }
 
 // The same lookup, once per address per page load: presence avatars ask for

@@ -1338,7 +1338,6 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
   const [market, setMarket] = useState(() => {
     try { return JSON.parse(localStorage.getItem("pp-market")) || null; } catch { return null; }
   });
-  const [marketInput, setMarketInput] = useState("");
   const [guessInput, setGuessInput] = useState("");
   const [dailyResult, setDailyResult] = useState(() => {
     try {
@@ -1458,7 +1457,6 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
   const [showNotifDrawer, setShowNotifDrawer] = useState(false);
   const [showNotifSettings, setShowNotifSettings] = useState(false);
   const [notifPrefs, setNotifPrefs] = useState({ push_enabled: false, email_enabled: false, sms_enabled: false, email: '', phone: '' });
-  const [notifPrefsLoading, setNotifPrefsLoading] = useState(false);
   const [notifEmailInput, setNotifEmailInput] = useState('');
   const [notifPhoneInput, setNotifPhoneInput] = useState('');
   // Payoff-loop capture card (live/H2H reveals): email input + save state.
@@ -4656,8 +4654,6 @@ export default function PricePoint({ T, isDesktop: shellDesktop, FONT, fill = fa
     const showType = showExtras || showPropertyType;
     // Merge photo sources: prefer details API photos, fall back to listing.photos from sold-comps (both capped at 24)
     const mergedPhotos = (details?.photos?.length > 0 ? details.photos : null) || (listing.photos?.length > 0 ? listing.photos : null) || null;
-    const hasMultiplePhotos = mergedPhotos?.length > 1;
-    const hasMap = !!(listing.latitude && listing.longitude);
     const desc = decodeEntities(details?.description || listing.description);
     const yearBuilt = listing.yearBuilt || details?.yearBuilt;
     // Photo date pill = the sale that already happened ("SOLD JUL '26"), on Sold

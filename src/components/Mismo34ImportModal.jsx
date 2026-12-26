@@ -85,7 +85,6 @@ export default function Mismo34ImportModal({ open, onClose, onApply, existing, T
   const nothingNew = merged && added.assets + added.debts + added.reos + (added.scores || 0) === 0;
   const newAssets = merged ? merged.assets.slice(merged.assets.length - added.assets) : [];
   const newDebts = merged ? merged.debts.slice(merged.debts.length - added.debts) : [];
-  const newReos = merged ? merged.reos.slice(merged.reos.length - added.reos) : [];
   const assetTotal = newAssets.reduce((s, a) => s + (Number(a.value) || 0), 0);
   const debtMonthly = newDebts.filter((d) => d.payoff === "No").reduce((s, d) => s + (Number(d.monthly) || 0), 0);
   const payoffCount = newDebts.filter((d) => d.payoff === "Yes - at Escrow" || d.payoff === "Yes - POC").length;

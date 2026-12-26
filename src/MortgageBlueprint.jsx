@@ -207,7 +207,7 @@ import useSelfCloudSync from "./hooks/useSelfCloudSync";
 import AccountSheet from "./components/AccountSheet";
 import ShellAccount from "./components/ShellAccount";
 import CloudMergeSheet from "./components/CloudMergeSheet";
-import { getCountyLimits, scenarioLimits, UNIT_COUNT, LIMIT_YEAR, CONF_BASELINE } from "./data/loanLimits.js";
+import { getCountyLimits, scenarioLimits, UNIT_COUNT, LIMIT_YEAR } from "./data/loanLimits.js";
 import { FHA_LIMITS } from "./data/fhaLimits.js";
 import { getCountyAmi, AMI_YEAR } from "./data/countyAmi.js";
 import { createPortal } from "react-dom";
@@ -311,7 +311,6 @@ const VA_USAGE = ["First Use", "Subsequent", "Disabled"];
 const PROP_TYPES = ["Single Family", "Single Family with ADU", "Condo", "Townhouse", "2-Unit", "3-Unit", "4-Unit"];
 // FHFA national baseline conforming limits by unit count (src/data/loanLimits.js,
 // refreshed each November). High-balance ceiling = 150% of baseline.
-const CONF_LIMITS = CONF_BASELINE;
 // An ADU does NOT change the unit count — agencies still underwrite an SFR with
 // an accessory dwelling unit as a 1-unit property (1-unit loan limits, 1-unit
 // appraisal). Only its rentability differs, which RENTAL_UNITS below carries.
@@ -1747,7 +1746,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [consentGiven, setConsentGiven] = useState(false);
  const [showClearConfirm, setShowClearConfirm] = useState(false);
  const [clearStep, setClearStep] = useState(0);
- const [showFredKey, setShowFredKey] = useState(false);
  const [isOffline, setIsOffline] = useState(!navigator.onLine);
  useEffect(() => {
   const goOffline = () => setIsOffline(true);
@@ -3173,16 +3171,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const floatBarShownRef = useRef(false);
  const [unlockAll, setUnlockAll] = useState(false);
  const [gameMode, setGameMode] = useState(false);
- const [gameModeEverToggled, setGameModeEverToggled] = useState(false);
- const [toggleHint, setToggleHint] = useState(null);
- const [setupAdvancedOpen, setSetupAdvancedOpen] = useState(false);
  const [buildStep, setBuildStep] = useState(0); // 0=Quick Start, 1=Property & Borrower (refi only), 3=done
- const [setupTeamOpen, setSetupTeamOpen] = useState(false);
  const [highlightField, setHighlightField] = useState(null);
- const touchStartRef = useRef(null);
- const touchStartYRef = useRef(null);
  const tabBarRef = useRef(null);
- const scrollSentinelRef = useRef(null);
  // Loan lock: one rule for every way the price or the down payment can move
  // (typing, Apply to Calculator, a listing, an import, live co-editing).
  const lockPriceRef = useRef(salesPrice);
@@ -9274,7 +9265,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const prepaidIns = stl?.premium ?? (isRefi
    ? (refiNewEscrowIns && insRenewalAtClose ? (refiAnnualIns || annualIns) : 0)
    : annualIns);
-  const daysToYearEnd = Math.ceil((new Date(closeDate.getFullYear(), 11, 31) - closeDate) / (1000 * 60 * 60 * 24));
   const sellerProration = 0;
   // Section F now includes: prepaid interest + 12mo insurance + property tax installment
   // − sellers prorated tax credit (stored as positive, applied as negative).
@@ -9360,7 +9350,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const recDPpct = minDPpct;
   const dpWarning = downPct < minDPpct ? "fail" : null;
   const dtiCheck = qualifyingIncome > 0 && yourDTI !== null ? (yourDTI <= maxDTI ? "Good!" : "Too High") : "—";
-  const cashCheck = totalForClosing > 0 ? (totalForClosing >= cashToClose ? "Good!" : "Short") : "—";
   // Asset Qualifier reserves are built into each program's own test.
   const defaultReserveMonths = flipOn ? normalizeFlip(flip).reserveMonths : loanType === "Jumbo" ? 12 : loanType === "DSCR" ? DSCR_RULES.reserveMonths : loanType === "Asset Qualifier" ? 0 : (isRefi ? 0 : 3);
   // Fix & Flip: months of interest plus the rehab contingency (lib/flip.js).
@@ -9589,7 +9578,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const rateDrops = [0.125, 0.25, 0.5, 1.0];
    return rateDrops.map(drop => {
     const futureRate = (rate || 0) - drop;
-    const futureMr = futureRate > 0 ? (futureRate / 100) / 12 : 0;
     const futurePi = calcPI(refiNewLoanAmt, futureRate, term);
     const futureSavings = refiNewPi - futurePi;
     return {
@@ -11909,7 +11897,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const someGood = isRefi
   ? calc.ficoCheck === "Good!" || calc.dtiCheck === "Good!" || refiLtvCheck === "Good!"
   : calc.ficoCheck === "Good!" || calc.dtiCheck === "Good!" || calc.cashCheck === "Good!" || calc.resCheck === "Good!" || dpOk;
- const qualStatus = allGood ? "approved" : someGood ? "almost" : "none";
  const refiPillarCount = [calc.ficoCheck, calc.dtiCheck, refiLtvCheck].filter(c => c === "Good!").length;
  // Live PDF (Christo 2026-10-31: the old pill sat unnoticed above "Your
  // Current Loan" on Setup only). A solid blue header button on every refi
@@ -13038,7 +13025,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
        // Renders one core/destination nav item (real tab switch). Unchanged markup.
        const renderTabItem = ([k, l]) => {
         const locked = !isTabUnlocked(k);
-        const completed = !!completedTabs[k];
         const active = tab === k;
         return (
          <div key={k} className="bp-sidebar-item" onClick={() => { if (!locked) { setTab(k); const mc = document.querySelector('.bp-main-content'); if (mc) mc.scrollTop = 0; if (!isDesktop) setMobileMenuOpen(false); } }}
@@ -14914,7 +14900,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     <Sec title={done ? "Quiz " : "Quiz: Pass to Build"}>
      <Card>
       {ch.quiz.map((q, qi) => {
-       const answered = courseQuizAnswers[qi] !== undefined;
        const correct = courseQuizAnswers[qi] === q.a;
        return (
         <div key={qi} style={{ marginBottom: qi < ch.quiz.length - 1 ? 16 : 0 }}>
@@ -15503,9 +15488,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    {/* ═══════════════════════════════════════════ */}
    {/* ═══ SPLIT-SCREEN: Right-side panel (desktop only) ═══ */}
    {splitMode && isDesktop && splitApp && (() => {
-    const sidebarW = appMode === "blueprint" ? (sidebarCollapsed ? 56 : sidebarWidth) : 180;
-    const splitW = `${100 - splitRatio}vw`;
-    const splitLeft = `${splitRatio}vw`;
 
     const renderSplitPane = (mode) => {
      if (mode === "pricepoint") return (
