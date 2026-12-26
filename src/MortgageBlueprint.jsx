@@ -112,7 +112,7 @@ import { apiUrl, WEB_ORIGIN } from "./apiBase";
 
 // Lazy load heavy components for faster initial page load
 const PricePoint = lazyWithRetry(() => import("./PricePoint"));
-const Markets = lazyWithRetry(() => import("./Markets"));
+const Markets = lazyWithRetry(() => import("./MarketsWithStore.jsx"));
 const WorkspaceView = lazyWithRetry(() => import("./WorkspaceView"));
 const BlueprintPane = lazyWithRetry(() => import("./BlueprintPane"));
 const SellerNetPane = lazyWithRetry(() => import("./SellerNetPane"));

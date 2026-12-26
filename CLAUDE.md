@@ -1872,6 +1872,7 @@
   run per 20h and gates every RentCast call (pause window → 6-day per-market
   gap → monthly budget). If RentCast quota ever spikes again, open the Vercel
   request log for `/api/cron-pool-seed` and read the User-Agent first.
+- **What the first file carries (2026-12-26).** Markets is the only screen that reads the Redux store, so the store and Redux load with it (`src/MarketsWithStore.jsx`); never import `store/` or `react-redux` from the shell. Sentry is fetched beside the app by `src/lib/errorReports.js` (`startErrorReports`, `reportError`; errors thrown before it lands are held and handed over). A new Sentry call is added to `errorReportsLib.js` by name: `import('@sentry/react')` whole is about 450 KB, the named calls about 80 KB.
 - Light-mode contrast pass (Christo 2026-07-05): borders/separators/inputs
   are deliberately darker than 6% gray — keep it when touching LIGHT tokens.
 - Markets/PricePoint render inside MortgageBlueprint's shell (one root,
