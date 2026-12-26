@@ -69,6 +69,32 @@ describe("FeesWorksheetDoc", () => {
     expect(words(false)).not.toContain("Borrower, Estimated");
   });
 
+  // The Refi Summary's own totals (lib/refiPayTable.js), whoever pays the bills.
+  it("prints a refinance's whole monthly total for both loans, on one page at its longest", async () => {
+    const calc = {
+      ...baseCalc, refiEffPI: 3000, refiNewPi: 2700, refiCurrentMI: 80, refiNewMI: 50,
+      refiCurMonthlyTax: 700, refiCurMonthlyIns: 130, refiNewMonthlyTax: 700, refiNewMonthlyIns: 130,
+      refiCurHasTax: true, refiCurHasIns: false, refiNewEscrowTax: false, refiNewEscrowIns: false,
+      refiLienPmtCur: 500, refiLienPmtNew: 200, refiSecondPmtSaved: 300, refiDebtPmtSaved: 90, refiMonthlyTotalSavings: 720,
+      refiCurCmpTotalPmt: 3780, refiNewTotalPmt: 2750, refiNetNewLoan: 650000, refiNetPayoff: 600000, refiEstCashOut: 39000,
+    };
+    const props = { ...baseProps, isRefi: true, refiPurpose: "Cash-Out", refiHomeValue: 1100000, hoa: 1400, calc };
+    const out = [];
+    const walk = (n) => {
+      if (n == null || typeof n === "boolean") return;
+      if (Array.isArray(n)) return n.forEach(walk);
+      if (typeof n !== "object") return out.push(String(n));
+      if (typeof n.type === "function") return walk(n.type(n.props));
+      walk(n.props?.children);
+    };
+    walk(FeesWorksheetPage(props));
+    const after = (label) => out[out.indexOf(label) + 1];
+    expect([after("Current Total Payment"), after("New Total Payment"), after("Monthly Savings")]).toEqual(["$5,900", "$5,180", "$720"]);
+    expect([after("Taxes (now paid directly)"), after("Insurance (paid directly)"), after("HOA")]).toEqual(["$700", "$130", "$1,400"]);
+    const buf = await renderToBuffer(React.createElement(FeesWorksheetDoc, props));
+    expect((buf.toString("latin1").match(/\/Type \/Page[^s]/g) || []).length).toBe(1);
+  });
+
   it("renders a refinance worksheet PDF", async () => {
     const refiCalc = {
       ...baseCalc,

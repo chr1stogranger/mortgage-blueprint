@@ -50,7 +50,7 @@ import SendWorksheetModal, { downloadWorksheetPdf, renderWorksheetBlob, Borrower
 import RefiVerdict from "./components/RefiVerdict.jsx";
 import { refiSavingsGap, refiGapNote, knownOr, overTimeOr } from "./lib/refiGap.js";
 import { refiEscrowShift, refiEscrowNote, followEscrow } from "./lib/refiEscrow.js";
-import { refiBillRows, refiPayTotals, refiTotalLabel } from "./lib/refiPayTable.js";
+import { refiBillRows, refiPayTotals, refiTotalLabel, refiMonthly, refiMonthlyLines, refiTotalNote } from "./lib/refiPayTable.js";
 import { refiEmailFigures, purchaseEmailFigures } from "./lib/refiEmail.js";
 import { firstNameOf } from "./lib/blueprintEmail.js";
 import PlacesAddressInput, { STATE_MAP } from "./components/AddressAutocomplete.jsx";
@@ -6363,7 +6363,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const newTotalInt = newPI * rTerm * 12 - newLoan;
    return {
     isRefi: true, rate: rRate, term: rTerm, loanType: rType,
-    monthlyPayment: payment, pi: newPI, mi: newMI, monthlyTax: rTax, ins: rIns, hoaM: 0,
+    monthlyPayment: payment + hoaM, pi: newPI, mi: newMI, monthlyTax: rTax, ins: rIns, hoaM,
     curPiMi: curPI + curMI, savings, breakeven: savings > 0 ? Math.ceil(closing / savings) : null,
     closingCosts: closing, cashOut: qStl ? -qStl.due : cashOut - closing - qNew.capShort, loan: newLoan, ltv: rLtv, rateDrop: curRate > 0 ? curRate - rRate : null,
     intSaved: curRemainingInt == null ? null : curRemainingInt - newTotalInt,
@@ -6409,7 +6409,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     rateDrop: null, intSaved: null, dti: calc.yourDTI, monthlyInc: calc.qualifyingIncome, netSeries: null,
    } : isRefi ? {
     isRefi: true, rate, term, loanType,
-    monthlyPayment: calc.refiNewTotalPmt, pi: calc.refiNewPi, mi: calc.refiNewMI, monthlyTax: calc.refiNewMonthlyTax, ins: calc.refiNewMonthlyIns, hoaM: 0,
+    monthlyPayment: refiMonthly({ calc, hoa }).nw, pi: calc.refiNewPi, mi: calc.refiNewMI, monthlyTax: calc.refiNewMonthlyTax, ins: calc.refiNewMonthlyIns, hoaM: hoa,
     curPiMi: (calc.refiEffPI || 0) + (calc.refiCurrentMI || 0), savings: calc.refiGap === "payment" ? null : calc.refiPiMiSavings,
     breakeven: calc.refiBreakevenMonths > 0 ? calc.refiBreakevenMonths : null,
     closingCosts: calc.totalClosingCosts, cashOut: calc.refiEstCashOut, loan: calc.refiNewLoanAmt, ltv: calc.refiNewLTV,
@@ -6514,16 +6514,18 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    lines.push("CURRENT LOAN");
    ln("  Balance", fmt(c.refiEffBalance));
    ln("  Rate", refiCurrentRate + "%");
-   ln("  P&I Payment", knownOr(c.refiGap, fmt(c.refiEffPI)));
+   if (c.refiGap === "payment") ln("  Principal & Interest", "--");
+   else refiMonthlyLines({ calc: c, hoa, side: "cur" }).forEach(([l, v]) => ln("  " + l, fmt(v)));
+   ln("  Total Monthly Payment", knownOr(c.refiGap, fmt(refiMonthly({ calc: c, hoa }).cur)));
    ln("  Remaining", c.refiEffRemaining + " months");
-   ln("  Total Payment (PITI)", knownOr(c.refiGap, fmt(c.refiCurTotalPmt)));
    sep();
    lines.push("PROPOSED NEW LOAN");
    ln("  Loan Amount", fmt(c.refiNewLoanAmt));
    ln("  Rate", rate + "%");
    ln("  Term", term + " years");
    ln("  Type", loanType);
-   ln("  P&I Payment", fmt(c.refiNewPi));
+   refiMonthlyLines({ calc: c, hoa }).forEach(([l, v]) => ln("  " + l, fmt(v)));
+   ln("  Total Monthly Payment", fmt(refiMonthly({ calc: c, hoa }).nw));
    if (refiPurpose === "Cash-Out") ln("  Cash Out", fmt(refiCashOut));
    sep();
    lines.push("SAVINGS");
@@ -6979,13 +6981,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Short note in Christo's voice + headline figures; the PDF carries the detail.
  const buildWorksheetEmailBody = () => {
   const firstName = (borrowerName || "").trim().split(/\s+/)[0];
+  const refiNote = isRefi ? refiTotalNote({ calc, hoa }) : "";
   const lines = [
    firstName ? `Hi ${firstName},` : "Hi there,",
    "",
    "Attached is your personalized fees worksheet. The full picture of this scenario on one page.",
    "",
    "The headlines:",
-   `• Total monthly payment: ${fmt(isRefi ? calc.refiNewTotalPmt : calc.housingPayment)}`,
+   `• Total monthly payment: ${isRefi ? `${fmt(refiMonthly({ calc, hoa }).nw)}${refiNote ? ` (${refiNote})` : ""}` : fmt(calc.housingPayment)}`,
    ...(isRefi && calc.refiGap === "payment" ? [] : [isRefi
     ? `• Monthly savings (P&I + MI): ${fmt(calc.refiPiMiSavings)}`
     : calc.settledOn && calc.cashToClose < 0 ? `• Due back to you at closing: ${fmt(-calc.cashToClose)}` : `• Estimated cash to close: ${fmt(calc.cashToClose)}`]),

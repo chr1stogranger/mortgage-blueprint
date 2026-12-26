@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { refiBillRows, refiPayTotals, refiTotalLabel } from "./refiPayTable.js";
+import { refiBillRows, refiMonthly, refiMonthlyLines, refiPayTotals, refiTotalLabel, refiTotalNote } from "./refiPayTable.js";
 import { refiEscrowShift } from "./refiEscrow.js";
 
 // Made-up loan: P&I 3,000 -> 2,700, tax 700, insurance 130, HOA 400.
@@ -43,6 +43,27 @@ describe("the Refi Summary's monthly total", () => {
     expect(t.bills[1]).toMatchObject({ label: "Insurance", cur: null, nw: 233 });
     expect([t.cur, t.nw]).toEqual([3700, 3400]);
     expect(t.cur - t.nw).toBeCloseTo(engineSavings(c), 6);
+  });
+  it("the lines under a total add up to it, for both loans and every escrow choice", () => {
+    for (const cur of [yes, no, { tax: true, ins: false }]) for (const nw of [yes, no, { tax: false, ins: true }]) {
+      const calc = calcFor(cur, nw, { refiCurrentMI: 80, refiNewMI: 50, refiLienPmtCur: 500, refiLienPmtNew: 200, refiDebtPmtSaved: 90 });
+      const mo = refiMonthly({ calc, hoa: 400 });
+      expect([mo.cur, mo.nw]).toEqual([4900, 4180]);
+      for (const side of ["cur", "nw"]) expect(refiMonthlyLines({ calc, hoa: 400, side }).reduce((s, [, v]) => s + v, 0)).toBe(mo[side]);
+    }
+  });
+  it("a line says where its bill is paid on that loan", () => {
+    const labels = (cur, nw, side) => refiMonthlyLines({ calc: calcFor(cur, nw), hoa: 0, side }).map(([l]) => l)[1];
+    expect([labels(yes, no, "cur"), labels(yes, no, "nw")]).toEqual(["Taxes (in the payment today)", "Taxes (now paid directly)"]);
+    expect([labels(no, yes, "cur"), labels(no, yes, "nw")]).toEqual(["Taxes (paid directly today)", "Taxes (newly escrowed)"]);
+    expect([labels(yes, yes, "cur"), labels(no, no, "nw")]).toEqual(["Taxes", "Taxes (paid directly)"]);
+  });
+  it("says in words what the total holds and what it leaves out", () => {
+    expect(refiTotalNote({ calc: calcFor(no, no), hoa: 400 })).toBe("includes taxes, insurance and HOA");
+    const c = calcFor(no, yes, { refiCurMonthlyIns: 0 });
+    expect(refiTotalNote({ calc: c })).toBe("includes taxes; insurance not included, no bill entered yet");
+    expect(refiMonthlyLines({ calc: c }).at(-1)).toEqual(["Insurance (estimate, not in total)", 130]);
+    expect(refiMonthlyLines({ calc: c, side: "cur" }).map(([l]) => l)).toEqual(["Principal & Interest", "Taxes (paid directly today)"]);
   });
   it("with the bills hidden the total says what it is", () => {
     expect(refiPayTotals({ calc: calcFor(yes, yes), bills: [] })).toEqual({ cur: 3000, nw: 2700 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { refiEscrowNote, refiEscrowShift, refiShiftRow } from "./refiEscrow.js";
+import { refiEscrowNote, refiEscrowShift } from "./refiEscrow.js";
 
 // Made-up bills: tax $700 and insurance $130 a month.
 const cur = { tax: 700, ins: 130 }, nw = cur;
@@ -19,17 +19,14 @@ describe("tax and insurance on the two sides of a refinance", () => {
     expect(t).toContain("drops by $830/mo");
     expect(t).toContain("not savings");
     expect(t).not.toContain("both the current");
-    expect(refiShiftRow(830)).toEqual({ label: "Tax / insurance you now pay yourself", amount: -830 });
   });
   it("in the new payment only: the rise is not a cost", () => {
     expect(shift(none, both)).toBe(-830);
     expect(note(none, both)).toContain("not an added cost");
-    expect(refiShiftRow(-830).amount).toBe(830);
   });
   it("in neither: paid separately on both", () => {
     expect(shift(none, none)).toBe(0);
     expect(note(none, none)).toContain("paid separately on both the current and the new loan");
-    expect(refiShiftRow(0)).toBe(null);
   });
   it("tax and insurance each follow their own switches", () => {
     const t = note(both, { tax: true, ins: false });

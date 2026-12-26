@@ -32,12 +32,6 @@ export function followEscrow({ last, cur, own }) {
   return { tax: !!cur.tax, ins: !!cur.ins };
 }
 
-/** The row that accounts for the shift where Current less New is shown as savings, or null. */
-export function refiShiftRow(shift) {
-  if (!(Math.abs(n(shift)) >= 0.5)) return null;
-  return { label: shift > 0 ? "Tax / insurance you now pay yourself" : "Tax / insurance now in the payment", amount: -shift };
-}
-
 /**
  * Where the tax and insurance bills are paid, by the two loans' own switches.
  * "" when both loans hold every bill there is (nothing to explain).

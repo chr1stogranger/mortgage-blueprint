@@ -17,7 +17,7 @@
 import { pctText } from "./pctText.js";
 import { fmtPhone } from "./phone.js";
 import { feeLabel } from "./settlement.js";
-import { refiShiftRow } from "./refiEscrow.js";
+import { refiMonthly, refiMonthlyLines } from "./refiPayTable.js";
 import { refiFeeRows, refiHeld } from "./refiUpfront.js";
 import React from "react";
 import { Document, Page, View, Text, StyleSheet, Font } from "@react-pdf/renderer";
@@ -156,6 +156,7 @@ export function FeesWorksheetPage(p) {
   const propLine = p.propertyTBD ? "TBD" : (p.propertyAddress || "—");
   const locLine = `${p.city || ""}${p.propertyState ? ", " + p.propertyState : ""}${p.propertyZip ? " " + p.propertyZip : ""}`;
   const isRefi = !!p.isRefi;
+  const refiMo = refiMonthly({ calc: c, hoa: p.hoa });
 
   // Custom LO-added fees, grouped into their sections.
   // A fee read off a settlement statement prints under the statement's name.
@@ -336,21 +337,17 @@ export function FeesWorksheetPage(p) {
               </Box>
             ) : (
               <Box title="Estimated Monthly Payment" grow>
-                {/* Comparison basis (2026-08-14): bills, not the servicer's
-                    escrow collection, so Current − New = Monthly Savings on
-                    this card's own face. */}
-                {c.refiGap !== "payment" && <Row label="Current Total Payment" value={c.refiCurCmpTotalPmt} />}
-                {(c.refiSecondPmtSaved || 0) >= 0.5 && <Row label="2nd Lien Payment (paid off)" value={c.refiSecondPmtSaved} />}
-                {(c.refiThirdPmtSaved || 0) >= 0.5 && <Row label="3rd Lien Payment (paid off)" value={c.refiThirdPmtSaved} />}
-                <Row label="New Principal & Interest" value={c.refiNewPi} />
-                {c.refiNewMonthlyTax >= 0.5 && <Row label="New Property Taxes" value={c.refiNewMonthlyTax} />}
-                {c.refiNewMonthlyIns >= 0.5 && <Row label="New Insurance" value={c.refiNewMonthlyIns} />}
-                {c.refiNewMI >= 0.5 && <Row label="New Mortgage Insurance" value={c.refiNewMI} />}
-                {p.hoa >= 0.5 && <Row label="Homeowner Assn. Dues" value={p.hoa} />}
-                <Row label="New Total Payment" value={c.refiNewTotalPmt} bold />
-                {c.refiGap !== "payment" && refiShiftRow(c.refiEscrowMoved) && <Row label={refiShiftRow(c.refiEscrowMoved).label} value={refiShiftRow(c.refiEscrowMoved).amount} />}
+                {/* The Refi Summary's own totals (lib/refiPayTable.js): every
+                    bill on both sides whoever pays it, so Current − New =
+                    Monthly Savings on this card's own face. */}
+                {c.refiGap !== "payment" && <Row label="Current Total Payment" value={refiMo.cur} bold />}
+                {(c.refiSecondPmtSaved || 0) >= 0.5 && <Row label="Of that, 2nd Lien Payment (paid off)" value={c.refiSecondPmtSaved} />}
+                {(c.refiThirdPmtSaved || 0) >= 0.5 && <Row label="Of that, 3rd Lien Payment (paid off)" value={c.refiThirdPmtSaved} />}
+                {(c.refiDebtPmtSaved || 0) >= 0.5 && <Row label="Of that, Other Debts (paid off)" value={c.refiDebtPmtSaved} />}
+                {refiMonthlyLines({ calc: c, hoa: p.hoa }).map(([label, value], i) => <Row key={label} label={i === 0 ? "New Principal & Interest" : label} value={value} />)}
+                <Row label="New Total Payment" value={refiMo.nw} bold />
                 <Spacer />
-                {c.refiGap === "payment" ? <TotalBar label="Total Monthly Payment" value={c.refiNewTotalPmt} /> : <TotalBar label="Monthly Savings" value={c.refiMonthlyTotalSavings} />}
+                {c.refiGap === "payment" ? <TotalBar label="Total Monthly Payment" value={refiMo.nw} /> : <TotalBar label="Monthly Savings" value={c.refiMonthlyTotalSavings} />}
               </Box>
             )}
           </View>

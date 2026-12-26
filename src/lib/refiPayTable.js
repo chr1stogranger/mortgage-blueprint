@@ -1,7 +1,9 @@
 // src/lib/refiPayTable.js
 //
 // The bills under P&I in the Refi Summary's monthly table, and its total, for
-// the screen and the PDF alike (2026-12-26). The total used to be what the two
+// every place that prints a refinance's monthly total: the Refi Summary on
+// screen and in its PDF, the fees worksheet PDF and its email, the text
+// summary, the Savings pop-up and Compare (2026-12-26). The total used to be what the two
 // loans collect, so a home with nothing escrowed got a "Total Payment" that was
 // P&I alone, and HOA dues were missing. Tax, insurance and HOA are the home's
 // bills, owed on both sides whoever sends them in, so they are on both sides
@@ -39,6 +41,37 @@ export function refiPayTotals({ calc = {}, currentMI = 0, bills = [] }) {
     cur: pi + n(currentMI) + n(calc.refiLienPmtCur) + n(calc.refiDebtPmtSaved) + add("cur"),
     nw: n(calc.refiNewPi) + n(calc.refiNewMI) + n(calc.refiLienPmtNew) + add("nw"),
   };
+}
+
+/** Everything a refinance's monthly total is, with every bill in it: { bills, cur, nw }. */
+export function refiMonthly({ calc = {}, hoa = 0 }) {
+  const bills = refiBillRows({ calc, hoa });
+  return { bills, ...refiPayTotals({ calc, currentMI: calc.refiCurrentMI, bills }) };
+}
+
+/**
+ * One loan's own lines under its total, for a page with no Current | New table:
+ * [[label, amount]], P&I first. Added up they are the total, but for a bill whose
+ * label says it is not in it. side: "cur" (today's loan) or "nw" (the new one).
+ */
+export function refiMonthlyLines({ calc = {}, hoa = 0, side = "nw" }) {
+  const now = side === "cur", { bills } = refiMonthly({ calc, hoa });
+  const pi = now ? refiPayTotals({ calc }).cur - n(calc.refiLienPmtCur) - n(calc.refiDebtPmtSaved) : n(calc.refiNewPi);
+  return [
+    ["Principal & Interest", pi],
+    ...bills.filter((r) => r[side] != null).map((r) => [r.short ? `${r.label} (${now && r.short === "now paid directly" ? "in the payment today" : now && r.short === "newly escrowed" ? "paid directly today" : r.short})` : r.label, r[side]]),
+    ["Mortgage Insurance", n(now ? calc.refiCurrentMI : calc.refiNewMI)],
+    [now ? "2nd / 3rd Lien Payments" : "2nd / 3rd Lien Payments (kept)", n(now ? calc.refiLienPmtCur : calc.refiLienPmtNew)],
+    ...(now ? [["Other Debts (paid off by the refinance)", n(calc.refiDebtPmtSaved)]] : []),
+  ].filter(([, v], i) => i === 0 || v > 0);
+}
+
+/** What the new loan's total holds, in a few words, for a line with no rows beside it. */
+export function refiTotalNote({ calc = {}, hoa = 0 }) {
+  const { bills } = refiMonthly({ calc, hoa });
+  const say = (l) => l.map((r) => (r.label === "HOA" ? "HOA" : r.label.toLowerCase())).join(", ").replace(/, ([^,]*)$/, " and $1");
+  const held = say(bills.filter((r) => r.cur != null)), out = say(bills.filter((r) => r.cur == null));
+  return [held && `includes ${held}`, out && `${out} not included, no bill entered yet`].filter(Boolean).join("; ");
 }
 
 export const refiTotalLabel = (withBills) => (withBills ? "Total Monthly Payment" : "Total P&I + MI");

@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import Icon from "./Icon";
 import { repayPillar } from "./lib/nonQm.js";
 import { refiGapNote } from "./lib/refiGap.js";
-import { refiShiftRow } from "./lib/refiEscrow.js";
+import { refiMonthly } from "./lib/refiPayTable.js";
 import { refiFeeRows, refiHeld } from "./lib/refiUpfront.js";
 import useEscape from "./hooks/useEscape.js";
 import SharedBlueprints from "./components/SharedBlueprints";
@@ -262,21 +262,19 @@ export default function UnifiedHeader({
     }
     if (key === "savings" && calc.refiGap === "payment") {
       return { title: "Monthly Savings", tab: "setup", rows: [
-        ["New Payment", fmt(calc.refiNewTotalPmt)],
+        ["New Payment", fmt(refiMonthly({ calc, hoa }).nw)],
         ["__n", refiGapNote(calc.refiGap)],
       ] };
     }
     if (key === "savings") {
-      const moved = refiShiftRow(calc.refiEscrowMoved);
+      const mo = refiMonthly({ calc, hoa });
+      const gone = [["2nd lien payment", calc.refiSecondPmtSaved], ["3rd lien payment", calc.refiThirdPmtSaved], ["other debts", calc.refiDebtPmtSaved]].filter(([, v]) => (v || 0) > 0);
       return { title: "Monthly Savings", section: "overview-payment", rows: [
-        // Comparison basis: bills-priced current total (refiCurCmpTotalPmt),
-        // so Current − New lands exactly on the Savings line below.
-        ["Current Payment", fmt(calc.refiCurCmpTotalPmt)],
-        ...((calc.refiSecondPmtSaved || 0) > 0 ? [["2nd Lien Payment (retired)", fmt(calc.refiSecondPmtSaved)]] : []),
-        ...((calc.refiThirdPmtSaved || 0) > 0 ? [["3rd Lien Payment (retired)", fmt(calc.refiThirdPmtSaved)]] : []),
-        ...((calc.refiDebtPmtSaved || 0) > 0 ? [["Other Debts (paid off)", fmt(calc.refiDebtPmtSaved)]] : []),
-        ["New Payment", fmt(calc.refiNewTotalPmt)],
-        ...(moved ? [[moved.label, (moved.amount < 0 ? "−" : "+") + fmt(Math.abs(moved.amount))]] : []),
+        // The Refi Summary's own totals (lib/refiPayTable.js), so Current − New
+        // lands exactly on the Savings line below.
+        ["Current Payment", fmt(mo.cur)],
+        ...(gone.length ? [["__s", `Includes what this pays off: ${gone.map(([l, v]) => `${l} ${fmt(v)}`).join(", ")}`]] : []),
+        ["New Payment", fmt(mo.nw)],
         ["__t", "Savings", `${fmt(Math.round(calc.refiMonthlyTotalSavings || 0))}/mo`],
         ...((calc.refiBreakevenMonths || 0) > 0 ? [["Breakeven", `${calc.refiBreakevenMonths} months`]] : []),
       ] };
