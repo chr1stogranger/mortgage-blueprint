@@ -10,7 +10,6 @@ import { getSession, onAuthStateChange } from './lib/supabaseClient'
 import { readPendingFlyer } from './lib/flyerLead.js'
 import { isToken, recallMine, rememberMine, rememberIfMine, fetchShared, pickShared, needsChoice, sharedChoices, canOpenMine, wantsOpen, cleanAddress, NONE } from './lib/myBlueprint.js'
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'https://ops.realstack.app';
 
 // ── Saved notice: "this shared Blueprint is in your account now" ────────────
 // Shown once per share link in borrower mode. Opening the link is what saves

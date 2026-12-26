@@ -2,10 +2,8 @@
 //
 // The Compare "payoff" card (Christo 2026-10-28): the comparison laid out as
 // a 1200px card, a 600px newsletter column at 2x, so a plain screenshot is
-// sharp in email. It's the first thing on the Compare tab (InlineSnapshot,
-// scaled to the column; stacked into a phone layout when the column is too
-// narrow to read a scaled card) and opens full screen for an exact capture
-// (default export). Content comes from BlueprintCompare's buildSnapshot()
+// sharp in email. It opens full screen from the Compare tab for an exact
+// capture (default export). Content comes from BlueprintCompare's buildSnapshot()
 // — only the rows that differ per card, shared rows in one strip — so this
 // file is layout only.
 
@@ -14,9 +12,6 @@ import { FONT, MONO } from "../lib/fonts.js";
 import { DARK, LIGHT } from "../lib/theme.js";
 
 const CANVAS = 1200;
-// Below this column width a scaled 1200px card gets too small to read, so
-// the inline card switches to the stacked phone layout.
-const FLUID_BELOW = 720;
 const CHECK = <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3L12.5 5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 const UP = <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5V3.5M4 7.5l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
@@ -173,31 +168,6 @@ export const SnapshotCard = React.forwardRef(function SnapshotCard({ data, dark,
     </div>
   );
 });
-
-// Inline at the top of Compare: the 1200px card scaled to the column, or the
-// stacked phone layout when the column is narrow.
-export function InlineSnapshot({ data, dark }) {
-  const boxRef = useRef(null), cardRef = useRef(null);
-  const [box, setBox] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const measure = () => setBox({ w: boxRef.current ? boxRef.current.clientWidth : 0, h: cardRef.current ? cardRef.current.offsetHeight : 0 });
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    if (boxRef.current) ro.observe(boxRef.current);
-    if (cardRef.current) ro.observe(cardRef.current);
-    return () => ro.disconnect();
-  }, [data, dark]);
-  const fluid = box.w > 0 && box.w < FLUID_BELOW;
-  const scale = box.w ? Math.min(1, box.w / CANVAS) : 1;
-  return (
-    <div ref={boxRef} style={{ width: "100%", height: fluid || !box.h ? "auto" : box.h * scale, overflow: "hidden" }}>
-      {fluid
-        ? <SnapshotCard ref={cardRef} data={data} dark={dark} fluid />
-        : <div style={{ width: CANVAS, transform: `scale(${scale})`, transformOrigin: "top left" }}><SnapshotCard ref={cardRef} data={data} dark={dark} /></div>}
-    </div>
-  );
-}
 
 // Full screen: the exact 1200px card for a clean screenshot.
 export default function CompareSnapshot({ data, onClose, pairControl, dark: startDark = false }) {

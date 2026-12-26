@@ -70,27 +70,6 @@ export async function getOrCreatePlayer(marketId = 'sf') {
   return data; // UUID
 }
 
-/**
- * Fetch the full player record.
- */
-export async function getPlayer(playerId) {
-  const supabase = getSupabaseClient();
-  if (!supabase || !playerId) return null;
-
-  const { data, error } = await supabase
-    .from('pp_players')
-    .select('*')
-    .eq('id', playerId)
-    .single();
-
-  if (error) {
-    console.error('[PricePointDB] getPlayer error:', error.message);
-    return null;
-  }
-  return data;
-}
-
-
 // ── Daily Challenge ────────────────────────────────────────────────────
 
 /**
@@ -334,50 +313,6 @@ export async function syncPlayer() {
     return null;
   }
 }
-
-/**
- * Submit a live prediction (also creates a guess row).
- */
-export async function submitPrediction({
-  playerId,
-  marketId,
-  guessId,     // from the guess row
-  zpid,
-  address,
-  neighborhood,
-  listPrice,
-  predictedPrice,
-}) {
-  const supabase = getSupabaseClient();
-  if (!supabase || !playerId) return null;
-
-  const { data, error } = await supabase
-    .from('pp_predictions')
-    .insert({
-      player_id: playerId,
-      market_id: marketId || 'sf',
-      guess_id: guessId || null,
-      zpid,
-      address: address || '',
-      neighborhood: neighborhood || '',
-      list_price: listPrice || null,
-      predicted_price: predictedPrice,
-    })
-    .select()
-    .single();
-
-  if (error) {
-    if (error.code === '23505') {
-      console.warn('[PricePointDB] Duplicate prediction for this property');
-      return null;
-    }
-    console.error('[PricePointDB] submitPrediction error:', error.message);
-    return null;
-  }
-
-  return data;
-}
-
 
 // ── XP / Level ─────────────────────────────────────────────────────────
 // XP is now incremented server-side by /api/pp-guess via the pp_award_xp RPC.

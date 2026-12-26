@@ -39,8 +39,6 @@ export default function handler(req, res) {
   const beds = Number(data.b) || 0;                              // numeric — coerced
   const baths = Number(data.ba) || 0;                            // numeric — coerced
   const sqft = Number(data.sf) || 0;                             // numeric — coerced
-  const mode = data.m === 'd' ? `Daily #${Number(data.dn) || 0}` : 'Free Play';
-  const label = esc(cap(data.lb, 80));
   const isLive = data.m === 'l'; // FOR SALE challenge — no sold price / accuracy yet
   // A For Sale link shared BEFORE the sender called it (Share button / the
   // per-property URL) carries no guess — it's "check out this home", not a dare.

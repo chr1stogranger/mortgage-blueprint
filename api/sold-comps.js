@@ -209,7 +209,6 @@ function getZpidsForZip(city, zip) {
 }
 
 // ─── Discovered zpids cache — persists across warm invocations ───
-const discoveredZpids = new Map(); // zip → Set of discovered zpids
 
 export default async function handler(req, res) {
   // Shared scoped CORS (now also covers the Capacitor native origins) + rate limit.

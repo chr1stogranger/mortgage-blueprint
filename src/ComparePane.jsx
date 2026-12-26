@@ -105,11 +105,6 @@ export default function ComparePane({ T }) {
     }
   };
 
-  const getDelta = (a, b, format) => {
-    if (a == null || b == null || isNaN(a) || isNaN(b)) return null;
-    return b - a;
-  };
-
   return (
     <div style={{ padding: "16px 0" }}>
       {/* Header */}
@@ -175,7 +170,6 @@ export default function ComparePane({ T }) {
             borderRadius: 12, overflow: "hidden",
           }}>
             {section.rows.map((row, i) => {
-              const delta = getDelta(row.a, row.b, row.format);
               const betterIsA = row.lowerBetter ? (row.a < row.b) : (row.a > row.b);
               const hasBoth = row.a != null && row.b != null && !isNaN(row.a) && !isNaN(row.b);
 

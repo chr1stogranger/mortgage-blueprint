@@ -204,7 +204,6 @@ export const fetchLiveMarkets = createAsyncThunk(
       // Build query params for existing PricePoint API
       // Default to San Francisco (94122) if no location specified
       const params = new URLSearchParams();
-      const hasLocation = (zip && zip.trim()) || (city && city.trim());
       if (zip && zip.trim()) params.set('zip', zip.trim());
       else if (city && city.trim()) params.set('city', city.trim());
       else params.set('zip', '94122'); // default: Sunset District, SF

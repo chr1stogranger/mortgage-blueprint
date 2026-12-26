@@ -157,7 +157,6 @@ export function affordabilityModel(p) {
 export function solveMaxPrice(p) {
   const affordIncome = p.monthlyIncome;
   const affordDebts = p.monthlyDebts;
-  const affordDown = p.cashAvailable;
   const affordLoanType = p.loanType;
   const confLimit = p.confLimit;
   const { programDTI, calcPmt, baseDPmax, jumboDPmax, cashForDown } = affordabilityModel(p);
