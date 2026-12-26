@@ -3,7 +3,7 @@ import {
   statementFromReading, classifyLine, buildPlan, planPatch, cleanLabel, headingUnder, statementNoteText, statementName,
   withSharedFees, sharedFeesSig, SHARED_FEE_KEYS, feeLabel, normalizeFeeLabels, settledOff, settledTerms, normalizeSettled, stampSettled, paidByScenario, withoutSettled, settledTotals, PATCH_KEYS,
   prorationLabel, prorationText, monthlyOf, statedMonthly, monthlyFields, statementDate, payoffSplit, payoffFields, balanceOffer, escrowFields, unsplitMonthly, withSubjectDebt, subjectDebtNow,
-  isFinal, checksOut, withoutLine, prorationKind, interestEarly,
+  isFinal, checksOut, withoutLine, prorationKind, interestEarly, heldStatus,
 } from "./settlement.js";
 import { BUYER_SAMPLE as BUYER } from "./settlement.sample.js";
 
@@ -369,21 +369,48 @@ describe("a Closing Disclosure", () => {
     expect(cd({ disbursement_date: null }).date).toBe("2026-04-06");
     expect(statementFromReading({ ...CD, kind: "settlement_statement" }, "", { isRefi: true }).statement.date).toBe("2026-04-06");
   });
-  it("is final when it says so or was issued on closing day; an early one is not", () => {
-    const final = (o) => isFinal(cd(o));
-    expect(final({})).toBe(true);
-    expect(final({ estimated: null })).toBe(false);
-    expect(final({ estimated: null, date_issued: "2026-04-01" })).toBe(false);
-    expect(final({ estimated: null, date_issued: "2026-04-06" })).toBe(true);
-    expect(final({ estimated: true })).toBe(false);
+  it("final or not comes off its dates and stamps, never the reader's opinion", () => {
+    const at = (o, now) => statementFromReading({ ...CD, estimated: null, ...o }, "", { isRefi: true, now }).statement.estimated;
+    const before = new Date(2026, 3, 8), after = new Date(2026, 3, 11); // it funds 4/10
+    // The same closed disclosure reads the same whatever the reader thinks of it.
+    [true, false, null].forEach((estimated) => {
+      expect(at({ estimated, date_issued: "2026-04-01" }, after)).toBe(false);
+      expect(at({ estimated, date_issued: "2026-04-01" }, before)).toBe(null); // the money has not moved
+      expect(at({ estimated, date_issued: "2026-04-06" }, before)).toBe(false); // issued on closing day
+    });
+    expect(at({ settlement_date: null, disbursement_date: null }, after)).toBe(null);
+    expect(at({ disclosure_marked: "PRELIMINARY" }, after)).toBe(true);
+    expect(at({ disclosure_marked: "Final" }, before)).toBe(false);
+    expect(at({ disclosure_marked: "Estimated Total Monthly Payment" }, after)).toBe(false); // on every one
+    expect(at({ kind: "loan_estimate" }, after)).toBe(true);
+  });
+  it("one issued before the closing day says so", () => {
+    expect(cd({ date_issued: "2026-04-01" }).issuedEarly).toBe("2026-04-01");
+    expect(cd({ date_issued: "2026-04-06" }).issuedEarly).toBe("");
+    expect(cd({ kind: "loan_estimate", date_issued: "2026-04-01" }).issuedEarly).toBe("");
+  });
+  it("a second read never relabels the statement the scenario holds", () => {
+    const s = cd({ date_issued: "2026-04-06" });
+    const patch = planPatch(buildPlan(s, { isRefi: true, loanType: "Conventional" }), s);
+    const held = (st, from = patch.feesFrom, set = patch.settled) => heldStatus(st, from, set, { isRefi: true });
+    expect(patch.settled.estimated).toBe(false);
+    expect(held(s)).toBe(null); // both agree
+    expect(held({ ...s, estimated: true })).toEqual({ was: false, read: true });
+    expect(held({ ...s, estimated: null })).toEqual({ was: false, read: null });
+    expect(held(s, { ...patch.feesFrom, estimated: true })).toEqual({ was: true, read: false });
+    // Another statement: a new balance, day, loan or kind of document.
+    [{ balance: 1 }, { date: "2026-04-11" }, { loan: 1 }, { kind: "settlement_statement" }].forEach((o) => expect(held({ ...s, estimated: true, ...o })).toBe(null));
+    expect(held({ ...s, estimated: true }, null)).toBe(null);
+    expect(held({ ...s, estimated: true }, patch.feesFrom, null)).toBe(null);
   });
   it("a Loan Estimate (whole dollars) is never used without being asked, even when it adds up", () => {
     const lock = (o) => !!buildPlan(cd(o), { isRefi: true, loanType: "Conventional" }).settled;
     const whole = CD.lines.map((l) => ({ ...l, debit: l.debit && Math.round(l.debit), credit: l.credit }));
-    const s = cd({ estimated: true, lines: whole, due_from_buyer: 55559 });
+    const s = cd({ kind: "loan_estimate", lines: whole, due_from_buyer: 55559 });
+    expect(isFinal(cd({ lines: whole, due_from_buyer: 55559 }))).toBe(false); // taken for a disclosure
     expect(s.dueOk).toBe(true);
     expect(buildPlan(s, { isRefi: true }).settled).toBe(null);
-    expect(lock({ estimated: true })).toBe(true); // to the cent: a disclosure that has not closed yet
+    expect(lock({ disclosure_marked: "Estimated" })).toBe(true); // to the cent: a disclosure that has not closed yet
   });
   it("files each line under the section it is printed in", () => {
     const s = cd();

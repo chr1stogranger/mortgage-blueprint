@@ -48,7 +48,7 @@ describe("the monthly figures in the review", () => {
   const picked = (h, label) => new RegExp(`aria-label="${label}"[^>]*>.*?aria-checked="true"[^>]*>([^<]*)<`).exec(h)?.[1];
   it("lists old and new, where each comes from, and starts on the statement's", () => {
     const h = review([...DUES, L("Miscellaneous", "Homeowner's Insurance Premium $400.00 paid outside closing", 2600)]);
-    expect(h).toContain("Monthly insurance $729.00 → $250.00"); expect(h).toContain("Replaces the $8748.00 a year"); expect(h).toContain("$3000.00, $400.00 of it paid outside closing");
+    expect(h).toContain("Monthly insurance $729.00 → $250.00"); expect(h).toContain("Saved as $3000.00 a year, in place of the $8748.00 a year"); expect(h).toContain("$3000.00, $400.00 of it paid outside closing");
     expect(h).toContain("Monthly HOA dues $0.00 → $600.00"); expect(h).toContain("2 associations on the statement: $120.00 + $480.00 a month");
     expect(picked(h, "Whose monthly hoa dues to use")).toBe("Use the statement's"); expect(picked(h, "Whose monthly insurance to use")).toBe("Use the statement's");
   });
@@ -60,5 +60,23 @@ describe("the monthly figures in the review", () => {
     const h = review([L("Impounds", "Homeowner's Insurance 3 mo(s) @$250.00/mo", 750), L("Miscellaneous", "Homeowner's Insurance Premium", 1200), L("Homeowners Association", "HOA Dues", 640)]);
     expect(h).toContain("The impound line collects $250.00 a month; the year's premium, $1200.00, comes to $100.00.");
     expect(h).toContain("charges HOA dues, but not for a period"); expect(h).not.toContain("Monthly HOA dues $0.00 →");
+  });
+  it("says the yearly premium it saves when it beats the impound line", () => {
+    const h = review([L("Impounds", "Homeowner's Insurance 3 mo(s) @$250.00/mo", 750), L("Miscellaneous", "Homeowner's Insurance Premium", 3024)]);
+    expect(h).toContain("→ $252.00"); expect(h).toContain("Saved as $3024.00 a year");
+    expect(h).toContain("The impound line collects $250.00 a month, $3000.00 a year: the premium is the bill, so it is used.");
+  });
+  it("a wind and hail policy alone is told, never offered", () => {
+    const h = review([L("Miscellaneous", "Wind and Hail Insurance Premium (12 mo.)", 900)]);
+    expect(h).toContain("never taken as the homeowner's premium"); expect(h).not.toContain("Whose monthly insurance to use");
+  });
+  it("a second read that disagrees on final keeps what the scenario has", () => {
+    const st = statementFromReading({ ...BUYER_SAMPLE, estimated: true }).statement;
+    const h = renderToStaticMarkup(<SettlementFees T={T} fmt={fmt2} fmt2={fmt2} state={{ status: "review", statement: st }}
+      feesFrom={{ kind: st.kind, estimated: false, date: st.date, loan: st.loan, price: st.price, at: "x" }}
+      settled={{ why: null, estimated: false, terms: { ...terms, isRefi: false, due: st.balance }, check: { match: true, due: st.balance, diff: 0, off: [] } }} />);
+    expect(h).toContain("This scenario already has this statement as final. This read took it for an estimate.");
+    expect(picked(h, "Is this statement final")).toBe("Final");
+    expect(h).not.toContain("This is an estimate: read the final one");
   });
 });

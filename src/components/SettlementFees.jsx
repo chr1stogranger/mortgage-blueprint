@@ -6,7 +6,7 @@ import { apiUrl } from "../apiBase";
 import { useWidth } from "../lib/useWidth.js";
 import { toBase64, shrinkPhoto } from "../lib/useTaxBill.js";
 import { FEE_SECTIONS, feeMetaFor, feeSectionsFor } from "../lib/feeDefaults.js";
-import { buildPlan, planPatch, monthlyFields, statementName, statementDate, prorationText, feeLabel, headingUnder, statementFromReading, sectionOfKey, partName, unsplitMonthly, withoutLine, interestEarly } from "../lib/settlement.js";
+import { buildPlan, planPatch, monthlyFields, statementName, statementDate, prorationText, feeLabel, headingUnder, statementFromReading, sectionOfKey, partName, unsplitMonthly, withoutLine, interestEarly, heldStatus } from "../lib/settlement.js";
 
 /**
  * SettlementFees: the strip at the top of Costs for a file in contract (Chris
@@ -38,6 +38,7 @@ const WHY = {
   file: "That file could not be opened. A password-protected or damaged PDF can't be read.",
   not_statement: "That does not look like a settlement statement or a Closing Disclosure.",
   seller_only: "That is the seller's statement. Use the buyer's or the combined one.",
+  cut_off: "That file is too long to read in one go: the reader's answer was cut off. Nothing was changed. Try again with only the pages of the buyer's statement.",
   unclear: "No buyer fees could be read off that page. Try the PDF from escrow.",
 };
 const ROLE_NAME = {
@@ -208,11 +209,11 @@ export default function SettlementFees({
         </Note>
       )}
       {st.status === "review" && (
-        <Review T={T} Note={Note} fmt={fmt} fmt2={fmt2} isRefi={isRefi} hoa={hoa} loan={loan} terms={terms} loanType={loanType} statement={st.statement}
+        <Review T={T} Note={Note} fmt={fmt} fmt2={fmt2} isRefi={isRefi} hoa={hoa} loan={loan} terms={terms} loanType={loanType} read={st.statement} held={heldStatus(st.statement, feesFrom, settled?.terms, { isRefi })}
           feeLabels={feeLabels} current={current} blueprint={blueprint}
           onClose={() => setSt({ status: "idle" })}
           onDrop={(id) => setSt({ status: "review", statement: withoutLine(st.statement, id) })}
-          onApply={(plan) => { onApply?.(planPatch(plan, st.statement, current, { exemption: terms.exemption || 0 }), st.statement, plan); setSt({ status: "idle" }); }} />
+          onApply={(plan, statement) => { onApply?.(planPatch(plan, statement, current, { exemption: terms.exemption || 0 }), statement, plan); setSt({ status: "idle" }); }} />
       )}
     </div>
   );
@@ -231,10 +232,11 @@ function TwoWay({ T, phone, label, on, off, yes, set }) {
 
 const pctText = (v) => `${Number(Number(v).toFixed(4))}%`;
 // What the figure takes the place of, so a typed one is never replaced quietly.
-function insNote(current, isRefi, fmt2) {
+function insNote(f, current, isRefi, fmt2) {
   const year = Number(isRefi ? current.refiAnnualIns : current.annualIns) || 0;
-  if (!year) return "";
-  return !isRefi && current.annualInsAuto ? "Replaces the Blueprint's estimate for this price." : `Replaces the ${fmt2(year)} a year set on this scenario.`;
+  const saved = `Saved as ${fmt2(f.annualIns)} a year`;
+  if (!year) return `${saved}.`;
+  return !isRefi && current.annualInsAuto ? `${saved}, in place of the Blueprint's estimate for this price.` : `${saved}, in place of the ${fmt2(year)} a year set on this scenario.`;
 }
 const MONTHLY_NAME = { ins: "Monthly insurance", tax: "Monthly property tax", hoa: "Monthly HOA dues" };
 /** Where the monthly figure comes from, in the statement's own numbers. */
@@ -245,7 +247,7 @@ function sourceNote(m, paper, fmt2) {
   }
   if (m.from === "premium") {
     const paid = m.outside ? (m.outside < m.year ? `, ${fmt2(m.outside)} of it paid outside closing` : ", paid outside closing") : "";
-    return `A twelfth of the year's premium on the ${paper}, ${fmt2(m.year)}${paid}${m.of ? `: ${parts}` : ""}.`;
+    return `A twelfth of the year's premium on the ${paper}, ${fmt2(m.year)}${paid}${m.of ? `: ${parts}` : ""}.${m.held ? ` The impound line collects ${fmt2(m.held)} a month, ${fmt2(m.held * 12)} a year: the premium is the bill, so it is used.` : ""}`;
   }
   const lines = m.of ? `${m.of.length} lines on the ${paper}: ${parts} a month.` : "";
   return m.other ? `${lines} The impound line collects ${fmt2(m.amount)} a month; the year's premium, ${fmt2(m.other.year)}, comes to ${fmt2(m.other.month)}. The impound line's is used.`.trim() : lines;
@@ -264,7 +266,12 @@ function escrowText(e, statement, paper) {
   return `The ${paper} ${e.lines ? "collects impounds" : "says there is an escrow account"}, with ${inPayment(e)}.`;
 }
 
-function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statement, feeLabels, current, blueprint, onClose, onDrop, onApply }) {
+function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, read, held, feeLabels, current, blueprint, onClose, onDrop, onApply }) {
+  // Final or an estimate: the status this scenario already holds for this same
+  // statement stays, whatever a second read makes of it, until it is changed here.
+  const [estimated, setEstimated] = useState(null);
+  const status = estimated ?? (held ? held.was : read.estimated);
+  const statement = useMemo(() => (status === read.estimated ? read : { ...read, estimated: status }), [read, status]);
   const [picks, setPicks] = useState({});
   // The lender's fees (A and B): null until picked, when the statement decides.
   const [lender, setLender] = useState(null);
@@ -320,7 +327,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
   // What each monthly figure would write, ticked or not, to say what it replaces.
   const monthlyRows = plan.monthly.map((m) => {
     const f = monthlyFields({ ...plan, monthly: [{ ...m, use: true }] }, current, { exemption: terms.exemption || 0 });
-    return { ...m, now: m.key === "hoa" ? Number(hoa) || 0 : Number(terms[m.key]) || 0, note: m.key === "ins" ? insNote(current, isRefi, fmt2) : m.key === "hoa" ? (hoa > 0 ? `This scenario has ${fmt2(hoa)} a month.` : "") : taxNote(f, current, isRefi, fmt2), source: sourceNote(m, paper, fmt2), writes: Object.keys(f).length > 0 };
+    return { ...m, now: m.key === "hoa" ? Number(hoa) || 0 : Number(terms[m.key]) || 0, note: m.key === "ins" ? insNote(f, current, isRefi, fmt2) : m.key === "hoa" ? (hoa > 0 ? `This scenario has ${fmt2(hoa)} a month.` : "") : taxNote(f, current, isRefi, fmt2), source: sourceNote(m, paper, fmt2), writes: Object.keys(f).length > 0 };
   }).filter((m) => m.writes);
   const silentParts = plan.settled ? ["points", "A", "B", "interest", "premium", "impounds"].filter((k) => plan.settled.parts[k] === null).map((k) => partName(k).replace(/^[A-Z](?=[a-z])/, (x) => x.toLowerCase())) : [];
   const used = (l) => picks[l.id]?.use !== false;
@@ -435,6 +442,22 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
               The statement's totals could not be read, so the lines could not be checked against them. Check each one before applying.
             </Note>
           )}
+          {held && typeof held.read === "boolean" && (
+            <div style={{ display: "flex", flexDirection: phone ? "column" : "row", alignItems: phone ? "stretch" : "center", gap: phone ? 8 : 14, border: `1px solid ${T.orange}`, borderRadius: 12, padding: "10px 14px", marginBottom: 10 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700 }}>Final or an estimate</div>
+                <div style={{ fontSize: 12, color: T.textSecondary, lineHeight: 1.45, marginTop: 2 }}>
+                  This scenario already has this {paper} as {held.was ? "an estimate" : "final"}. This read took it for {held.read ? "an estimate" : "final"}. {statement.estimated === held.was ? "It stays as it was unless you change it." : `Applying marks it ${statement.estimated ? "an estimate" : "final"}.`}
+                </div>
+              </div>
+              <TwoWay T={T} phone={phone} label="Is this statement final" on={statement.estimated === false} off="Estimate" yes="Final" set={(v) => setEstimated(!v)} />
+            </div>
+          )}
+          {statement.issuedEarly && (
+            <div style={{ fontSize: 12.5, color: T.textSecondary, lineHeight: 1.5, marginBottom: 10 }}>
+              This Closing Disclosure was issued {mdy(statement.issuedEarly)}, before the closing. If the lender sent a later one, read that one instead.
+            </div>
+          )}
           {statement.addressMatch === false && Note && (
             <Note color={T.orange} label="Statement · another address" style={{ marginBottom: 10 }}>
               This statement is for {statement.address}, not the address on this scenario.
@@ -536,6 +559,11 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
               The {paper} charges HOA dues, but not for a period that says what a month is. Monthly HOA dues here stay at <strong style={{ color: T.text }}>{fmt2(Number(hoa) || 0)}</strong>: set them by hand if that is wrong.
             </div>
           )}
+          {plan.insApart && (
+            <div style={{ fontSize: 12.5, color: T.textSecondary, lineHeight: 1.5, marginBottom: 14 }}>
+              The only insurance on the {paper} is a flood, wind and hail, earthquake or association policy, which is never taken as the homeowner's premium. Monthly insurance here stays at <strong style={{ color: T.text }}>{fmt2(Number(terms.ins) || 0)}</strong>: check it against the homeowner's policy.
+            </div>
+          )}
           {monthlyRows.length > 0 && (
             <div style={{ border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "10px 14px", marginBottom: 14 }}>
               <div style={{ fontSize: 13.5, fontWeight: 700 }}>Monthly payment</div>
@@ -547,7 +575,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
                   <span style={{ flex: "1 1 260px", minWidth: 0 }}>
                     <span style={{ display: "block", fontSize: 13.5, fontWeight: 600, color: m.use ? T.text : T.textSecondary }}>{MONTHLY_NAME[m.key]} {fmt2(m.now)} → {fmt2(m.amount)}</span>
                     {m.source && <span style={{ display: "block", fontSize: 12, color: T.textTertiary, lineHeight: 1.45, marginTop: 1 }}>{m.source}</span>}
-                    {m.apart && <span style={{ display: "block", fontSize: 12, color: T.textTertiary, lineHeight: 1.45, marginTop: 1 }}>A flood, earthquake or association policy on the {paper} is not in it.</span>}
+                    {m.apart && <span style={{ display: "block", fontSize: 12, color: T.textTertiary, lineHeight: 1.45, marginTop: 1 }}>A flood, wind and hail, earthquake or association policy on the {paper} is not in it.</span>}
                     {m.note && <span style={{ display: "block", fontSize: 12, color: T.textTertiary, lineHeight: 1.45, marginTop: 1 }}>{m.note}</span>}
                   </span>
                   <TwoWay T={T} phone={phone} label={`Whose ${MONTHLY_NAME[m.key].toLowerCase()} to use`} on={m.use} off="Keep mine" yes={`Use the ${statement.kind === "closing_disclosure" ? "disclosure" : "statement"}'s`} set={(v) => setMonthly((p) => ({ ...p, [m.key]: v }))} />
@@ -656,7 +684,7 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, statem
 
         <div style={{ padding: "12px 20px", paddingBottom: phone ? "calc(12px + env(safe-area-inset-bottom))" : 14, borderTop: `1px solid ${T.separator}`, display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" }}>
           <button type="button" onClick={onClose} style={btn(false)}>Cancel</button>
-          <button type="button" onClick={() => onApply(plan)} style={btn(true)}>Apply to this scenario</button>
+          <button type="button" onClick={() => onApply(plan, statement)} style={btn(true)}>Apply to this scenario</button>
         </div>
       </div>
     </div>,

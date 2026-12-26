@@ -100,14 +100,38 @@ describe("the insurance off a premium", () => {
     expect(m(premium(L("Miscellaneous", "Homeowner's Insurance Premium balance", 900))).ins).toBe(null);
   });
   const reserve = L("Impounds", "Homeowner's Insurance 3 mo(s) @$250.00/mo", 750);
-  it("the impound line's month wins, and a real difference shows both", () => {
-    expect(row(premium(reserve, L("Miscellaneous", "Homeowner's Insurance Premium", 1200)), "ins")).toEqual({ key: "ins", amount: 250, use: true, other: { month: 100, year: 1200 } });
-    expect(row(premium(reserve, L("Miscellaneous", "Homeowner's Insurance Premium", 3024)), "ins")).toEqual({ key: "ins", amount: 250, use: true }); // $2 a month apart
+  it("the printed premium beats the impound line's twelve months", () => {
+    expect(row(premium(reserve, L("Miscellaneous", "Homeowner's Insurance Premium", 3024)), "ins")).toEqual({ key: "ins", amount: 252, use: true, from: "premium", year: 3024, held: 250 }); // $2 a month apart
+    // However far apart, when the line prints its twelve months.
+    expect(row(premium(reserve, L("Miscellaneous", "Homeowner's Insurance Premium (12 mo.)", 1200)), "ins")).toEqual({ key: "ins", amount: 100, use: true, from: "premium", year: 1200, held: 250 });
+    // The same month to the cent: the year is still the premium's, outside part and all.
+    const cent = premium(L("Impounds", "Homeowner's Insurance 3 mo(s) @$83.33/mo", 249.99), L("Miscellaneous", "Homeowner's Insurance Premium $400.00 POC", 600));
+    expect(row(cent, "ins")).toEqual({ key: "ins", amount: 83.33, use: true, from: "premium", year: 1000, outside: 400 });
+    expect(monthlyFields(buildPlan(cent), {}).annualIns).toBe(1000);
   });
-  it("flood, earthquake and an association's policy stay out, unless one is all there is", () => {
+  it("a premium is offered by the year: more than a few cents off what the scenario has", () => {
+    const s = premium(reserve, L("Miscellaneous", "Homeowner's Insurance Premium", 3024));
+    const offered = (ins) => buildPlan(s, { monthlyNow: { ins } }).monthly.some((x) => x.key === "ins");
+    expect(offered(3000 / 12)).toBe(true); // the impound line's, already here
+    expect(offered(3023.5 / 12)).toBe(true);
+    expect(offered(3024 / 12)).toBe(false); expect(offered(3023.96 / 12)).toBe(false);
+  });
+  it("a premium far off the impound line that prints no months may be part of a bill: both are shown", () => {
+    expect(row(premium(reserve, L("Miscellaneous", "Homeowner's Insurance Premium", 1200)), "ins")).toEqual({ key: "ins", amount: 250, use: true, other: { month: 100, year: 1200 } });
+  });
+  it("wind and hail, flood, earthquake and an association's policy are never the homeowner's premium, alone or not", () => {
     const s = premium(L("Miscellaneous", "Homeowner's Insurance Premium", 2400), L("Miscellaneous", "Flood Insurance Premium", 900), L("Miscellaneous", "Earthquake Insurance Premium", 700), L("Miscellaneous", "HOA Master Insurance", 500));
     expect(m(s)).toMatchObject({ ins: 200, insurance: { year: 2400, apart: true } });
     expect(m(premium(reserve, L("Impounds", "Flood Insurance 3 mo(s) @$50.00/mo", 150)))).toMatchObject({ ins: 250, insurance: { apart: true } });
-    expect(m(premium(L("Miscellaneous", "Flood Insurance Premium", 900)))).toMatchObject({ ins: 75, insurance: { year: 900 } });
+    ["Wind and Hail Insurance Premium (12 mo.)", "Windstorm Insurance Premium", "Windstorm Policy", "Hail Insurance", "Hurricane Insurance Premium", "Flood Insurance Premium", "Earthquake Insurance"].forEach((name) => {
+      const alone = premium(L("Miscellaneous", name, 900));
+      expect(alone.lines.find((l) => l.debit === 900).role, name).toBe("premium");
+      expect(m(alone), name).toMatchObject({ ins: null, apartOnly: true });
+      expect(buildPlan(alone).insApart).toBe(true); expect(row(alone, "ins")).toBe(undefined);
+      // Printed as paid outside closing, beside a blank homeowner's line.
+      expect(m(withLines([], { drop: INS, insurance_paid_outside: [{ description: name, amount: 900 }] })).ins, name).toBe(null);
+    });
+    expect(m(premium(L("Miscellaneous", "Homeowner's Insurance Premium", 2400), L("Miscellaneous", "Wind and Hail Insurance Premium", 900)))).toMatchObject({ ins: 200, insurance: { apart: true }, apartOnly: false });
+    expect(m(premium(L("Miscellaneous", "Windsor Mutual Homeowner's Insurance Premium", 1200))).ins).toBe(100);
   });
 });
