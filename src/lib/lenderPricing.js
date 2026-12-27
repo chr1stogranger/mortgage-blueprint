@@ -115,7 +115,10 @@ export function parsePricingText(text, { loan = 0 } = {}) {
     if (!prices.length) continue;
     const dollars = rest.filter(isDollarTok).map(parseNum);
     const dollar = dollars.length ? dollars[0] : null;
-    const final = locked && prices.length >= 4 ? prices[1] : pickFinal(prices, dollar, L);
+    // Columns are never mixed (CLAUDE.md): on a locked page a wrapped or
+    // partial row with no locked price is dropped, never read as today's.
+    if (locked && prices.length < 4) continue;
+    const final = locked ? prices[1] : pickFinal(prices, dollar, L);
     rows.push({ rate: round3(rate), final: toPoints(final), dollar, pi: dollars.length > 1 ? dollars[1] : null });
   }
   return { rows, sheetLoan, asOf: sheetDateOf(src), product: productOf(src), locked: locked && rows.length > 0 };
