@@ -106,6 +106,9 @@
   linted (ESLint runs out of memory on it). The build minifies with esbuild
   (terser took 45 of its 60 seconds); `console.log / info / debug / warn` are
   still stripped from the build, `console.error` kept.
+  The slowest test file is `scripts/settlement/prebuiltMatrix.test.js` (about
+  16s: it runs the real engine a few thousand times), so anything slow inside
+  `calcBase` shows up there first.
 - **Parallel sessions use separate `git worktree`s** — three working-tree
   collisions to date (July 2026). Never `git add -A` at repo root; stage
   exact paths. Never touch `Chris Saves Here/` (scratch folder).

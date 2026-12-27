@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build && node scripts/seo-pages.mjs && node scripts/seo-data-pages.mjs",
     "lint": "eslint .",
-    "lint:ci": "eslint src/lib src/content api --pass-on-unpruned-suppressions",
+    "lint:ci": "eslint src/lib src/content api --pass-on-unpruned-suppressions --concurrency auto",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"
