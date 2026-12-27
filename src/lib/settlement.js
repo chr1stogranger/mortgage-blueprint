@@ -251,12 +251,43 @@ function nameOnly(text) {
   return text.replace(ANY_PARTS, "").trim() || text;
 }
 
-/** The name to show for a line: as printed, less the ALTA "Title - " prefix, any payee and any amount in brackets. */
+// A label is saved on the scenario, which the client's guests read, so a
+// person's name or an account number printed on the line never becomes one
+// (2026-12-27). "Credit from Willard Sample" is "Credit"; "paid by Seller
+// Willard Sample" is "paid by Seller"; "HOA dues acct 44512" is "HOA dues".
+// A name is two or more capitalised words after from / by / per / with / c/o /
+// re:, past an optional Buyer / Seller / Borrower; words a fee is made of
+// (Fee, Title, Escrow, County, and so on) are never read as a name.
+const NOT_A_NAME = /^(?:at|closing|for|the|of|and|to|in|on|per|by|from|with|re|fee|fees|tax|taxes|insurance|title|escrow|company|bank|lender|lenders|credit|credits|debit|association|county|city|state|buyer|buyers|seller|sellers|borrower|borrowers|loan|funds|wire|deposit|earnest|money|premium|policy|services?|inc|llc|corp|group|mortgage|hoa|dues|prorations?|interest|extension|concession|rate|lock|processing|underwriting|recording|notary|courier|settlement|closing|disbursement|owner|owners|home|warranty|repairs?|pest|inspection|appraisal|survey|transfer|document|documents|prep|preparation|cash|check|refund|balance|due|paid|outstanding|commission|agent|broker|brokerage|real|estate|realty|properties|homes|trust|family|living|revocable)$/i;
+const ROLE_WORD = /^(?:the|buyers?|sellers?|borrowers?)$/i;
+const AFTER_WORD = /\b(?:from|by|per|with|c\/o|re:?)\s+/gi;
+const ACCOUNT = /\s*(?:\b(?:(?:acct|account|loan|ref|no)\.?\s*#?\s*)+|#\s*)[\dXx*-]{4,}\b.*$/i;
+function withoutPerson(s) {
+  AFTER_WORD.lastIndex = 0;
+  for (let m = AFTER_WORD.exec(s); m; m = AFTER_WORD.exec(s)) {
+    const rest = s.slice(m.index + m[0].length);
+    const words = rest.split(/\s+/);
+    let i = 0;
+    while (i < words.length && ROLE_WORD.test(words[i])) i += 1;
+    let n = 0;
+    while (i + n < words.length && /^[A-Z][A-Za-z'.-]*$/.test(words[i + n]) && !NOT_A_NAME.test(words[i + n])) n += 1;
+    if (n >= 2) {
+      // Cut from the first word of the name; a role word before it stays,
+      // a dangling "from" / "by" goes with the name.
+      const at = s.indexOf(words[i], m.index + m[0].length);
+      return s.slice(0, at).replace(/\s*\b(?:from|by|per|with|c\/o|re:?)\s*$/i, "").trim();
+    }
+  }
+  return s;
+}
+const withoutAccount = (s) => s.replace(ACCOUNT, "").trim();
+
+/** The name to show for a line: as printed, less the ALTA "Title - " prefix, any payee, any person or account number, and any amount in brackets. */
 export function cleanLabel(desc) {
-  return fitName(withoutParts(withoutAmountNotes(String(desc || "").replace(/\s+/g, " ").trim()))
+  return fitName(withoutPerson(withoutAccount(withoutParts(withoutAmountNotes(String(desc || "").replace(/\s+/g, " ").trim()))
     .replace(/^title\s*[-–:]\s*/i, "")
     // "to Credco" is a payee; "to 01/01/27" and "from Seller to Buyer for ..." are the name.
-    .replace(/\s+to\s+(?!\d{1,2}\/\d|(?:the )?(?:[Bb]uyer|[Ss]eller|[Bb]orrower)s? for\b)[A-Z0-9].*$/, ""));
+    .replace(/\s+to\s+(?!\d{1,2}\/\d|(?:the )?(?:[Bb]uyer|[Ss]eller|[Bb]orrower)s? for\b)[A-Z0-9].*$/, ""))));
 }
 
 const DAY = "(\\d{1,2})\\/(\\d{1,2})(?:\\/\\d{2,4})?";
@@ -409,7 +440,7 @@ export function classifyLine(line, { isRefi = false } = {}) {
 // ── What a payoff line pays off ─────────────────────────────────────────────
 
 /** The name of a payoff in the review: who and what for, since "Payoff" alone says nothing. */
-const payoffLabel = (d) => fitName(withoutAmountNotes(String(d || "").replace(/\s+/g, " ").trim()));
+const payoffLabel = (d) => fitName(withoutAccount(withoutAmountNotes(String(d || "").replace(/\s+/g, " ").trim())));
 
 const PAYOFF_THIRD = /\b(third|3rd)\b/;
 const PAYOFF_SECOND = /\b(second|2nd|heloc|junior|subordinate)\b|home equity|(?<!credit )line of credit/;

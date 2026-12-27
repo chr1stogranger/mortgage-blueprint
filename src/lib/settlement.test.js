@@ -160,6 +160,24 @@ describe("names and the note", () => {
     expect(cleanLabel("Credit Report to Credco")).toBe("Credit Report");
     expect(cleanLabel("Notice to borrower fee")).toBe("Notice to borrower fee");
   });
+  it("a person's name or an account number printed on the line never becomes a label", () => {
+    // Made-up names only: the label is saved on the scenario, which guests read.
+    expect(cleanLabel("Credit from Willard Sample")).toBe("Credit");
+    expect(cleanLabel("Credit from Testy McTesterson for Repairs")).toBe("Credit");
+    expect(cleanLabel("Paid by Seller Willard Sample")).toBe("Paid by Seller");
+    expect(cleanLabel("Deposit per Willard Sample")).toBe("Deposit");
+    expect(cleanLabel("Repairs c/o Willard Q. Sample")).toBe("Repairs");
+    expect(cleanLabel("HOA dues acct 44512")).toBe("HOA dues");
+    expect(cleanLabel("Payoff Account #0012345678")).toBe("Payoff");
+    expect(cleanLabel("Second mortgage loan no. 998877-1")).toBe("Second mortgage");
+    expect(cleanLabel("Credit from Sample Title Company")).toBe("Credit from Sample Title Company");
+    expect(prorationLabel("County Taxes 11/18/26 to 01/01/27 paid by Seller Willard Sample")).toBe("County taxes paid by Seller 11/18 to 1/1");
+    expect(prorationLabel("CREDIT FROM WILLARD SAMPLE 11/18/26 to 01/01/27")).toBe("Credit 11/18 to 1/1");
+    // What stays: a role, a payee that is a company, a plain description.
+    expect(cleanLabel("Credit from Buyer to Seller for Extension")).toBe("Credit from Buyer to Seller for Extension");
+    expect(cleanLabel("Wire from Lender")).toBe("Wire from Lender");
+    expect(cleanLabel("Paid by Seller at Closing")).toBe("Paid by Seller at Closing");
+  });
   it("a row shows the statement's name, else its own", () => {
     expect(feeLabel({ escrowFee: "Settlement Fee" }, "escrowFee", "Escrow Fee")).toBe("Settlement Fee");
     expect(feeLabel({}, "escrowFee", "Escrow Fee")).toBe("Escrow Fee");
