@@ -33,6 +33,11 @@ import { parseStreet } from "./taxBill.js";
 import { subjectFirstRow } from "./subjectLiens.js";
 import { statedHoa } from "./settlementHoa.js";
 
+// Control characters and angle brackets never belong in a fee name or an address
+// read off a statement. Matching control characters is the point here.
+// eslint-disable-next-line no-control-regex
+const UNSAFE_TEXT = /[\u0000-\u001f<>]/g;
+
 const money = { type: ["number", "null"] };
 
 export const SETTLEMENT_SCHEMA = {
@@ -568,7 +573,7 @@ export function statementFromReading(reading, address = "", { isRefi = false, no
       // A figure printed in parentheses is the other column's: (50.00) charged is 50.00 back.
       const back = (v) => (typeof v === "number" && v < 0 ? num(-v) : 0);
       return {
-        section: String(l?.section || "").trim(), description: String(l?.description || "").replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 140),
+        section: String(l?.section || "").trim(), description: String(l?.description || "").replace(UNSAFE_TEXT, " ").trim().slice(0, 140),
         debit: cents(num(l?.debit) + back(l?.credit)), credit: cents(num(l?.credit) + back(l?.debit)), moved: back(l?.debit) > 0 || back(l?.credit) > 0,
       };
     })
@@ -581,7 +586,7 @@ export function statementFromReading(reading, address = "", { isRefi = false, no
   // Premiums paid outside closing: never in a sum, only the year's insurance.
   const outside = [...(Array.isArray(r.insurance_paid_outside) ? r.insurance_paid_outside : []),
     ...read.filter((l) => !num(l?.debit) && !num(l?.credit) && pocOf(l?.description)).map((l) => ({ description: l.description, amount: pocOf(l.description) }))]
-    .map((o) => ({ description: String(o?.description || "").replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 140), amount: num(o?.amount) }))
+    .map((o) => ({ description: String(o?.description || "").replace(UNSAFE_TEXT, " ").trim().slice(0, 140), amount: num(o?.amount) }))
     .filter((o) => o.amount && isPolicy(o.description));
   // Under "New Loans" one line is the loan. Another credit there that never says
   // loan is something the lender gave back.
@@ -619,7 +624,7 @@ export function statementFromReading(reading, address = "", { isRefi = false, no
       estimated: loanEstimate || (disclosure && lines.every((l) => cents(l.debit + l.credit) % 1 === 0)) ? true : disclosure ? disclosureEstimated(r, now) : typeof r.estimated === "boolean" ? r.estimated : null,
       // Issued before the closing day: a later one may have replaced it. The review says so.
       issuedEarly: disclosure && !loanEstimate && day(r.date_issued) && day(r.settlement_date) && r.date_issued < r.settlement_date ? r.date_issued : "",
-      address: String(r.property_address || "").replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 160),
+      address: String(r.property_address || "").replace(UNSAFE_TEXT, " ").trim().slice(0, 160),
       // A refinance is signed days before the money moves. Interest and the
       // first payment run from the day it funds.
       date: (disclosure && day(r.disbursement_date)) || day(r.settlement_date),
