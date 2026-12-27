@@ -54,7 +54,7 @@ What we protect, from whom, and what is deliberately fine. Distilled on 2026-12-
 - The hide switch never uses the words comp or lender pricing: a client may be looking.
 
 **Documents and models.**
-- A model transcribes into a fixed schema and has no tools; code checks the totals and decides. Rate limited per person and per day.
+- A model transcribes into a fixed schema and has no tools; code checks the totals and decides. The three reader routes (`pricing-read`, `tax-bill-read`, `settlement-read`) take no sign-in today: the only limits are a per-minute count per IP per warm instance and a daily count per warm instance, both reset on a cold start. The intended fix is a Supabase bearer check on all three (the `api/notifications.js` pattern), once `SUPABASE_URL` / `SUPABASE_SERVICE_KEY` are confirmed on Blueprint's Vercel.
 - The file is never stored; the owner's or buyer's name is not read; notes written from a document carry figures only.
 - **Fixtures never contain a real client's name or address.**
 
