@@ -33,6 +33,9 @@ describe("the statement reader", () => {
     expect(opts.timeout).toBeLessThan(config.maxDuration * 1000);
     expect(body.system).toMatch(/same closing more than once/);
     expect(body.system).toMatch(/Wind and Hail Insurance Premium/);
+    expect(body.system).toMatch(/never leave it out, even when it is the only row/);
+    // Every field asked for is in the shape, and required.
+    const { schema } = body.output_config.format; expect([...schema.required].sort()).toEqual(Object.keys(schema.properties).sort());
     expect(body.system).toMatch(/Property tax the buyer pays at closing/);
   });
 });

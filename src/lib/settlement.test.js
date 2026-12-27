@@ -3,7 +3,7 @@ import {
   statementFromReading, classifyLine, buildPlan, planPatch, cleanLabel, headingUnder, statementNoteText, statementName,
   withSharedFees, sharedFeesSig, SHARED_FEE_KEYS, feeLabel, normalizeFeeLabels, settledOff, settledTerms, normalizeSettled, stampSettled, paidByScenario, withoutSettled, settledTotals, PATCH_KEYS,
   prorationLabel, prorationText, monthlyOf, statedMonthly, monthlyFields, statementDate, payoffSplit, payoffFields, balanceOffer, escrowFields, unsplitMonthly, withSubjectDebt, subjectDebtNow,
-  isFinal, checksOut, withoutLine, prorationKind, interestEarly, heldStatus,
+  isFinal, checksOut, withoutLine, prorationKind, interestEarly, heldStatus, payoffMissed,
 } from "./settlement.js";
 import { BUYER_SAMPLE as BUYER } from "./settlement.sample.js";
 
@@ -411,6 +411,38 @@ describe("a Closing Disclosure", () => {
     expect(s.dueOk).toBe(true);
     expect(buildPlan(s, { isRefi: true }).settled).toBe(null);
     expect(lock({ disclosure_marked: "Estimated" })).toBe(true); // to the cent: a disclosure that has not closed yet
+  });
+  describe("the payoffs have a place of their own", () => {
+    const bare = CD.lines.filter((l) => !/Payoffs? /.test(l.description));
+    const row = { description: "Payoff to Sample Bank for Mortgage Loan", amount: 300000 };
+    it("are lines like any other, and never counted twice", () => {
+      const s = cd({ lines: bare, payoff_lines: [row], payoff_total: 300000 });
+      expect(s).toMatchObject({ dueOk: true, payoffUnread: 0, balance: 55558.51 });
+      expect(role(s, /payoff to/i)).toMatchObject({ role: "payoff", debit: 300000, section: "Payoffs and Payments" });
+      const both = cd({ payoff_lines: [row], payoff_total: 300000 }); // copied in both places
+      expect(both.dueOk).toBe(true); expect(both.lines.filter((l) => l.role === "payoff")).toHaveLength(1);
+      expect(payoffMissed(s, { isRefi: true, balance: 300000 })).toBe(null);
+    });
+    it("a negative row is a credit, and two payoffs of one size are two", () => {
+      const s = cd({ lines: bare, payoff_lines: [row, { description: "Sample Card Services credit card", amount: 500 }, { description: "Sample Store credit card", amount: 500 }, { description: "Cure for legal limits", amount: -40 }, { description: "TOTAL PAYOFFS AND PAYMENTS", amount: 300960 }], due_from_buyer: 56518.51 });
+      expect(s.dueOk).toBe(true); expect(s.lines.filter((l) => l.debit === 500)).toHaveLength(2); expect(role(s, /cure/i).credit).toBe(40);
+    });
+    it("one that was not read is told, and the figures are not taken by themselves", () => {
+      const s = cd({ lines: bare, payoff_lines: [], payoff_total: 300000 });
+      expect(payoffMissed(s, { isRefi: true })).toEqual({ amount: 300000 });
+      expect(checksOut(s)).toBe(false); expect(buildPlan(s, { isRefi: true }).settled).toBe(null);
+      // The loan amount or a cure filed under that heading is not a payoff.
+      const cure = { section: "Payoffs and Payments", description: "Cure for legal limits", debit: null, credit: 40 };
+      expect(cd({ lines: [...bare, cure], payoff_total: 300000 }).payoffUnread).toBe(300000);
+      expect(checksOut(cd({ lines: bare, payoff_total: 300000, due_from_buyer: null }))).toBe(false); // no balance read to give it away
+      // Nothing printed was read: the scenario's own loan says there is one, but only when the lines are off.
+      const off = cd({ lines: bare });
+      expect(off.dueOk).toBe(false);
+      expect(payoffMissed(off, { isRefi: true, balance: 295000 })).toEqual({ amount: 0 });
+      expect(payoffMissed(off, { isRefi: true, settled: { isRefi: true, payoffs: 300000 } })).toEqual({ amount: 0 });
+      expect(payoffMissed(off, { isRefi: true })).toBe(null); expect(payoffMissed(off, { balance: 295000 })).toBe(null);
+      expect(payoffMissed({ ...off, dueOk: true }, { isRefi: true, balance: 295000 })).toBe(null);
+    });
   });
   it("files each line under the section it is printed in", () => {
     const s = cd();
@@ -1005,6 +1037,15 @@ describe("a fee is named once", () => {
     expect(cleanLabel("RECORDING FEES - Recording Fees")).toBe("RECORDING FEES");
     expect(cleanLabel("Recording Fees Recording Fees Deed: $41.00 Mortgage: $97.00")).toBe("Recording Fees");
     expect(cleanLabel("Recording Fee and Recording Service")).toBe("Recording Fee and Recording Service");
+    // Whatever follows the repeat: an amount goes, words stay.
+    expect(cleanLabel("Recording Fees Recording Fees $41.00")).toBe("Recording Fees");
+    expect(cleanLabel("Recording Fees: Recording Fees: $1,041.00, $20.00")).toBe("Recording Fees");
+    expect(cleanLabel("RECORDING FEES - Recording Fees ($41.00)")).toBe("RECORDING FEES");
+    expect(cleanLabel("Sample Fee Sample Fee - Rush")).toBe("Sample Fee - Rush");
+    expect(cleanLabel("Sample Fee Sample Fee for Courier $12.00")).toBe("Sample Fee for Courier");
+    // Not a repeat: a longer word, or an amount that is the name's own.
+    ["Deed Deeds Search", "Record Recording Copy", "Endorsement 9 Endorsement 8.1"].forEach((n) => expect(cleanLabel(n)).toBe(n));
+    expect(normalizeFeeLabels({ recordingFee: "Recording Fees Recording Fees $41.00" })).toEqual({});
     expect(normalizeFeeLabels({ recordingFee: "Recording Fees Recording Fees", escrowFee: "Sample Fee Sample Fee" })).toEqual({ escrowFee: "Sample Fee" });
   });
   it("the heading is printed under a name only when it adds something", () => {

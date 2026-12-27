@@ -6,7 +6,7 @@ import { apiUrl } from "../apiBase";
 import { useWidth } from "../lib/useWidth.js";
 import { toBase64, shrinkPhoto } from "../lib/useTaxBill.js";
 import { FEE_SECTIONS, feeMetaFor, feeSectionsFor } from "../lib/feeDefaults.js";
-import { buildPlan, planPatch, monthlyFields, statementName, statementDate, prorationText, feeLabel, headingUnder, statementFromReading, sectionOfKey, partName, unsplitMonthly, withoutLine, interestEarly, heldStatus } from "../lib/settlement.js";
+import { buildPlan, planPatch, monthlyFields, statementName, statementDate, prorationText, feeLabel, headingUnder, statementFromReading, sectionOfKey, partName, unsplitMonthly, withoutLine, interestEarly, heldStatus, payoffMissed } from "../lib/settlement.js";
 
 /**
  * SettlementFees: the strip at the top of Costs for a file in contract (Chris
@@ -209,7 +209,7 @@ export default function SettlementFees({
         </Note>
       )}
       {st.status === "review" && (
-        <Review T={T} Note={Note} fmt={fmt} fmt2={fmt2} isRefi={isRefi} hoa={hoa} loan={loan} terms={terms} loanType={loanType} read={st.statement} held={heldStatus(st.statement, feesFrom, settled?.terms, { isRefi })}
+        <Review T={T} Note={Note} fmt={fmt} fmt2={fmt2} isRefi={isRefi} hoa={hoa} loan={loan} terms={terms} loanType={loanType} noPayoff={payoffMissed(st.statement, { isRefi, balance: terms.balance, settled: settled?.terms })} read={st.statement} held={heldStatus(st.statement, feesFrom, settled?.terms, { isRefi })}
           feeLabels={feeLabels} current={current} blueprint={blueprint}
           onClose={() => setSt({ status: "idle" })}
           onDrop={(id) => setSt({ status: "review", statement: withoutLine(st.statement, id) })}
@@ -266,7 +266,7 @@ function escrowText(e, statement, paper) {
   return `The ${paper} ${e.lines ? "collects impounds" : "says there is an escrow account"}, with ${inPayment(e)}.`;
 }
 
-function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, read, held, feeLabels, current, blueprint, onClose, onDrop, onApply }) {
+function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, read, held, noPayoff = null, feeLabels, current, blueprint, onClose, onDrop, onApply }) {
   // Final or an estimate: the status this scenario already holds for this same
   // statement stays, whatever a second read makes of it, until it is changed here.
   const [estimated, setEstimated] = useState(null);
@@ -416,6 +416,11 @@ function Review({ T, Note, fmt, fmt2, isRefi, hoa, loan, terms, loanType, read, 
         </div>
 
         <div style={{ overflowY: "auto", overscrollBehavior: "contain", padding: "14px 20px", flex: 1, minHeight: 0 }}>
+          {noPayoff && Note && (
+            <Note color={T.red} label="Statement · payoff not read" style={{ marginBottom: 10 }}>
+              The payoff of the current loan was not read{noPayoff.amount > 0 ? <>: the {paper} prints {fmt2(noPayoff.amount)} paid off, and no line here carries it</> : <> off this {paper}, so the lines do not add up</>}. Read it again before applying: without the payoff, cash to close is wrong.
+            </Note>
+          )}
           {statement.sumsOk === true && (
             <div style={{ fontSize: 12.5, color: T.green, fontWeight: 600, marginBottom: 10, display: "flex", gap: 6, alignItems: "center" }}>
               <Icon name="check" size={13} /> Every line read adds up to the statement's own totals ({fmt2(statement.debit)} charged, {fmt2(statement.credit)} credited).

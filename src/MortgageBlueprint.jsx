@@ -157,7 +157,7 @@ import { prebuiltRefiState, homeState, normalizePrebuilt, prebuiltFromOf, illust
 import { isInvestmentPurpose, refiOccupancyOf, purchasePurposeOf } from "./lib/occupancy.js";
 import { refiFeeRows, refiHeld, eligibleLine } from "./lib/refiUpfront.js";
 import { refiNewLoan, refiMaxLtv, refiEligibleFrom, firstPaymentLag } from "./lib/refiUpfront.js";
-import { readPrebuildQueue, runPrebuild, QUEUE_KEY, RESULTS_KEY } from "./lib/prebuildRunner.js";
+import { readPrebuildQueue, runPrebuild, earlierResults, QUEUE_KEY, RESULTS_KEY } from "./lib/prebuildRunner.js";
 import { defaultAnnualIns } from "./lib/defaultAnnualIns.js";
 import PrebuildPanel from "./components/PrebuildPanel.jsx";
 import { WorkspaceProvider, useWorkspace, WORKSPACE_MODES } from "./WorkspaceContext";
@@ -6696,7 +6696,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    window.history.replaceState(null, "", window.location.pathname + (q.size ? `?${q}` : "") + window.location.hash);
    sessionStorage.removeItem(QUEUE_KEY);
   } catch { /* storage blocked */ }
-  const publish = (out) => { window.__bpPrebuild = out; try { sessionStorage.setItem(RESULTS_KEY, JSON.stringify(out)); } catch { /* storage blocked */ } };
+  // Written after every step, so a refresh keeps what is done; the next run keeps it too (`earlier`).
+  let earlier = [];
+  try { earlier = earlierResults(sessionStorage); } catch { /* storage blocked */ }
+  const publish = (o) => { const out = earlier.length ? { ...o, earlier } : o; window.__bpPrebuild = out; try { sessionStorage.setItem(RESULTS_KEY, JSON.stringify(out)); } catch { /* storage blocked */ } };
   const refuse = (error) => { publish({ done: true, error, results: [] }); setPrebuildView({ done: 0, total: prebuildQueue.length, results: [], step: "", finished: true, error }); };
   if (/^(loa|processor)$/i.test(String(auth?.user?.role || ""))) { refuse("Only a loan officer can run this."); return; }
   if (openClientIdRef.current || pdfSwapRef.current || ppBaseRef.current) { refuse("A client is open. Reload the page and run it again."); return; }

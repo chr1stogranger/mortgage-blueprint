@@ -70,6 +70,13 @@ describe("the monthly figures in the review", () => {
     const h = review([L("Miscellaneous", "Wind and Hail Insurance Premium (12 mo.)", 900)]);
     expect(h).toContain("never taken as the homeowner's premium"); expect(h).not.toContain("Whose monthly insurance to use");
   });
+  it("a refinance read without its payoff says so in words", () => {
+    const st = statementFromReading({ ...BUYER_SAMPLE, sale_price: null, lines: BUYER_SAMPLE.lines.filter((l) => !/price/i.test(l.description)) }, "", { isRefi: true }).statement;
+    const show = (statement, props) => review([], { isRefi: true, state: { status: "review", statement }, ...props });
+    expect(show(st, { terms: { balance: 300000 } })).toContain("The payoff of the current loan was not read off this statement, so the lines do not add up.");
+    expect(show({ ...st, payoffUnread: 300000 })).toContain("The payoff of the current loan was not read: the statement prints $300000.00 paid off");
+    expect(show(st)).not.toContain("payoff of the current loan was not read");
+  });
   it("a second read that disagrees on final keeps what the scenario has", () => {
     const st = statementFromReading({ ...BUYER_SAMPLE, estimated: true }).statement;
     const h = renderToStaticMarkup(<SettlementFees T={T} fmt={fmt2} fmt2={fmt2} state={{ status: "review", statement: st }}

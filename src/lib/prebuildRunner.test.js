@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parsePrebuildList, pickPrebuildClient, readPrebuildQueue, runPrebuild } from "./prebuildRunner.js";
+import { parsePrebuildList, earlierResults, pickPrebuildClient, readPrebuildQueue, runPrebuild } from "./prebuildRunner.js";
 import { prebuiltRefiState, closedIsOf, closedNear, loanFacts } from "./prebuiltRefi.js";
 import { closedFile as file } from "./prebuiltRefi.fixtures.js";
 
@@ -9,7 +9,7 @@ function world(files, { clients = [], scenarios = [] } = {}) {
   w.deps = {
     sleep: async () => {}, now: () => new Date(2026, 11, 24).getTime(),
     fetchImport: async (g) => { if (files[g] instanceof Error) throw files[g]; return files[g]; },
-    fetchBookClients: async () => w.clients,
+    fetchBookClients: async () => [...w.clients],
     createBorrower: async (b) => { w.writes.push("client"); const c = { id: `c${w.id += 1}`, ...b }; w.clients.push(c); return [c]; },
     fetchScenarios: async (id) => w.scenarios.filter((s) => s.borrower_id === id),
     createScenario: async (s) => { w.writes.push(s.name); const r = { id: `s${w.id += 1}`, ...s }; w.scenarios.push(r); return [r]; },
@@ -85,6 +85,40 @@ describe("the batch", () => {
     expect(r.map((x) => x.refi)).toEqual(["error", "skipped", "created"]);
     expect(r[0].error).toMatch(/lookup failed/);
     expect(w.writes).toEqual(["client", "As closed", "Refi at 0.5% lower"]);
+  });
+  describe("a dropped connection", () => {
+    /** The nth calls of one dep fail with no answer; `arrives` = the write was made all the same. */
+    const flaky = (w, dep, times, { arrives = false } = {}) => { const f = w.deps[dep]; let n = 0; w.calls = 0; w.deps[dep] = async (...a) => { w.calls += 1; if (n < times) { n += 1; if (arrives) await f(...a); throw new TypeError("Failed to fetch"); } return f(...a); }; };
+    it.each(["fetchImport", "fetchBookClients", "createBorrower", "fetchScenarios", "createScenario"])("%s is tried again up to three times", async (dep) => {
+      const w = world({ [g(1)]: file() }), waits = []; flaky(w, dep, 3); w.deps.sleep = async (ms) => { waits.push(ms); };
+      const [r] = await w.run(g(1));
+      expect(r).toMatchObject({ closed: "created", refi: "created", error: null }); expect(waits.slice(0, 3)).toEqual([2000, 4000, 8000]);
+      expect(w.clients).toHaveLength(1); expect(w.scenarios).toHaveLength(2);
+    });
+    it("after that it is an error, and the next file still runs", async () => {
+      const w = world({ [g(1)]: file(), [g(2)]: file() }); flaky(w, "fetchImport", 4);
+      const r = await w.run(`${g(1)},${g(2)}`);
+      expect(r[0]).toMatchObject({ refi: "error", error: "Failed to fetch" }); expect(r[1].refi).toBe("created"); expect(w.calls).toBe(5);
+    });
+    it.each(["createBorrower", "createScenario"])("%s that arrived though its answer was lost is not made twice", async (dep) => {
+      const w = world({ [g(1)]: file() }); flaky(w, dep, 1, { arrives: true });
+      const [r] = await w.run(g(1));
+      expect(r).toMatchObject({ closed: "created", refi: "created", error: null, clientId: w.clients[0].id }); expect(w.writes).toEqual(["client", "As closed", "Refi at 0.5% lower"]);
+      expect(w.scenarios.map((s) => s.id)).toEqual([r.closedScenarioId, r.refiScenarioId]);
+    });
+    it("any other failed write is not repeated", async () => {
+      const w = world({ [g(1)]: file() }); let n = 0; w.deps.createScenario = async () => { n += 1; throw new Error("API error: 500"); };
+      const [r] = await w.run(g(1)); expect(r.refi).toBe("error"); expect(n).toBe(2); // one for each row
+    });
+  });
+  it("results are handed over after every file, and an interrupted run's survive the next", async () => {
+    const w = world({ [g(1)]: file(), [g(2)]: file({}, {}, { name: "Other Sample", email: "other@example.com" }) }), done = [];
+    w.deps.onProgress = (p) => { if (!p.step) done.push([p.done, p.results.length, p.results[p.done - 1].refi]); };
+    await w.run(`${g(1)},${g(2)}`); expect(done).toEqual([[1, 1, "created"], [2, 2, "created"]]);
+    const store = (v) => ({ getItem: () => v });
+    expect(earlierResults(store(JSON.stringify({ done: false, earlier: [{ guid: "a" }], results: [{ guid: "b" }] })))).toEqual([{ guid: "a" }, { guid: "b" }]);
+    expect(earlierResults(store(JSON.stringify({ done: true, results: [{ guid: "b" }] })))).toEqual([]);
+    expect(earlierResults(store(null))).toEqual([]); expect(earlierResults(store("junk"))).toEqual([]);
   });
   it("signed out: stops, and says which files were not run", async () => {
     const w = world({ [g(1)]: new Error("Session expired. Please sign in again"), [g(2)]: file() });

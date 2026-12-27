@@ -30,6 +30,9 @@ const low = (v) => String(v || "").trim().toLowerCase();
 const nameKey = (v) => low(v).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const phoneKey = (v) => String(v || "").replace(/\D/g, "").slice(-10);
 const signedOut = (e) => /Session expired|Not authenticated/i.test(e?.message || "");
+// No answer at all (Chrome, Safari, Firefox): the call may or may not have arrived.
+const dropped = (e) => /failed to fetch|load failed|networkerror|network request failed/i.test(e?.message || "");
+const FETCH_TRIES = 3;
 const busy = (e) => /\b429\b|too many|rate limit/i.test(e?.message || "");
 
 /**
@@ -50,6 +53,14 @@ export function parsePrebuildList(text) {
     out.push({ guid: m[1], client: m[2] === "rebuild" ? "" : m[2] || "", ...(rebuild ? { rebuild } : {}) });
   }
   return out;
+}
+
+/** Results of a run the page was refreshed out of, so the next run does not write over them. */
+export function earlierResults(storage) {
+  try {
+    const was = JSON.parse(storage.getItem(RESULTS_KEY));
+    return was?.done === false ? [...(was.earlier || []), ...(was.results || [])] : [];
+  } catch { return []; }
 }
 
 /** The queue this page was opened with: the URL first, then the tab's own list. */
@@ -275,16 +286,30 @@ async function pruneOrphans({ orphans, keep, refi, guid, clientId, deps, read, r
  *   compute(state) → { state, calc, calcSummary }  the app's engine; saves nothing,
  *   onProgress({ done, total, guid, step, results }), sleep(ms), now()
  */
-export async function runPrebuild(queue, deps) {
-  const { onProgress = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() } = deps;
+export async function runPrebuild(queue, given) {
+  const { onProgress = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() } = given;
+  // A dropped connection is tried again up to three times. What it was sending
+  // may have arrived, so a new row is looked for first (`landed`) and never made twice.
+  const online = async (f, landed) => {
+    for (let n = 0; ; n += 1) {
+      try { return await f(); } catch (e) {
+        if (!dropped(e) || n >= FETCH_TRIES) throw e;
+        await sleep(2000 * 2 ** n);
+        const there = landed && await landed();
+        if (there) return there;
+      }
+    }
+  };
+  // Saving the same figures over a row twice is the same as once. A delete is never repeated.
+  const deps = { ...given, updateScenario: (u) => online(() => given.updateScenario(u)) };
   const results = [], filesOf = new Map(); // client id → the funded files this run has read for them
   let book = null, stop = "";
   // Reads only: asking twice for a write could make two.
   const read = async (f) => {
-    try { return await f(); } catch (e) {
-      if (signedOut(e)) throw e;
+    try { return await online(f); } catch (e) {
+      if (signedOut(e) || dropped(e)) throw e;
       await sleep(busy(e) ? 30000 : 3000);
-      return f();
+      return online(f);
     }
   };
 
@@ -327,7 +352,10 @@ export async function runPrebuild(queue, deps) {
         if (b.phone) body.phone = b.phone;
         if (b.credit_score) body.credit_score = b.credit_score;
         if (b.first_time_buyer != null) body.first_time_buyer = b.first_time_buyer;
-        client = first(await deps.createBorrower(body));
+        client = first(await online(() => deps.createBorrower(body), async () => {
+          const known = new Set(book.map((x) => x.id)), now2 = (await read(deps.fetchBookClients)) || [];
+          return pickPrebuildClient(now2.filter((x) => !known.has(x.id)), payload).client;
+        }));
         if (!client?.id) throw new Error("could not create the client");
         r.client = client._deduplicated ? "exists" : "created";
         if (!book.some((x) => x.id === client.id)) book.push({ id: client.id, name: client.name || b.name, email: client.email || b.email || "", phone: client.phone || b.phone || "", coborrower_email: client.coborrower_email || co || "" });
@@ -355,7 +383,14 @@ export async function runPrebuild(queue, deps) {
       };
       const add = async (name, type, state) => {
         const c = await build(state);
-        const s = first(await deps.createScenario({ borrower_id: client.id, name, type, borrower_visibility: PREBUILT_VISIBILITY, state_data: c.state, calc_summary: c.calcSummary }));
+        const s = first(await online(
+          () => deps.createScenario({ borrower_id: client.id, name, type, borrower_visibility: PREBUILT_VISIBILITY, state_data: c.state, calc_summary: c.calcSummary }),
+          async () => {
+            const known = new Set(rows.map((x) => x.id)), list = await read(() => deps.fetchScenarios(client.id));
+            if (!Array.isArray(list)) throw new Error(`could not tell whether ${name} was saved`);
+            return list.find((x) => !known.has(x.id) && x.name === name && x.state_data?.prebuiltFrom === guid);
+          },
+        ));
         if (!s?.id) throw new Error(`could not save ${name}`);
         return { id: s.id, ...c };
       };

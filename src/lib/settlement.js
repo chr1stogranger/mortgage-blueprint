@@ -38,7 +38,7 @@ const money = { type: ["number", "null"] };
 export const SETTLEMENT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["kind", "estimated", "disclosure_marked", "property_address", "settlement_date", "disbursement_date", "date_issued", "sale_price", "loan_amount", "lines", "subtotal_debit", "subtotal_credit", "due_from_buyer", "due_to_buyer", "escrow_account", "tax_in_escrow", "insurance_in_escrow", "monthly_taxes_insurance", "summary_lines", "insurance_paid_outside"],
+  required: ["kind", "estimated", "disclosure_marked", "property_address", "settlement_date", "disbursement_date", "date_issued", "sale_price", "loan_amount", "lines", "subtotal_debit", "subtotal_credit", "due_from_buyer", "due_to_buyer", "escrow_account", "tax_in_escrow", "insurance_in_escrow", "monthly_taxes_insurance", "summary_lines", "payoff_lines", "payoff_total", "insurance_paid_outside"],
   properties: {
     kind: { type: "string", enum: ["settlement_statement", "closing_disclosure", "loan_estimate", "seller_only", "not_a_statement"], description: "settlement_statement = an escrow or title company's settlement statement (ALTA, HUD-1, estimated or final closing statement) that has a buyer / borrower column. closing_disclosure = the lender's Closing Disclosure. loan_estimate = a Loan Estimate. seller_only = a statement with only the seller's figures. not_a_statement = anything else." },
     estimated: { type: ["boolean", "null"], description: "Settlement statement only: true when it says Estimated or Preliminary, false when it (or a stamp on it) says Final or Certified. null if it says neither, and always null on a Closing Disclosure or a Loan Estimate." },
@@ -90,6 +90,20 @@ export const SETTLEMENT_SCHEMA = {
         },
       },
     },
+    // A refinance's page 3 (2026-12-26): one was read without its payoff, the
+    // largest line on it. A place of its own, like summary_lines. No nullable fields.
+    payoff_lines: {
+      type: "array",
+      description: "Closing Disclosure for a REFINANCE only, page 3 'Payoffs and Payments': every row that has an amount, the payoff of the current mortgage first of all. A row's name can be printed a little above its number and its amount. Empty on anything else.",
+      items: {
+        type: "object", additionalProperties: false, required: ["description", "amount"],
+        properties: {
+          description: { type: "string", description: "What is paid, with the company and the kind of debt, e.g. 'Payoff to Sample Bank for Mortgage Loan'. Never a person's name." },
+          amount: { type: "number", description: "Dollars as printed. Negative only when it is printed as a negative (a cure or a principal reduction)." },
+        },
+      },
+    },
+    payoff_total: { type: "number", description: "The printed 'TOTAL PAYOFFS AND PAYMENTS' (K) of that table, dollars. 0 when it is not printed, and on anything else." },
     // Never part of any column (2026-12-24): the year's premium, for the payment.
     insurance_paid_outside: {
       type: "array",
@@ -209,8 +223,13 @@ const PRICE = "\\$\\s?\\d[\\d,]*(?:\\.\\d{1,2})?";
 const JOIN = "[\\s,;/&–-]*(?:\\band\\s+)?";
 const KNOWN_PARTS = new RegExp(`(?:${JOIN}\\b${PART}(?:\\s*:\\s*\\$?\\s?\\d[\\d,]*(?:\\.\\d{1,2})?|\\s+${PRICE}))+\\s*$`, "i");
 const ANY_PARTS = new RegExp(`\\s*:\\s*${PRICE}(?:${JOIN}[A-Za-z][\\w' ]{0,40}?:?\\s*${PRICE})*\\s*$`);
-/** "Recording Fees Recording Fees" (a heading read into its own line) is said once. */
-const saidOnce = (s) => s.replace(/^(\S.{2,}?)[\s:;,/–-]+\1$/i, "$1");
+const END_PRICES = new RegExp(`(?:[\\s:;,/–-]*${PRICE})+\\s*$`);
+/**
+ * "Recording Fees Recording Fees" (a heading read into its own line) is said
+ * once. What follows the repeat stays, less an amount at the end: "Recording
+ * Fees Recording Fees $33.00" is "Recording Fees".
+ */
+const saidOnce = (s) => s.replace(/^(\S.{2,}?)[\s:;,/–-]+\1(?=$|[\s:;,/($–-])(.*)$/i, (_, name, rest) => `${name}${rest}`.replace(END_PRICES, "").trim());
 /**
  * The heading to print under a line's name, or "" when the name already says
  * it: a "Recording Fees" line under "Recording Fees" read as the same words twice.
@@ -549,7 +568,17 @@ export function statementFromReading(reading, address = "", { isRefi = false, no
       if (i >= 0) left.splice(i, 1);
       return i < 0;
     });
-  const read = [...copied, ...summary];
+  // A refinance's payoffs, the same way.
+  const table = (Array.isArray(r.payoff_lines) ? r.payoff_lines : []).filter((l) => l && Number(l.amount) && !DISCLOSURE_TOTAL.test(String(l.description || "")));
+  const payoffs = (disclosure ? table : [])
+    .map((l) => ({ section: "Payoffs and Payments", description: String(l.description || "").replace(/^\s*\d{2}\s+(?=[A-Za-z(])/, "") || "Payoff", [l.amount > 0 ? "debit" : "credit"]: Math.abs(l.amount) }))
+    .filter((l) => {
+      const role = classifyLine(l, { isRefi }).role;
+      const i = left.findIndex((o) => cents(num(o.debit) - num(o.credit)) === cents(num(l.debit) - num(l.credit)) && (nameOf(o) === nameOf(l) || classifyLine(o, { isRefi }).role === role));
+      if (i >= 0) left.splice(i, 1);
+      return i < 0;
+    });
+  const read = [...copied, ...summary, ...payoffs];
   const rowDue = rows.length ? cents(sum(rows, (l) => num(l.credit)) - sum(rows, (l) => num(l.debit))) : null;
   const printed = num(r.due_from_buyer) || num(r.due_to_buyer) ? cents(num(r.due_from_buyer) - num(r.due_to_buyer))
     : rowDue ?? (r.due_from_buyer == null && r.due_to_buyer == null ? null : 0);
@@ -578,6 +607,8 @@ export function statementFromReading(reading, address = "", { isRefi = false, no
       return { id: `l${i}`, ...l, ...(moved ? { moved } : {}), label: is.role === "proration" ? prorationLabel(l.description) : is.role === "payoff" ? payoffLabel(l.description) : cleanLabel(l.description), ...is };
     });
   if (!lines.some((l) => l.role === "fee" || l.role === "points")) return { reason: "unclear" };
+  // Payoffs the paper prints and no line carries: the largest charge of a refinance was not read.
+  const payoffUnread = isRefi && !lines.some((l) => l.role === "payoff" || (l.debit > 0 && /^payoffs and payments/i.test(l.section))) ? num(r.payoff_total) || num(sum(table, (l) => Number(l.amount))) : 0;
   // Premiums paid outside closing: never in a sum, only the year's insurance.
   const outside = [...(Array.isArray(r.insurance_paid_outside) ? r.insurance_paid_outside : []),
     ...read.filter((l) => !num(l?.debit) && !num(l?.credit) && pocOf(l?.description)).map((l) => ({ description: l.description, amount: pocOf(l.description) }))]
@@ -625,7 +656,7 @@ export function statementFromReading(reading, address = "", { isRefi = false, no
       date: (disclosure && day(r.disbursement_date)) || day(r.settlement_date),
       price: num(r.sale_price) || sum(lines.filter((l) => l.role === "price"), (l) => l.debit) || 0,
       loan: num(r.loan_amount) || sum(lines.filter((l) => l.role === "loan"), (l) => l.credit) || 0,
-      lines, outside,
+      lines, outside, payoffUnread,
       debit, credit, printedDebit: pDebit, printedCredit: pCredit, sumsOk,
       dueFrom, dueTo, balance, lineBalance, dueOk, dueFlipped, deposits,
       sellerLine: sumsOk === false ? sellersLine(lines, sellers, { debit, credit, pDebit, pCredit }) : null,
@@ -857,7 +888,7 @@ export function unsplitMonthly(statement) {
 }
 
 /** A final statement takes over by itself only when its lines add up: one that was misread starts on "Keep mine". */
-export const addsUp = (s) => isFinal(s) && s.dueOk !== false && s.sumsOk !== false;
+export const addsUp = (s) => isFinal(s) && s.dueOk !== false && s.sumsOk !== false && !s.payoffUnread;
 export const isFinal = (s) => (s?.kind === "settlement_statement" || s?.kind === "closing_disclosure") && s.estimated === false;
 /**
  * Are the document's figures used unless the loan officer says otherwise? A
@@ -866,8 +897,21 @@ export const isFinal = (s) => (s?.kind === "settlement_statement" || s?.kind ===
  * it (escrow's first fee sheet is not the whole closing). It stays marked an
  * estimate. A Loan Estimate prints whole dollars only, and is never taken.
  */
-export const checksOut = (s) => (isFinal(s) ? addsUp(s) : s?.dueOk === true && s.sumsOk !== false && (s.lines || []).some((l) => isLenderLine(l))
+export const checksOut = (s) => !s?.payoffUnread && (isFinal(s) ? addsUp(s) : s?.dueOk === true && s.sumsOk !== false && (s.lines || []).some((l) => isLenderLine(l))
   && (s.kind !== "closing_disclosure" || s.lines.some((l) => cents(l.debit + l.credit) % 1 !== 0)));
+
+/**
+ * Was the payoff of the current loan missed on a refinance? { amount }, what the
+ * paper prints as paid off (0 = not known), or null. With nothing printed, only
+ * when the lines do not add up and the scenario has a loan to pay off (its
+ * balance, or the payoff of a statement it already holds).
+ */
+export function payoffMissed(statement, { isRefi = false, balance = 0, settled = null } = {}) {
+  if (!isRefi || !statement || (statement.lines || []).some((l) => l.role === "payoff")) return null;
+  if (statement.payoffUnread > 0) return { amount: statement.payoffUnread };
+  const off = statement.dueOk === false || statement.sumsOk === false;
+  return off && (Number(balance) > 0 || (settled?.isRefi === true && settled.payoffs > 0)) ? { amount: 0 } : null;
+}
 
 /** The day prepaid interest starts when it is before the closing date: a lender's money can go out days ahead. "" otherwise. */
 export function interestEarly(statement) {
