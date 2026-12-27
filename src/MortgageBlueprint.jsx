@@ -159,7 +159,8 @@ import { refiFeeRows, refiHeld, eligibleLine } from "./lib/refiUpfront.js";
 import { refiNewLoan, refiMaxLtv, refiEligibleFrom, firstPaymentLag } from "./lib/refiUpfront.js";
 import { readPrebuildQueue, runPrebuild, earlierResults, QUEUE_KEY, RESULTS_KEY } from "./lib/prebuildRunner.js";
 import { defaultAnnualIns } from "./lib/defaultAnnualIns.js";
-import PrebuildPanel from "./components/PrebuildPanel.jsx";
+// The loan officer's batch panel shows on ?prebuild= only; its chunk loads then.
+const PrebuildPanel = lazyWithRetry(() => import("./components/PrebuildPanel.jsx"));
 import { WorkspaceProvider, useWorkspace, WORKSPACE_MODES } from "./WorkspaceContext";
 import {
   fetchBorrowers, fetchBookClients, fetchBorrowerById, findBorrowerInBook, fetchBooks, createBorrower, updateBorrower, deleteBorrower, findBorrowersByEmail,
@@ -190,7 +191,8 @@ import BorrowerPicker from "./components/BorrowerPicker";
 import ImportAriveModal from "./components/ImportAriveModal";
 import Mismo34ImportModal from "./components/Mismo34ImportModal";
 import Mismo34ExportModal from "./components/Mismo34ExportModal";
-import SettlementFees from "./components/SettlementFees.jsx";
+// The settlement review strip is a loan officer's screen (canReadSettlement); its chunk loads then.
+const SettlementFees = lazyWithRetry(() => import("./components/SettlementFees.jsx"));
 import { saveUndo, loadUndo, clearUndo } from "./lib/settleUndo.js";
 import { PATCH_KEYS, CURRENT_KEYS, firstPayoff, normalizeFeeLabels, normalizeFeesFrom, statementNoteText, sharedFees, sharedFeesSig, withSharedFees, normalizeSettled, settledOff, settledTerms, settledCheck, settledTotals, settledBase, settledDown, stampSettled, restampPaid, withoutSettled, subjectDebtNow, withSubjectDebt } from "./lib/settlement.js";
 import { buildMismo34 } from "./lib/mismo34Export.js";
@@ -10565,7 +10567,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   },
  } : settleDemo && new URLSearchParams(window.location.search).get("settle") === "all" ? { on: feesShared, count: 1, busy: false, failed: false, set: setFeesShared } : null;
  const feeToolsEl = canReadSettlement ? (
-  <SettlementFees T={T} Note={Note} fmt={fmt} fmt2={fmt2} isRefi={!!isRefi}
+  <Suspense fallback={null}><SettlementFees T={T} Note={Note} fmt={fmt} fmt2={fmt2} isRefi={!!isRefi}
    address={propertyTBD ? "" : propertyAddress} hoa={hoa} loan={calc.feeLoanBasis || calc.loan || 0}
    feesFrom={feesFrom} feeLabels={feeLabels} loanType={loanType}
    settled={settledView} onRelease={releaseSettled} onRestore={restoreSettled}
@@ -10577,7 +10579,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    blueprint={{ points: calc.pointsCost || 0, price: salesPrice, loan: isRefi ? calc.refiNetNewLoan : calc.loan, mi: calc.fhaUp + calc.vaFundingFee + calc.usdaFee, interest: calc.prepaidInt, premium: calc.prepaidIns, impound: calc.initialEscrow,
     taxInstallment: calc.taxAtClosing, transferTax: calc.buyerCityTT + calc.buyerCountyTT, commission: calc.buyerCommAmt, payoff: isRefi ? calc.refiNetPayoff : calc.payoffAtClosing, deposit: calc.emdCredit + calc.fundsIn }}
    onApply={applySettlement} onUndo={feeUndo && feeUndo.id === activeScenarioId ? undoSettlement : null}
-   shared={feeShare} demo={settleDemo} state={settleRead} setState={setSettleRead} />
+   shared={feeShare} demo={settleDemo} state={settleRead} setState={setSettleRead} /></Suspense>
  ) : null;
  const refiTitleEscrow = React.useMemo(
   () => (isRefi ? lookupTitleEscrow(calc.refiNewLoanAmt, propertyState) : null),
@@ -14282,7 +14284,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   </div>
  );
 })()}
-{prebuildView && createPortal(<PrebuildPanel T={T} fmt={fmt} view={prebuildView} onClose={() => setPrebuildView(null)} />, document.body)}
+{prebuildView && createPortal(<Suspense fallback={null}><PrebuildPanel T={T} fmt={fmt} view={prebuildView} onClose={() => setPrebuildView(null)} /></Suspense>, document.body)}
 {/* Covers the page while another scenario is loaded for its PDF (renderOtherRefiPdf). */}
 {pdfSwapMsg && createPortal(
  <div role="status" aria-live="polite" style={{ position: "fixed", inset: 0, zIndex: 9995, background: T.bg || T.card, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
