@@ -145,8 +145,9 @@ export function compareColsFrom(compareData, sort = DEFAULT_SORT) {
 }
 
 // The lowest in a list, or -1 when two are within the tolerance (no winner
-// is named between options that read the same).
-function bestIndex(vals, tol) {
+// is named between options that read the same). The board on screen
+// (CompareBoard) paints its green by the same rule as the PDF and the email.
+export function bestIndex(vals, tol) {
   const ok = vals.map((v, i) => [v, i]).filter(([v]) => v != null && isFinite(v)).sort((a, b) => a[0] - b[0]);
   if (ok.length < 2 || Math.abs(ok[1][0] - ok[0][0]) < tol) return -1;
   return ok[0][1];

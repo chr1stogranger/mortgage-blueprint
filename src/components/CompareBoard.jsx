@@ -2,6 +2,7 @@ import React from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import { useWidth } from "../lib/useWidth.js";
 import { sortWord } from "../lib/compareSort.js";
+import { bestIndex } from "../lib/comparePdf.js";
 
 /* ═══════════════════════════════════════════════════════════════
    CompareBoard — "At a glance", the top of the Compare tab (Chris
@@ -69,17 +70,25 @@ export default function CompareBoard({ T, rows, sort, onSort, sortKeys, get, hel
     const vals = rows.map(c => { const v = get[col.key](c); return v == null || !isFinite(v) ? null : v; });
     const nums = vals.filter(v => v != null);
     const flat = same(get[col.key], col.tol), isHeld = held.includes(col.key);
+    const ranked = !!col.best && !flat && !isHeld && nums.length > 1;
+    // One winner per column, the PDF's and the email's rule (bestIndex): no
+    // winner between options that read the same. Two "Lowest" on screen and
+    // none on the client's PDF was the old way.
     return { ...col, vals, max: nums.length ? Math.max(...nums) : 0, min: nums.length ? Math.min(...nums) : 0, flat, isHeld,
-      ranked: !!col.best && !flat && !isHeld && nums.length > 1 };
+      ranked, bestIdx: ranked ? bestIndex(vals, col.tol) : -1 };
   }).filter(col => col.keep || !col.flat);
 
   const chips = sortKeys.filter(k => k.key === "saved" || COLS.some(c => c.key === k.key));
   const fig = (col, c, i, phone) => {
     const v = col.vals[i];
     if (v == null) return { text: "—", best: false, note: null, pctW: 0 };
-    const best = col.ranked && Math.abs(v - col.min) < col.tol;
+    const best = col.ranked && i === col.bestIdx;
     const overBy = over ? over(col.key, c) : 0;
-    const gap = col.ranked && !best ? (col.gap ? col.gap(v - col.min) : `+${(phone ? short : money)(v - col.min)}`) : null;
+    // An option tied with the lowest gets no "+$0" and no green: nothing.
+    const d = v - col.min, tied = Math.abs(d) < col.tol;
+    // On a phone a gap under $10,000 is said in full: "$300" rounded to
+    // thousands read "+$0K".
+    const gap = col.ranked && !best && !tied ? (col.gap ? col.gap(d) : `+${(phone && Math.abs(d) >= 10000 ? short : money)(d)}`) : null;
     const note = overBy > 0 ? { t: `${money(overBy)} over`, c: T.orange }
       : best ? { t: "Lowest", c: T.green, check: true }
       : gap ? { t: gap, c: T.textTertiary }
