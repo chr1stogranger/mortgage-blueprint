@@ -7049,9 +7049,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   loInfo: mailLo, signature: loSignature,
   docLo: { loanOfficer, loNmls, loPhone, loEmail, companyName, companyNmls },
   borrowerId: activeBorrower?.id || null, authEmail: auth?.user?.email || "", realtorPartner,
-  // The QR code on the PDF: the client's own live Blueprint (sign-in still
-  // decides who gets in). No link, no code.
-  link: (tok => tok ? `${WEB_ORIGIN}?share=${tok}` : "")(activeBorrower?.share_token || (isBorrower ? borrowerMode?.shareToken : "") || ""),
+  // The QR code on the PDF and the email's button: OPEN_URL, the same as the
+  // Share tab. Sign in, and the client's own Blueprint opens. Nothing a client
+  // receives carries the share token (a forwarded PDF would carry it too).
+  // No token on the file, no link, no code.
+  link: (activeBorrower?.share_token || (isBorrower && borrowerMode?.shareToken)) ? OPEN_URL : "",
  };
  const handleEmailWorksheet = () => {
   if (isSignedInLO) setShowWorksheetModal(true);
