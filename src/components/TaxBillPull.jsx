@@ -29,10 +29,13 @@ const WHY = {
 const usd = (n) => `$${Math.round(Number(n) || 0).toLocaleString("en-US")}`;
 
 export default function TaxBillPull({ T, taxBill, isRefi, compact = false }) {
-  if (!taxBill?.canPull) return null;
-  const { status, bill, fields, candidates, pull, undo, canUndo, canRead, read, confirm, why, noted, paid, setPaid, hasBill } = taxBill;
+  // Hooks first: the block is mounted before an address is typed, and
+  // `canPull` flips on while it is mounted. Hooks under the return crashed the
+  // tab ("Rendered more hooks than during the previous render").
   const picker = useRef(null);
   const [over, setOver] = useState(false);
+  if (!taxBill?.canPull) return null;
+  const { status, bill, fields, candidates, pull, undo, canUndo, canRead, read, confirm, why, noted, paid, setPaid, hasBill } = taxBill;
   const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 11, fontWeight: 600, fontFamily: FONT, color: T.blue, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 4, textDecoration: "none" };
   const line = { fontSize: 11, color: T.textSecondary, lineHeight: 1.45, fontFamily: FONT };
   const box = compact ? { padding: "6px 14px 8px" } : { marginTop: 8, paddingTop: 8, borderTop: `1px solid ${T.separator}` };
