@@ -31,7 +31,9 @@ export function normalizeRateLock(v) {
     sheet, loanType: String(v.loanType || ""), term: Number(v.term) || 30,
     // What the sheet was priced for (lib/downPricing.js): it is only shown
     // at a down payment it fits.
-    ...(v.priced && Number(v.priced.ltv) > 0 && Number(v.priced.loan) > 0 ? { priced: { loan: Number(v.priced.loan), ltv: Number(v.priced.ltv), down: Number(v.priced.down) || 0, cls: String(v.priced.cls || "") } } : {}),
+    // `prog` (the kind of loan) rides along, so after a reload a locked
+    // primary SFR sheet still stays off a scenario flipped to condo or investment.
+    ...(v.priced && Number(v.priced.ltv) > 0 && Number(v.priced.loan) > 0 ? { priced: { loan: Number(v.priced.loan), ltv: Number(v.priced.ltv), down: Number(v.priced.down) || 0, cls: String(v.priced.cls || ""), ...(v.priced.prog ? { prog: String(v.priced.prog).slice(0, 120) } : {}) } } : {}),
     ...(v.shortOk ? { shortOk: String(v.shortOk).slice(0, 40) } : {}),
   };
 }
