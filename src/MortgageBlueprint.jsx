@@ -214,6 +214,11 @@ import { syncNativeStatusBar } from "./lib/nativeStatusBar.js";
 import useEscape from "./hooks/useEscape.js";
 import { householdRate } from "./lib/householdRate.js";
 import { liveComma, restoreCaret, groupDigits, boxText } from "./lib/liveComma.js";
+
+// "Jan 27" on each row of the current loan's schedule. One formatter for the
+// file: toLocaleDateString builds a new one per call, 360 times per
+// recalculation of a refinance (about 30 ms of every one).
+const SCHEDULE_MONTH = new Intl.DateTimeFormat("en-US", { month: "short", year: "2-digit" });
 // ═══ REALTOR PARTNER DIRECTORY ═══
 // To add a new realtor: copy a block, change the fields, deploy. That's it.
 const REALTOR_PARTNERS = {
@@ -8723,7 +8728,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     const d = new Date(cd.getFullYear(), cd.getMonth() + m + 1 + REFI_FIRST_PMT_LAG, 1);
     rows.push({
      m: m + 1,
-     label: d.toLocaleDateString("en-US", { month: "short", year: "2-digit" }),
+     label: SCHEDULE_MONTH.format(d),
      pi, int, prin, extra, bal,
      recast,
      isNow: m + 1 === refiMonthsElapsed,      // balance here = the est. balance
