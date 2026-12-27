@@ -3484,7 +3484,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (s.realtorName !== undefined) setRealtorName(s.realtorName);
   if (s.propertyAddress !== undefined) setPropertyAddress(dashZip(s.propertyAddress));   // an older Arive import: 900001234 → 90000-1234
   if (s.propertyTBD !== undefined) setPropertyTBD(s.propertyTBD);
-  if (s.propertyZip !== undefined) setPropertyZip(s.propertyZip);
+  // A 9-digit ZIP saved by an older import or a hand edit never got the county lookup (it wants exactly 5): read the first five.
+  if (s.propertyZip !== undefined) setPropertyZip(s.propertyZip ? String(s.propertyZip).replace(/\D/g, "").slice(0, 5) : s.propertyZip);
   if (s.propertyCounty !== undefined) setPropertyCounty(s.propertyCounty);
   if (s.addressMode !== undefined) setAddressMode(s.addressMode);
   else if (s.propertyZip && !s.addressInput) setAddressMode("zip"); // legacy scenario: had zip, no address — stay in zip mode
