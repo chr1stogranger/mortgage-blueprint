@@ -169,6 +169,17 @@ describe("shortNames and the shared header", () => {
     expect(cell("Credits")).toEqual(["−$30,016", "—"]);
     expect(cell("Debts paid at closing")).toEqual(["$4,000", "—"]);
   });
+  it("under a final statement the money already received is a credit, never a negative prepaid", () => {
+    // Down $200,000, closing $20,000, prepaids $8,000, funds in $250,000:
+    // cash to close is -$22,000. The live option sends funds in inside credits.
+    const list = [at("A", 20, { credits: 250000, payoffs: 0, closingCosts: 20000, cashToClose: 200000 + 20000 + 8000 - 250000 }), at("B", 5)];
+    const d = compareDetail(list[0].metrics);
+    expect(d.prepaids).toBe(8000);
+    expect(d.credits).toBe(250000);
+    const rows = buildComparePdf(compareColsFrom(list)).sections.find(x => x.title === "Cash to close").rows;
+    expect(rows.find(r => r.label === "Prepaids").cells[0]).toBe("$8,000");
+    expect(rows.find(r => r.label === "Credits").cells[0]).toBe("−$250,000");
+  });
   it("keeps a copy mark without repeating the percent", () => {
     const list = [at("Conv. - 20%", 20), at("Conv. - 20% (2)", 20)];
     expect(Object.values(shortNames(list))).toEqual(["Conv. · 20% down", "Conv. · 20% down · (2)"]);

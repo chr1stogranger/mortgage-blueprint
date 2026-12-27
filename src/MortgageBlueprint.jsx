@@ -6424,7 +6424,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     monthlyTax: calc.monthlyTax, ins: calc.ins, mi: calc.monthlyMI, miMode: liveMiMode, hoaM: hoa, ltv: calc.ltv,
     rent: calc.ladderRentCredit || 0, loanPurpose, propType, units: UNIT_COUNT[propType] || 1, apr: calc.apr,
     points: calc.pointsCost || 0, lenderCredit: Number(lenderCredit) || 0,
-    credits: calc.totalCredits || 0, payoffs: calc.payoffAtClosing || 0,
+    // Under a final statement the money already received (fundsIn) comes off
+    // cash to close too, so it rides in credits: otherwise Compare's Prepaids
+    // row, the remainder, absorbs it (down $200,000 and $250,000 in read
+    // Prepaids -$242,000). Same basis as settledTotals' estimate.
+    credits: (calc.totalCredits || 0) + (calc.fundsIn || 0), payoffs: calc.payoffAtClosing || 0,
     costSeries: borrowCostSeries({ loan: calc.loan, rate, termYears: term, miMonthly: calc.monthlyMI, miMode: liveMiMode, value: salesPrice, closingCosts: calc.totalClosingCosts }),
    };
    // Build STRICTLY from the current scenario list so a just-deleted scenario
