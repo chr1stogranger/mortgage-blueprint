@@ -105,9 +105,12 @@ export default function PricingTab({ T, Note, clientName, borrowerId, book: save
     if (!(loan > 0) || loan > price) { setStatus({ kind: "bad", msg: "That sheet has no loan amount. Type the down payment it was priced for, then read it again." }); return; }
     const f = { ...f0, price, cls: loanClass(loan, sc.limits) };
     const keep = canKeep ? kept : null;
-    const s = { id: newId(), rows: parsed.rows, sheetLoan: loan, asOf: parsed.asOf || "", product: parsed.product || "", lender: parsed.lender || "", source, ...(keep ? { shot: keep.kind } : {}), f };
     const key = (x) => `${x.sheetLoan}|${x.f.price}|${progKey(x.f)}`;
-    const replaced = sheets.some((x) => key(x) === key(s));
+    // Re-adding a sheet keeps the escrow add-on typed on the one it replaces:
+    // it is typed, never read off the sheet, so a fresh paste would set it to 0.
+    const prev = sheets.find((x) => key(x) === key({ sheetLoan: loan, f }));
+    const s = { id: newId(), rows: parsed.rows, sheetLoan: loan, asOf: parsed.asOf || "", product: parsed.product || "", lender: parsed.lender || "", source, ...(keep ? { shot: keep.kind } : {}), ...(prev?.escrow ? { escrow: prev.escrow } : {}), f };
+    const replaced = !!prev;
     write({ sheets: [...sheets.filter((x) => key(x) !== key(s)), s] });
     setText(""); setDownBox("");
     if (keep) {
