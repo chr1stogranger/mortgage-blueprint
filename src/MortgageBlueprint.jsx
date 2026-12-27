@@ -9976,8 +9976,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (!rateLock && old.key === effKey) return;
   const next = followSheet({ oldRungs: old.rungs, rungs: effRungs, rate, discountPts, lenderCredit, oldLoan: old.loan, loan: lockLoan });
   if (next) { setDiscountPts(next.discountPts); setLenderCredit(next.lenderCredit); }
+ // The rung key is a dep so the ref keeps up when the rungs move under the
+ // same sheet (the escrow add-on on a client's device): without it the next
+ // move onto another sheet compared the pre-escrow rung with the post-escrow
+ // points, read them as typed, and left the points on the old sheet ($5,010
+ // under on a $1,000,000 loan). followSheet moves nothing when the points are
+ // not the old rung's, so the escrow effect's own move is never doubled.
  // eslint-disable-next-line react-hooks/exhaustive-deps
- }, [lockLoan, effKey, activeScenarioId]);
+ }, [lockLoan, effKey, activeScenarioId, (effRungs || []).map((r) => `${r.rate}:${r.pts}`).join(",")]);
  // "What if they put less down?": the loan officer's side-by-side. Mortgage
  // insurance is the scenario's own card (never its one-off custom rate), and
  // cash to close is this Blueprint's own, moved by what the loan moves.
