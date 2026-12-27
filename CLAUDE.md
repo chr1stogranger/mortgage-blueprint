@@ -292,7 +292,7 @@
   with the scenario under `sideNotes.sheet`, so the client sees them; someone
   who can only read gets the card once something is on it.
 - The Income card's rows are `calc.incomeRows`, built by the same
-  `incomeMonthlyOf` that sums qualifying income, so a row can never disagree
+  `incomeRowMonthly` that sums qualifying income, so a row can never disagree
   with the total.
 - **Area median income is FHFA's file, every county** (`src/data/countyAmi.js`,
   2026 figures in effect from 2026-06-13, read through `getCountyAmi(state,

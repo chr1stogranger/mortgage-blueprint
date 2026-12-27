@@ -8,11 +8,11 @@ description: Check that a change to Mortgage Blueprint, PricePoint or Markets re
 Do every step that applies, in this order. Stop and fix at the first failure.
 Report what you ran and what you saw; if a step could not be run, say so.
 
-## 1. Tests and build (about 80 seconds)
+## 1. Tests and build (about 2 minutes)
 
 ```bash
-npx vitest run        # 115 files, about 20s. All must pass.
-npm run build         # about 60s (app, then the SEO pages). Must pass before any commit.
+npx vitest run        # 126 files, about 50s. All must pass.
+npm run build         # about 70s (app, then the SEO pages). Must pass before any commit.
 ```
 
 - Math lives in `src/lib/*.js` with a test beside it. A changed rule needs its test changed or added in the same commit; the figures in a test are the spec.
