@@ -354,6 +354,12 @@ describe("which way the balance goes", () => {
     expect(read().dueOk).toBe(true);
     expect(read({ ...BUYER, due_to_buyer: null }).dueOk).toBe(null);
   });
+  it("two zeros are not a printed balance; one zero beside a null is", () => {
+    const both = read({ ...BUYER, due_from_buyer: 0, due_to_buyer: 0 });
+    expect(both).toMatchObject({ dueOk: null, balance: -236.05 });
+    expect(read({ ...BUYER, due_from_buyer: 0, due_to_buyer: null })).toMatchObject({ dueOk: false, balance: 0 });
+    expect(read({ ...BUYER, due_from_buyer: null, due_to_buyer: null }).dueOk).toBe(null);
+  });
   it("a charge in parentheses is a credit", () => {
     const s = read({ ...BUYER, lines: BUYER.lines.map((l) => (/Aggregate/.test(l.description) ? { ...l, debit: -2400, credit: null } : l)) });
     expect(s.lines.find((l) => /Aggregate/.test(l.description))).toMatchObject({ debit: 0, credit: 2400 });
@@ -440,6 +446,11 @@ describe("a Closing Disclosure", () => {
       const both = cd({ payoff_lines: [row], payoff_total: 300000 }); // copied in both places
       expect(both.dueOk).toBe(true); expect(both.lines.filter((l) => l.role === "payoff")).toHaveLength(1);
       expect(payoffMissed(s, { isRefi: true, balance: 300000 })).toBe(null);
+    });
+    it("a purchase has no payoffs: a stray page 3 row never becomes a debt paid at closing", () => {
+      const s = statementFromReading({ ...CD, lines: bare, payoff_lines: [row], payoff_total: 300000, sale_price: 900000 }, "", { isRefi: false }).statement;
+      expect(s.lines.filter((l) => l.role === "payoff")).toHaveLength(0);
+      expect(s.payoffs || 0).toBe(0);
     });
     it("a negative row is a credit, and two payoffs of one size are two", () => {
       const s = cd({ lines: bare, payoff_lines: [row, { description: "Sample Card Services credit card", amount: 500 }, { description: "Sample Store credit card", amount: 500 }, { description: "Cure for legal limits", amount: -40 }, { description: "TOTAL PAYOFFS AND PAYMENTS", amount: 300960 }], due_from_buyer: 56518.51 });

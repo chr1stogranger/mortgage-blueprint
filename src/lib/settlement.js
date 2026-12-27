@@ -599,9 +599,11 @@ export function statementFromReading(reading, address = "", { isRefi = false, no
       if (i >= 0) left.splice(i, 1);
       return i < 0;
     });
-  // A refinance's payoffs, the same way.
+  // A refinance's payoffs, the same way. A purchase has none: a stray row the
+  // reader copied off page 3 would otherwise become a "Debts paid at closing"
+  // debit that "Use the statement's" writes into cash to close.
   const table = (Array.isArray(r.payoff_lines) ? r.payoff_lines : []).filter((l) => l && Number(l.amount) && !DISCLOSURE_TOTAL.test(String(l.description || "")));
-  const payoffs = (disclosure ? table : [])
+  const payoffs = (disclosure && isRefi ? table : [])
     .map((l) => ({ section: "Payoffs and Payments", description: String(l.description || "").replace(/^\s*\d{2}\s+(?=[A-Za-z(])/, "") || "Payoff", [l.amount > 0 ? "debit" : "credit"]: Math.abs(l.amount) }))
     .filter((l) => {
       const role = classifyLine(l, { isRefi }).role;
@@ -611,8 +613,13 @@ export function statementFromReading(reading, address = "", { isRefi = false, no
     });
   const read = [...copied, ...summary, ...payoffs];
   const rowDue = rows.length ? cents(sum(rows, (l) => num(l.credit)) - sum(rows, (l) => num(l.debit))) : null;
+  // A printed zero balance is one 0 beside a null. Two zeros are the reader
+  // filling the shape (the schema says null, but "required" plus number
+  // invites 0): not printed, so the lines decide and nothing reads as a
+  // balance that does not agree.
+  const zero = (v) => v != null && num(v) === 0;
   const printed = num(r.due_from_buyer) || num(r.due_to_buyer) ? cents(num(r.due_from_buyer) - num(r.due_to_buyer))
-    : rowDue ?? (r.due_from_buyer == null && r.due_to_buyer == null ? null : 0);
+    : rowDue ?? ((zero(r.due_from_buyer) && r.due_to_buyer == null) || (zero(r.due_to_buyer) && r.due_from_buyer == null) ? 0 : null);
   // A disclosure prints the loan amount on page 1, away from the charges.
   const noLoan = disclosure && num(r.loan_amount) > 0 && !read.some((l) => num(l?.credit) && classifyLine(l, { isRefi }).role === "loan");
   // Its sale price too, when page 3 was not copied: the rest of that page then
