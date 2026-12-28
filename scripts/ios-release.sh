@@ -151,7 +151,10 @@ if [[ "$MODE" == "sim" ]]; then
   # Native-only bugs (no location permission, status bar style, deep links)
   # never show up on the web — look at the real shell before uploading.
   say "Building for the iOS simulator"
-  SIM="$(xcrun simctl list devices available | sed -nE 's/^ +iPhone 17 Pro Max \(([0-9A-F-]+)\).*/\1/p' | head -1)"
+  # The newest iOS installed (simctl lists runtimes oldest first), never the
+  # first one: App Review runs the latest iOS. 1.14 build 20 launched fine on
+  # the iOS 26.2 simulator this used to pick and was stopped at launch on 27.
+  SIM="$(xcrun simctl list devices available | sed -nE 's/^ +iPhone 17 Pro Max \(([0-9A-F-]+)\).*/\1/p' | tail -1)"
   [[ -n "$SIM" ]] || die "no iPhone 17 Pro Max simulator installed"
   run "simulator build" xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
     -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$LOG_DIR/simbuild" \
@@ -168,6 +171,11 @@ if [[ "$MODE" == "sim" ]]; then
     || echo "  (no Simulator window app; the simulator runs headless: use xcrun simctl io $SIM screenshot)"
   run "simulator install" xcrun simctl install "$SIM" "$SIM_APP"
   run "simulator launch" xcrun simctl launch "$SIM" "$BUNDLE_ID"
+  # A launch that returns a pid proves nothing: an app the system stops at
+  # launch is gone a second later. It has to still be running.
+  sleep 12
+  xcrun simctl spawn "$SIM" launchctl list 2>/dev/null | grep -q "UIKitApplication:$BUNDLE_ID" \
+    || die "the app quit right after launch in the simulator (crash on launch)"
   echo "RESULT: sim-ready $NEW_VERSION build $NEW_BUILD device=$SIM app=$SIM_APP"
   exit 0
 fi

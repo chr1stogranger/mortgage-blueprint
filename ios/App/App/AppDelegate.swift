@@ -46,4 +46,17 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         return ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)
     }
 
+    func application(_ application: UIApplication,
+                     configurationForConnecting connectingSceneSession: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        // Scene life cycle: an app built with the iOS 27 SDK that has not adopted it
+        // is stopped at launch on iOS 27 (App Review turned 1.14 build 20 away for
+        // that, 2026-12-24). Links arrive in SceneDelegate from here on; the two
+        // methods above stay for iOS versions that still call them.
+        let config = UISceneConfiguration(name: "Default Configuration",
+                                          sessionRole: connectingSceneSession.role)
+        config.delegateClass = SceneDelegate.self
+        return config
+    }
+
 }

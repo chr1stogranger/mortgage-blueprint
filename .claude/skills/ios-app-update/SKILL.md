@@ -49,7 +49,14 @@ white). Never upload without this check.
 cd ~/Desktop/Projects/mortgage-blueprint && scripts/ios-release.sh --sim
 ```
 
-`RESULT: sim-ready …` means main is running in the iPhone 17 Pro Max simulator.
+`RESULT: sim-ready …` means main is running in the iPhone 17 Pro Max simulator
+on the newest iOS installed, and was still running 12 seconds after launch.
+**It has to be the newest iOS** (App Review tests on it): 1.14 build 20 launched
+on an iOS 26.2 simulator and was stopped at launch on iOS 27 (an app built with
+the iOS 27 SDK must use the scene life cycle: `SceneDelegate.swift` and the
+`UIApplicationSceneManifest` in Info.plist; never remove them). After an Xcode
+update, add an iPhone 17 Pro Max simulator on the new iOS before releasing:
+`xcrun simctl create "iPhone 17 Pro Max" "iPhone 17 Pro Max" <newest runtime id>`.
 With the iOS Simulator tool (`attach`, then `screenshot`/`tap`), confirm:
 1. Overview loads with numbers in the donut, and the clock/battery are visible at the top.
 2. Tap the center **PricePoint** tab: a For Sale home card appears within ~10 s.
@@ -59,9 +66,12 @@ Anything broken → stop, fix it on main (it's a real bug for users), rerun `--s
 
 **Scheduled (unattended) runs:** the iOS Simulator tool isn't available there.
 Use `xcrun simctl io <udid> screenshot` instead: check 1 from a screenshot
-~15 s after launch, and count the Overview's "PricePoint · For Sale near you"
-card as evidence that For Sale listings load. Say in the report that the tap
-checks were skipped.
+~15 s after launch (a fresh simulator shows the welcome card over the Overview,
+which also passes). The Overview no longer has a PricePoint card (removed
+2026-12-02), so for For Sale check that
+`curl -s -H "Origin: https://localhost" "https://blueprint.realstack.app/api/pricepoint?city=Oakland&_cb=$RANDOM"`
+answers with `access-control-allow-origin: https://localhost` and active
+listings. Say in the report that the tap checks were skipped.
 If the simulator tool says Xcode isn't selected, the user runs
 `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` once.
 
