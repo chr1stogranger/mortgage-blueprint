@@ -113,6 +113,14 @@ API is down.)
    (it replaces the iPhone 6.9" set in that order).
 4. `node scripts/asc.mjs submit <version>`.
 
+**After a rejection** (`status` shows `REJECTED`): Apple's reason is only on the
+App Review page in App Store Connect (the API has no review messages), so read
+it there in the user's Chrome. Fix it on main, upload the next build under the
+same version (`scripts/ios-release.sh --sim --force --version <version>`, then
+without `--sim`), `prepare <version> <new build> <notes.txt>`, then `submit
+<version>`: it finds the rejected submission, marks its item resolved and sends
+that same submission again. No withdraw is needed.
+
 Description, keywords, privacy answers and screenshots carry over from the last
 version, so don't touch them.
 

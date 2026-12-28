@@ -149,7 +149,27 @@ async function screenshots(versionString, files) {
 async function submit(versionString) {
   const v = await findVersion(versionString);
   if (!v) throw new Error(`no version ${versionString}`);
-  const sub = (await api("POST", "/v1/reviewSubmissions", { data: {
+  // After a rejection the version still sits in its old submission
+  // ("Unresolved Issues"), and Apple refuses to put it in a second one (409).
+  // With the new build attached, that same submission is sent again.
+  const open = await api("GET", `/v1/apps/${APP_ID}/reviewSubmissions?filter[platform]=IOS&filter[state]=READY_FOR_REVIEW,UNRESOLVED_ISSUES&limit=20`);
+  let draft = null;
+  for (const s of open.data) {
+    const items = await api("GET", `/v1/reviewSubmissions/${s.id}/items?include=appStoreVersion&limit=20`);
+    if (s.attributes.state === "UNRESOLVED_ISSUES" && items.data.some((i) => i.relationships?.appStoreVersion?.data?.id === v.id)) {
+      // Each rejected item is marked resolved first: until then Apple answers
+      // "Version is not ready to be submitted yet", whatever the build's state.
+      for (const i of items.data) {
+        if (i.attributes.state === "REJECTED") await api("PATCH", `/v1/reviewSubmissionItems/${i.id}`, { data: { type: "reviewSubmissionItems", id: i.id, attributes: { resolved: true } } });
+      }
+      await api("PATCH", `/v1/reviewSubmissions/${s.id}`, { data: { type: "reviewSubmissions", id: s.id, attributes: { submitted: true } } });
+      console.log(`resubmitted ${versionString} for review (the rejected submission, with the build now attached)`);
+      return;
+    }
+    // An empty draft left by an earlier run is used before another is made.
+    if (s.attributes.state === "READY_FOR_REVIEW" && !items.data.length && !draft) draft = s;
+  }
+  const sub = draft || (await api("POST", "/v1/reviewSubmissions", { data: {
     type: "reviewSubmissions", attributes: { platform: "IOS" },
     relationships: { app: { data: { type: "apps", id: APP_ID } } },
   } })).data;
