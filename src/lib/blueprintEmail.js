@@ -147,11 +147,38 @@ export function preApprovedMessage({ firstName = "" } = {}) {
   ].join("\n");
 }
 
+// ── New Year, New Look (Chris 2026-12-31) ──────────────────────────────────
+// For clients who already have the app: it got a new look over the holidays.
+// Names only what is in every client's Blueprint, purchase or refinance, and
+// says their numbers did not change. No loan numbers.
+export function newYearSubject() {
+  return "New Year, New Look for your Blueprint";
+}
+
+export function newYearMessage({ firstName = "" } = {}) {
+  return [
+    firstName ? `Hi ${firstName},` : "Hi there,",
+    "",
+    "Happy New Year! New year, new look: your Mortgage Blueprint just got a makeover.",
+    "",
+    "Your numbers are still in there. They're just a lot easier to read. A few things to try:",
+    "",
+    "1. Your monthly payment, broken down piece by piece at a glance.",
+    "2. The Over time view, where you can watch the loan pay down and see what a little extra each month would do.",
+    "3. Compare, which lines up your options side by side.",
+    "",
+    `It works on any computer or phone, and there's an iPhone app too (get [Mortgage Blueprint on the App Store](${APP_STORE_URL})). If you already have the app, update it to the latest version.`,
+    "",
+    "Take a look and tell me what you think. And if a move, a refinance or just a fresh look at your numbers is on your list this year, reply here and we'll go through it together.",
+  ].join("\n");
+}
+
 /** The wordings the composer offers. */
 export const EMAIL_WORDINGS = [
   { key: "new", label: "New client" },
   { key: "past", label: "Past client" },
   { key: "preapp", label: "Pre-approved" },
+  { key: "newyear", label: "New Year" },
   { key: "next", label: "Next steps" },
 ];
 
@@ -159,6 +186,7 @@ export const EMAIL_WORDINGS = [
 export function wordingDefaults(kind, { firstName = "", isRefi = false, applyUrl = "" } = {}) {
   if (kind === "past") return { subject: pastClientSubject({ firstName }), message: pastClientMessage({ firstName }) };
   if (kind === "preapp") return { subject: preApprovedSubject({ firstName }), message: preApprovedMessage({ firstName }) };
+  if (kind === "newyear") return { subject: newYearSubject(), message: newYearMessage({ firstName }) };
   if (kind === "next") return { subject: nextStepsSubject({ firstName }), message: nextStepsMessage({ firstName, applyUrl }) };
   return { subject: defaultBlueprintSubject({ firstName, isRefi }), message: defaultBlueprintMessage({ firstName }) };
 }

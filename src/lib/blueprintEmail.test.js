@@ -120,7 +120,7 @@ describe("pre-approved wording", () => {
     expect(message).toContain("It works on the web, on any computer or phone, and there's an iPhone app too");
     expect(message).not.toMatch(/refinance/i);
     expect(message).toContain(`[Mortgage Blueprint on the App Store](${m.APP_STORE_URL})`);
-    expect(m.EMAIL_WORDINGS.map((w) => w.key)).toEqual(["new", "past", "preapp", "next"]);
+    expect(m.EMAIL_WORDINGS.map((w) => w.key)).toEqual(["new", "past", "preapp", "newyear", "next"]);
   });
 
   it("carries no loan numbers and no long dashes", async () => {
@@ -128,6 +128,21 @@ describe("pre-approved wording", () => {
     const msg = m.preApprovedMessage({ firstName: "Dana" }).replace(m.APP_STORE_URL, "");
     expect(/[$%]|\d{3}/.test(msg)).toBe(false);
     expect(/[–—]/.test(msg)).toBe(false);
+  });
+});
+
+describe("new year wording", () => {
+  it("announces the new look, with no loan numbers and no long dashes", async () => {
+    const m = await import("./blueprintEmail.js");
+    const { subject, message } = m.wordingDefaults("newyear", { firstName: "Dana" });
+    expect(subject).toBe("New Year, New Look for your Blueprint");
+    expect(message.startsWith("Hi Dana,")).toBe(true);
+    expect(message).toContain("new look");
+    expect(message).not.toMatch(/spreadsheet|Google Sheet/i);
+    expect(message).toContain(`[Mortgage Blueprint on the App Store](${m.APP_STORE_URL})`);
+    const words = message.replace(m.APP_STORE_URL, "");
+    expect(/[$%]|\d{3}/.test(words)).toBe(false);
+    expect(/[–—]/.test(words)).toBe(false);
   });
 });
 
