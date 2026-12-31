@@ -37,7 +37,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { FONT, MONO } from "../lib/fonts.js";
 import Icon from "../Icon.jsx";
-import { fetchMyPipeline, fetchMyFlyers } from "../api.js";
+import { fetchMyPipeline, fetchMyFlyers, lastMyPipeline, lastMyFlyers, pipelineImported } from "../api.js";
 import { clientStage, STAGES } from "../lib/clientStage.js";
 import { matchesWords } from "../lib/clientSearch.js";
 import { readPipelineSort, writePipelineSort, splitByRecent, flyerKind, filterFlyers, flyerLeadsLabel, flyerScansLabel, matchClients, JOURNEY, journeyStep, daysUntil, runwayItems, runwayLanes, runwaySpan, runwayTicks, readRunwayRange, writeRunwayRange, RUNWAY_MAX } from "../lib/pipelineView.js";
@@ -140,16 +140,84 @@ function agoLabel(ts) {
   return `updated ${hrs}h ago`;
 }
 
+// One file in the ledger. Memoized: a book runs to hundreds of rows, and typing
+// in the search or a refresh should redraw only the rows that changed.
+const PipelineRow = React.memo(function PipelineRow({ l, T, bpId, ago, onOpen, onImport }) {
+  const sc = statusColor(l.status, T);
+  const st = clientStage({ ...l, class: l.class || "live" });
+  const isLead = (l.class || "live") === "lead";
+  const step = journeyStep(l.status);
+  const loanBits = [l.loanType || null, l.rate ? fmtRate(l.rate) : null, l.lender || null].filter(Boolean);
+  const amount = l.loanAmount ? fmtMoney(l.loanAmount) : null;
+  const dateStr = isLead ? l.created : l.estClosing;
+  const days = st === "live" ? daysUntil(l.estClosing) : null;
+  const initials = String(l.borrower || "").trim().split(/\s+/).filter(Boolean).map((w) => w[0]).filter((_, k, a) => k === 0 || k === a.length - 1).join("").toUpperCase();
+  return (
+    <div className="bp-pl-row bp-pl-grid" style={{ "--c": sc }}>
+      <div className="bp-pl-who">
+        <span className="bp-pl-av">{initials || "?"}</span>
+        <div style={{ minWidth: 0 }}>
+          <div className="bp-pl-nm">{l.borrower || "—"}</div>
+          <div className="bp-pl-sub">
+            <span className="w">{amount || "No amount yet"}</span>
+            <span className="n">{[l.loanType || null, amount, l.rate ? fmtRate(l.rate) : null, l.lender || null].filter(Boolean).join(" · ") || "—"}</span>
+          </div>
+        </div>
+      </div>
+      <div className="bp-pl-ln">{loanBits.join(" · ") || "—"}</div>
+      <div className="bp-pl-jw">
+        {step == null ? (
+          <span className="bp-pl-st">{shortStatus(l.status)}</span>
+        ) : (
+          <>
+            <div className="bp-pl-jr" role="img" aria-label={`${JOURNEY[step]}, step ${step + 1} of ${JOURNEY.length}`}>
+              {JOURNEY.map((name, k) => <i key={name} className={`${k <= step ? "on" : ""}${k === step ? " cur" : ""}${k === 3 ? " gap" : ""}`} />)}
+            </div>
+            <div className="bp-pl-jl"><b>{shortStatus(l.status)}</b><span>{step + 1} of {JOURNEY.length}</span></div>
+          </>
+        )}
+      </div>
+      <div className="bp-pl-bp">
+        {!bpId && onImport && (
+          <button className="bp-pl-btn dash" onClick={() => onImport(l)} title={`Import ${l.borrower || "this file"} from Arive into Blueprint`}>
+            <Icon name="download" size={11} /> Import
+          </button>
+        )}
+        {bpId && onOpen && (
+          <button className="bp-pl-btn" onClick={() => onOpen({ borrowerId: bpId, borrowerName: l.borrower || "" })} title={`Open ${l.borrower || "this client"} in Blueprint`}>
+            <Icon name="external-link" size={11} /> Blueprint
+          </button>
+        )}
+        {ago && <span className="bp-pl-ago">{ago}</span>}
+      </div>
+      <div className="bp-pl-dt" title={isLead ? "Lead received" : st === "funded" ? "Closing date" : "Estimated closing"}>
+        <b style={dateStr ? undefined : { color: T.textTertiary }}>{fmtDate(dateStr)}</b>
+        {isLead && dateStr ? <small>received</small>
+          : st === "funded" ? <small>funded</small>
+          : days != null ? <small className={days <= 21 ? "soon" : ""}>{days < 0 ? "date passed" : daysOut(days)}</small> : null}
+      </div>
+    </div>
+  );
+});
+
+// Rows drawn with the first frame (more than a screen), then a batch at a time.
+const FIRST_ROWS = 30;
+const MORE_ROWS = 80;
+
 export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, onOpenClient, onOpenFlyer, importCtx, blueprintTouch = {}, clients = [] }) {
   const font = FONT_PROP || FONT;
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // The tab opens on the last pipeline this page or device has, and a newer one
+  // is fetched behind it (Chris 2026-12-31). A full wait only with no copy.
+  const [first] = useState(lastMyPipeline);
+  const [data, setData] = useState(first?.res || null);
+  const [loading, setLoading] = useState(!first?.fresh);
   const [error, setError] = useState(null); // { kind: 'auth' | 'network', message }
-  const [fetchedAt, setFetchedAt] = useState(null);
+  const [fetchedAt, setFetchedAt] = useState(first?.at || null);
   const [filter, setFilter] = useState("all"); // 'all' | 'live' | 'pre' | 'leads' | 'funded' | 'flyers'
   const [sort, setSort] = useState(() => readPipelineSort()); // 'stage' | 'recent'
   const [runRange, setRunRange] = useState(() => readRunwayRange()); // 'auto' | '30' | '60'
-  const [flyers, setFlyers] = useState([]);
+  const [flyers, setFlyers] = useState(lastMyFlyers);
+  const [rowCap, setRowCap] = useState(FIRST_ROWS);
   const [query, setQuery] = useState("");
   // Import-from-Arive (2026-07-18): the row currently in the import modal, and
   // rowId → Blueprint client id for rows imported this session (flips the
@@ -164,8 +232,6 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-    // Flyers are their own request and never fail the pipeline (a miss = none).
-    fetchMyFlyers().then((f) => { if (mounted.current) setFlyers(f); });
     try {
       const res = await fetchMyPipeline();
       if (!mounted.current) return;
@@ -185,10 +251,26 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
 
   useEffect(() => {
     mounted.current = true;
-    load();
+    if (!first?.fresh) load();
+    // Flyers are their own request and never fail the pipeline (a miss = none).
+    fetchMyFlyers().then((f) => { if (mounted.current) setFlyers(f); });
     const t = setInterval(() => setTick((n) => n + 1), 30000);
     return () => { mounted.current = false; clearInterval(t); };
-  }, [load]);
+  }, [load, first]);
+
+  // The rest of a long book follows the first screen in small batches, so the
+  // tap is answered before hundreds of rows are built.
+  const rowTotal = (data?.loans?.length || 0) + (data?.leads?.length || 0);
+  useEffect(() => {
+    if (rowCap >= rowTotal) return undefined;
+    const t = setTimeout(() => setRowCap((n) => n + MORE_ROWS), 30);
+    return () => clearTimeout(t);
+  }, [rowCap, rowTotal]);
+
+  // One handler for every row, so a row is not redrawn because the page was.
+  const openRef = useRef(onOpenClient);
+  openRef.current = onOpenClient;
+  const openRow = useCallback((entry) => openRef.current?.(entry), []);
 
   const loans = data?.loans || [];
   // Older deployed Ops has no `leads` array / `class` field — degrade to
@@ -240,6 +322,12 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
     ? [["Recently used", recent.used], ["No recent Blueprint activity", recent.rest]].filter(([, list]) => list.length > 0)
     : [...loanGroups, ...leadGroups];
   const visibleCount = visibleLoans.length + visibleLeads.length;
+  let room = rowCap;
+  const drawn = groups.map(([name, list]) => {
+    const part = list.slice(0, Math.max(0, room));
+    room -= list.length;
+    return [name, part, list.length];
+  }).filter(([, part]) => part.length > 0);
   // A search also looks through the LO's Blueprint clients (Chris 2026-12-07:
   // a test file with no Arive loan never showed here). Clients already on a
   // pipeline row are left out, so a name shows once.
@@ -451,7 +539,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
 
       {/* Empty states */}
       {/* Blueprint clients that match the search (no Arive row of their own) */}
-      {!loading && clientHits.length > 0 && (
+      {(data || !loading) && clientHits.length > 0 && (
         <div style={{ marginBottom: 14 }}>
           <div style={{ ...microLabel, padding: "0 4px 6px" }}>Blueprint clients · {clientHits.length}</div>
           <div style={{ background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 14, overflow: "hidden" }}>
@@ -475,7 +563,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
         </div>
       )}
 
-      {!loading && !error && data && !onFlyers && visibleCount === 0 && clientHits.length === 0 && (
+      {!error && data && !onFlyers && visibleCount === 0 && clientHits.length === 0 && (
         q
           ? emptyCard("search", "No matches", `Nothing in ${({ all: "your pipeline", live: "live loans", pre: "pre-approved files", leads: "applications", funded: "funded loans" })[view] || "your pipeline"} matches "${query.trim()}".`)
           : view === "leads"
@@ -630,72 +718,15 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
       {data && visibleCount > 0 && layout === "wide" && (
         <div className="bp-pl-cols bp-pl-grid"><span>Borrower</span><span>Loan</span><span>Journey</span><span>Blueprint</span><span>Date</span></div>
       )}
-      {data && visibleCount > 0 && groups.map(([milestone, list]) => (
+      {data && visibleCount > 0 && drawn.map(([milestone, list, total]) => (
         <div key={milestone} style={{ marginBottom: 14 }}>
-          <div className="bp-pl-grp">{milestone} · {list.length}</div>
+          <div className="bp-pl-grp">{milestone} · {total}</div>
           <div className="bp-pl-led">
-            {list.map((l, i) => {
-              const sc = statusColor(l.status, T);
-              const st = stageOf(l);
-              const isLead = (l.class || "live") === "lead";
-              // A row imported this session flips to the Blueprint pill via
-              // importedIds without waiting for the next server refetch.
-              const bpId = l.bpClientId || importedIds[l.id] || null;
-              const canOpenBp = Boolean(bpId && onOpenClient);
-              const canImport = Boolean(!bpId && importCtx);
-              const step = journeyStep(l.status);
-              const loanBits = [l.loanType || null, l.rate ? fmtRate(l.rate) : null, l.lender || null].filter(Boolean);
-              const amount = l.loanAmount ? fmtMoney(l.loanAmount) : null;
-              const dateStr = isLead ? l.created : l.estClosing;
-              const days = st === "live" ? daysUntil(l.estClosing) : null;
-              const initials = String(l.borrower || "").trim().split(/\s+/).filter(Boolean).map((w) => w[0]).filter((_, k, a) => k === 0 || k === a.length - 1).join("").toUpperCase();
-              return (
-                <div key={l.id || `${milestone}-${i}`} className="bp-pl-row bp-pl-grid" style={{ "--c": sc }}>
-                  <div className="bp-pl-who">
-                    <span className="bp-pl-av">{initials || "?"}</span>
-                    <div style={{ minWidth: 0 }}>
-                      <div className="bp-pl-nm">{l.borrower || "—"}</div>
-                      <div className="bp-pl-sub">
-                        <span className="w">{amount || "No amount yet"}</span>
-                        <span className="n">{[l.loanType || null, amount, l.rate ? fmtRate(l.rate) : null, l.lender || null].filter(Boolean).join(" · ") || "—"}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="bp-pl-ln">{loanBits.join(" · ") || "—"}</div>
-                  <div className="bp-pl-jw">
-                    {step == null ? (
-                      <span className="bp-pl-st">{shortStatus(l.status)}</span>
-                    ) : (
-                      <>
-                        <div className="bp-pl-jr" role="img" aria-label={`${JOURNEY[step]}, step ${step + 1} of ${JOURNEY.length}`}>
-                          {JOURNEY.map((name, k) => <i key={name} className={`${k <= step ? "on" : ""}${k === step ? " cur" : ""}${k === 3 ? " gap" : ""}`} />)}
-                        </div>
-                        <div className="bp-pl-jl"><b>{shortStatus(l.status)}</b><span>{step + 1} of {JOURNEY.length}</span></div>
-                      </>
-                    )}
-                  </div>
-                  <div className="bp-pl-bp">
-                    {canImport && (
-                      <button className="bp-pl-btn dash" onClick={() => setImportRow(l)} title={`Import ${l.borrower || "this file"} from Arive into Blueprint`}>
-                        <Icon name="download" size={11} /> Import
-                      </button>
-                    )}
-                    {canOpenBp && (
-                      <button className="bp-pl-btn" onClick={() => onOpenClient({ borrowerId: bpId, borrowerName: l.borrower || "" })} title={`Open ${l.borrower || "this client"} in Blueprint`}>
-                        <Icon name="external-link" size={11} /> Blueprint
-                      </button>
-                    )}
-                    {touchedAt(l) > 0 && <span className="bp-pl-ago">{touchAgo(touchedAt(l))}</span>}
-                  </div>
-                  <div className="bp-pl-dt" title={isLead ? "Lead received" : st === "funded" ? "Closing date" : "Estimated closing"}>
-                    <b style={dateStr ? undefined : { color: T.textTertiary }}>{fmtDate(dateStr)}</b>
-                    {isLead && dateStr ? <small>received</small>
-                      : st === "funded" ? <small>funded</small>
-                      : days != null ? <small className={days <= 21 ? "soon" : ""}>{days < 0 ? "date passed" : daysOut(days)}</small> : null}
-                  </div>
-                </div>
-              );
-            })}
+            {list.map((l, i) => (
+              <PipelineRow key={l.id || `${milestone}-${i}`} l={l} T={T} bpId={l.bpClientId || importedIds[l.id] || null}
+                ago={touchedAt(l) > 0 ? touchAgo(touchedAt(l)) : ""}
+                onOpen={onOpenClient ? openRow : null} onImport={importCtx ? setImportRow : null} />
+            ))}
           </div>
         </div>
       ))}
@@ -712,6 +743,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
           onClose={(result) => {
             if (result?.borrowerId && importRow) {
               setImportedIds((prev) => ({ ...prev, [importRow.id]: result.borrowerId }));
+              pipelineImported(result.borrowerId, importRow.id);
             }
             setImportRow(null);
           }}

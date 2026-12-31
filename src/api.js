@@ -8,6 +8,7 @@
 import { getSession } from './lib/supabaseClient';
 import { bookHeader } from './lib/book.js';
 import { nameKey } from './lib/clientSearch.js';
+import { pipelineOwner, readPipelineCopy, writePipelineCopy } from './lib/pipelineCopy.js';
 
 const API_BASE = import.meta.env.VITE_API_BASE || 'https://ops.realstack.app';
 
@@ -353,13 +354,8 @@ export async function computeActivityDigest(date = null) {
 // server-side). Returns { loans, closedYTD, fundedVolumeYTD, lo, asOf }.
 
 export async function fetchMyPipeline(loEmail = null) {
-  const qs = loEmail ? `&lo=${encodeURIComponent(loEmail)}` : '';
-  const res = await authFetch(`/api/pipeline-data?_route=my-pipeline${qs}`);
-  if (!loEmail) {
-    _myPipelineCache = { at: Date.now(), promise: Promise.resolve(res) };
-    tellPipelineWatchers(res);
-  }
-  return res;
+  if (loEmail) return authFetch(`/api/pipeline-data?_route=my-pipeline&lo=${encodeURIComponent(loEmail)}`);
+  return sharedPipeline(0);
 }
 
 // The client's file in Arive, for the header name link (Chris 2026-11-29).
@@ -369,17 +365,49 @@ export async function fetchMyPipeline(loEmail = null) {
 // across client switches (and seeded by the Pipeline tab's own fetch).
 // Only the LO's live, recently funded and lead files are in it, so an older
 // closed loan has no link. Resolves to '' when there is none.
-let _myPipelineCache = null;
+let _myPipelineCache = null; // { owner, at, busy, stale, res, promise }
 const MY_PIPELINE_TTL = 10 * 60 * 1000;
+// One scan at a time: whoever asks while one is running gets that one.
+function sharedPipeline(maxAge) {
+  const owner = pipelineOwner();
+  const c = _myPipelineCache;
+  if (c && c.owner === owner && (c.busy || (!c.stale && Date.now() - c.at < maxAge))) return c.promise;
+  const next = { owner, at: Date.now(), busy: true, stale: false, res: null };
+  next.promise = authFetch('/api/pipeline-data?_route=my-pipeline').then((res) => {
+    Object.assign(next, { busy: false, at: Date.now(), res });
+    writePipelineCopy(res, owner, next.at);
+    return res;
+  });
+  _myPipelineCache = next;
+  next.promise.then(tellPipelineWatchers, () => { if (_myPipelineCache === next) _myPipelineCache = null; });
+  return next.promise;
+}
 // The shared copy: the header's Arive link and the sidebar's stage badges
 // read the same one Arive scan.
-export function fetchMyPipelineShared() {
-  if (!_myPipelineCache || Date.now() - _myPipelineCache.at > MY_PIPELINE_TTL) {
-    const promise = authFetch('/api/pipeline-data?_route=my-pipeline');
-    _myPipelineCache = { at: Date.now(), promise };
-    promise.then(tellPipelineWatchers, () => { if (_myPipelineCache?.promise === promise) _myPipelineCache = null; });
-  }
-  return _myPipelineCache.promise;
+export function fetchMyPipelineShared() { return sharedPipeline(MY_PIPELINE_TTL); }
+
+// What the Pipeline tab opens on, without asking anyone: { at, res, fresh }
+// from this page or this device, or null. Not fresh = refresh behind it.
+const PIPELINE_FRESH = 60 * 1000;
+export function lastMyPipeline() {
+  const owner = pipelineOwner();
+  const c = _myPipelineCache;
+  if (owner && c?.owner === owner && c.res) return { at: c.at, res: c.res, fresh: !c.stale && Date.now() - c.at < PIPELINE_FRESH };
+  const kept = readPipelineCopy();
+  return kept ? { ...kept, fresh: false } : null;
+}
+// A client was just made from an Arive file: the copy still says Import on
+// that row. `row` is known when it came from the Pipeline tab.
+export function pipelineImported(clientId = null, rowId = null) {
+  const c = _myPipelineCache;
+  if (c) c.stale = true;
+  if (!clientId || !rowId) return;
+  const last = lastMyPipeline();
+  if (!last) return;
+  const mark = (list) => (Array.isArray(list) ? list.map((l) => (l.id === rowId ? { ...l, bpClientId: clientId } : l)) : list);
+  const res = { ...last.res, loans: mark(last.res.loans), leads: mark(last.res.leads) };
+  if (c?.res) c.res = res;
+  writePipelineCopy(res, pipelineOwner(), last.at);
 }
 // Keep a screen on the pipeline: `onData` gets every answer, whoever asked for
 // it. Arive's gateway now and then refuses for a minute (2026-12-16: the
@@ -681,11 +709,16 @@ export async function sendFlyerContact(body) {
 // The book's saved flyers that have a property link, for the sidebar's Flyers
 // section: [{ id, token, label, template, leads, updated_at }]. Each opens
 // what a scanner sees (?listing=<token>). [] when it can't be read.
+let _myFlyers = null; // { owner, flyers }: the last answer, for this page only
+export const lastMyFlyers = () => (_myFlyers && _myFlyers.owner === pipelineOwner() ? _myFlyers.flyers : []);
 export async function fetchMyFlyers() {
+  const owner = pipelineOwner();
   try {
     const d = await authFetch('/api/pipeline-data?_route=my-flyers');
-    return Array.isArray(d?.flyers) ? d.flyers : [];
-  } catch { return []; }
+    const flyers = Array.isArray(d?.flyers) ? d.flyers : [];
+    if (owner) _myFlyers = { owner, flyers };
+    return flyers;
+  } catch { return lastMyFlyers(); }
 }
 
 // ─── Personal LO link (?lo=<code>) ──────────────────────────────────────────

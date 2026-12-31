@@ -121,7 +121,8 @@ const SellerNetPane = lazyWithRetry(() => import("./SellerNetPane"));
 const OverviewTab = lazyWithRetry(() => import("./OverviewTab"));
 const BottomSheet = lazyWithRetry(() => import("./BottomSheet"));
 const VersionHistorySheet = lazyWithRetry(() => import("./components/VersionHistorySheet.jsx"));
-const LoPipelinePanel = lazyWithRetry(() => import("./components/LoPipelinePanel"));
+const loadPipelinePanel = () => import("./components/LoPipelinePanel");
+const LoPipelinePanel = lazyWithRetry(loadPipelinePanel);
 const ChangesTab = lazyWithRetry(() => import("./components/ChangesTab"));
 const PricingTab = lazyWithRetry(() => import("./components/PricingTab"));
 const IncomeSheet = lazyWithRetry(() => import("./IncomeSheet"));
@@ -168,7 +169,7 @@ import {
   fetchScenarios as apiFetchScenarios, fetchScenario as apiFetchScenario, createScenario as apiCreateScenario,
   updateScenario as apiUpdateScenario, deleteScenarioAPI,
   fetchBorrowerPrefill,
-  searchAriveLoans, fetchAriveImport, fetchAriveUrlFor, fetchOpsContacts, fetchArivePendingImports, claimArivePendingImport, finishArivePendingImport, fetchRefiHandoff, markRefiOfferSent, fetchDealTeam, saveDealTeam,
+  searchAriveLoans, fetchAriveImport, fetchAriveUrlFor, fetchOpsContacts, pipelineImported, fetchMyPipelineShared, fetchArivePendingImports, claimArivePendingImport, finishArivePendingImport, fetchRefiHandoff, markRefiOfferSent, fetchDealTeam, saveDealTeam,
   listStatements, signStatementUpload, putStatementToSignedUrl,
   fetchStatementDoc, deleteStatementDoc, extractStatements,
   fetchSharedData, fetchSharedTeamPhotos, fetchLoPhoto, fetchListing, fetchListingPhotos, fetchLoCard, fetchPlan,
@@ -1313,6 +1314,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const rawAuth = useBlueprintAuth(); // Always called (React hook rules)
  const auth = isBorrower ? null : rawAuth;
  const isCloud = isBorrower ? true : (auth?.isAuthenticated && !auth?.localMode);
+ // My Pipeline's code and list are fetched once the page is quiet, so the first
+ // tap on the tab waits for nothing (Chris 2026-12-31). On a desktop the sidebar
+ // has already asked for the list and this shares its answer. A miss is left to the tab.
+ useEffect(() => {
+  if (!isCloud || isBorrower) return undefined;
+  const t = setTimeout(() => { loadPipelinePanel().catch(() => {}); fetchMyPipelineShared().catch(() => {}); }, 1500);
+  return () => clearTimeout(t);
+ }, [isCloud, isBorrower]);
  // ── ?listing=<token> (buydown-flyer QR) — captured ONCE at init, before any
  // effect can rewrite the URL. Its presence also blocks the boot "reopen last
  // client" restore and the ?client= deep link, so a signed-in LO who scans a
@@ -5009,6 +5018,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   //    navigating — the caller decides whether to open it.
   setBorrowerList(prev => prev.some(x => x.id === b.id) ? prev.map(x => x.id === b.id ? b : x) : [...prev, b]);
   recordRecentBlueprint(makeClientEntry(b));
+  pipelineImported(); // My Pipeline's copy still says Import on this file
 
   return { borrower: b, scenario: s, label, prefill };
  };
