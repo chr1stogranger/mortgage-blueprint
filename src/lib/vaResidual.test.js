@@ -65,18 +65,26 @@ describe("vaGuideline", () => {
 describe("estimatePayrollTaxes", () => {
   it("walks the 2026 single brackets after the standard deduction", () => {
     // $120,000 − $16,100 std = $103,900 taxable → 1,240 + 4,559.88 + 11,769.78 = $17,569.66/yr
-    const t = estimatePayrollTaxes({ annualTaxable: 120000, married: "Single", taxState: "Alaska" });
+    const t = estimatePayrollTaxes({ annualTaxable: 120000, married: "Single", taxState: "Alaska", taxYear: 2026 });
     expect(t.fed).toBeCloseTo(17569.66 / 12, 0);
     expect(t.state).toBe(0);
     // FICA: 6.2% × 120k + 1.45% × 120k = 9,180/yr
     expect(t.fica).toBeCloseTo(765, 2);
   });
   it("handles flat-rate states and caps Social Security at the wage base", () => {
-    const t = estimatePayrollTaxes({ annualTaxable: 240000, married: "MFJ", taxState: "Arizona" });
-    expect(t.state).toBeCloseTo(240000 * 0.025 / 12, 2);
+    const t = estimatePayrollTaxes({ annualTaxable: 240000, married: "MFJ", taxState: "Arizona", taxYear: 2026 });
+    expect(t.state).toBeCloseTo((240000 - 32200) * 0.025 / 12, 2);
     // SS capped at $184,500 × 6.2% = 11,439; Medicare 1.45% × 240k = 3,480 (MFJ threshold 250k → no surtax)
     expect(t.ss).toBeCloseTo(11439 / 12, 2);
     expect(t.medicare).toBeCloseTo(3480 / 12, 2);
+  });
+  it("walks the 2027 brackets and wage base", () => {
+    // $240,000 − $33,200 = $206,800 taxable: 2,560 + 78,450 × 12% + 102,750 × 22% = $34,579, less a cent or so at each bracket edge
+    const t = estimatePayrollTaxes({ annualTaxable: 240000, married: "MFJ", taxState: "Alaska", taxYear: 2027 });
+    expect(Math.abs(t.fed * 12 - 34579)).toBeLessThan(1);
+    expect(t.ss * 12).toBeCloseTo(192300 * 0.062, 2);
+    expect(t.taxYear).toBe(2027);
+    expect(estimatePayrollTaxes({ annualTaxable: 240000, married: "MFJ", taxState: "Alaska" }).fed).toBe(t.fed);
   });
   it("falls back to Single for an unknown filing status and never goes negative", () => {
     const t = estimatePayrollTaxes({ annualTaxable: 10000, married: "Bogus", taxState: "Nowhere" });

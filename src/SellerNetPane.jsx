@@ -8,6 +8,7 @@ import { FONT } from "./lib/fonts.js";
  */
 import React, { useState, useMemo, useEffect } from "react";
 import Icon from "./Icon";
+import { fedTaxTable, LTCG_TABLES } from "./lib/finance.js";
 import { liveComma, restoreCaret, boxText } from "./lib/liveComma.js";
 import { getTTCitiesForState, getTTForCity, countyTTRateFor } from "./data/transferTax.js";
 
@@ -124,25 +125,12 @@ export default function SellerNetPane({ theme, paneId, onNetProceedsUpdate, shar
     const isLongTerm = primaryRes ? true : holdingYears >= 1;
 
     // Federal capital gains tax
-    let fedRate, fedTax;
-    if (isLongTerm) {
-      // 2025 LTCG brackets (simplified — single vs MFJ)
-      if (isMFJ) {
-        fedRate = taxableGain > 583750 ? 0.20 : taxableGain > 94050 ? 0.15 : 0;
-      } else {
-        fedRate = taxableGain > 518900 ? 0.20 : taxableGain > 47025 ? 0.15 : 0;
-      }
-      fedTax = taxableGain * fedRate;
-    } else {
-      // Short-term: taxed as ordinary income — use estimated marginal rate
-      // Simplified brackets for the gain amount
-      if (isMFJ) {
-        fedRate = taxableGain > 383900 ? 0.32 : taxableGain > 190750 ? 0.24 : taxableGain > 89075 ? 0.22 : 0.12;
-      } else {
-        fedRate = taxableGain > 191950 ? 0.32 : taxableGain > 100525 ? 0.24 : taxableGain > 44725 ? 0.22 : 0.12;
-      }
-      fedTax = taxableGain * fedRate;
-    }
+    // Simplified: one rate for the whole gain, off the latest published tables
+    // (short-term is ordinary income). This pane does not know the income.
+    const fedTable = fedTaxTable();
+    const rows = (isLongTerm ? LTCG_TABLES[fedTable.year] : fedTable.brackets)[filingStatus] || fedTable.brackets.Single;
+    const fedRate = rows.find((b) => taxableGain <= b.max).rate;
+    const fedTax = taxableGain * fedRate;
 
     // State (CA default ~9.3% — CA taxes cap gains as ordinary income regardless of holding period)
     const stateTax = taxableGain * 0.093;

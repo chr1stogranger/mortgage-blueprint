@@ -1,6 +1,7 @@
 import { FONT, MONO } from "../lib/fonts.js";
 import { washOn } from "../lib/onColor.js";
 import React from "react";
+import { stateBrackets } from "../lib/finance.js";
 import { devCheckProps } from "../lib/devPropCheck.js";
 import NetPaymentLadder from "../components/NetPaymentLadder";
 import SchedEInputs from "../components/SchedEInputs";
@@ -194,7 +195,7 @@ export default function TaxContent(props) {
  let stateBefore = { rows: [], total: 0 };
  let stateAfter = { rows: [], total: 0 };
  if (stateInfo.type === "progressive") {
-  const sb = (married === "HOH" && stateInfo.h) || stateInfo[married === "MFJ" ? "m" : "s"] || [];
+  const sb = stateBrackets(stateInfo, married);
   stateBefore = taxByBracket(stateTaxableBefore, sb);
   stateAfter = taxByBracket(stateTaxableAfter, sb);
  } else if (stateInfo.type === "flat") {
@@ -347,9 +348,9 @@ export default function TaxContent(props) {
         tax are separate lines, then ONE capped SALT subtotal. The state column
         never deducts the state's own income tax, hence "n/a". */}
     {[
-     { label: "Property Taxes Paid (1 year)", cur: owns && !cur.taxKnown ? null : (calc.curYearlyTax || 0), amount: calc.yearlyTax, fed: calc.fedPropTax, state: calc.schedATax ?? calc.yearlyTax, indent: hasStateIncomeTax },
+     { label: "Property Taxes Paid (1 year)", cur: owns && !cur.taxKnown ? null : (calc.curYearlyTax || 0), amount: calc.yearlyTax, fed: calc.fedPropTax, state: calc.statePropTax ?? calc.schedATax ?? calc.yearlyTax, indent: hasStateIncomeTax },
      hasStateIncomeTax && { label: `${taxState} Income Tax${owns ? "" : " (renting)"}`, cur: calc.stateIncomeTax || 0, amount: calc.stateIncomeTax || 0, fed: calc.fedStateIncomeTax || 0, state: "n/a", indent: true },
-     hasStateIncomeTax && { label: "Total State & Local Tax (SALT)", tip: TIPS.saltBucket, cur: calc.curSaltUncapped ?? calc.stateIncomeTax ?? 0, amount: calc.saltUncapped || 0, fed: calc.fedSalt ?? calc.fedPropTax, fedCapped: saltIsCapped, state: calc.schedATax ?? calc.yearlyTax, subtotal: true },
+     hasStateIncomeTax && { label: "Total State & Local Tax (SALT)", tip: TIPS.saltBucket, cur: calc.curSaltUncapped ?? calc.stateIncomeTax ?? 0, amount: calc.saltUncapped || 0, fed: calc.fedSalt ?? calc.fedPropTax, fedCapped: saltIsCapped, state: calc.statePropTax ?? calc.schedATax ?? calc.yearlyTax, subtotal: true },
      { label: "Mortgage Interest Paid (1 year)", tip: TIPS.mortInt, cur: owns && !cur.rateKnown ? null : (calc.curMortInt || 0), amount: calc.yearlyMortInt || 0, fed: calc.fedMortInt, state: calc.stateMortInt },
     ].filter(Boolean).map((row, i) => (
      <div key={i} style={{ display: "grid", gridTemplateColumns: COLS, columnGap: tight ? 6 : 8, alignItems: "center", padding: row.indent ? "7px 0" : "10px 0", borderBottom: `1px solid ${T.separator}`, fontSize: tight ? 11 : row.indent ? 12 : 13, background: row.subtotal ? `${T.blue}08` : "transparent" }}>
@@ -376,7 +377,9 @@ export default function TaxContent(props) {
     {owns && curMissing.length > 0 && <Note label={refi ? "Current loan · needs figures" : "Current home · needs figures"} color={T.orange}>To count what you already write off {refi ? "on the loan you have" : "on the home you own"}, add {curMissing.join(" and ")}. Until then that line is left out, so the {refi ? "comparison is off" : "savings read higher than they are"}.</Note>}
     {refi && calc.refiNonHome > 0 && <Note label="Cash out · not counted" color={T.orange}>Interest on the {fmt(calc.refiNonHome)} of cash out and debts paid off is deductible only when that money goes into buying, building or improving the home. None of it is counted here, so the new loan's interest is shown on {fmt(calc.loan)}.</Note>}
     {calc.deductibleLoanPct < 1 && <Note label="Mortgage interest · capped" color={T.orange}>Federal mortgage interest limited to first {married === "MFS" ? "$375K" : "$750K"} of loan balance. Your loan ({fmt(calc.loan)}) exceeds this: only {(calc.deductibleLoanPct * 100).toFixed(1)}% of interest is federally deductible.</Note>}
-    {saltIsCapped && <Note label="SALT · capped" color={T.orange}>Your SALT bucket ({fmt(calc.saltUncapped)}) exceeds the federal cap. Only {fmt(calc.fedSalt)} counts federally{calc.fedPropTax <= 0 ? ", and state income tax alone fills it, so your property tax adds no federal deduction" : ""}. {taxState} still allows the full property tax.</Note>}
+    {saltIsCapped && <Note label="SALT · capped" color={T.orange}>Your SALT bucket ({fmt(calc.saltUncapped)}) exceeds the federal cap. Only {fmt(calc.fedSalt)} counts federally{calc.fedPropTax <= 0 ? ", and state income tax alone fills it, so your property tax adds no federal deduction" : ""}.{(calc.statePropTax ?? 0) > 0 && calc.statePropTax >= (calc.schedATax ?? 0) && !calc.stateAddbackOver ? ` ${taxState} still allows the full property tax.` : ""}</Note>}
+    {calc.stateNoItemize && <Note label={`${taxState} · no write-off`}>{taxState} stopped allowing itemized deductions in {calc.stateTaxYear}, so property tax and mortgage interest lower the federal tax only.</Note>}
+    {calc.stateAddbackOver && <Note label={`${taxState} · limited`} color={T.orange}>Over {fmt(calc.stateAddbackOver)} of income, {taxState} counts only {fmt(married === "MFJ" ? 2000 : 1000)} of deductions, so the home saves little or no state tax.</Note>}
     {/* The two federal caps as meters: how much of each is used, and what
         spills past it. */}
     <div style={{ display: "grid", gridTemplateColumns: wide ? "1fr 1fr" : "1fr", gap: wide ? 28 : 18, marginTop: 16, paddingTop: 16, borderTop: `1px solid ${T.separator}` }}>

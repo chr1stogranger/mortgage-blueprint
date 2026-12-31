@@ -193,7 +193,7 @@ export default function VaResidualContent(props) {
         <Chip T={T} on={taxes.mode === "manual"} onClick={() => patch({ taxMode: "manual", fedTax: V.fedTax || Math.round(taxes.est.fed), stateTax: V.stateTax || Math.round(taxes.est.state), fica: V.fica || Math.round(taxes.est.fica) })}>From paystubs</Chip>
       </div>
       {[
-        ["fedTax", "Federal income tax", taxes.mode === "manual" ? "Monthly withholding" : `2026 ${married} brackets after the standard deduction`, r.fedTax],
+        ["fedTax", "Federal income tax", taxes.mode === "manual" ? "Monthly withholding" : `${taxes.est.taxYear} ${married} brackets after the standard deduction`, r.fedTax],
         ["stateTax", "State income tax", taxes.mode === "manual" ? "Monthly withholding" : taxes.stateType === "none" ? `${view.taxState || "The state"} has no income tax` : `${view.taxState} tables`, r.stateTax],
         ["fica", "Social Security and Medicare", taxes.mode === "manual" ? "As on the paystub" : "6.2% to the wage base, plus 1.45%", r.fica],
       ].map(([k, label, sub, val]) => (

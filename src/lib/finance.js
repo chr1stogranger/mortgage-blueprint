@@ -78,141 +78,209 @@ export function saltLimits(taxYear, married) {
 /** Build bracket array from [max, rate] pairs (mins derived from prior max). */
 const B = (pairs) => pairs.map(([max, rate]) => ({ min: 0, max, rate })).reduce((acc, b, i) => { if (i > 0) acc[i].min = acc[i - 1].max + 1; return acc; }, pairs.map(([max, rate]) => ({ min: 0, max, rate })));
 
-/** State income-tax models: none / flat (rate [+surtax]) / progressive (s/m[/h] brackets + std deductions). */
+/**
+ * 2026 state income tax, every state and DC, read 2026-12-31 from each state's
+ * own schedules, forms or statutes and checked against the Tax Foundation's
+ * 2026 table. State tax only (no city or county tax, credits or exemptions).
+ * s / m / h / p = single, joint, head of household, married separate; h and p
+ * only where the state prints a different table. Refresh each January.
+ */
 export const STATE_TAX = {
- "Alabama": { type:"progressive", std:{s:2500,m:7500,h:4700},
-  s:B([[500,0.02],[3000,0.04],[Infinity,0.05]]), m:B([[1000,0.02],[6000,0.04],[Infinity,0.05]]) },
+ // The deduction is the one at $35,500 of income and up; below that it is higher. Not modeled: the deduction for federal income tax paid, so this reads high.
+ "Alabama": { type:"progressive", year:2026, std:{s:2500,m:5000,h:2500},
+  s:B([[500,0.02],[3000,0.04],[Infinity,0.05]]),
+  m:B([[1000,0.02],[6000,0.04],[Infinity,0.05]]) },
  "Alaska": { type:"none" },
- // ltGainSubtraction: A.R.S. §43-1022(22) lets individuals subtract 25% of a net
- // long-term gain on an asset acquired after 2011.
- "Arizona": { type:"flat", rate:0.025, ltGainSubtraction:{ share:0.25, acquiredAfter:2011 } },
- "Arkansas": { type:"progressive", std:{s:2340,m:4680,h:2340},
-  s:B([[4300,0.02],[8500,0.04],[Infinity,0.044]]), m:B([[4300,0.02],[8500,0.04],[Infinity,0.044]]) },
- // California — 2025 tax year (latest official, FTB Tax News Oct 2025; 2026
- // publishes late 2026). MFJ bounds are exactly 2× single. Std deduction
- // $5,706 / $11,412 (the old $10,726 MFJ was 2023 vintage). mortIntLimit: CA
- // never conformed to TCJA, so interest on up to $1M of acquisition debt stays
- // deductible on the CA return. Not modeled: the 1% Mental Health Services Tax
- // on taxable income over $1M. Refresh every January — see the Aug 13, 2026
- // "Blueprint Tax Section — Recap FINAL" doc for the maintenance checklist.
- "California": { type:"progressive", year:2025, std:{s:5706,m:11412,h:11412}, mortIntLimit:1000000,
-  s:B([[11079,0.01],[26264,0.02],[41452,0.04],[57542,0.06],[72724,0.08],[371479,0.093],[445771,0.103],[742953,0.113],[Infinity,0.123]]),
-  m:B([[22158,0.01],[52528,0.02],[82904,0.04],[115084,0.06],[145448,0.08],[742958,0.093],[891542,0.103],[1485906,0.113],[Infinity,0.123]]) },
- "Colorado": { type:"flat", rate:0.044 },
- "Connecticut": { type:"progressive", std:{s:0,m:0,h:0},
-  s:B([[10000,0.03],[50000,0.05],[100000,0.055],[200000,0.06],[250000,0.065],[500000,0.069],[Infinity,0.0699]]),
-  m:B([[20000,0.03],[100000,0.05],[200000,0.055],[400000,0.06],[500000,0.065],[1000000,0.069],[Infinity,0.0699]]) },
- "Delaware": { type:"progressive", std:{s:3250,m:6500,h:3250},
+ // ltGainSubtraction: A.R.S. §43-1022(22), 25% of a net long-term gain on an asset acquired after 2011. propTaxCap: HB 4168 (2026) allows itemizers $10,000 of state and local tax.
+ "Arizona": { type:"flat", year:2026, rate:0.025, std:{s:16100,m:32200,h:24150}, ltGainSubtraction:{ share:0.25, acquiredAfter:2011 }, propTaxCap:10000 },
+ // Top rate cut to 3.7% in May 2026, back to January 1. Not modeled: the second table over $94,700 of taxable income (about $290 a year more).
+ "Arkansas": { type:"progressive", year:2026, std:{s:2470,m:4940,h:2470},
+  s:B([[5599,0],[11199,0.02],[15999,0.03],[26399,0.034],[Infinity,0.037]]),
+  m:B([[5599,0],[11199,0.02],[15999,0.03],[26399,0.034],[Infinity,0.037]]) },
+ // FTB 2026 Schedules X, Y and Z and Tax News October 2026 (up 3.4%). mortIntLimit: CA never conformed to TCJA, so interest on up to $1M of acquisition debt stays deductible. Not modeled: the 1% Behavioral Health Services Tax on taxable income over $1M.
+ "California": { type:"progressive", year:2026, std:{s:5900,m:11800,h:11800}, mortIntLimit:1000000,
+  s:B([[11456,0.01],[27157,0.02],[42861,0.04],[59498,0.06],[75197,0.08],[384109,0.093],[460927,0.103],[768213,0.113],[Infinity,0.123]]),
+  m:B([[22912,0.01],[54314,0.02],[85722,0.04],[118996,0.06],[150394,0.08],[768218,0.093],[921854,0.103],[1536426,0.113],[Infinity,0.123]]),
+  h:B([[22927,0.01],[54316,0.02],[70018,0.04],[86654,0.06],[102356,0.08],[522385,0.093],[626864,0.103],[1044771,0.113],[Infinity,0.123]]) },
+ // Taxes federal taxable income, so the deduction is the federal one. dedAddback: over $300,000 of income, deductions above $1,000 / $2,000 are added back from 2026. Amendment 87 sets graduated rates (3.7% to 8.4%) from 2027 but is in court: check it before moving Colorado to 2027.
+ "Colorado": { type:"flat", year:2026, rate:0.044, std:{s:16100,m:32200,h:24150}, dedAddback:{ over:300000, s:1000, m:2000 } },
+ // Not modeled: the 2% rate phase-out and the high-income recapture.
+ "Connecticut": { type:"progressive", year:2026, std:{s:0,m:0,h:0},
+  s:B([[10000,0.02],[50000,0.045],[100000,0.055],[200000,0.06],[250000,0.065],[500000,0.069],[Infinity,0.0699]]),
+  m:B([[20000,0.02],[100000,0.045],[200000,0.055],[400000,0.06],[500000,0.065],[1000000,0.069],[Infinity,0.0699]]),
+  h:B([[16000,0.02],[80000,0.045],[160000,0.055],[320000,0.06],[400000,0.065],[800000,0.069],[Infinity,0.0699]]) },
+ "Delaware": { type:"progressive", year:2026, std:{s:3250,m:6500,h:3250},
   s:B([[2000,0],[5000,0.022],[10000,0.039],[20000,0.048],[25000,0.052],[60000,0.0555],[Infinity,0.066]]),
   m:B([[2000,0],[5000,0.022],[10000,0.039],[20000,0.048],[25000,0.052],[60000,0.0555],[Infinity,0.066]]) },
  "Florida": { type:"none" },
- "Georgia": { type:"progressive", std:{s:5400,m:7100,h:5400},
-  s:B([[750,0.01],[2250,0.02],[3750,0.03],[5250,0.04],[7000,0.05],[Infinity,0.055]]),
-  m:B([[1000,0.01],[3000,0.02],[5000,0.03],[7000,0.04],[10000,0.05],[Infinity,0.055]]) },
- // Hawaii — 2026. Brackets are the 2025 Form N-11 schedules, unchanged for 2026
- // under Act 46 (SLH 2024); standard deduction per DOTAX. Not modeled: the $1,144
- // personal exemption. Act 24 (SLH 2026) changes rates and brackets from 2027,
- // and the deduction steps up in 2028, so refresh every January.
- // Standard deduction per Act 46 (SLH 2024) for tax years beginning after
- // 12/31/2025: $8,000 single, $16,000 joint, $11,704 head of household.
- // ltGainCap: HRS §235-51(f) as run by the N-11 Tax on Capital Gains Worksheet.
- // The worksheet floor is the top of the 7.2% bracket (above it the ordinary
- // rate beats 7.25%), so it doubles with the 2026 brackets: 48k/96k/72k. The
- // 2025 form printed 24k/48k/36k against the old brackets; confirm against the
- // 2026 N-11 when DOTAX publishes it.
- "Hawaii": { type:"progressive", year:2026, std:{s:8000,m:16000,h:11704},
+ // HB 463, signed May 2026, back to January 1. A further cut for 2027 depends on a revenue test.
+ "Georgia": { type:"flat", year:2026, rate:0.0499, std:{s:15000,m:30000,h:15000} },
+ // Act 46 (SLH 2024); the 2026 N-11 confirms the $12,000 head of household deduction and the ltGainCap floors (HRS §235-51(f) worksheet). Not modeled: the $1,144 personal exemption. Act 24 changes the brackets for 2027 (top rate 13%).
+ "Hawaii": { type:"progressive", year:2026, std:{s:8000,m:16000,h:12000},
   ltGainCap:{ rate:0.0725, floor:{s:48000,m:96000,h:72000} },
-  s:B([[9600,0.014],[14400,0.032],[19200,0.055],[24000,0.064],[36000,0.068],[48000,0.072],[125000,0.076],[175000,0.079],[225000,0.0825],[275000,0.09],[325000,0.10],[Infinity,0.11]]),
-  m:B([[19200,0.014],[28800,0.032],[38400,0.055],[48000,0.064],[72000,0.068],[96000,0.072],[250000,0.076],[350000,0.079],[450000,0.0825],[550000,0.09],[650000,0.10],[Infinity,0.11]]),
-  h:B([[14400,0.014],[21600,0.032],[28800,0.055],[36000,0.064],[54000,0.068],[72000,0.072],[187500,0.076],[262500,0.079],[337500,0.0825],[412500,0.09],[487500,0.10],[Infinity,0.11]]) },
- "Idaho": { type:"flat", rate:0.058 },
- "Illinois": { type:"flat", rate:0.0495 },
- "Indiana": { type:"flat", rate:0.0305 },
- "Iowa": { type:"progressive", std:{s:2210,m:5450,h:5450},
-  s:B([[1853,0.0044],[9265,0.0482],[Infinity,0.057]]),
-  m:B([[3706,0.0044],[18530,0.0482],[Infinity,0.057]]) },
- "Kansas": { type:"progressive", std:{s:3500,m:8000,h:6000},
-  s:B([[15000,0.031],[30000,0.0525],[Infinity,0.057]]),
-  m:B([[30000,0.031],[60000,0.0525],[Infinity,0.057]]) },
- "Kentucky": { type:"flat", rate:0.04 },
- "Louisiana": { type:"progressive", std:{s:0,m:0,h:0},
-  s:B([[12500,0.0185],[50000,0.035],[Infinity,0.0425]]),
-  m:B([[25000,0.0185],[100000,0.035],[Infinity,0.0425]]) },
- "Maine": { type:"progressive", std:{s:16100,m:32200,h:24150},
-  s:B([[24500,0.058],[58050,0.0675],[Infinity,0.0715]]),
-  m:B([[49050,0.058],[116100,0.0675],[Infinity,0.0715]]) },
- "Maryland": { type:"progressive", std:{s:2550,m:5150,h:2550},
-  s:B([[1000,0.02],[2000,0.03],[3000,0.04],[100000,0.0475],[125000,0.05],[150000,0.0525],[250000,0.055],[Infinity,0.0575]]),
-  m:B([[1000,0.02],[2000,0.03],[3000,0.04],[150000,0.0475],[175000,0.05],[225000,0.0525],[300000,0.055],[Infinity,0.0575]]) },
- "Massachusetts": { type:"flat", rate:0.05, surtax:{ threshold:1000000, rate:0.04 } },
- "Michigan": { type:"flat", rate:0.0425 },
- "Minnesota": { type:"progressive", std:{s:15300,m:30600,h:23000},
-  s:B([[31690,0.0535],[104090,0.068],[183340,0.0785],[Infinity,0.0985]]),
-  m:B([[46330,0.0535],[184040,0.068],[321450,0.0785],[Infinity,0.0985]]) },
- "Mississippi": { type:"flat", rate:0.047 },
- "Missouri": { type:"progressive", std:{s:16100,m:32200,h:24150},
-  s:B([[1207,0.02],[2414,0.025],[3621,0.03],[4828,0.035],[6035,0.04],[7242,0.045],[8449,0.05],[Infinity,0.0495]]),
-  m:B([[1207,0.02],[2414,0.025],[3621,0.03],[4828,0.035],[6035,0.04],[7242,0.045],[8449,0.05],[Infinity,0.0495]]) },
- "Montana": { type:"progressive", std:{s:5540,m:11080,h:5540},
-  s:B([[20500,0.047],[Infinity,0.059]]), m:B([[20500,0.047],[Infinity,0.059]]) },
- "Nebraska": { type:"progressive", std:{s:7900,m:15800,h:11600},
-  s:B([[3700,0.0246],[22170,0.0351],[35730,0.0501],[Infinity,0.0584]]),
-  m:B([[7390,0.0246],[44350,0.0351],[71460,0.0501],[Infinity,0.0584]]) },
+  s:B([[9600,0.014],[14400,0.032],[19200,0.055],[24000,0.064],[36000,0.068],[48000,0.072],[125000,0.076],[175000,0.079],[225000,0.0825],[275000,0.09],[325000,0.1],[Infinity,0.11]]),
+  m:B([[19200,0.014],[28800,0.032],[38400,0.055],[48000,0.064],[72000,0.068],[96000,0.072],[250000,0.076],[350000,0.079],[450000,0.0825],[550000,0.09],[650000,0.1],[Infinity,0.11]]),
+  h:B([[14400,0.014],[21600,0.032],[28800,0.055],[36000,0.064],[54000,0.068],[72000,0.072],[187500,0.076],[262500,0.079],[337500,0.0825],[412500,0.09],[487500,0.1],[Infinity,0.11]]) },
+ // Rate and deduction are 2026. The 0% bracket is still the 2025 amount: Idaho had not posted 2026 on 2026-12-31.
+ "Idaho": { type:"progressive", year:2026, std:{s:16100,m:32200,h:24150},
+  s:B([[4811,0],[Infinity,0.053]]),
+  m:B([[9622,0],[Infinity,0.053]]),
+  h:B([[9622,0],[Infinity,0.053]]) },
+ "Illinois": { type:"flat", year:2026, rate:0.0495 },
+ // 2.90% from 2027. County tax is on top.
+ "Indiana": { type:"flat", year:2026, rate:0.0295 },
+ "Iowa": { type:"flat", year:2026, rate:0.038, std:{s:16100,m:32200,h:24150} },
+ "Kansas": { type:"progressive", year:2026, std:{s:3605,m:8240,h:6180},
+  s:B([[23000,0.052],[Infinity,0.0558]]),
+  m:B([[46000,0.052],[Infinity,0.0558]]) },
+ // One $3,360 deduction on a joint return, not confirmed against the Form 740 instructions.
+ "Kentucky": { type:"flat", year:2026, rate:0.035, std:{s:3360,m:3360,h:3360} },
+ // The deduction is the revenue department's own estimate for 2026.
+ "Louisiana": { type:"flat", year:2026, rate:0.03, std:{s:12875,m:25750,h:25750} },
+ // Bracket tops are from a trade report of the state schedule (maine.gov blocked the lookup). The top step is the 2% surcharge enacted in 2026, back to January 1.
+ "Maine": { type:"progressive", year:2026, std:{s:15700,m:31400,h:23550},
+  s:B([[27400,0.058],[64850,0.0675],[1000000,0.0715],[Infinity,0.0915]]),
+  m:B([[54850,0.058],[129750,0.0675],[1500000,0.0715],[Infinity,0.0915]]),
+  h:B([[41100,0.058],[97300,0.0675],[1500000,0.0715],[Infinity,0.0915]]) },
+ // State tax only: county tax is on top.
+ "Maryland": { type:"progressive", year:2026, std:{s:3400,m:6850,h:6850},
+  s:B([[1000,0.02],[2000,0.03],[3000,0.04],[100000,0.0475],[125000,0.05],[150000,0.0525],[250000,0.055],[500000,0.0575],[1000000,0.0625],[Infinity,0.065]]),
+  m:B([[1000,0.02],[2000,0.03],[3000,0.04],[150000,0.0475],[175000,0.05],[225000,0.0525],[300000,0.055],[600000,0.0575],[1200000,0.0625],[Infinity,0.065]]),
+  h:B([[1000,0.02],[2000,0.03],[3000,0.04],[150000,0.0475],[175000,0.05],[225000,0.0525],[300000,0.055],[600000,0.0575],[1200000,0.0625],[Infinity,0.065]]) },
+ // The surtax line is indexed.
+ "Massachusetts": { type:"flat", year:2026, rate:0.05, surtax:{ threshold:1107750, rate:0.04 } },
+ "Michigan": { type:"flat", year:2026, rate:0.0425 },
+ "Minnesota": { type:"progressive", year:2026, std:{s:15300,m:30600,h:23000},
+  s:B([[33310,0.0535],[109430,0.068],[203150,0.0785],[Infinity,0.0985]]),
+  m:B([[48700,0.0535],[193480,0.068],[337930,0.0785],[Infinity,0.0985]]),
+  h:B([[41010,0.0535],[164800,0.068],[270060,0.0785],[Infinity,0.0985]]),
+  p:B([[24350,0.0535],[96740,0.068],[168965,0.0785],[Infinity,0.0985]]) },
+ // 3.75% from 2027.
+ "Mississippi": { type:"progressive", year:2026, std:{s:2300,m:4600,h:3400},
+  s:B([[10000,0],[Infinity,0.04]]),
+  m:B([[10000,0],[Infinity,0.04]]) },
+ "Missouri": { type:"progressive", year:2026, std:{s:16100,m:32200,h:24150},
+  s:B([[1348,0],[2696,0.02],[4044,0.025],[5392,0.03],[6740,0.035],[8088,0.04],[9436,0.045],[Infinity,0.047]]),
+  m:B([[1348,0],[2696,0.02],[4044,0.025],[5392,0.03],[6740,0.035],[8088,0.04],[9436,0.045],[Infinity,0.047]]) },
+ // Not modeled: its lower long-term gain rates (3.0% / 4.1%).
+ "Montana": { type:"progressive", year:2026, std:{s:16100,m:32200,h:24150},
+  s:B([[47500,0.047],[Infinity,0.0565]]),
+  m:B([[95000,0.047],[Infinity,0.0565]]),
+  h:B([[71250,0.047],[Infinity,0.0565]]) },
+ "Nebraska": { type:"progressive", year:2026, std:{s:8850,m:17700,h:12950},
+  s:B([[4130,0.0246],[24760,0.0351],[Infinity,0.0455]]),
+  m:B([[8250,0.0246],[49530,0.0351],[Infinity,0.0455]]),
+  h:B([[7700,0.0246],[39620,0.0351],[Infinity,0.0455]]) },
  "Nevada": { type:"none" },
  "New Hampshire": { type:"none" },
- "New Jersey": { type:"progressive", std:{s:0,m:0,h:0},
+ "New Jersey": { type:"progressive", year:2026, std:{s:0,m:0,h:0},
   s:B([[20000,0.014],[35000,0.0175],[40000,0.035],[75000,0.05525],[500000,0.0637],[1000000,0.0897],[Infinity,0.1075]]),
-  m:B([[20000,0.014],[50000,0.0175],[70000,0.035],[80000,0.05525],[150000,0.0637],[500000,0.0897],[Infinity,0.1075]]) },
- "New Mexico": { type:"progressive", std:{s:16100,m:32200,h:24150},
-  s:B([[5500,0.017],[11000,0.032],[16000,0.047],[210000,0.049],[Infinity,0.059]]),
-  m:B([[8000,0.017],[16000,0.032],[24000,0.047],[315000,0.049],[Infinity,0.059]]) },
- "New York": { type:"progressive", std:{s:8000,m:16050,h:11200},
-  s:B([[8500,0.04],[11700,0.045],[13900,0.0525],[80650,0.055],[215400,0.06],[1077550,0.0685],[5000000,0.0965],[25000000,0.103],[Infinity,0.109]]),
-  m:B([[17150,0.04],[23600,0.045],[27900,0.0525],[161550,0.055],[323200,0.06],[2155350,0.0685],[5000000,0.0965],[25000000,0.103],[Infinity,0.109]]) },
- "North Carolina": { type:"flat", rate:0.045 },
- "North Dakota": { type:"progressive", std:{s:16100,m:32200,h:24150},
-  s:B([[44725,0.0195],[Infinity,0.025]]), m:B([[74750,0.0195],[Infinity,0.025]]) },
- "Ohio": { type:"progressive", std:{s:0,m:0,h:0},
-  s:B([[26050,0],[46100,0.02765],[92150,0.03226],[Infinity,0.0357]]),
-  m:B([[26050,0],[46100,0.02765],[92150,0.03226],[Infinity,0.0357]]) },
- "Oklahoma": { type:"progressive", std:{s:6350,m:12700,h:9350},
-  s:B([[1000,0.0025],[2500,0.0075],[3750,0.0175],[4900,0.0275],[7200,0.0375],[Infinity,0.0475]]),
-  m:B([[2000,0.0025],[5000,0.0075],[7500,0.0175],[9800,0.0275],[12200,0.0375],[Infinity,0.0475]]) },
- "Oregon": { type:"progressive", std:{s:2745,m:5495,h:4420},
-  s:B([[4050,0.0475],[10200,0.0675],[125000,0.0875],[Infinity,0.099]]),
-  m:B([[8100,0.0475],[20400,0.0675],[250000,0.0875],[Infinity,0.099]]) },
- "Pennsylvania": { type:"flat", rate:0.0307 },
- "Rhode Island": { type:"progressive", std:{s:10550,m:21150,h:15850},
-  s:B([[73450,0.0375],[166950,0.0475],[Infinity,0.0599]]),
-  m:B([[73450,0.0375],[166950,0.0475],[Infinity,0.0599]]) },
- "South Carolina": { type:"progressive", std:{s:16100,m:32200,h:24150},
-  s:B([[3460,0],[17330,0.03],[Infinity,0.064]]),
-  m:B([[3460,0],[17330,0.03],[Infinity,0.064]]) },
+  m:B([[20000,0.014],[50000,0.0175],[70000,0.0245],[80000,0.035],[150000,0.05525],[500000,0.0637],[1000000,0.0897],[Infinity,0.1075]]),
+  h:B([[20000,0.014],[50000,0.0175],[70000,0.0245],[80000,0.035],[150000,0.05525],[500000,0.0637],[1000000,0.0897],[Infinity,0.1075]]) },
+ "New Mexico": { type:"progressive", year:2026, std:{s:16100,m:32200,h:24150},
+  s:B([[5500,0.015],[16500,0.032],[33500,0.043],[66500,0.047],[210000,0.049],[Infinity,0.059]]),
+  m:B([[8000,0.015],[25000,0.032],[50000,0.043],[100000,0.047],[315000,0.049],[Infinity,0.059]]),
+  h:B([[8000,0.015],[25000,0.032],[50000,0.043],[100000,0.047],[315000,0.049],[Infinity,0.059]]),
+  p:B([[4000,0.015],[12500,0.032],[25000,0.043],[50000,0.047],[157500,0.049],[Infinity,0.059]]) },
+ // State tax only. Not modeled: the recapture above $107,650.
+ "New York": { type:"progressive", year:2026, std:{s:8000,m:16050,h:11200},
+  s:B([[8500,0.039],[11700,0.044],[13900,0.0515],[80650,0.054],[215400,0.059],[1077550,0.0685],[5000000,0.0965],[25000000,0.103],[Infinity,0.109]]),
+  m:B([[17150,0.039],[23600,0.044],[27900,0.0515],[161550,0.054],[323200,0.059],[2155350,0.0685],[5000000,0.0965],[25000000,0.103],[Infinity,0.109]]),
+  h:B([[12800,0.039],[17650,0.044],[20900,0.0515],[107650,0.054],[269300,0.059],[1616450,0.0685],[5000000,0.0965],[25000000,0.103],[Infinity,0.109]]) },
+ // 3.49% from 2027.
+ "North Carolina": { type:"flat", year:2026, rate:0.0399, std:{s:12750,m:25500,h:19125} },
+ "North Dakota": { type:"progressive", year:2026, std:{s:16100,m:32200,h:24150},
+  s:B([[49575,0],[250400,0.0195],[Infinity,0.025]]),
+  m:B([[82800,0],[304850,0.0195],[Infinity,0.025]]),
+  h:B([[66400,0],[277600,0.0195],[Infinity,0.025]]),
+  p:B([[41400,0],[152425,0.0195],[Infinity,0.025]]) },
+ // Not modeled: the flat $332 added once income passes $26,050.
+ "Ohio": { type:"progressive", year:2026, std:{s:0,m:0,h:0},
+  s:B([[26050,0],[Infinity,0.0275]]),
+  m:B([[26050,0],[Infinity,0.0275]]) },
+ "Oklahoma": { type:"progressive", year:2026, std:{s:6350,m:12700,h:9350},
+  s:B([[3750,0],[4900,0.025],[7200,0.035],[Infinity,0.045]]),
+  m:B([[7500,0],[9800,0.025],[14400,0.035],[Infinity,0.045]]),
+  h:B([[7500,0],[9800,0.025],[14400,0.035],[Infinity,0.045]]) },
+ "Oregon": { type:"progressive", year:2026, std:{s:2910,m:5820,h:4685},
+  s:B([[4550,0.0475],[11400,0.0675],[125000,0.0875],[Infinity,0.099]]),
+  m:B([[9100,0.0475],[22800,0.0675],[250000,0.0875],[Infinity,0.099]]),
+  h:B([[9100,0.0475],[22800,0.0675],[250000,0.0875],[Infinity,0.099]]) },
+ "Pennsylvania": { type:"flat", year:2026, rate:0.0307 },
+ // A surtax over $1M starts in 2027.
+ "Rhode Island": { type:"progressive", year:2026, std:{s:11200,m:22400,h:16800},
+  s:B([[82050,0.0375],[186450,0.0475],[Infinity,0.0599]]),
+  m:B([[82050,0.0375],[186450,0.0475],[Infinity,0.0599]]) },
+ // A 2026 law, back to January 1, ended itemized deductions: a home saves no state tax. The deduction runs down with income.
+ "South Carolina": { type:"progressive", year:2026, std:{s:15000,m:30000,h:22500}, noItemize:true,
+  stdPhase:{ s:[40000,95000], m:[80000,190000], h:[60000,142500] },
+  s:B([[30000,0.0199],[Infinity,0.0521]]),
+  m:B([[30000,0.0199],[Infinity,0.0521]]) },
  "South Dakota": { type:"none" },
  "Tennessee": { type:"none" },
  "Texas": { type:"none" },
- "Utah": { type:"flat", rate:0.0465 },
- "Vermont": { type:"progressive", std:{s:16100,m:32200,h:24150},
-  s:B([[45400,0.0335],[110450,0.066],[229550,0.076],[Infinity,0.0875]]),
-  m:B([[76000,0.0335],[184000,0.066],[Infinity,0.0875]]) },
- "Virginia": { type:"progressive", std:{s:8000,m:16000,h:8000},
+ // Not modeled: the taxpayer credit that stands in for a standard deduction.
+ "Utah": { type:"flat", year:2026, rate:0.0445 },
+ // The state calls its 2026 schedule preliminary.
+ "Vermont": { type:"progressive", year:2026, std:{s:7850,m:15700,h:11800},
+  s:B([[50750,0.0335],[122850,0.066],[256300,0.076],[Infinity,0.0875]]),
+  m:B([[84700,0.0335],[204750,0.066],[312050,0.076],[Infinity,0.0875]]),
+  h:B([[68000,0.0335],[175500,0.066],[284150,0.076],[Infinity,0.0875]]),
+  p:B([[42350,0.0335],[102375,0.066],[156025,0.076],[Infinity,0.0875]]) },
+ // $9,200 / $18,400 deduction from 2027.
+ "Virginia": { type:"progressive", year:2026, std:{s:8750,m:17500,h:8750},
   s:B([[3000,0.02],[5000,0.03],[17000,0.05],[Infinity,0.0575]]),
   m:B([[3000,0.02],[5000,0.03],[17000,0.05],[Infinity,0.0575]]) },
  "Washington": { type:"none" },
- "West Virginia": { type:"progressive", std:{s:0,m:0,h:0},
-  s:B([[10000,0.0236],[25000,0.0315],[40000,0.0354],[60000,0.0472],[Infinity,0.0512]]),
-  m:B([[10000,0.0236],[25000,0.0315],[40000,0.0354],[60000,0.0472],[Infinity,0.0512]]) },
- "Wisconsin": { type:"progressive", std:{s:13230,m:24500,h:17430},
-  s:B([[14320,0.0354],[28640,0.0465],[315310,0.0530],[Infinity,0.0765]]),
-  m:B([[19120,0.0354],[38240,0.0465],[420420,0.0530],[Infinity,0.0765]]) },
+ "West Virginia": { type:"progressive", year:2026, std:{s:0,m:0,h:0},
+  s:B([[10000,0.0211],[25000,0.0281],[40000,0.0316],[60000,0.0422],[Infinity,0.0458]]),
+  m:B([[10000,0.0211],[25000,0.0281],[40000,0.0316],[60000,0.0422],[Infinity,0.0458]]),
+  p:B([[5000,0.0211],[12500,0.0281],[20000,0.0316],[30000,0.0422],[Infinity,0.0458]]) },
+ // The deduction runs down with income. Married separate has its own; the single one stands in.
+ "Wisconsin": { type:"progressive", year:2026, std:{s:13960,m:25840,h:18030},
+  stdPhase:{ s:[20119,136453], m:[29039,159690], h:[20119,100199] },
+  s:B([[15110,0.035],[51950,0.044],[332720,0.053],[Infinity,0.0765]]),
+  m:B([[20150,0.035],[69260,0.044],[443630,0.053],[Infinity,0.0765]]),
+  p:B([[10080,0.035],[34630,0.044],[221820,0.053],[Infinity,0.0765]]) },
  "Wyoming": { type:"none" },
- "District of Columbia": { type:"progressive", std:{s:16100,m:32200,h:24150},
+ "District of Columbia": { type:"progressive", year:2026, std:{s:15000,m:30000,h:22500},
   s:B([[10000,0.04],[40000,0.06],[60000,0.065],[250000,0.085],[500000,0.0925],[1000000,0.0975],[Infinity,0.1075]]),
   m:B([[10000,0.04],[40000,0.06],[60000,0.065],[250000,0.085],[500000,0.0925],[1000000,0.0975],[Infinity,0.1075]]) },
 };
 
 /** Sorted state names for pickers. */
 export const STATE_NAMES = Object.keys(STATE_TAX).sort();
+
+/** The bracket table a filing status uses: `p` (married separate) and `h` only where the state prints its own. */
+export function stateBrackets(st, married) {
+ return (married === "HOH" && st?.h) || (married === "MFS" && st?.p) || st?.[married === "MFJ" ? "m" : "s"] || [];
+}
+
+/** Above a state's add-back line only a small deduction counts, itemized or not (Colorado). */
+const afterAddback = (st, married, income, deduction) => (st?.dedAddback && income > st.dedAddback.over
+ ? Math.min(deduction, married === "MFJ" ? st.dedAddback.m : st.dedAddback.s) : deduction);
+
+/**
+ * The state standard deduction at an income. `stdPhase` runs it down in a
+ * straight line from the first figure to $0 at the second; a head of household
+ * never gets less than a single filer.
+ */
+export function stateStdDeduction(st, married, income) {
+ if (!st?.std) return 0;
+ const at = (key) => {
+  const full = st.std[key] || 0, ph = st.stdPhase?.[key];
+  return ph ? full * Math.max(0, Math.min(1, (ph[1] - (income || 0)) / (ph[1] - ph[0]))) : full;
+ };
+ const std = married === "MFJ" ? at("m") : married === "HOH" ? Math.max(at("h"), at("s")) : at("s");
+ return afterAddback(st, married, income, std);
+}
+
+/** State income tax on taxable income, flat or by bracket. */
+export function stateIncomeTaxOn(st, married, taxable) {
+ const t = Math.max(0, taxable || 0);
+ if (st?.type === "flat") return t * (st.rate || 0) + (st.surtax && t > st.surtax.threshold ? (t - st.surtax.threshold) * st.surtax.rate : 0);
+ return st?.type === "progressive" ? progressiveTax(t, stateBrackets(st, married)) : 0;
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CORE LOAN MATH
@@ -734,10 +802,9 @@ export function stateGainTax(gain, income, stateName, married, { longTerm = fals
   return taxed * st.rate + (st.surtax ? (over(other + gain) - over(other)) * st.surtax.rate : 0);
  }
  const key = married === "MFJ" ? "m" : married === "HOH" ? "h" : "s";
- const brackets = (married === "HOH" && st.h) || st[married === "MFJ" ? "m" : "s"] || [];
- const std = st.std ? (st.std[key] || st.std.s || 0) : 0;
- const before = other - std;
- const after = before + gain;
+ const brackets = stateBrackets(st, married);
+ const before = other - stateStdDeduction(st, married, other);
+ const after = st.stdPhase ? other + gain - stateStdDeduction(st, married, other + gain) : before + gain;
  let taxAfter = progressiveTax(after, brackets);
  if (longTerm && st.ltGainCap) {
   const ordinaryPart = Math.max(before, st.ltGainCap.floor[key] || st.ltGainCap.floor.s);
@@ -777,19 +844,22 @@ export function progressiveTax(taxableIncome, brackets) {
  return tax;
 }
 
-/** 2026 long-term capital gains brackets by filing status. */
-export const LTCG_BRACKETS = {
- Single: [{min:0,max:49450,rate:0},{min:49450,max:545500,rate:0.15},{min:545500,max:Infinity,rate:0.20}],
- MFJ: [{min:0,max:98900,rate:0},{min:98900,max:613700,rate:0.15},{min:613700,max:Infinity,rate:0.20}],
- MFS: [{min:0,max:49450,rate:0},{min:49450,max:306850,rate:0.15},{min:306850,max:Infinity,rate:0.20}],
- HOH: [{min:0,max:66200,rate:0},{min:66200,max:579600,rate:0.15},{min:579600,max:Infinity,rate:0.20}],
+/**
+ * Long-term capital gains brackets by tax year and filing status: the top of
+ * the 0% rate, then the top of the 15% rate. 2027 is IRS Rev. Proc. 2026-35
+ * section 4.03, read 2026-12-31.
+ */
+const ltcgRows = (zeroTop, fifteenTop) => [{ min: 0, max: zeroTop, rate: 0 }, { min: zeroTop, max: fifteenTop, rate: 0.15 }, { min: fifteenTop, max: Infinity, rate: 0.20 }];
+export const LTCG_TABLES = {
+ 2026: { Single: ltcgRows(49450, 545500), MFJ: ltcgRows(98900, 613700), MFS: ltcgRows(49450, 306850), HOH: ltcgRows(66200, 579600) },
+ 2027: { Single: ltcgRows(51050, 563200), MFJ: ltcgRows(102100, 633600), MFS: ltcgRows(51050, 316800), HOH: ltcgRows(68350, 598400) },
 };
 
 /** A gain sits on top of other income: the tax with it minus the tax without it, both after the standard deduction. */
-function stackedGainTax(gain, income, married, table) {
+function stackedGainTax(gain, income, married, table, std) {
  if (!(gain > 0)) return 0;
  const brackets = table[married] || table.Single;
- const taxableBefore = (income || 0) - (FED_STD_DEDUCTION[married] || FED_STD_DEDUCTION.Single);
+ const taxableBefore = (income || 0) - (std[married] || std.Single);
  return progressiveTax(taxableBefore + gain, brackets) - progressiveTax(taxableBefore, brackets);
 }
 
@@ -798,10 +868,12 @@ function stackedGainTax(gain, income, married, table) {
  * @param {number} gain taxable gain ($)
  * @param {number} income other annual income ($)
  * @param {string} married filing status
+ * @param {number} [taxYear] year of the sale; left out, the latest table
  * @returns {number} federal tax on the gain ($), before NIIT
  */
-export function shortTermGainFedTax(gain, income, married) {
- return stackedGainTax(gain, income, married, FED_BRACKETS);
+export function shortTermGainFedTax(gain, income, married, taxYear) {
+ const t = fedTaxTable(taxYear);
+ return stackedGainTax(gain, income, married, t.brackets, t.std);
 }
 
 /**
@@ -810,10 +882,12 @@ export function shortTermGainFedTax(gain, income, married) {
  * @param {number} gain taxable gain ($)
  * @param {number} income other annual income ($)
  * @param {string} married filing status
+ * @param {number} [taxYear] year of the sale; left out, the latest table
  * @returns {number} federal tax on the gain ($), before NIIT
  */
-export function longTermGainFedTax(gain, income, married) {
- return stackedGainTax(gain, income, married, LTCG_BRACKETS);
+export function longTermGainFedTax(gain, income, married, taxYear) {
+ const t = fedTaxTable(taxYear);
+ return stackedGainTax(gain, income, married, LTCG_TABLES[t.year], t.std);
 }
 
 /**
@@ -893,11 +967,8 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
   const fedBrackets = fedTable.brackets[married] || fedTable.brackets.Single;
   const fedStdDeduction = fedTable.std[married] || fedTable.std.Single;
   const stInfo = STATE_TAX[taxState] || { type: "none" };
-  const stKey = married === "MFJ" ? "m" : "s";
-  const stHasHOH = stInfo.h;
-  const stBrackets = married === "HOH" && stHasHOH ? stInfo.h : (stInfo[stKey] || []);
-  const stStdKey = married === "MFJ" ? "m" : married === "HOH" ? "h" : "s";
-  const stStdDeduction = stInfo.std ? (stInfo.std[stStdKey] || stInfo.std.s || 0) : 0;
+  const stBrackets = stateBrackets(stInfo, married);
+  const stStdDeduction = stateStdDeduction(stInfo, married, yearlyInc);
   const stFlatRate = stInfo.rate || 0;
   const { base: saltBase, phaseStart: saltPhaseoutStart, floor: saltFloor } = saltLimits(taxYear, married);
   const saltCap = saltPhaseoutStart !== null && yearlyInc > saltPhaseoutStart
@@ -916,33 +987,23 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
   // federal $750K). The state's own income tax is never deductible against itself.
   const stMortIntLimit = stInfo.mortIntLimit ? (married === "MFS" ? stInfo.mortIntLimit / 2 : stInfo.mortIntLimit) : mortIntDeductLimit;
   const stateDeductibleLoanPct = loan > 0 ? Math.min(1, stMortIntLimit / loan) : 1;
-  const stateMortInt = schedAMortInt * stateDeductibleLoanPct;
-  const stateItemized = schedATax + stateMortInt;
-  const curStateMortInt = curMortInt * (curLoan > 0 ? Math.min(1, stMortIntLimit / curLoan) : 1);
-  const curStateItemized = curYearlyTax + curStateMortInt;
+  // A state with noItemize gives nothing for the home on its own return.
+  const homeCounts = !stInfo.noItemize;
+  const stPropTax = (tax) => (homeCounts ? Math.min(tax, stInfo.propTaxCap ?? Infinity) : 0);
+  const statePropTax = stPropTax(schedATax);
+  const stateMortInt = homeCounts ? schedAMortInt * stateDeductibleLoanPct : 0;
+  const stateItemized = afterAddback(stInfo, married, yearlyInc, statePropTax + stateMortInt);
+  const curStateMortInt = !homeCounts ? 0 : curMortInt * (curLoan > 0 ? Math.min(1, stMortIntLimit / curLoan) : 1);
+  const curStateItemized = afterAddback(stInfo, married, yearlyInc, stPropTax(curYearlyTax) + curStateMortInt);
   const stateDeductionBefore = Math.max(stStdDeduction, curStateItemized);
   // ── State tax first: the renting-side state income tax feeds the federal SALT bucket ──
   // stateTaxRenting is the state income tax with no home at all: it is the
   // figure in the federal SALT bucket on both sides (sheet convention).
   // stateTaxBefore is today's return, which differs only with a home owned now.
-  let stateTaxBefore = 0, stateTaxAfter = 0, stateTaxRenting = 0;
-  if (stInfo.type === "flat") {
-   const surtax = stInfo.surtax || null;
-   stateTaxRenting = yearlyInc * stFlatRate + (surtax && yearlyInc > surtax.threshold ? (yearlyInc - surtax.threshold) * surtax.rate : 0);
-   // A flat-rate state's renting side has never taken a deduction here; keep
-   // that, and take the current home's write-offs off only when there are any.
-   const stTaxableBefore = yearlyInc - (curStateItemized > stStdDeduction ? curStateItemized : 0);
-   stateTaxBefore = hasCurrentHome && curStateItemized > stStdDeduction
-    ? Math.max(0, stTaxableBefore) * stFlatRate + (surtax && stTaxableBefore > surtax.threshold ? (stTaxableBefore - surtax.threshold) * surtax.rate : 0)
-    : stateTaxRenting;
-   const stTaxableAfter = yearlyInc - Math.max(stStdDeduction, stateItemized);
-   stateTaxAfter = Math.max(0, stTaxableAfter) * stFlatRate + (surtax && stTaxableAfter > surtax.threshold ? (stTaxableAfter - surtax.threshold) * surtax.rate : 0);
-  } else if (stInfo.type === "progressive") {
-   const stTaxableIncome = yearlyInc - Math.max(stStdDeduction, stateItemized);
-   stateTaxRenting = progressiveTax(yearlyInc - stStdDeduction, stBrackets);
-   stateTaxBefore = hasCurrentHome ? progressiveTax(yearlyInc - stateDeductionBefore, stBrackets) : stateTaxRenting;
-   stateTaxAfter = progressiveTax(stTaxableIncome, stBrackets);
-  }
+  const stateTaxOn = (taxable) => stateIncomeTaxOn(stInfo, married, taxable);
+  const stateTaxRenting = stateTaxOn(yearlyInc - stStdDeduction);
+  const stateTaxBefore = stateTaxOn(yearlyInc - stateDeductionBefore);
+  const stateTaxAfter = stateTaxOn(yearlyInc - Math.max(stStdDeduction, stateItemized));
   const stateSavings = stateTaxBefore - stateTaxAfter;
   // ── Federal SALT bucket: property tax + state income tax, capped as one ──
   // DO NOT REMOVE THE MIN. At moderate incomes the cap doesn't bind so it looks
@@ -1019,7 +1080,7 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
    // SALT breakout + renting-side deduction (sheet parity, 2026-08-13)
    stateIncomeTax, fedStateIncomeTax, saltUncapped, fedSalt, fedDeductionBefore, fedDeductionAfter,
    propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct,
-   stateTaxYear: stInfo.year || null,
+   stateTaxYear: stInfo.year || null, statePropTax, stateNoItemize: !!stInfo.noItemize, stateAddbackOver: stInfo.dedAddback && yearlyInc > stInfo.dedAddback.over ? stInfo.dedAddback.over : null,
    fedTaxYear: fedTable.year, fedTaxSource: fedTable.source, saltTaxYear: Math.max(FIRST_FED_YEAR, Math.floor(Number(taxYear)) || LATEST_FED_YEAR), fedBrackets, saltBase, saltPhaseoutStart, saltFloor,
    // The home owned today (zeros when renting)
    hasCurrentHome, curYearlyTax, curMortInt, curLoan, curSaltUncapped, curFedSalt, curFedPropTax,

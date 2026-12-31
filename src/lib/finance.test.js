@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from "vitest";
 import {
-  fedTaxTable, saltLimits, progressiveTax,
+  fedTaxTable, saltLimits, progressiveTax, stateBrackets, STATE_TAX,
   calcPI, calcBalance, balanceAfter, computeLTV, computeDTI,
   getPMIRate, conventionalPmiRate, getFHAMipRate, vaFundingFeeRate, toMonthly, computeRentalTaxEffect,
   computeTaxSavings, buildAmortization, firstYearInterest, computeProp19, calcTempBuydown,
@@ -166,27 +166,28 @@ describe("computeTaxSavings", () => {
 
   // ── Sheet parity — "Blueprint Tax Section — Recap FINAL (Aug 13, 2026)" ──
   // Known-good checksums from the TEMPLATE - Blueprint sheet after the SALT
-  // rebuild: federal on 2026 figures, California on 2025 FTB figures. The sheet's
+  // rebuild: federal on 2026 figures, California on 2026 FTB figures (moved from
+  // 2025 on 2026-12-31; expected values worked out by hand from Schedules X / Y). The sheet's
   // scenario back-solves to a $750K loan at 6.5% with $13,642/yr property tax.
   const SHEET = { taxState: "California", yearlyTax: 13642, loan: 750000, rate: 6.5, taxYear: 2026 };
   it("Single $250K: renting side already itemizes on CA income tax (sheet checksums)", () => {
     const t = computeTaxSavings({ ...SHEET, yearlyInc: 250000, married: "Single" });
-    expect(t.stStdDeduction).toBe(5706);
-    expect(t.stateTaxBefore).toBeCloseTo(19158, -1);          // CA renting tax
-    expect(t.fedDeductionBefore).toBeCloseTo(19158, -1);      // beats the $16,100 standard deduction
-    expect(t.fedTaxBefore).toBeCloseTo(50326, -1);            // Federal renting
-    expect(t.fedTaxAfter).toBeCloseTo(33025, -1);             // Federal owning
-    expect(t.fedSavings).toBeCloseTo(17300, -1);              // $1,442/mo
+    expect(t.stStdDeduction).toBe(5900);
+    expect(t.stateTaxBefore).toBeCloseTo(19018, -1);          // CA renting tax
+    expect(t.fedDeductionBefore).toBeCloseTo(19018, -1);      // beats the $16,100 standard deduction
+    expect(t.fedTaxBefore).toBeCloseTo(50369, -1);            // Federal renting
+    expect(t.fedTaxAfter).toBeCloseTo(33058, -1);             // Federal owning
+    expect(t.fedSavings).toBeCloseTo(17310, -1);              // $1,442/mo
     expect(t.saltCap).toBe(40400);
-    expect(t.fedSalt).toBeCloseTo(13642 + 19158, -1);         // cap not binding
+    expect(t.fedSalt).toBeCloseTo(13642 + 19018, -1);         // cap not binding
     expect(t.propTaxFedValue).toBeCloseTo(3274, -1);          // $273/mo
   });
   it("MFJ $250K: standard deduction beats capped SALT on the renting side (sheet checksums)", () => {
     const t = computeTaxSavings({ ...SHEET, yearlyInc: 250000, married: "MFJ" });
-    expect(t.stStdDeduction).toBe(11412);
-    expect(t.stateTaxBefore).toBeCloseTo(15066, -1);          // hand-verified vs FTB Schedule Y
+    expect(t.stStdDeduction).toBe(11800);
+    expect(t.stateTaxBefore).toBeCloseTo(14787, -1);          // hand-verified vs FTB Schedule Y
     expect(t.fedDeductionBefore).toBe(32200);                 // Best Deduction (Renting) = standard
-    expect(t.fedSavings).toBeCloseTo(10085, -1);              // $840/mo
+    expect(t.fedSavings).toBeCloseTo(10023, -1);              // $835/mo
   });
   it("Single $550K stress test: SALT cap phases out and property tax adds $0 federally", () => {
     const t = computeTaxSavings({ ...SHEET, yearlyInc: 550000, married: "Single" });
@@ -639,21 +640,21 @@ describe("shortTermGainFedTax", () => {
   it("stacks the gain on top of other income", () => {
     // Single, $116,100 income → $100,000 taxable. The gain takes it to $150,000:
     // (105,700 − 100,000) × 22% + (150,000 − 105,701) × 24% = 1,254 + 10,631.76
-    expect(shortTermGainFedTax(50000, 116100, "Single")).toBeCloseTo(11885.76, 2);
+    expect(shortTermGainFedTax(50000, 116100, "Single", 2026)).toBeCloseTo(11885.76, 2);
   });
   it("lets the standard deduction absorb the first dollars when there's no income", () => {
     // Single, $0 income, $50,000 gain → $33,900 taxable:
     // 12,400 × 10% + (33,900 − 12,401) × 12% = 1,240 + 2,579.88
-    expect(shortTermGainFedTax(50000, 0, "Single")).toBeCloseTo(3819.88, 2);
+    expect(shortTermGainFedTax(50000, 0, "Single", 2026)).toBeCloseTo(3819.88, 2);
   });
   it("uses the filing status brackets", () => {
     // MFJ, $232,200 income → $200,000 taxable, $250,000 with the gain:
     // (211,400 − 200,000) × 22% + (250,000 − 211,401) × 24% = 2,508 + 9,263.76
-    expect(shortTermGainFedTax(50000, 232200, "MFJ")).toBeCloseTo(11771.76, 2);
+    expect(shortTermGainFedTax(50000, 232200, "MFJ", 2026)).toBeCloseTo(11771.76, 2);
   });
   it("is $0 with no gain", () => {
-    expect(shortTermGainFedTax(0, 200000, "Single")).toBe(0);
-    expect(shortTermGainFedTax(-5000, 200000, "Single")).toBe(0);
+    expect(shortTermGainFedTax(0, 200000, "Single", 2026)).toBe(0);
+    expect(shortTermGainFedTax(-5000, 200000, "Single", 2026)).toBe(0);
   });
 });
 
@@ -661,31 +662,51 @@ describe("longTermGainFedTax", () => {
   it("fills the 0% bracket before charging 15%", () => {
     // Single, $20,000 income → $3,900 taxable, $63,900 with the gain:
     // (63,900 − 49,450) × 15%
-    expect(longTermGainFedTax(60000, 20000, "Single")).toBeCloseTo(2167.5, 2);
+    expect(longTermGainFedTax(60000, 20000, "Single", 2026)).toBeCloseTo(2167.5, 2);
   });
   it("comes in under the short-term tax on the same sale", () => {
-    expect(longTermGainFedTax(60000, 20000, "Single")).toBeLessThan(shortTermGainFedTax(60000, 20000, "Single"));
+    expect(longTermGainFedTax(60000, 20000, "Single", 2026)).toBeLessThan(shortTermGainFedTax(60000, 20000, "Single", 2026));
   });
   it("charges a flat 15% when the whole gain sits in that bracket", () => {
     // Single, $116,100 income → $100,000 to $150,000 taxable
-    expect(longTermGainFedTax(50000, 116100, "Single")).toBeCloseTo(7500, 2);
+    expect(longTermGainFedTax(50000, 116100, "Single", 2026)).toBeCloseTo(7500, 2);
   });
   it("charges 20% only on the part above the top threshold", () => {
     // Single, $516,100 income → $500,000 to $600,000 taxable:
     // (545,500 − 500,000) × 15% + (600,000 − 545,500) × 20% = 6,825 + 10,900
-    expect(longTermGainFedTax(100000, 516100, "Single")).toBeCloseTo(17725, 2);
+    expect(longTermGainFedTax(100000, 516100, "Single", 2026)).toBeCloseTo(17725, 2);
   });
   it("uses the filing status thresholds", () => {
     // MFJ: $50,000 to $90,000 taxable stays under $98,900
-    expect(longTermGainFedTax(40000, 82200, "MFJ")).toBe(0);
+    expect(longTermGainFedTax(40000, 82200, "MFJ", 2026)).toBe(0);
     // HOH: $0 to $70,000 taxable: (70,000 − 66,200) × 15%
-    expect(longTermGainFedTax(70000, 24150, "HOH")).toBeCloseTo(570, 2);
+    expect(longTermGainFedTax(70000, 24150, "HOH", 2026)).toBeCloseTo(570, 2);
     // MFS: $300,000 to $310,000 taxable: 6,850 × 15% + 3,150 × 20%
-    expect(longTermGainFedTax(10000, 316100, "MFS")).toBeCloseTo(1657.5, 2);
+    expect(longTermGainFedTax(10000, 316100, "MFS", 2026)).toBeCloseTo(1657.5, 2);
   });
   it("lets the standard deduction absorb the first dollars", () => {
     // Single, $0 income → $43,900 taxable, all under $49,450
-    expect(longTermGainFedTax(60000, 0, "Single")).toBe(0);
+    expect(longTermGainFedTax(60000, 0, "Single", 2026)).toBe(0);
+  });
+});
+
+describe("gains tax in 2027 (IRS Rev. Proc. 2026-35)", () => {
+  it("uses the 2027 thresholds and standard deduction", () => {
+    // Single, $16,600 income: $0 taxable before, $60,000 with the gain: (60,000 − 51,050) × 15%
+    expect(longTermGainFedTax(60000, 16600, "Single", 2027)).toBeCloseTo(1342.5, 2);
+    // MFJ, $633,200 income: $600,000 to $700,000 taxable: 33,600 × 15% + 66,400 × 20%
+    expect(longTermGainFedTax(100000, 633200, "MFJ", 2027)).toBeCloseTo(18320, 2);
+    // HOH: $0 to $70,000 taxable: (70,000 − 68,350) × 15%
+    expect(longTermGainFedTax(70000, 24925, "HOH", 2027)).toBeCloseTo(247.5, 2);
+    // MFS: $310,000 to $320,000 taxable: 6,800 × 15% + 3,200 × 20%
+    expect(longTermGainFedTax(10000, 326600, "MFS", 2027)).toBeCloseTo(1660, 2);
+    // Short-term, Single: $100,000 to $109,125 taxable, all at 22%
+    expect(shortTermGainFedTax(9125, 116600, "Single", 2027)).toBeCloseTo(2007.5, 2);
+  });
+  it("uses the latest table when the year is left out or not published yet", () => {
+    const now = longTermGainFedTax(100000, 60000, "Single", 2027);
+    expect(longTermGainFedTax(100000, 60000, "Single")).toBe(now);
+    expect(longTermGainFedTax(100000, 60000, "Single", 2031)).toBe(now);
   });
 });
 
@@ -740,9 +761,9 @@ describe("stateGainTax long-term breaks", () => {
   it("Hawaii uses the filing status schedule, deduction and floor", () => {
     // MFJ, $16,000 income less the $16,000 deduction, $240,000 gain: 5,078.11 + $144,000 × 7.25%
     expect(stateGainTax(240000, 16000, "Hawaii", "MFJ", lt)).toBeCloseTo(15518.11, 2);
-    // HOH, $12,000 income less the $11,704 deduction ($296 taxable), $180,000 gain:
-    // tax on $72,000 = 3,808.51, plus $108,296 × 7.25% = 7,851.46, less the $4.14 already due on $296
-    expect(stateGainTax(180000, 12000, "Hawaii", "HOH", lt)).toBeCloseTo(11655.82, 2);
+    // HOH, $12,000 income less the $12,000 deduction, $180,000 gain:
+    // tax on $72,000 = 3,808.51, plus $108,000 × 7.25% = 7,830
+    expect(stateGainTax(180000, 12000, "Hawaii", "HOH", lt)).toBeCloseTo(11638.51, 2);
   });
   it("describes the break that applied", () => {
     expect(stateGainBreakNote(100000, 80000, "Arizona", "Single", lt)).toBe("after Arizona's 25% long-term subtraction");
@@ -756,20 +777,19 @@ describe("stateGainTax long-term breaks", () => {
 
 describe("stateGainTax", () => {
   it("stacks the gain through the state brackets", () => {
-    // CA Single, $20,000 income − $5,706 deduction = $14,294 taxable, $74,294 with the gain:
-    // at $74,294: 110.79 + 303.68 + 607.48 + 965.34 + 1,214.48 + 145.92 = 3,347.69
-    // at $14,294: 110.79 + 64.28 = 175.07
-    expect(stateGainTax(60000, 20000, "California", "Single")).toBeCloseTo(3172.62, 2);
+    // CA Single, $20,000 income − $5,900 deduction = $14,100 taxable, $74,100 with the gain:
+    // $3,055.68 by hand from Schedule X, less a few cents at the bracket edges
+    expect(Math.abs(stateGainTax(60000, 20000, "California", "Single") - 3055.68)).toBeLessThan(0.5);
   });
   it("matches the bracket rate when the whole gain sits in one bracket", () => {
     expect(stateGainTax(103875, 150000, "California", "Single")).toBeCloseTo(9660.375, 2);
   });
   it("uses the filing status brackets and deduction", () => {
-    // CA MFJ, $111,412 income → $100,000 to $200,000 taxable:
-    // (115,084 − 100,000) × 6% + (145,448 − 115,085) × 8% + (200,000 − 145,449) × 9.3%
-    expect(stateGainTax(100000, 111412, "California", "MFJ")).toBeCloseTo(8407.32, 2);
-    // CA HOH uses the single brackets with its own deduction: $0 to $11,079 at 1%
-    expect(stateGainTax(11079, 11412, "California", "HOH")).toBeCloseTo(110.79, 2);
+    // CA MFJ, $111,800 income → $100,000 to $200,000 taxable:
+    // (118,996 − 100,000) × 6% + (150,394 − 118,996) × 8% + (200,000 − 150,394) × 9.3% = 8,264.96
+    expect(Math.abs(stateGainTax(100000, 111800, "California", "MFJ") - 8264.96)).toBeLessThan(0.5);
+    // CA HOH has its own schedule (Z): $0 to $22,927 at 1%
+    expect(stateGainTax(22927, 11800, "California", "HOH")).toBeCloseTo(229.27, 2);
   });
   it("lets the state deduction absorb the first dollars", () => {
     expect(stateGainTax(5000, 0, "California", "Single")).toBe(0);
@@ -779,14 +799,60 @@ describe("stateGainTax", () => {
   });
   it("adds a surtax only on the part above its threshold", () => {
     expect(stateGainTax(100000, 100000, "Massachusetts", "Single")).toBeCloseTo(5000, 2);
-    // $900,000 + $200,000: 5% of $200,000 + 4% of the $100,000 over $1M
-    expect(stateGainTax(200000, 900000, "Massachusetts", "Single")).toBeCloseTo(14000, 2);
-    expect(stateGainTax(100000, 1100000, "Massachusetts", "Single")).toBeCloseTo(9000, 2);
+    // $1,007,750 + $200,000: 5% of $200,000 + 4% of the $100,000 over $1,107,750
+    expect(stateGainTax(200000, 1007750, "Massachusetts", "Single")).toBeCloseTo(14000, 2);
+    expect(stateGainTax(100000, 1200000, "Massachusetts", "Single")).toBeCloseTo(9000, 2);
   });
   it("is $0 with no state tax, an unknown state or no gain", () => {
     expect(stateGainTax(100000, 300000, "Alaska", "Single")).toBe(0);
     expect(stateGainTax(100000, 300000, "Nowhere", "Single")).toBe(0);
     expect(stateGainTax(0, 300000, "California", "Single")).toBe(0);
+  });
+});
+
+describe("2026 state table (2026-12-31)", () => {
+  const home = { married: "Single", yearlyTax: 12000, loan: 600000, rate: 6.5, taxYear: 2027 }; // $51,000 of write-offs
+  it("every state is on 2026, with brackets that climb and end open", () => {
+    expect(Object.keys(STATE_TAX)).toHaveLength(51);
+    for (const [name, st] of Object.entries(STATE_TAX)) {
+      if (st.type === "none") continue;
+      expect(st.year, name).toBe(2026);
+      if (st.type === "flat") { expect(st.rate, name).toBeGreaterThan(0.02); continue; }
+      for (const k of ["s", "m", "h", "p"]) {
+        if (!st[k]) continue;
+        expect(st[k].at(-1).max, name).toBe(Infinity);
+        st[k].forEach((b, i) => { if (i) { expect(b.max, name).toBeGreaterThan(st[k][i - 1].max); expect(b.rate, name).toBeGreaterThan(st[k][i - 1].rate); } });
+      }
+    }
+  });
+  it("a flat state's own deduction is on both sides, so only the write-offs above it save", () => {
+    // Arizona, $200,000, $9,000 of property tax: ($48,000 − $16,100) × 2.5%
+    expect(computeTaxSavings({ ...home, yearlyTax: 9000, yearlyInc: 200000, taxState: "Arizona" }).stateSavings).toBeCloseTo(797.5, 2);
+    // Write-offs under the deduction save nothing
+    expect(computeTaxSavings({ ...home, loan: 50000, yearlyTax: 2000, yearlyInc: 200000, taxState: "Arizona" }).stateSavings).toBe(0);
+  });
+  it("Arizona counts $10,000 of property tax at most", () => {
+    const t = computeTaxSavings({ ...home, yearlyInc: 200000, taxState: "Arizona" });
+    expect(t.statePropTax).toBe(10000);
+  });
+  it("Colorado: over $300,000 of income the home saves no state tax", () => {
+    expect(computeTaxSavings({ ...home, yearlyInc: 300000, taxState: "Colorado" }).stateSavings).toBeCloseTo((51000 - 16100) * 0.044, 2);
+    const t = computeTaxSavings({ ...home, yearlyInc: 300001, taxState: "Colorado" });
+    expect(t.stateSavings).toBe(0);
+    expect(t.stStdDeduction).toBe(1000);
+    expect(t.stateAddbackOver).toBe(300000);
+  });
+  it("South Carolina: no itemizing, and a deduction that runs out with income", () => {
+    const t = computeTaxSavings({ ...home, yearlyInc: 67500, taxState: "South Carolina" });
+    expect(t.stStdDeduction).toBeCloseTo(7500, 2); // halfway from $40,000 to $95,000
+    expect(Math.abs(t.stateTaxBefore - 2160)).toBeLessThan(0.5); // 30,000 × 1.99% + 30,000 × 5.21%
+    expect(t.stateSavings).toBe(0);
+    expect(t.stateNoItemize).toBe(true);
+    expect(computeTaxSavings({ ...home, yearlyInc: 95000, taxState: "South Carolina" }).stStdDeduction).toBe(0);
+  });
+  it("married separate uses its own table where the state prints one", () => {
+    expect(stateBrackets(STATE_TAX["West Virginia"], "MFS")[0].max).toBe(5000);
+    expect(stateBrackets(STATE_TAX.California, "MFS")).toBe(STATE_TAX.California.s);
   });
 });
 

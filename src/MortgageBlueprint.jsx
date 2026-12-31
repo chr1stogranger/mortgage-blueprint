@@ -41,7 +41,7 @@ import {
  calcPI, calcBalance, balanceAfter, calcAPR, calcTempBuydown, computeLTV, computeDTI,
  getPMIRate, conventionalPmiRate, getFHAMipRate, vaFundingFeeRate, incomeRowMonthly, incomeMethodOf, progressiveTax,
  computeTaxSavings, computeRentalTaxEffect, computePassiveLossAllowance, buildAmortization, firstYearInterest, computeProp19,
- VA_FUNDING_FEES, FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax, longTermGainFedTax, gainNIIT,
+ VA_FUNDING_FEES, FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax, longTermGainFedTax, gainNIIT, fedTaxTable,
 } from "./lib/finance.js";
 import { mergeBook } from "./lib/clientSearch.js";
 import { bookHeader, bookKey, bookUrl, booksFrom, inOtherBook, loanOfficerOf, pickBook, pickedBook, settleBook } from "./lib/book.js";
@@ -9346,7 +9346,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    fedWaterfall, stWaterfall, fedTopRate, stTopRate, combinedTopRate,
    fedTaxableBeforeDelta, stTaxableBeforeDelta,
    stateIncomeTax, fedStateIncomeTax, saltUncapped, fedSalt, fedDeductionBefore, fedDeductionAfter,
-   propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, stateTaxYear, fedTaxYear, fedTaxSource, saltTaxYear, fedBrackets, saltBase, saltPhaseoutStart, saltFloor,
+   propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, statePropTax, stateNoItemize, stateAddbackOver, stateTaxYear, fedTaxYear, fedTaxSource, saltTaxYear, fedBrackets, saltBase, saltPhaseoutStart, saltFloor,
    hasCurrentHome, curYearlyTax, curMortInt, curSaltUncapped, curFedSalt, curFedPropTax,
    curFedMortInt, curFedItemized, curStateMortInt, curStateItemized, stateDeductionBefore,
   } = computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare: personalUseShare, yearOneInterest: firstYearInterest({ loan, mr, pi }), current: currentHome, taxYear });
@@ -9357,11 +9357,12 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // `year` is the year of ownership (1 = the first): the SALT cap follows the
   // law year by year, including its return to $10,000 in 2030.
   const taxSavingsFor = ({ loan: l, interest, rate: r, year = 1 }) => computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan: l, rate: r || rate, schedAShare: personalUseShare, yearOneInterest: interest, current: currentHome, taxYear: taxYear + year - 1 }).totalTaxSavings;
+  // No year: these gains are taken years out, so the latest table stands in.
   const gainTaxFor = (gain) => longTermGainFedTax(gain, yearlyInc, married) + gainNIIT(gain, yearlyInc, married) + stateGainTax(gain, yearlyInc, taxState, married, { longTerm: true });
   // The tax on selling investments today, split out (Down Payment Optimizer:
   // the down payment funded from stock). A short-term gain is ordinary income.
   const saleTaxFor = (gain, longTerm = true) => {
-   const fed = longTerm ? longTermGainFedTax(gain, yearlyInc, married) : shortTermGainFedTax(gain, yearlyInc, married);
+   const fed = (longTerm ? longTermGainFedTax : shortTermGainFedTax)(gain, yearlyInc, married, closeYear); // sold to close, so taxed in the closing year
    const niit = gainNIIT(gain, yearlyInc, married);
    const state = stateGainTax(gain, yearlyInc, taxState, married, { longTerm });
    // niitBase is the part of the gain the 3.8% lands on; niitOver the income
@@ -9600,7 +9601,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const sellExclusionLimit = (sellPrimaryRes && sellYearsOwned >= 2) ? (married === "MFJ" ? 500000 : 250000) : 0;
   const sellTaxableGain = Math.max(0, sellGrossGain - sellExclusionLimit);
   const sellIsLongTerm = sellYearsOwned > 1; // IRC 1222: long-term means held MORE than one year; exactly 1 yr is short-term
-  const sellFedGainTax = sellIsLongTerm ? longTermGainFedTax(sellTaxableGain, annualIncome, married) : shortTermGainFedTax(sellTaxableGain, annualIncome, married);
+  // A gain is taxed in the year the home sells: the closing year, or later when it sells after closing.
+  const sellTaxYear = fedTaxTable(new Date(closeYear, closingMonth - 1 + (!isRefi && saleAfter.when === "after" ? saleAfter.months || 0 : 0), 1).getFullYear()).year;
+  const sellFedGainTax = (sellIsLongTerm ? longTermGainFedTax : shortTermGainFedTax)(sellTaxableGain, annualIncome, married, sellTaxYear);
   const fedLTCGRate = sellIsLongTerm && sellTaxableGain > 0 ? sellFedGainTax / sellTaxableGain : null; // average: one gain can span brackets
   const sellNIIT = gainNIIT(sellTaxableGain, annualIncome, married);
   const sellFedCapGainsTax = sellFedGainTax + sellNIIT;
@@ -9722,7 +9725,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    fedDelta, fedItemizes, stateDelta, stateItemizes, fedWaterfall, stWaterfall, fedTopRate, stTopRate, combinedTopRate,
    fedTaxableBeforeDelta, stTaxableBeforeDelta,
    stateIncomeTax, fedStateIncomeTax, saltUncapped, fedSalt, fedDeductionBefore, fedDeductionAfter,
-   propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, stateTaxYear, fedTaxYear, fedTaxSource, saltTaxYear, fedBrackets, saltBase, saltPhaseoutStart, saltFloor,
+   propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, statePropTax, stateNoItemize, stateAddbackOver, stateTaxYear, fedTaxYear, fedTaxSource, saltTaxYear, fedBrackets, saltBase, saltPhaseoutStart, saltFloor,
    refiTax, currentHome, hasCurrentHome, curYearlyTax, curMortInt, curSaltUncapped, curFedSalt, curFedPropTax,
    curFedMortInt, curFedItemized, curStateMortInt, curStateItemized, stateDeductionBefore,
    ladderRentCredit, netPayment, ladderTaxSavings, afterTaxPayment, monthlyPrinReduction, monthlyAppreciation, adjustedHousingExpense, netPostSaleExpense,
@@ -9769,7 +9772,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    reoTotalValue, reoTotalDebt, reoTotalEquity, reoTotalPayments, reoTotalIncome, reoNetCashFlow,
    sellTTEntry, sellCountyTT, sellCityTTShare, sellTotalTT, sellFixedFees, sellCommAmt, sellTotalCosts, sellNetProceeds,
    sellAdjBasis, sellGrossGain, sellExclusionLimit, sellTaxableGain, sellIsLongTerm,
-   fedLTCGRate, sellNIIT, sellFedCapGainsTax, sellStateCapGainsRate, sellStateCapGainsTax, sellStateGainNote,
+   fedLTCGRate, sellTaxYear, sellNIIT, sellFedCapGainsTax, sellStateCapGainsRate, sellStateCapGainsTax, sellStateGainNote,
    sellTotalCapGainsTax, sellNetAfterTax,
    apr, aprFinanceCharges, buydown,
    amortSchedule, amortStandard, yearlyData, totalIntWithExtra, totalIntStandard,

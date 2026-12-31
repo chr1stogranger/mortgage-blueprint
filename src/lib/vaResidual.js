@@ -32,7 +32,7 @@
 // estimate matches the rest of Blueprint; the LO can override every figure
 // with the paystub withholding VA actually wants.
 
-import { FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, progressiveTax } from "./finance.js";
+import { fedTaxTable, STATE_TAX, stateIncomeTaxOn, stateStdDeduction, progressiveTax } from "./finance.js";
 
 /* ─── Regions (VA Lenders Handbook Ch. 4, "Table of Residual Incomes by Region") ─── */
 export const VA_REGIONS = Object.freeze({
@@ -102,38 +102,34 @@ export function vaGuideline({ region, familySize, loanAmount, activeDuty = false
   };
 }
 
-/* ─── Payroll tax estimate (W-2 wages, current-year tables) ─── */
-export const FICA_2026 = Object.freeze({
-  ssRate: 0.062, ssWageBase: 184500, medicareRate: 0.0145,
+/* ─── Payroll tax estimate (W-2 wages, the tax year's tables) ─── */
+// The Social Security wage base is announced by SSA each October (2027: $192,300,
+// announced 2026-10-14). Same years as FED_TAX_TABLES: add both each November.
+export const SS_WAGE_BASE = Object.freeze({ 2026: 184500, 2027: 192300 });
+export const FICA = Object.freeze({
+  ssRate: 0.062, medicareRate: 0.0145,
   addlMedicareRate: 0.009, addlMedicareThreshold: { Single: 200000, HOH: 200000, MFJ: 250000, MFS: 125000 },
 });
 
 /**
  * Monthly federal / state / FICA estimate for taxable wages. VA wants the
  * withholding actually shown on the paystub; this is the fallback when the
- * stubs aren't in hand yet, using the same 2026 tables as Tax Savings.
+ * stubs aren't in hand yet, using the same tables as Tax Savings
+ * for the same tax year (left out, the latest).
  */
-export function estimatePayrollTaxes({ annualTaxable, married = "Single", taxState = "" }) {
+export function estimatePayrollTaxes({ annualTaxable, married = "Single", taxState = "", taxYear }) {
+  const table = fedTaxTable(taxYear);
   const inc = Math.max(0, Number(annualTaxable) || 0);
-  const status = FED_BRACKETS[married] ? married : "Single";
-  const fedAnnual = progressiveTax(inc - (FED_STD_DEDUCTION[status] || 0), FED_BRACKETS[status]);
+  const status = table.brackets[married] ? married : "Single";
+  const fedAnnual = progressiveTax(inc - (table.std[status] || 0), table.brackets[status]);
   const st = STATE_TAX[taxState] || { type: "none" };
-  let stateAnnual = 0;
-  if (st.type === "flat") {
-    stateAnnual = inc * (st.rate || 0) + (st.surtax && inc > st.surtax.threshold ? (inc - st.surtax.threshold) * st.surtax.rate : 0);
-  } else if (st.type === "progressive") {
-    const key = status === "MFJ" ? "m" : "s";
-    const brackets = status === "HOH" && st.h ? st.h : (st[key] || []);
-    const stdKey = status === "MFJ" ? "m" : status === "HOH" ? "h" : "s";
-    const std = st.std ? (st.std[stdKey] || st.std.s || 0) : 0;
-    stateAnnual = progressiveTax(inc - std, brackets);
-  }
-  const ss = Math.min(inc, FICA_2026.ssWageBase) * FICA_2026.ssRate;
-  const thr = FICA_2026.addlMedicareThreshold[status] ?? 200000;
-  const medicare = inc * FICA_2026.medicareRate + Math.max(0, inc - thr) * FICA_2026.addlMedicareRate;
+  const stateAnnual = stateIncomeTaxOn(st, status, inc - stateStdDeduction(st, status, inc));
+  const ss = Math.min(inc, SS_WAGE_BASE[table.year]) * FICA.ssRate;
+  const thr = FICA.addlMedicareThreshold[status] ?? 200000;
+  const medicare = inc * FICA.medicareRate + Math.max(0, inc - thr) * FICA.addlMedicareRate;
   return {
     fed: fedAnnual / 12, state: stateAnnual / 12, fica: (ss + medicare) / 12,
-    ss: ss / 12, medicare: medicare / 12, stateType: st.type || "none",
+    ss: ss / 12, medicare: medicare / 12, stateType: st.type || "none", taxYear: table.year,
   };
 }
 
@@ -280,7 +276,7 @@ export function buildVaResidualView({ calc, isRefi, propertyState, married, taxS
   const grossTaxable = V.incomeMode === "manual" ? Math.max(0, +V.grossIncomeManual || 0) : appIncome;
   const taxFree = Math.max(0, +V.taxFreeIncome || 0);
 
-  const est = estimatePayrollTaxes({ annualTaxable: grossTaxable * 12, married, taxState: taxState || propertyState });
+  const est = estimatePayrollTaxes({ annualTaxable: grossTaxable * 12, married, taxState: taxState || propertyState, taxYear: c.fedTaxYear });
   const taxes = V.taxMode === "manual"
     ? { fed: +V.fedTax || 0, state: +V.stateTax || 0, fica: +V.fica || 0 }
     : { fed: est.fed, state: est.state, fica: est.fica };
