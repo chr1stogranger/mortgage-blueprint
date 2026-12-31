@@ -260,7 +260,7 @@ export function CapMeter({ T, label, tip, InfoTip, value, cap, valueText, capTex
    the income gets taxed, then the tax bracket by bracket. */
 export function ReturnCard({
   T, fmt, InfoTip, wide, title, incomeLabel, income,
-  before, after, rows = [], total, savings, rateDigits = 0, openEnded = "+", none, names = SIDES,
+  before, after, rows = [], total, credit, savings, rateDigits = 0, openEnded = "+", none, names = SIDES,
 }) {
   const [ref, seen] = useInView(0.15);
   const cols = "1.4fr 0.6fr 1fr 1fr 0.9fr";
@@ -342,6 +342,16 @@ export function ReturnCard({
                 </div>
               );
             })}
+            {/* A state credit comes off the tax itself, after the brackets. */}
+            {credit && (credit.before > 0.5 || credit.after > 0.5) && (
+              <div style={{ display: "grid", gridTemplateColumns: cols, columnGap: 6, padding: "6px 0", borderBottom: `1px solid ${T.separator}`, fontSize: 11.5, color: T.text }}>
+                <span style={{ color: T.textSecondary }}>Tax credit</span>
+                <span />
+                <span style={{ textAlign: "right", fontWeight: 500 }}>{credit.before > 0.5 ? `-${fmt(credit.before)}` : "·"}</span>
+                <span style={{ textAlign: "right", fontWeight: 500 }}>{credit.after > 0.5 ? `-${fmt(credit.after)}` : "·"}</span>
+                <span style={{ textAlign: "right", fontWeight: 700, color: credit.after > credit.before ? T.green : T.textTertiary }}>{credit.after > credit.before ? fmt(credit.after - credit.before) : "·"}</span>
+              </div>
+            )}
             <div style={{ display: "grid", gridTemplateColumns: cols, columnGap: 6, padding: "10px 0 0", marginTop: "auto", fontSize: 12.5, fontWeight: 700, color: T.text }}>
               <span>Total taxes</span>
               <span />

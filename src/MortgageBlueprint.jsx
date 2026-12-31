@@ -9346,7 +9346,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    fedWaterfall, stWaterfall, fedTopRate, stTopRate, combinedTopRate,
    fedTaxableBeforeDelta, stTaxableBeforeDelta,
    stateIncomeTax, fedStateIncomeTax, saltUncapped, fedSalt, fedDeductionBefore, fedDeductionAfter,
-   propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, statePropTax, stateNoItemize, stateAddbackOver, stateTaxYear, fedTaxYear, fedTaxSource, saltTaxYear, fedBrackets, saltBase, saltPhaseoutStart, saltFloor,
+   propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, statePropTax, stateNoItemize, stateSide, statePropFull, stateDeductionAfter, stateCreditBefore, stateCreditAfter, stateAddbackOver, stateTaxYear, fedTaxYear, fedTaxSource, saltTaxYear, fedBrackets, saltBase, saltPhaseoutStart, saltFloor,
    hasCurrentHome, curYearlyTax, curMortInt, curSaltUncapped, curFedSalt, curFedPropTax,
    curFedMortInt, curFedItemized, curStateMortInt, curStateItemized, stateDeductionBefore,
   } = computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare: personalUseShare, yearOneInterest: firstYearInterest({ loan, mr, pi }), current: currentHome, taxYear });
@@ -9725,7 +9725,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    fedDelta, fedItemizes, stateDelta, stateItemizes, fedWaterfall, stWaterfall, fedTopRate, stTopRate, combinedTopRate,
    fedTaxableBeforeDelta, stTaxableBeforeDelta,
    stateIncomeTax, fedStateIncomeTax, saltUncapped, fedSalt, fedDeductionBefore, fedDeductionAfter,
-   propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, statePropTax, stateNoItemize, stateAddbackOver, stateTaxYear, fedTaxYear, fedTaxSource, saltTaxYear, fedBrackets, saltBase, saltPhaseoutStart, saltFloor,
+   propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, statePropTax, stateNoItemize, stateSide, statePropFull, stateDeductionAfter, stateCreditBefore, stateCreditAfter, stateAddbackOver, stateTaxYear, fedTaxYear, fedTaxSource, saltTaxYear, fedBrackets, saltBase, saltPhaseoutStart, saltFloor,
    refiTax, currentHome, hasCurrentHome, curYearlyTax, curMortInt, curSaltUncapped, curFedSalt, curFedPropTax,
    curFedMortInt, curFedItemized, curStateMortInt, curStateItemized, stateDeductionBefore,
    ladderRentCredit, netPayment, ladderTaxSavings, afterTaxPayment, monthlyPrinReduction, monthlyAppreciation, adjustedHousingExpense, netPostSaleExpense,

@@ -12,6 +12,8 @@
 //   - JSDoc types on everything (the "minimal path to type-checking the
 //     calculation layer" from the audit, M-2).
 
+import { STATE_HOME, stateHomeSide, minnesotaCut } from "./stateHome.js";
+
 // ─────────────────────────────────────────────────────────────────────────────
 // DATA TABLES
 // ─────────────────────────────────────────────────────────────────────────────
@@ -91,14 +93,14 @@ export const STATE_TAX = {
   s:B([[500,0.02],[3000,0.04],[Infinity,0.05]]),
   m:B([[1000,0.02],[6000,0.04],[Infinity,0.05]]) },
  "Alaska": { type:"none" },
- // ltGainSubtraction: A.R.S. §43-1022(22), 25% of a net long-term gain on an asset acquired after 2011. propTaxCap: HB 4168 (2026) allows itemizers $10,000 of state and local tax.
- "Arizona": { type:"flat", year:2026, rate:0.025, std:{s:16100,m:32200,h:24150}, ltGainSubtraction:{ share:0.25, acquiredAfter:2011 }, propTaxCap:10000 },
+ // ltGainSubtraction: A.R.S. §43-1022(22), 25% of a net long-term gain on an asset acquired after 2011.
+ "Arizona": { type:"flat", year:2026, rate:0.025, std:{s:16100,m:32200,h:24150}, ltGainSubtraction:{ share:0.25, acquiredAfter:2011 } },
  // Top rate cut to 3.7% in May 2026, back to January 1. Not modeled: the second table over $94,700 of taxable income (about $290 a year more).
  "Arkansas": { type:"progressive", year:2026, std:{s:2470,m:4940,h:2470},
   s:B([[5599,0],[11199,0.02],[15999,0.03],[26399,0.034],[Infinity,0.037]]),
   m:B([[5599,0],[11199,0.02],[15999,0.03],[26399,0.034],[Infinity,0.037]]) },
- // FTB 2026 Schedules X, Y and Z and Tax News October 2026 (up 3.4%). mortIntLimit: CA never conformed to TCJA, so interest on up to $1M of acquisition debt stays deductible. Not modeled: the 1% Behavioral Health Services Tax on taxable income over $1M.
- "California": { type:"progressive", year:2026, std:{s:5900,m:11800,h:11800}, mortIntLimit:1000000,
+ // FTB 2026 Schedules X, Y and Z and Tax News October 2026 (up 3.4%). What a home does to a state's return is STATE_HOME in lib/stateHome.js. Not modeled: the 1% Behavioral Health Services Tax on taxable income over $1M.
+ "California": { type:"progressive", year:2026, std:{s:5900,m:11800,h:11800},
   s:B([[11456,0.01],[27157,0.02],[42861,0.04],[59498,0.06],[75197,0.08],[384109,0.093],[460927,0.103],[768213,0.113],[Infinity,0.123]]),
   m:B([[22912,0.01],[54314,0.02],[85722,0.04],[118996,0.06],[150394,0.08],[768218,0.093],[921854,0.103],[1536426,0.113],[Infinity,0.123]]),
   h:B([[22927,0.01],[54316,0.02],[70018,0.04],[86654,0.06],[102356,0.08],[522385,0.093],[626864,0.103],[1044771,0.113],[Infinity,0.123]]) },
@@ -138,7 +140,7 @@ export const STATE_TAX = {
  // The deduction is the revenue department's own estimate for 2026.
  "Louisiana": { type:"flat", year:2026, rate:0.03, std:{s:12875,m:25750,h:25750} },
  // Bracket tops are from a trade report of the state schedule (maine.gov blocked the lookup). The top step is the 2% surcharge enacted in 2026, back to January 1.
- "Maine": { type:"progressive", year:2026, std:{s:15700,m:31400,h:23550},
+ "Maine": { type:"progressive", year:2026, std:{s:15700,m:31400,h:23550}, stdPhase:{s:[102250,177250],m:[204550,354550],h:[153400,265900]},
   s:B([[27400,0.058],[64850,0.0675],[1000000,0.0715],[Infinity,0.0915]]),
   m:B([[54850,0.058],[129750,0.0675],[1500000,0.0715],[Infinity,0.0915]]),
   h:B([[41100,0.058],[97300,0.0675],[1500000,0.0715],[Infinity,0.0915]]) },
@@ -150,7 +152,7 @@ export const STATE_TAX = {
  // The surtax line is indexed.
  "Massachusetts": { type:"flat", year:2026, rate:0.05, surtax:{ threshold:1107750, rate:0.04 } },
  "Michigan": { type:"flat", year:2026, rate:0.0425 },
- "Minnesota": { type:"progressive", year:2026, std:{s:15300,m:30600,h:23000},
+ "Minnesota": { type:"progressive", year:2026, std:{s:15300,m:30600,h:23000}, stdCut:true,
   s:B([[33310,0.0535],[109430,0.068],[203150,0.0785],[Infinity,0.0985]]),
   m:B([[48700,0.0535],[193480,0.068],[337930,0.0785],[Infinity,0.0985]]),
   h:B([[41010,0.0535],[164800,0.068],[270060,0.0785],[Infinity,0.0985]]),
@@ -212,7 +214,7 @@ export const STATE_TAX = {
   s:B([[82050,0.0375],[186450,0.0475],[Infinity,0.0599]]),
   m:B([[82050,0.0375],[186450,0.0475],[Infinity,0.0599]]) },
  // A 2026 law, back to January 1, ended itemized deductions: a home saves no state tax. The deduction runs down with income.
- "South Carolina": { type:"progressive", year:2026, std:{s:15000,m:30000,h:22500}, noItemize:true,
+ "South Carolina": { type:"progressive", year:2026, std:{s:15000,m:30000,h:22500},
   stdPhase:{ s:[40000,95000], m:[80000,190000], h:[60000,142500] },
   s:B([[30000,0.0199],[Infinity,0.0521]]),
   m:B([[30000,0.0199],[Infinity,0.0521]]) },
@@ -263,7 +265,7 @@ const afterAddback = (st, married, income, deduction) => (st?.dedAddback && inco
 /**
  * The state standard deduction at an income. `stdPhase` runs it down in a
  * straight line from the first figure to $0 at the second; a head of household
- * never gets less than a single filer.
+ * never gets less than a single filer. `stdCut` is Minnesota's income limit.
  */
 export function stateStdDeduction(st, married, income) {
  if (!st?.std) return 0;
@@ -271,7 +273,8 @@ export function stateStdDeduction(st, married, income) {
   const full = st.std[key] || 0, ph = st.stdPhase?.[key];
   return ph ? full * Math.max(0, Math.min(1, (ph[1] - (income || 0)) / (ph[1] - ph[0]))) : full;
  };
- const std = married === "MFJ" ? at("m") : married === "HOH" ? Math.max(at("h"), at("s")) : at("s");
+ let std = married === "MFJ" ? at("m") : married === "HOH" ? Math.max(at("h"), at("s")) : at("s");
+ if (st.stdCut) std -= minnesotaCut(std, income || 0, married);
  return afterAddback(st, married, income, std);
 }
 
@@ -804,7 +807,7 @@ export function stateGainTax(gain, income, stateName, married, { longTerm = fals
  const key = married === "MFJ" ? "m" : married === "HOH" ? "h" : "s";
  const brackets = stateBrackets(st, married);
  const before = other - stateStdDeduction(st, married, other);
- const after = st.stdPhase ? other + gain - stateStdDeduction(st, married, other + gain) : before + gain;
+ const after = st.stdPhase || st.stdCut ? other + gain - stateStdDeduction(st, married, other + gain) : before + gain;
  let taxAfter = progressiveTax(after, brackets);
  if (longTerm && st.ltGainCap) {
   const ordinaryPart = Math.max(before, st.ltGainCap.floor[key] || st.ltGainCap.floor.s);
@@ -921,10 +924,9 @@ export function gainNIIT(gain, income, married) {
  *    high-tax-state earner may already itemize on state income tax alone, so
  *    the "before" deduction is MAX(standard, MIN(state income tax, SALT cap)).
  *    Ignoring this overstates the benefit of owning.
- *  - The state return has no SALT cap and does not allow deducting the
- *    state's own income tax, so the state itemized total is property tax +
- *    mortgage interest (capped at the state's own debt limit when it has one,
- *    e.g. California $1M).
+ *  - Every state has its own answer to what a home takes off its tax: in
+ *    full, capped, a credit, or nothing at all. lib/stateHome.js holds each
+ *    one and works out both sides here.
  *  - propTaxFedValue is the federal tax actually saved by the property tax
  *    AFTER the SALT cap — the honest number most calculators overstate. At high
  *    incomes state income tax alone fills the cap and this reads $0.
@@ -982,29 +984,37 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
   const totalMortInt = Number.isFinite(yearOneInterest) && yearOneInterest > 0 ? yearOneInterest : loan * (rate / 100);
   const schedAMortInt = totalMortInt * share;
   const fedMortInt = schedAMortInt * deductibleLoanPct;
-  // State return: no SALT cap, property tax in full, mortgage interest up to the
-  // state's own debt limit (California $1M; states without one follow the
-  // federal $750K). The state's own income tax is never deductible against itself.
-  const stMortIntLimit = stInfo.mortIntLimit ? (married === "MFS" ? stInfo.mortIntLimit / 2 : stInfo.mortIntLimit) : mortIntDeductLimit;
+  // State return: each state's own rules (lib/stateHome.js), on interest up to
+  // the state's own debt limit (California $1M; most follow the federal $750K).
+  const homeRule = STATE_HOME[taxState] || {};
+  const stMortIntLimit = homeRule.debt ? (married === "MFS" ? homeRule.debt / 2 : homeRule.debt) : mortIntDeductLimit;
   const stateDeductibleLoanPct = loan > 0 ? Math.min(1, stMortIntLimit / loan) : 1;
-  // A state with noItemize gives nothing for the home on its own return.
-  const homeCounts = !stInfo.noItemize;
-  const stPropTax = (tax) => (homeCounts ? Math.min(tax, stInfo.propTaxCap ?? Infinity) : 0);
-  const statePropTax = stPropTax(schedATax);
-  const stateMortInt = homeCounts ? schedAMortInt * stateDeductibleLoanPct : 0;
-  const stateItemized = afterAddback(stInfo, married, yearlyInc, statePropTax + stateMortInt);
-  const curStateMortInt = !homeCounts ? 0 : curMortInt * (curLoan > 0 ? Math.min(1, stMortIntLimit / curLoan) : 1);
-  const curStateItemized = afterAddback(stInfo, married, yearlyInc, stPropTax(curYearlyTax) + curStateMortInt);
-  const stateDeductionBefore = Math.max(stStdDeduction, curStateItemized);
-  // ── State tax first: the renting-side state income tax feeds the federal SALT bucket ──
-  // stateTaxRenting is the state income tax with no home at all: it is the
-  // figure in the federal SALT bucket on both sides (sheet convention).
-  // stateTaxBefore is today's return, which differs only with a home owned now.
+  const curStateMortInt = curMortInt * (curLoan > 0 ? Math.min(1, stMortIntLimit / curLoan) : 1);
   const stateTaxOn = (taxable) => stateIncomeTaxOn(stInfo, married, taxable);
-  const stateTaxRenting = stateTaxOn(yearlyInc - stStdDeduction);
-  const stateTaxBefore = stateTaxOn(yearlyInc - stateDeductionBefore);
-  const stateTaxAfter = stateTaxOn(yearlyInc - Math.max(stStdDeduction, stateItemized));
+  // The state income tax with no home at all: the figure in the federal SALT
+  // bucket on both sides (sheet convention). Utah's credit comes off it.
+  const sideBase = { state: taxState, married, income: yearlyInc, saltCap, fedStd: fedStdDeduction, std: stStdDeduction, vsRenting: !hasCurrentHome };
+  const stateTaxRenting = Math.max(0, stateTaxOn(yearlyInc - stStdDeduction) - stateHomeSide(sideBase).credit);
+  const stateSideFor = (propTax, mortInt, fedDeducted) => {
+    const side = stateHomeSide({ ...sideBase, propTax, mortInt, stateTax: stateTaxRenting, fedItemizes: Math.min(propTax + stateTaxRenting, saltCap) + fedDeducted > fedStdDeduction });
+    const deduction = afterAddback(stInfo, married, yearlyInc, side.deduction);
+    const tax = stateTaxOn(yearlyInc - deduction), credit = Math.min(tax, side.credit);
+    return { ...side, deduction, credit, tax: tax - credit };
+  };
+  const curFedMortInt = curMortInt * (curLoan > 0 ? Math.min(1, mortIntDeductLimit / curLoan) : 1);
+  const stateSide = stateSideFor(schedATax, schedAMortInt * stateDeductibleLoanPct, fedMortInt);
+  const curStateSide = stateSideFor(curYearlyTax, curStateMortInt, curFedMortInt);
+  const statePropTax = stateSide.propTax;
+  const stateMortInt = stateSide.mortInt;
+  const stateItemized = afterAddback(stInfo, married, yearlyInc, stateSide.itemized + stateSide.extra);
+  const curStateItemized = afterAddback(stInfo, married, yearlyInc, curStateSide.itemized + curStateSide.extra);
+  const stateDeductionBefore = curStateSide.deduction;
+  const stateDeductionAfter = stateSide.deduction;
+  const stateTaxBefore = curStateSide.tax;
+  const stateTaxAfter = stateSide.tax;
   const stateSavings = stateTaxBefore - stateTaxAfter;
+  // The whole property tax bill lowers the state's tax: no cap, no income limit.
+  const statePropFull = stateSide.itemizes && statePropTax >= schedATax && stateSide.itemized + 1 >= statePropTax + stateSide.ownTax + stateMortInt;
   // ── Federal SALT bucket: property tax + state income tax, capped as one ──
   // DO NOT REMOVE THE MIN. At moderate incomes the cap doesn't bind so it looks
   // redundant; at $550K single it snaps a $60K+ bucket down to $26,900.
@@ -1023,7 +1033,6 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
   const curSaltUncapped = curYearlyTax + stateIncomeTax;
   const curFedSalt = Math.min(curSaltUncapped, saltCap);
   const curFedPropTax = Math.max(0, curFedSalt - fedStateIncomeTax);
-  const curFedMortInt = curMortInt * (curLoan > 0 ? Math.min(1, mortIntDeductLimit / curLoan) : 1);
   const curFedItemized = curFedSalt + curFedMortInt;
   const fedDeductionBefore = Math.max(fedStdDeduction, curFedItemized);
   const fedDeductionAfter = Math.max(fedStdDeduction, fedItemized);
@@ -1044,8 +1053,8 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
   // ── Delta Analysis (Chris's CPA explanation) ──
   const fedDelta = Math.max(0, fedItemized - fedDeductionBefore);
   const fedItemizes = fedItemized > fedStdDeduction;
-  const stateDelta = Math.max(0, stateItemized - stateDeductionBefore);
-  const stateItemizes = stateItemized > stStdDeduction;
+  const stateDelta = Math.max(0, stateDeductionAfter - stateDeductionBefore);
+  const stateItemizes = stateSide.itemizes && stateDeductionAfter > stStdDeduction;
   // Bracket waterfall — show which brackets the delta comes off of, top-down
   const bracketWaterfall = (income, delta, brackets) => {
    if (delta <= 0 || income <= 0) return [];
@@ -1080,7 +1089,7 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
    // SALT breakout + renting-side deduction (sheet parity, 2026-08-13)
    stateIncomeTax, fedStateIncomeTax, saltUncapped, fedSalt, fedDeductionBefore, fedDeductionAfter,
    propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct,
-   stateTaxYear: stInfo.year || null, statePropTax, stateNoItemize: !!stInfo.noItemize, stateAddbackOver: stInfo.dedAddback && yearlyInc > stInfo.dedAddback.over ? stInfo.dedAddback.over : null,
+   stateTaxYear: stInfo.year || null, statePropTax, stateNoItemize: homeRule.itemize === false, stateSide, statePropFull, stateDeductionAfter, stateCreditBefore: curStateSide.credit, stateCreditAfter: stateSide.credit, stateAddbackOver: stInfo.dedAddback && yearlyInc > stInfo.dedAddback.over ? stInfo.dedAddback.over : null,
    fedTaxYear: fedTable.year, fedTaxSource: fedTable.source, saltTaxYear: Math.max(FIRST_FED_YEAR, Math.floor(Number(taxYear)) || LATEST_FED_YEAR), fedBrackets, saltBase, saltPhaseoutStart, saltFloor,
    // The home owned today (zeros when renting)
    hasCurrentHome, curYearlyTax, curMortInt, curLoan, curSaltUncapped, curFedSalt, curFedPropTax,

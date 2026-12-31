@@ -7,6 +7,7 @@ import NetPaymentLadder from "../components/NetPaymentLadder";
 import SchedEInputs from "../components/SchedEInputs";
 import PassiveLossNote from "../components/PassiveLossNote";
 import { TaxHero, WriteOffExample, CapMeter, ReturnCard, RateTiles, Rise } from "../components/TaxShow";
+import { stateHomeNote } from "../lib/stateHome";
 import { useWidth } from "../lib/useWidth.js";
 import TabCard from "../components/TabCard.jsx";
 
@@ -186,7 +187,7 @@ export default function TaxContent(props) {
 
  // State Before/After
  const stateInfo = STATE_TAX[taxState] || { type: "none" };
- const stateDeductionAfter = Math.max(calc.stateItemized, calc.stStdDeduction);
+ const stateDeductionAfter = calc.stateDeductionAfter ?? calc.stStdDeduction;
  // Today's state return: the standard deduction for a renter, the current
  // home's write-offs when one is owned and they are larger.
  const stateDeductionBefore = calc.stateDeductionBefore ?? calc.stStdDeduction;
@@ -200,9 +201,17 @@ export default function TaxContent(props) {
   stateAfter = taxByBracket(stateTaxableAfter, sb);
  } else if (stateInfo.type === "flat") {
   const r = stateInfo.rate;
-  stateBefore = { rows: [{ from: 0, to: Infinity, rate: r, amount: stateTaxableBefore, tax: stateTaxableBefore * r }], total: stateTaxableBefore * r };
-  stateAfter = { rows: [{ from: 0, to: Infinity, rate: r, amount: stateTaxableAfter, tax: stateTaxableAfter * r }], total: stateTaxableAfter * r };
+  // A flat state's extra tax on high incomes (Massachusetts) is its second row.
+  const top = stateInfo.surtax;
+  const fb = top ? [{ min: 0, max: top.threshold, rate: r }, { min: top.threshold, max: Infinity, rate: r + top.rate }] : [{ min: 0, max: Infinity, rate: r }];
+  stateBefore = taxByBracket(stateTaxableBefore, fb);
+  stateAfter = taxByBracket(stateTaxableAfter, fb);
  }
+ // A state credit (Utah, Illinois) comes off the tax, not the income.
+ const stateCredit = { before: calc.stateCreditBefore || 0, after: calc.stateCreditAfter || 0 };
+ stateBefore.total = Math.max(0, stateBefore.total - stateCredit.before);
+ stateAfter.total = Math.max(0, stateAfter.total - stateCredit.after);
+ const stateNote = calc.stateAddbackOver ? null : stateHomeNote({ state: taxState, married, income: calc.yearlyInc, taxPaid: calc.schedATax || 0, side: calc.stateSide, fmt });
  const stateSav = stateBefore.total - stateAfter.total;
 
  // Effective rates
@@ -271,7 +280,7 @@ export default function TaxContent(props) {
  // ("Blueprint — Cell Notes Reference"), lightly adapted to the app's inputs.
  const TIPS = {
   saltCap: `The IRS limits how much state and local tax (SALT) you can deduct on your federal return. For ${calc.saltTaxYear} the cap is ${fmt(calc.saltBase || 0)}${saltStart ? `, but it shrinks for high earners: above ${fmt(saltStart)} of income the cap drops 30 cents for every extra dollar earned, down to a floor of ${fmt(saltFloor)}. That is why this number changes when you change income. The cap and the income line rise 1% a year through 2029, then the cap goes back to ${fmt(saltFloor)} for everyone in 2030` : " at every income"}. ${taxState === "California" ? "California has no SALT cap on its own return." : "State returns are not subject to this cap."}`,
-  saltBucket: `SALT = property tax + state income tax, added together and capped as one bucket on your federal return. This is why buying a home does not always add a full property-tax deduction: if your state income tax already fills the cap, property tax adds little or nothing federally. The ${taxState} column has no cap: property tax is deductible in full, but a state never lets you deduct its own income tax against itself, hence "n/a".`,
+  saltBucket: `SALT = property tax + state income tax, added together and capped as one bucket on your federal return. This is why buying a home does not always add a full property-tax deduction: if your state income tax already fills the cap, property tax adds little or nothing federally. ${calc.statePropFull ? `${taxState} counts the property tax in full` : `The ${taxState} column follows ${taxState}'s own rules`}. "n/a" means the state does not let you deduct its own income tax.`,
   mortInt: `Federal law only lets you deduct interest on the first $750,000 of mortgage debt. If your loan is larger the deduction is prorated: on an $800,000 loan you can deduct 750/800ths of the interest you paid.${taxState === "California" ? " California is more generous and allows interest on up to $1M of debt, so the State column can be higher than the Federal one." : ""}`,
   propTaxValue: `The real federal tax benefit of your property tax AFTER the SALT cap. At higher incomes this can read $0, meaning state income tax alone already fills the cap, so property tax adds no federal benefit. You still get the ${taxState} benefit either way. This is the honest number most calculators overstate.`,
   bestDeduction: `Even as a renter you do not automatically take the standard deduction. A ${taxState} earner with big state income tax may already itemize before buying. This picks whichever is larger, the standard deduction or your capped state income tax, so the rent-vs-buy comparison is fair. If this number is bigger than the standard deduction, buying helps you LESS than naive calculators claim.`,
@@ -349,8 +358,8 @@ export default function TaxContent(props) {
         never deducts the state's own income tax, hence "n/a". */}
     {[
      { label: "Property Taxes Paid (1 year)", cur: owns && !cur.taxKnown ? null : (calc.curYearlyTax || 0), amount: calc.yearlyTax, fed: calc.fedPropTax, state: calc.statePropTax ?? calc.schedATax ?? calc.yearlyTax, indent: hasStateIncomeTax },
-     hasStateIncomeTax && { label: `${taxState} Income Tax${owns ? "" : " (renting)"}`, cur: calc.stateIncomeTax || 0, amount: calc.stateIncomeTax || 0, fed: calc.fedStateIncomeTax || 0, state: "n/a", indent: true },
-     hasStateIncomeTax && { label: "Total State & Local Tax (SALT)", tip: TIPS.saltBucket, cur: calc.curSaltUncapped ?? calc.stateIncomeTax ?? 0, amount: calc.saltUncapped || 0, fed: calc.fedSalt ?? calc.fedPropTax, fedCapped: saltIsCapped, state: calc.statePropTax ?? calc.schedATax ?? calc.yearlyTax, subtotal: true },
+     hasStateIncomeTax && { label: `${taxState} Income Tax${owns ? "" : " (renting)"}`, cur: calc.stateIncomeTax || 0, amount: calc.stateIncomeTax || 0, fed: calc.fedStateIncomeTax || 0, state: calc.stateSide?.ownTax > 0 ? calc.stateSide.ownTax : "n/a", indent: true },
+     hasStateIncomeTax && { label: "Total State & Local Tax (SALT)", tip: TIPS.saltBucket, cur: calc.curSaltUncapped ?? calc.stateIncomeTax ?? 0, amount: calc.saltUncapped || 0, fed: calc.fedSalt ?? calc.fedPropTax, fedCapped: saltIsCapped, state: (calc.statePropTax || 0) + (calc.stateSide?.ownTax || 0), subtotal: true },
      { label: "Mortgage Interest Paid (1 year)", tip: TIPS.mortInt, cur: owns && !cur.rateKnown ? null : (calc.curMortInt || 0), amount: calc.yearlyMortInt || 0, fed: calc.fedMortInt, state: calc.stateMortInt },
     ].filter(Boolean).map((row, i) => (
      <div key={i} style={{ display: "grid", gridTemplateColumns: COLS, columnGap: tight ? 6 : 8, alignItems: "center", padding: row.indent ? "7px 0" : "10px 0", borderBottom: `1px solid ${T.separator}`, fontSize: tight ? 11 : row.indent ? 12 : 13, background: row.subtotal ? `${T.blue}08` : "transparent" }}>
@@ -377,8 +386,8 @@ export default function TaxContent(props) {
     {owns && curMissing.length > 0 && <Note label={refi ? "Current loan · needs figures" : "Current home · needs figures"} color={T.orange}>To count what you already write off {refi ? "on the loan you have" : "on the home you own"}, add {curMissing.join(" and ")}. Until then that line is left out, so the {refi ? "comparison is off" : "savings read higher than they are"}.</Note>}
     {refi && calc.refiNonHome > 0 && <Note label="Cash out · not counted" color={T.orange}>Interest on the {fmt(calc.refiNonHome)} of cash out and debts paid off is deductible only when that money goes into buying, building or improving the home. None of it is counted here, so the new loan's interest is shown on {fmt(calc.loan)}.</Note>}
     {calc.deductibleLoanPct < 1 && <Note label="Mortgage interest · capped" color={T.orange}>Federal mortgage interest limited to first {married === "MFS" ? "$375K" : "$750K"} of loan balance. Your loan ({fmt(calc.loan)}) exceeds this: only {(calc.deductibleLoanPct * 100).toFixed(1)}% of interest is federally deductible.</Note>}
-    {saltIsCapped && <Note label="SALT · capped" color={T.orange}>Your SALT bucket ({fmt(calc.saltUncapped)}) exceeds the federal cap. Only {fmt(calc.fedSalt)} counts federally{calc.fedPropTax <= 0 ? ", and state income tax alone fills it, so your property tax adds no federal deduction" : ""}.{(calc.statePropTax ?? 0) > 0 && calc.statePropTax >= (calc.schedATax ?? 0) && !calc.stateAddbackOver ? ` ${taxState} still allows the full property tax.` : ""}</Note>}
-    {calc.stateNoItemize && <Note label={`${taxState} · no write-off`}>{taxState} stopped allowing itemized deductions in {calc.stateTaxYear}, so property tax and mortgage interest lower the federal tax only.</Note>}
+    {saltIsCapped && <Note label="SALT · capped" color={T.orange}>Your SALT bucket ({fmt(calc.saltUncapped)}) exceeds the federal cap. Only {fmt(calc.fedSalt)} counts federally{calc.fedPropTax <= 0 ? ", and state income tax alone fills it, so your property tax adds no federal deduction" : ""}.{calc.statePropFull && calc.schedATax > 0 && !calc.stateAddbackOver ? ` ${taxState} still allows the full property tax.` : ""}</Note>}
+    {stateNote && calc.yearlyInc > 0 && <Note label={stateNote.label} color={stateNote.warn ? T.orange : undefined}>{stateNote.text}</Note>}
     {calc.stateAddbackOver && <Note label={`${taxState} · limited`} color={T.orange}>Over {fmt(calc.stateAddbackOver)} of income, {taxState} counts only {fmt(married === "MFJ" ? 2000 : 1000)} of deductions, so the home saves little or no state tax.</Note>}
     {/* The two federal caps as meters: how much of each is used, and what
         spills past it. */}
@@ -464,10 +473,10 @@ export default function TaxContent(props) {
      <ReturnCard T={T} fmt={fmt} InfoTip={InfoTip} wide={wide} names={SIDES}
       title={`${taxState} taxes${calc.stateTaxYear ? ` · ${calc.stateTaxYear}` : ""}`} incomeLabel={incomeLabel()} income={calc.yearlyInc}
       none={stateInfo.type === "none" ? `${taxState} has no state income tax` : null}
-      before={{ taxable: stateTaxableBefore, deduction: stateDeductionBefore, label: stateDeductionBefore > calc.stStdDeduction ? ownedLabel : "standard deduction" }}
-      after={{ taxable: stateTaxableAfter, deduction: stateDeductionAfter, label: calc.stateItemizes ? "itemized deduction" : "standard deduction" }}
+      before={{ taxable: stateTaxableBefore, deduction: stateDeductionBefore, label: stateDeductionBefore > calc.stStdDeduction ? (owns ? ownedLabel : `itemized (${taxState} income tax)`) : "standard deduction" }}
+      after={{ taxable: stateTaxableAfter, deduction: stateDeductionAfter, label: calc.stateItemizes ? "itemized deduction" : calc.stateSide?.extra > 0 ? "property tax deduction" : "standard deduction" }}
       rows={stateBefore.rows.map((r, k) => ({ from: r.from, to: r.to, rate: r.rate, before: r.tax, after: (stateAfter.rows[k] || r).tax }))}
-      total={{ before: stateBefore.total, after: stateAfter.total }} savings={stateSav} rateDigits={2} openEnded="+" />
+      total={{ before: stateBefore.total, after: stateAfter.total }} credit={stateCredit} savings={stateSav} rateDigits={2} openEnded="+" />
     </div>
    </Rise>
   ) : (

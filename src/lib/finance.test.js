@@ -826,14 +826,16 @@ describe("2026 state table (2026-12-31)", () => {
     }
   });
   it("a flat state's own deduction is on both sides, so only the write-offs above it save", () => {
-    // Arizona, $200,000, $9,000 of property tax: ($48,000 − $16,100) × 2.5%
-    expect(computeTaxSavings({ ...home, yearlyTax: 9000, yearlyInc: 200000, taxState: "Arizona" }).stateSavings).toBeCloseTo(797.5, 2);
+    // Arizona, $200,000: $10,000 of income and property tax + $39,000 of interest, less $16,100, × 2.5%
+    expect(computeTaxSavings({ ...home, yearlyTax: 9000, yearlyInc: 200000, taxState: "Arizona" }).stateSavings).toBeCloseTo(822.5, 2);
     // Write-offs under the deduction save nothing
     expect(computeTaxSavings({ ...home, loan: 50000, yearlyTax: 2000, yearlyInc: 200000, taxState: "Arizona" }).stateSavings).toBe(0);
   });
-  it("Arizona counts $10,000 of property tax at most", () => {
+  it("Arizona's $10,000 holds its own income tax and the property tax together", () => {
     const t = computeTaxSavings({ ...home, yearlyInc: 200000, taxState: "Arizona" });
-    expect(t.statePropTax).toBe(10000);
+    expect(t.stateIncomeTax).toBeCloseTo(4597.5, 2);
+    expect(t.statePropTax).toBeCloseTo(5402.5, 2);
+    expect(t.statePropFull).toBe(false);
   });
   it("Colorado: over $300,000 of income the home saves no state tax", () => {
     expect(computeTaxSavings({ ...home, yearlyInc: 300000, taxState: "Colorado" }).stateSavings).toBeCloseTo((51000 - 16100) * 0.044, 2);
