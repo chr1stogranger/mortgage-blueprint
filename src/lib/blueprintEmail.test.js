@@ -111,16 +111,16 @@ describe("past-client wording", () => {
 describe("pre-approved wording", () => {
   it("talks about the home search, keeps the spreadsheet and links the App Store", async () => {
     const m = await import("./blueprintEmail.js");
-    const { subject, message } = m.wordingDefaults("preapp", { firstName: "Dana" });
+    const { subject, message } = m.wordingDefaults("preapp", { firstName: "Dana", now: new Date(2027, 1, 1) });
     expect(subject).toBe("Dana, your Blueprint is now an app for your home search");
-    expect(m.preApprovedSubject()).toBe("Your Blueprint is now an app for your home search");
+    expect(m.preApprovedSubject({ now: new Date(2027, 1, 1) })).toBe("Your Blueprint is now an app for your home search");
     expect(message.startsWith("Hi Dana,")).toBe(true);
     expect(message).toContain("Your Google Sheet isn't going anywhere");
     expect(message).toContain("write an offer");
     expect(message).toContain("It works on the web, on any computer or phone, and there's an iPhone app too");
     expect(message).not.toMatch(/refinance/i);
     expect(message).toContain(`[Mortgage Blueprint on the App Store](${m.APP_STORE_URL})`);
-    expect(m.EMAIL_WORDINGS.map((w) => w.key)).toEqual(["new", "past", "preapp", "newyear", "next"]);
+    expect(m.EMAIL_WORDINGS.map((w) => w.key)).toEqual(["new", "past", "preapp", "next"]);
   });
 
   it("carries no loan numbers and no long dashes", async () => {
@@ -131,18 +131,21 @@ describe("pre-approved wording", () => {
   });
 });
 
-describe("new year wording", () => {
-  it("announces the new look, with no loan numbers and no long dashes", async () => {
+describe("pre-approved wording over New Year", () => {
+  it("opens as New Year, New Look, still says the sheet is now an app, and ends with January", async () => {
     const m = await import("./blueprintEmail.js");
-    const { subject, message } = m.wordingDefaults("newyear", { firstName: "Dana" });
-    expect(subject).toBe("New Year, New Look for your Blueprint");
-    expect(message.startsWith("Hi Dana,")).toBe(true);
-    expect(message).toContain("new look");
-    expect(message).not.toMatch(/spreadsheet|Google Sheet/i);
-    expect(message).toContain(`[Mortgage Blueprint on the App Store](${m.APP_STORE_URL})`);
-    const words = message.replace(m.APP_STORE_URL, "");
-    expect(/[$%]|\d{3}/.test(words)).toBe(false);
-    expect(/[–—]/.test(words)).toBe(false);
+    for (const now of [new Date(2026, 11, 31), new Date(2027, 0, 1), new Date(2027, 0, 31, 23)]) {
+      const { subject, message } = m.wordingDefaults("preapp", { firstName: "Dana", now });
+      expect(subject).toBe("New Year, New Look: your Blueprint is now an app");
+      expect(message).toContain("Happy New Year! New year, new look: the Blueprint spreadsheet I built for you is now a real app");
+      expect(message).toContain("Your Google Sheet isn't going anywhere");
+      const words = message.replace(m.APP_STORE_URL, "");
+      expect(/[$%–—]|\d{3}/.test(words)).toBe(false);
+    }
+    for (const now of [new Date(2026, 11, 30), new Date(2027, 1, 1)]) {
+      const { subject, message } = m.wordingDefaults("preapp", { firstName: "Dana", now });
+      expect(subject + message).not.toMatch(/new year/i);
+    }
   });
 });
 

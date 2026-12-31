@@ -67,8 +67,7 @@ export default function SendBlueprintModal({
   const [usingSaved, setUsingSaved] = useState(seed.saved);
   // Which wording is in the fields: "new" (the first invite), "past" (the
   // past-client "your spreadsheet is now an app" email), "preapp" (the same
-  // news for someone pre-approved and house hunting), "newyear" (the app's new
-  // look, for clients who already have it) or "next" (next steps). Never remembered:
+  // news for someone pre-approved and house hunting) or "next" (next steps). Never remembered:
   // the wrong one in front of a new lead would read badly.
   const [wording, setWording] = useState("new");
   const [savedNote, setSavedNote] = useState("");
@@ -153,7 +152,7 @@ export default function SendBlueprintModal({
           ccRealtor: realtorOn,
           // Ops stamps the client's row so the Leads tab shows it was sent.
           borrowerId: borrowerId || undefined,
-          kind: ["past", "preapp", "newyear"].includes(wording) ? "past_client" : "invite",
+          kind: wording === "past" || wording === "preapp" ? "past_client" : "invite",
         },
       });
       setPhase("sent");
@@ -255,11 +254,6 @@ export default function SendBlueprintModal({
           {wording === "preapp" && (
             <div style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginTop: 8, lineHeight: 1.5 }}>
               For pre-approved clients who are house hunting with a Google Sheets Blueprint. It says their numbers are in the app, so check this Blueprint before you send.
-            </div>
-          )}
-          {wording === "newyear" && (
-            <div style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginTop: 8, lineHeight: 1.5 }}>
-              For clients who already have the app: it has a new look, and their numbers are still in it.
             </div>
           )}
           {wording === "past" && (

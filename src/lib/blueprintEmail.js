@@ -129,15 +129,25 @@ export function nextStepsMessage({ firstName = "", applyUrl = "" } = {}) {
 // app does for a home search, and call before writing an offer. The loan
 // officer reviews the Blueprint first, so "your numbers are already in it"
 // is true by the time it goes. No loan numbers.
-export function preApprovedSubject({ firstName = "" } = {}) {
+//
+// Through January it opens as "New Year, New Look" (Chris 2026-12-31: the same
+// news, so not a wording of its own), then goes back to the usual by itself.
+export function isNewYearSeason(now = new Date()) {
+  return now.getMonth() === 0 || (now.getMonth() === 11 && now.getDate() === 31);
+}
+
+export function preApprovedSubject({ firstName = "", now } = {}) {
+  if (isNewYearSeason(now)) return "New Year, New Look: your Blueprint is now an app";
   return firstName ? `${firstName}, your Blueprint is now an app for your home search` : "Your Blueprint is now an app for your home search";
 }
 
-export function preApprovedMessage({ firstName = "" } = {}) {
+export function preApprovedMessage({ firstName = "", now } = {}) {
   return [
     firstName ? `Hi ${firstName},` : "Hi there,",
     "",
-    "I have something new for your home search. The Blueprint spreadsheet I built for you is now a real app, and your pre-approval numbers are already in it.",
+    isNewYearSeason(now)
+      ? "Happy New Year! New year, new look: the Blueprint spreadsheet I built for you is now a real app, and your pre-approval numbers are already in it."
+      : "I have something new for your home search. The Blueprint spreadsheet I built for you is now a real app, and your pre-approval numbers are already in it.",
     "",
     `It works on the web, on any computer or phone, and there's an iPhone app too (get [Mortgage Blueprint on the App Store](${APP_STORE_URL})), so you can pull it up at an open house. Type in the price of any home you're looking at and you'll see your monthly payment and cash to close in a few taps. It follows today's rates, and we both see the same file, so when a home catches your eye, send me the address and I'll dial in the numbers.`,
     "",
@@ -147,46 +157,18 @@ export function preApprovedMessage({ firstName = "" } = {}) {
   ].join("\n");
 }
 
-// ── New Year, New Look (Chris 2026-12-31) ──────────────────────────────────
-// For clients who already have the app: it got a new look over the holidays.
-// Names only what is in every client's Blueprint, purchase or refinance, and
-// says their numbers did not change. No loan numbers.
-export function newYearSubject() {
-  return "New Year, New Look for your Blueprint";
-}
-
-export function newYearMessage({ firstName = "" } = {}) {
-  return [
-    firstName ? `Hi ${firstName},` : "Hi there,",
-    "",
-    "Happy New Year! New year, new look: your Mortgage Blueprint just got a makeover.",
-    "",
-    "Your numbers are still in there. They're just a lot easier to read. A few things to try:",
-    "",
-    "1. Your monthly payment, broken down piece by piece at a glance.",
-    "2. The Over time view, where you can watch the loan pay down and see what a little extra each month would do.",
-    "3. Compare, which lines up your options side by side.",
-    "",
-    `It works on any computer or phone, and there's an iPhone app too (get [Mortgage Blueprint on the App Store](${APP_STORE_URL})). If you already have the app, update it to the latest version.`,
-    "",
-    "Take a look and tell me what you think. And if a move, a refinance or just a fresh look at your numbers is on your list this year, reply here and we'll go through it together.",
-  ].join("\n");
-}
-
 /** The wordings the composer offers. */
 export const EMAIL_WORDINGS = [
   { key: "new", label: "New client" },
   { key: "past", label: "Past client" },
   { key: "preapp", label: "Pre-approved" },
-  { key: "newyear", label: "New Year" },
   { key: "next", label: "Next steps" },
 ];
 
 /** Subject and built-in message for a wording. */
-export function wordingDefaults(kind, { firstName = "", isRefi = false, applyUrl = "" } = {}) {
+export function wordingDefaults(kind, { firstName = "", isRefi = false, applyUrl = "", now } = {}) {
   if (kind === "past") return { subject: pastClientSubject({ firstName }), message: pastClientMessage({ firstName }) };
-  if (kind === "preapp") return { subject: preApprovedSubject({ firstName }), message: preApprovedMessage({ firstName }) };
-  if (kind === "newyear") return { subject: newYearSubject(), message: newYearMessage({ firstName }) };
+  if (kind === "preapp") return { subject: preApprovedSubject({ firstName, now }), message: preApprovedMessage({ firstName, now }) };
   if (kind === "next") return { subject: nextStepsSubject({ firstName }), message: nextStepsMessage({ firstName, applyUrl }) };
   return { subject: defaultBlueprintSubject({ firstName, isRefi }), message: defaultBlueprintMessage({ firstName }) };
 }

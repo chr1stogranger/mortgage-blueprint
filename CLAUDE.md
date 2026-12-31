@@ -1742,10 +1742,9 @@
   logs as `past_client` (it is the same announcement), so the Leads tab's
   Invite column shows it. The switch wraps to a second line when four pills
   don't fit.
-- **Fifth wording, New Year (Chris 2026-12-31):** "New Year, New Look for your
-  Blueprint" (`newYearMessage`, key `newyear`), for clients who already have
-  the app. It never mentions the spreadsheet, and names only what every
-  Blueprint has (the payment, Over time, Compare). Logs as `past_client`.
+- **Pre-approved opens as "New Year, New Look" December 31 through January 31
+  (Chris 2026-12-31)**, then goes back by itself (`isNewYearSeason`). It is
+  the same "your Google Sheet is now an app" news, so never its own wording.
 - **LO identity + email signature flow from Ops on every load** (marketing
   profile → roster → Signature Studio via `?_route=signatures`). Settings →
   Your profile shows them read-only with Edit in Ops; only the 1003 link,
