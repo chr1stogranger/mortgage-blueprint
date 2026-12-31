@@ -220,12 +220,16 @@
   Pipeline" in `index.css` (`.bp-pl`, colors passed in as `--pl-*`); the
   pure pieces are in `src/lib/pipelineView.js` (`journeyStep`, `daysUntil`,
   `runwayItems`, `runwayLanes`), pinned in its test.
-- **The four counts are one navy title block and they are the filter** (Live,
-  Pre-Approved, Leads, Funded YTD; a tap on the one that is on goes back to
-  everyone). The old white stat tiles and the row of pills repeating the same
-  counts are gone: don't bring them back. Only Everyone and Flyers stay as
-  pills. Funded YTD counts the year; its filter is the files funded recently,
-  so the cell says how many are in the list, and is not a button with none.
+- **The four counts are one navy title block** (Live, Pre-Approved,
+  Applications, Funded YTD). A tap on one still filters, but nothing on screen
+  says so, so **every stage is also a pill on the search row (Chris
+  2026-12-31: "easily filter the loans between the stages")**: Everyone |
+  Live | Pre-Approved | Applications | Funded | Flyers, each with its count.
+  Both read one `filter`. This replaces the 2026-12-09 rule that kept only
+  Everyone and Flyers as pills. Applications is the `lead` stage (Application
+  and Qualification); the sidebar badge still says Lead. Funded YTD counts the
+  year; the Funded pill counts the files funded recently, which is what it
+  lists, and stays with an empty state when there are none.
 - **Closing runway:** live loans closing soon on one line, beside a glass
   plate (dollars in process, next to close). Over the whole book or the Live
   filter only, never over a search, and not drawn at all when nothing closes

@@ -1440,6 +1440,15 @@ button.bp-pl-cell:focus-visible { outline: 2px solid #7FE3D4; outline-offset: -3
 .bp-pl.narrow .bp-pl-cell s { white-space: normal; line-height: 1.3; }
 .bp-pl.narrow .bp-pl-cell.on::before { left: 14px; }
 .bp-pl.narrow .bp-pl-title { font-size: 21px; }
+/* The stage filters (Chris 2026-12-31): pills on the search and sort row. */
+.bp-pl-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.bp-pl-fl { display: flex; flex-wrap: wrap; gap: 6px; }
+.bp-pl-fl button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 13px; border-radius: 9999px; border: 1px solid var(--pl-border); background: var(--pl-card); color: var(--pl-ink); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.bp-pl-fl button span { font-family: "Geist Mono", "JetBrains Mono", ui-monospace, monospace; font-size: 9.5px; letter-spacing: 0.1em; opacity: 0.65; }
+.bp-pl-fl button.on { background: var(--pl-ink); border-color: var(--pl-ink); color: var(--pl-card); }
+.bp-pl-fl button:focus-visible { outline: 2px solid var(--pl-acc); outline-offset: 2px; }
+.bp-pl.narrow .bp-pl-fl { width: 100%; }
+.bp-pl.narrow .bp-pl-fl button { flex: 1 1 auto; min-height: 40px; padding: 0 12px; font-size: 13px; }
 
 /* The closing runway */
 .bp-pl-hero { display: grid; grid-template-columns: 300px minmax(0, 1fr); margin-bottom: 16px; border-radius: 20px; overflow: hidden; background: var(--pl-card); border: 1px solid var(--pl-border); box-shadow: var(--pl-shadow); }

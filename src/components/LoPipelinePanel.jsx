@@ -17,7 +17,11 @@
  * one list, Blueprints opened or edited most recently on top. The pick sticks
  * (localStorage `bp_pipeline_sort`).
  *
- * Flyers (2026-12-01): a fourth pill lists the book's flyers that have a
+ * Filter pills (Chris 2026-12-31): Everyone | Live | Pre-Approved |
+ * Applications | Funded | Flyers on one row under the title block. The title
+ * block's cells still filter too; both read the same `filter`.
+ *
+ * Flyers (2026-12-01): the last pill lists the book's flyers that have a
  * property link (Ops Marketing tab). They live here and not in the sidebar
  * (Christo 2026-12-01). A row opens what someone who scans the flyer sees and
  * shows how many phones scanned it and how many became leads. Flyers are not loans, so they are
@@ -142,7 +146,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null); // { kind: 'auth' | 'network', message }
   const [fetchedAt, setFetchedAt] = useState(null);
-  const [filter, setFilter] = useState("all"); // 'all' | 'live' | 'leads' | 'flyers'
+  const [filter, setFilter] = useState("all"); // 'all' | 'live' | 'pre' | 'leads' | 'funded' | 'flyers'
   const [sort, setSort] = useState(() => readPipelineSort()); // 'stage' | 'recent'
   const [runRange, setRunRange] = useState(() => readRunwayRange()); // 'auto' | '30' | '60'
   const [flyers, setFlyers] = useState([]);
@@ -202,9 +206,8 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
 
   const q = query.trim().toLowerCase();
   const matches = (l) => !q || matchesWords(q, l.borrower);
-  // The Flyers pill only exists while the book has flyers; fall back to All.
-  // A pill that has gone away (no flyers, no recently funded) falls back to All.
-  const view = (filter === "flyers" && flyers.length === 0) || (filter === "funded" && fundedCount === 0) ? "all" : filter;
+  // The Flyers pill only exists while the book has flyers; without it, All.
+  const view = filter === "flyers" && flyers.length === 0 ? "all" : filter;
   const onFlyers = view === "flyers";
   const inView = (l) => !onFlyers && matches(l) && (view === "all" || stageOf(l) === PILL_STAGE[view]);
   const visibleLoans = loans.filter(inView);
@@ -250,7 +253,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   const tbCells = [
     { key: "live", label: "Live", n: liveCount, sub: liveVol > 0 ? `${fmtVolume(liveVol)} in process` : "in process", c: "#6B9BFF" },
     { key: "pre", label: "Pre-Approved", n: hasLeads ? preCount : null, sub: "pre-approval issued", c: "#38D3E4" },
-    { key: "leads", label: "Leads", n: hasLeads ? leadCount : null, sub: "in application", c: "#A994FF" },
+    { key: "leads", label: "Applications", n: hasLeads ? leadCount : null, sub: "leads in application", c: "#A994FF" },
     {
       key: "funded", label: "Funded YTD", n: data?.closedYTD ?? null, c: "#5EEAD4", off: fundedCount === 0,
       sub: [data?.fundedVolumeYTD ? `${fmtVolume(data.fundedVolumeYTD)} volume` : null, fundedCount > 0 ? `${fundedCount} in the list` : null].filter(Boolean).join(" · ") || "this year",
@@ -359,32 +362,24 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
         })}
       </div>
 
-      {/* Everyone | Flyers + search + sort */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "14px 0" }}>
-        {[
-          ["all", "Everyone", loans.length + leads.length],
-          // Shown only when the book has a flyer with a property link.
-          ...(flyers.length > 0 ? [["flyers", "Flyers", flyers.length]] : []),
-        ].map(([key, label, count]) => {
-          const active = view === key;
-          return (
-            <button
-              key={key}
-              onClick={() => setFilter(key)}
-              style={{
-                ...pillBtn,
-                background: active ? T.text : T.card,
-                border: active ? `1px solid ${T.text}` : `1px solid ${T.cardBorder}`,
-                color: active ? T.card : T.text,
-              }}
-            >
-              {label}
-              <span style={{ ...microLabel, fontSize: 9.5, color: "inherit", opacity: 0.65 }}>
-                {count}
-              </span>
+      {/* Stage filters + search + sort. Funded counts the files in the list,
+          not the year: that is what a tap shows. */}
+      <div className="bp-pl-bar">
+        <div className="bp-pl-fl" role="group" aria-label="Show">
+          {[
+            ["all", "Everyone", loans.length + leads.length],
+            ["live", "Live", liveCount],
+            ["pre", "Pre-Approved", preCount],
+            ["leads", "Applications", leadCount],
+            ["funded", "Funded", fundedCount],
+            // Shown only when the book has a flyer with a property link.
+            ...(flyers.length > 0 ? [["flyers", "Flyers", flyers.length]] : []),
+          ].map(([key, label, count]) => (
+            <button key={key} type="button" className={view === key ? "on" : ""} aria-pressed={view === key} onClick={() => setFilter(key)}>
+              {label}{data || key === "flyers" ? <span>{count}</span> : null}
             </button>
-          );
-        })}
+          ))}
+        </div>
         <div style={{ flex: 1, minWidth: 160, maxWidth: 320, display: "flex", alignItems: "center", gap: 7, padding: "6px 12px", borderRadius: 9999, background: T.card, border: `1px solid ${T.cardBorder}` }}>
           <Icon name="search" size={13} style={{ color: T.textTertiary, flexShrink: 0 }} />
           <input
@@ -482,13 +477,15 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
 
       {!loading && !error && data && !onFlyers && visibleCount === 0 && clientHits.length === 0 && (
         q
-          ? emptyCard("search", "No matches", `Nothing in ${({ all: "your pipeline", live: "live loans", pre: "pre-approved files", leads: "leads", funded: "funded loans" })[view] || "your pipeline"} matches "${query.trim()}".`)
+          ? emptyCard("search", "No matches", `Nothing in ${({ all: "your pipeline", live: "live loans", pre: "pre-approved files", leads: "applications", funded: "funded loans" })[view] || "your pipeline"} matches "${query.trim()}".`)
           : view === "leads"
-            ? emptyCard("user", "No leads right now", "Arive files assigned to you at Application or Qualification will show up here.")
+            ? emptyCard("user", "No applications right now", "Arive files assigned to you at Application or Qualification will show up here.")
             : view === "pre"
               ? emptyCard("user", "No pre-approved files right now", "Arive files assigned to you at Pre-Approved will show up here.")
               : view === "live"
                 ? emptyCard("clipboard", "No live loans right now", "Arive files from Submitted through Clear to Close will show up here.")
+                : view === "funded"
+                ? emptyCard("clipboard", "No recently funded loans", "Loans show up here once they fund.")
                 : emptyCard("clipboard", "Nothing in your pipeline yet", "Arive loans and leads assigned to you will show up here automatically.")
       )}
 
