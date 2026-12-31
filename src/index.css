@@ -1517,7 +1517,8 @@ button.bp-pl-rli { cursor: pointer; }
 .bp-pl-grp { display: flex; align-items: center; gap: 10px; padding: 2px 4px 8px; font-family: "Geist Mono", "JetBrains Mono", ui-monospace, monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--pl-t3); }
 .bp-pl-grp::after { content: ""; flex: 1; height: 1px; background: var(--pl-sep); }
 .bp-pl-led { border-radius: 18px; overflow: hidden; background: var(--pl-card); border: 1px solid var(--pl-border); box-shadow: var(--pl-shadow); }
-.bp-pl-row { position: relative; min-height: 66px; border-bottom: 1px solid var(--pl-sep); transition: background 0.15s; }
+/* A row off screen is not laid out or painted until it is near (a book runs to hundreds). */
+.bp-pl-row { position: relative; content-visibility: auto; contain-intrinsic-size: auto 66px; min-height: 66px; border-bottom: 1px solid var(--pl-sep); transition: background 0.15s; }
 .bp-pl-row:last-child { border-bottom: 0; }
 @media (hover: hover) {
   .bp-pl-row:hover { background: var(--pl-inset); }

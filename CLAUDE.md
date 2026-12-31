@@ -250,6 +250,16 @@
   a step. A live loan's date says "in N days", orange inside three weeks.
 - Layout goes by the panel's measured width (`wide` / `mid` under 980 /
   `narrow` under 700), never the window.
+- **It opens at once (Chris 2026-12-31: "super zippy fast").** Every tap used to
+  run its own three-second Arive scan and then build every row in one go. Now
+  the tab draws the last pipeline (`lastMyPipeline` in `src/api.js`: this page's,
+  else the device's) and refreshes behind it when that is over a minute old; one
+  scan at a time for the sidebar, the header link and the tab. Never put a wait
+  back in front of a copy we have. The device copy (`src/lib/pipelineCopy.js`)
+  names clients: only for the person and book that loaded it, a day at most,
+  removed at sign-out. Rows are a memoized `PipelineRow`, 30 with the first
+  frame and the rest in batches. An import calls `pipelineImported`, or its row
+  would still say Import.
 
 ## My Pipeline sort, and the sidebar search bar (2026-12-01)
 - My Pipeline has a **Sort: Stage | Recent** switch beside the filter pills

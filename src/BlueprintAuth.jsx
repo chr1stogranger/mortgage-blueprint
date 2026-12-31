@@ -9,6 +9,7 @@
  */
 import { useState, useEffect, useCallback, useRef, createContext, useContext } from "react";
 import { pickBook } from "./lib/book.js";
+import { clearPipelineCopies } from "./lib/pipelineCopy.js";
 import { getSession, onAuthStateChange, signOut as supabaseSignOut, signInWithGoogleIdToken, signInWithMicrosoftIdToken } from "./lib/supabaseClient";
 import { lastSignInMethod, rememberSignInMethod } from "./lib/lastSignIn.js";
 import LastUsedBadge from "./components/LastUsedBadge.jsx";
@@ -404,6 +405,7 @@ export default function BlueprintAuth({ children }) {
     // leave them for the next person on this computer (bp_lo_comp is book-suffixed).
     localStorage.removeItem("bp_lender_pricing");
     for (const k of Object.keys(localStorage)) if (k.startsWith("bp_lo_comp")) localStorage.removeItem(k);
+    clearPipelineCopies(); // clients' names
     pickBook(""); // the next person here starts in their own book
     // Explicit sign-out must stick: blocks the silent One Tap re-auth AND
     // Google's auto_select until the next deliberate sign-in.
