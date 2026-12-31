@@ -520,11 +520,11 @@ export default function DownPaymentOptimizer({
           {share > 0.001
             ? <>Only {Math.round(share * 100)}% of the extra interest at {pctTxt(loPct)} down can count toward a write-off: mortgage interest counts on the first {fmt(interestLimit)} of loan.</>
             : <>None of the extra interest at {pctTxt(loPct)} down can be written off: both loans are over the {fmt(interestLimit)} limit on mortgage interest.</>}
-          {" "}Property tax is the same at every down payment, so the SALT cap does not change the answer.
+          {" "}Property tax is the same at every down payment.
         </Note>
       )}
       <Note label="Assumptions · not a forecast" color={T.orange}>
-        {hasRet ? <>{pctTxt(ret)} in the market</> : <>The market return you pick</>} and {pctTxt(app)} on the home are the same every year, with no bad years, and the market return compounds year over year. What the extra down payment saves is certain. The home gains the same on both paths, so appreciation only moves the answer by taking PMI off sooner. An illustration, not investment advice.
+        {hasRet ? <>{pctTxt(ret)} in the market</> : <>The market return you pick</>} and {pctTxt(app)} on the home are the same every year, with no bad years, and the market return compounds year over year. What the extra down payment saves is certain. The home gains the same on both paths, so appreciation only moves the answer by taking PMI off sooner.{noIncome ? "" : " Tax savings follow the SALT cap in the law today: up 1% a year through 2029, then $10,000 from 2030."} An illustration, not investment advice.
       </Note>
     </div>
   );

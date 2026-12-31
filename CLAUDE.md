@@ -2033,6 +2033,11 @@ Work that no user would notice (refactors, fixes that restore the described beha
 - Purchase 2nd Home / Investment are not done. A refinance has its own
   version, below.
 
+## Federal tax year and the SALT cap (Chris 2026-12-30)
+- **`saltLimits(taxYear, married)` in `src/lib/finance.js` is the law** (26 USC 164(b)(7), read 2026-12-30): $40,400 and $505,000 in 2026, both up 1% a year ($40,804 and $510,050 in 2027) through 2029, 30 cents off per dollar over the line, never under $10,000; a flat $10,000 at every income from 2030. Halves for married filing separately. Never type a cap or an income line into a screen: read `calc.saltBase` / `saltPhaseoutStart` / `saltFloor` / `saltTaxYear`.
+- **The tax year is the first payment's** (`taxYear` in `MortgageBlueprint.jsx`): it picks the SALT cap, brackets and standard deduction together (`fedTaxTable`), since the capped bucket is weighed against that year's standard deduction. The Down Payment Optimizer prices each year of ownership on its own cap.
+- **Each November** add the next year to `FED_TAX_TABLES` from the IRS Rev. Proc. (2027 is 2026-35) and move `LATEST_FED_YEAR`; a later year uses the latest table. The capital gains brackets (Seller Net, stock sales) and the VA residual estimate still read the 2026 tables.
+
 ## Tax Impact on a refinance: current loan vs new loan (Chris 2026-12-06)
 - A refinance of a primary home has the Tax Savings section too, titled
   **Tax Impact**, in the Qualify step after DTI. It was purchase only from

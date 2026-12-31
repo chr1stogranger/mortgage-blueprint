@@ -1102,7 +1102,7 @@ const COURSE_CHAPTERS = [
  // ── PHASE 3: THE FINISH ──
  { id: 8, phase: 3, phaseLabel: "The Finish", title: "Tax Savings & Deductions", icon: "file", housePart: "siding",
   tabLink: "tax", tabLabel: "Tax Savings",
-  lesson: "Homeownership comes with real tax benefits that renters don't get. Understanding them changes the true \"cost\" of owning.\n\n**Mortgage Interest Deduction:** You can deduct interest paid on up to $750K of mortgage debt ($375K if married filing separately). On a $640K loan at 6.5%, that's ~$41K in year-one interest. A significant deduction.\n\n**Property Tax Deduction:** Deductible up to the SALT cap of $40,400 (as of 2026, phases down for MAGI above $505K). Combined with state income tax, this cap matters in high-tax states like California.\n\n**How it actually saves you money:**\nYour tax savings = (mortgage interest + property tax deduction) × your marginal tax rate.\n\nIf you're in the 24% federal bracket + 9.3% CA state bracket, your effective rate is ~33%. A $41K interest deduction saves you about $13,500 in taxes in year one.\n\n**The net cost of homeownership:** Monthly payment $5,000 minus ~$1,125/mo in tax savings = effective cost of $3,875/mo. Compare THAT number to your rent, not the full payment.\n\n**Standard deduction note:** You only benefit if your itemized deductions exceed the standard deduction ($32,200 MFJ in 2026). Most homeowners in expensive markets will itemize.",
+  lesson: "Homeownership comes with real tax benefits that renters don't get. Understanding them changes the true \"cost\" of owning.\n\n**Mortgage Interest Deduction:** You can deduct interest paid on up to $750K of mortgage debt ($375K if married filing separately). On a $640K loan at 6.5%, that's ~$41K in year-one interest. A significant deduction.\n\n**Property Tax Deduction:** Deductible up to the SALT cap of $40,804 (2027; it phases down for income above $510,050, and returns to $10,000 in 2030). Combined with state income tax, this cap matters in high-tax states like California.\n\n**How it actually saves you money:**\nYour tax savings = (mortgage interest + property tax deduction) × your marginal tax rate.\n\nIf you're in the 24% federal bracket + 9.3% CA state bracket, your effective rate is ~33%. A $41K interest deduction saves you about $13,500 in taxes in year one.\n\n**The net cost of homeownership:** Monthly payment $5,000 minus ~$1,125/mo in tax savings = effective cost of $3,875/mo. Compare THAT number to your rent, not the full payment.\n\n**Standard deduction note:** You only benefit if your itemized deductions exceed the standard deduction ($33,200 MFJ in 2027). Most homeowners in expensive markets will itemize.",
   quiz: [
    { q: "The mortgage interest deduction limit for MFJ is:", opts: ["$500,000", "$750,000", "$1,000,000", "Unlimited"], a: 1 },
    { q: "To benefit from mortgage interest deduction, you must:", opts: ["Own for at least 5 years", "Put 20% down", "Itemize deductions exceeding the standard deduction", "Have an FHA loan"], a: 2 },
@@ -9334,6 +9334,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // compares against that, not against renting. Primary purchases only.
   const currentHome = !isRefi && loanPurpose === "Purchase Primary" ? currentHomeForTax(reos, debts) : null;
   // Tax-savings engine extracted to lib/finance.js (audit M-1) — year-1 estimate.
+  // The tax year is the first payment's: the interest counted is the first
+  // twelve payments, so a December closing is priced on the next year's rules.
+  const taxYear = new Date(closingYear || new Date().getFullYear(), closingMonth + 1, 1).getFullYear();
   const {
    fedStdDeduction, stStdDeduction, fedPropTax, saltCap, mortIntDeductLimit,
    totalMortInt, deductibleLoanPct, fedMortInt, fedItemized, stateMortInt, stateItemized,
@@ -9343,15 +9346,17 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    fedWaterfall, stWaterfall, fedTopRate, stTopRate, combinedTopRate,
    fedTaxableBeforeDelta, stTaxableBeforeDelta,
    stateIncomeTax, fedStateIncomeTax, saltUncapped, fedSalt, fedDeductionBefore, fedDeductionAfter,
-   propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, stateTaxYear,
+   propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, stateTaxYear, fedTaxYear, fedTaxSource, saltTaxYear, fedBrackets, saltBase, saltPhaseoutStart, saltFloor,
    hasCurrentHome, curYearlyTax, curMortInt, curSaltUncapped, curFedSalt, curFedPropTax,
    curFedMortInt, curFedItemized, curStateMortInt, curStateItemized, stateDeductionBefore,
-  } = computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare: personalUseShare, yearOneInterest: firstYearInterest({ loan, mr, pi }), current: currentHome });
+  } = computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare: personalUseShare, yearOneInterest: firstYearInterest({ loan, mr, pi }), current: currentHome, taxYear });
   // The same two engines for another loan on this home (Down Payment
   // Optimizer): a year's tax savings at a given balance and interest, and the
   // tax on an investment gain stacked on this income.
-  const taxDetailFor = ({ loan: l, interest, rate: r }) => computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan: l, rate: r || rate, schedAShare: personalUseShare, yearOneInterest: interest, current: currentHome });
-  const taxSavingsFor = ({ loan: l, interest, rate: r }) => computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan: l, rate: r || rate, schedAShare: personalUseShare, yearOneInterest: interest, current: currentHome }).totalTaxSavings;
+  const taxDetailFor = ({ loan: l, interest, rate: r }) => computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan: l, rate: r || rate, schedAShare: personalUseShare, yearOneInterest: interest, current: currentHome, taxYear });
+  // `year` is the year of ownership (1 = the first): the SALT cap follows the
+  // law year by year, including its return to $10,000 in 2030.
+  const taxSavingsFor = ({ loan: l, interest, rate: r, year = 1 }) => computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan: l, rate: r || rate, schedAShare: personalUseShare, yearOneInterest: interest, current: currentHome, taxYear: taxYear + year - 1 }).totalTaxSavings;
   const gainTaxFor = (gain) => longTermGainFedTax(gain, yearlyInc, married) + gainNIIT(gain, yearlyInc, married) + stateGainTax(gain, yearlyInc, taxState, married, { longTerm: true });
   // The tax on selling investments today, split out (Down Payment Optimizer:
   // the down payment funded from stock). A short-term gain is ordinary income.
@@ -9380,7 +9385,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     next: { loan: refiNewLoanAmt, rate, pi: aioOn ? 0 : calcPI(refiNewLoanAmt, rate, term), interestOnly: aioOn },
     nonHome: refiPurpose === "Cash-Out" ? (refiCashOut || 0) + refiDebtPayoffTotal : 0,
    });
-   const next = { yearlyInc, married, taxState, yearlyTax: inp.yearlyTax, loan: inp.loan, rate, yearOneInterest: inp.yearOneInterest };
+   const next = { yearlyInc, married, taxState, yearlyTax: inp.yearlyTax, loan: inp.loan, rate, yearOneInterest: inp.yearOneInterest, taxYear };
    const t = computeTaxSavings({ ...next, current: inp.current });
    // The names TaxContent reads off calc, so the section can lay this over it.
    return { ...t, yearlyTax: inp.yearlyTax, loan: inp.loan, yearlyMortInt: t.totalMortInt, currentHome: inp.current, refiNonHome: inp.nonHome, ownSavings: computeTaxSavings(next).totalTaxSavings, isRentalPrimary: false, rentalSharePct: 0 };
@@ -9461,7 +9466,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const schedETaxableNow = isRentalPrimary && rentalShare > 0
    ? (schedENetIncome >= 0 ? schedENetIncome : -paDeductibleNow) : 0;
   const { rentalTaxEffect, fedEffect: rentalFedEffect, stateEffect: rentalStateEffect } = computeRentalTaxEffect({
-   yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare: personalUseShare, schedEIncome: schedETaxableNow,
+   yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare: personalUseShare, schedEIncome: schedETaxableNow, taxYear,
   });
   // Investment deductions run through Schedule E, not the itemized
   // primary-residence model computeTaxSavings uses — so no tax row there.
@@ -9717,7 +9722,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    fedDelta, fedItemizes, stateDelta, stateItemizes, fedWaterfall, stWaterfall, fedTopRate, stTopRate, combinedTopRate,
    fedTaxableBeforeDelta, stTaxableBeforeDelta,
    stateIncomeTax, fedStateIncomeTax, saltUncapped, fedSalt, fedDeductionBefore, fedDeductionAfter,
-   propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, stateTaxYear,
+   propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct, stateTaxYear, fedTaxYear, fedTaxSource, saltTaxYear, fedBrackets, saltBase, saltPhaseoutStart, saltFloor,
    refiTax, currentHome, hasCurrentHome, curYearlyTax, curMortInt, curSaltUncapped, curFedSalt, curFedPropTax,
    curFedMortInt, curFedItemized, curStateMortInt, curStateItemized, stateDeductionBefore,
    ladderRentCredit, netPayment, ladderTaxSavings, afterTaxPayment, monthlyPrinReduction, monthlyAppreciation, adjustedHousingExpense, netPostSaleExpense,

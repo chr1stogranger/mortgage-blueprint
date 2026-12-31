@@ -170,7 +170,7 @@ export default function TaxContent(props) {
  };
 
  // Federal Before/After
- const fedBrackets = FED_BRACKETS[married] || FED_BRACKETS.Single;
+ const fedBrackets = calc.fedBrackets || FED_BRACKETS[married] || FED_BRACKETS.Single;
  // Renting side: MAX(standard, capped state income tax). A California earner
  // with big state income tax already itemizes before buying (sheet parity,
  // 2026-08-13), so the before-owning deduction is not automatically standard.
@@ -259,13 +259,17 @@ export default function TaxContent(props) {
  const tight = showCurrent && !wide;
  const unknown = <span style={{ color: T.textTertiary }}>--</span>;
  const saltIsCapped = (calc.saltUncapped || 0) > (calc.saltCap || 0);
- const saltPhasing = calc.yearlyInc > (married === "MFS" ? 252500 : 505000);
+ // The year's SALT rules, off the engine (saltLimits in lib/finance.js).
+ const saltStart = calc.saltPhaseoutStart;
+ const saltFloor = calc.saltFloor || 0;
+ const saltPhasing = !!saltStart && calc.yearlyInc > saltStart;
+ const saltSunset = saltStart ? ` From 2030 it is ${fmt(saltFloor)} at every income.` : "";
  const fmtCap = (n) => n >= 999500 ? `$${(n / 1000000).toFixed(n % 1000000 ? 2 : 0)}M` : `$${Math.round(n / 1000)}K`;
  const stateCapLabel = calc.stMortIntLimit && calc.stMortIntLimit !== calc.mortIntDeductLimit ? ` / ${fmtCap(calc.stMortIntLimit)} (${taxState})` : "";
  // Hover notes: the client-facing explainers from the Aug 13, 2026 sheet
  // ("Blueprint — Cell Notes Reference"), lightly adapted to the app's inputs.
  const TIPS = {
-  saltCap: `The IRS limits how much state and local tax (SALT) you can deduct on your federal return. For 2026 the cap is $40,400, but it shrinks for high earners: above $505,000 of income the cap drops 30 cents for every extra dollar earned, down to a floor of $10,000. That is why this number changes when you change income. ${taxState === "California" ? "California has no SALT cap on its own return." : "State returns are not subject to this cap."}`,
+  saltCap: `The IRS limits how much state and local tax (SALT) you can deduct on your federal return. For ${calc.saltTaxYear} the cap is ${fmt(calc.saltBase || 0)}${saltStart ? `, but it shrinks for high earners: above ${fmt(saltStart)} of income the cap drops 30 cents for every extra dollar earned, down to a floor of ${fmt(saltFloor)}. That is why this number changes when you change income. The cap and the income line rise 1% a year through 2029, then the cap goes back to ${fmt(saltFloor)} for everyone in 2030` : " at every income"}. ${taxState === "California" ? "California has no SALT cap on its own return." : "State returns are not subject to this cap."}`,
   saltBucket: `SALT = property tax + state income tax, added together and capped as one bucket on your federal return. This is why buying a home does not always add a full property-tax deduction: if your state income tax already fills the cap, property tax adds little or nothing federally. The ${taxState} column has no cap: property tax is deductible in full, but a state never lets you deduct its own income tax against itself, hence "n/a".`,
   mortInt: `Federal law only lets you deduct interest on the first $750,000 of mortgage debt. If your loan is larger the deduction is prorated: on an $800,000 loan you can deduct 750/800ths of the interest you paid.${taxState === "California" ? " California is more generous and allows interest on up to $1M of debt, so the State column can be higher than the Federal one." : ""}`,
   propTaxValue: `The real federal tax benefit of your property tax AFTER the SALT cap. At higher incomes this can read $0, meaning state income tax alone already fills the cap, so property tax adds no federal benefit. You still get the ${taxState} benefit either way. This is the honest number most calculators overstate.`,
@@ -313,7 +317,7 @@ export default function TaxContent(props) {
      hasStateIncomeTax && { label: taxState, value: part(calc.stateSavings) },
     ] : []).filter(Boolean)} />;
   })()}
-  <Note label="Assumptions">Assumes W2-type income, no AMT, and no California mental health tax on taxable income over $1M. Federal figures are 2026 (IRS Rev. Proc. 2025-32){calc.stateTaxYear ? `; ${taxState} figures are ${calc.stateTaxYear}, the latest published` : ""}.</Note>
+  <Note label="Assumptions">Assumes W2-type income, no AMT, and no California mental health tax on taxable income over $1M. Federal figures are {calc.fedTaxYear} ({calc.fedTaxSource}), the year of the first payment{calc.stateTaxYear ? `; ${taxState} figures are ${calc.stateTaxYear}, the latest published` : ""}.</Note>
 
   {/* 2. Educational example: how write-offs work (hardcoded teaching numbers) */}
   {!refi && <Rise><TabCard T={T} title="Example: How Tax Write-offs Work" style={tabStyle}>
@@ -379,7 +383,7 @@ export default function TaxContent(props) {
      <CapMeter T={T} InfoTip={InfoTip} label="SALT against the federal cap" tip={TIPS.saltCap}
       value={saltBucket} cap={calc.saltCap || 0} capText={`cap ${fmt(calc.saltCap || 0)}`}
       valueText={saltIsCapped ? `${fmt(saltBucket - (calc.saltCap || 0))} over the cap` : `${fmt(saltBucket)} of ${fmt(calc.saltCap || 0)}`}
-      note={saltPhasing ? `Phasing out: income is above ${married === "MFS" ? "$252,500" : "$505,000"}, floor ${married === "MFS" ? "$5,000" : "$10,000"}.` : `The cap phases out above ${married === "MFS" ? "$252,500" : "$505,000"} of income, floor ${married === "MFS" ? "$5,000" : "$10,000"}.`} />
+      note={!saltStart ? `The cap is ${fmt(saltFloor)} at every income.` : saltPhasing ? `Phasing out: income is above ${fmt(saltStart)}, floor ${fmt(saltFloor)}.${saltSunset}` : `The ${calc.saltTaxYear} cap phases down above ${fmt(saltStart)} of income, floor ${fmt(saltFloor)}.${saltSunset}`} />
      <CapMeter T={T} InfoTip={InfoTip} label="Loan against the interest cap" tip={TIPS.mortInt}
       value={calc.loan || 0} cap={fedLoanCap} capText={`cap ${fmtCap(fedLoanCap)}`}
       valueText={calc.deductibleLoanPct < 1 ? `${(calc.deductibleLoanPct * 100).toFixed(1)}% of interest deductible` : `${fmt(calc.loan || 0)} loan, all of it deductible`}
@@ -449,7 +453,7 @@ export default function TaxContent(props) {
    <Rise>
     <div style={wide ? { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 22, marginBottom: 12 } : { display: "flex", flexDirection: "column", gap: 18, marginTop: 22, marginBottom: 12 }}>
      <ReturnCard T={T} fmt={fmt} InfoTip={InfoTip} wide={wide} names={SIDES}
-      title="Federal taxes · 2026" incomeLabel={incomeLabel()} income={calc.yearlyInc}
+      title={`Federal taxes · ${calc.fedTaxYear}`} incomeLabel={incomeLabel()} income={calc.yearlyInc}
       before={{ taxable: fedTaxableBefore, deduction: fedDeductionBefore, label: fedRenterItemizes ? (owns ? ownedLabel : `itemized (${taxState} income tax)`) : "standard deduction", tip: owns ? undefined : TIPS.bestDeduction }}
       after={{ taxable: fedTaxableAfter, deduction: fedDeductionAfter, label: calc.fedItemizes ? "itemized deduction" : "standard deduction" }}
       rows={fedBefore.rows.map((r, k) => ({ from: r.from, to: r.to, rate: r.rate, before: r.tax, after: (fedAfter.rows[k] || r).tax }))}

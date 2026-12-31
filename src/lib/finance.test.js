@@ -8,6 +8,7 @@
 
 import { describe, it, expect } from "vitest";
 import {
+  fedTaxTable, saltLimits, progressiveTax,
   calcPI, calcBalance, balanceAfter, computeLTV, computeDTI,
   getPMIRate, conventionalPmiRate, getFHAMipRate, vaFundingFeeRate, toMonthly, computeRentalTaxEffect,
   computeTaxSavings, buildAmortization, firstYearInterest, computeProp19, calcTempBuydown,
@@ -167,7 +168,7 @@ describe("computeTaxSavings", () => {
   // Known-good checksums from the TEMPLATE - Blueprint sheet after the SALT
   // rebuild: federal on 2026 figures, California on 2025 FTB figures. The sheet's
   // scenario back-solves to a $750K loan at 6.5% with $13,642/yr property tax.
-  const SHEET = { taxState: "California", yearlyTax: 13642, loan: 750000, rate: 6.5 };
+  const SHEET = { taxState: "California", yearlyTax: 13642, loan: 750000, rate: 6.5, taxYear: 2026 };
   it("Single $250K: renting side already itemizes on CA income tax (sheet checksums)", () => {
     const t = computeTaxSavings({ ...SHEET, yearlyInc: 250000, married: "Single" });
     expect(t.stStdDeduction).toBe(5706);
@@ -202,6 +203,32 @@ describe("computeTaxSavings", () => {
     expect(m.saltCap).toBe(20200 - 0.3 * (300000 - 252500));
     expect(m.mortIntDeductLimit).toBe(375000);
     expect(m.stMortIntLimit).toBe(500000);
+  });
+  it("2027: the SALT cap and its income line are up 1%, with the 2027 brackets and standard deduction", () => {
+    const at = (yearlyInc, married, taxYear = 2027) => computeTaxSavings({ ...SHEET, yearlyInc, married, taxYear });
+    const t = at(300000, "MFJ");
+    expect([t.fedTaxYear, t.saltBase, t.saltPhaseoutStart, t.saltCap]).toEqual([2027, 40804, 510050, 40804]);
+    expect(t.fedStdDeduction).toBe(33200);
+    expect(at(510050, "Single").saltCap).toBe(40804);
+    expect(at(550000, "Single").saltCap).toBe(28819);         // 40,804 − 0.30 × 39,950
+    expect(at(2000000, "MFJ").saltCap).toBe(10000);
+    const m = at(300000, "MFS");
+    expect([m.saltBase, m.saltPhaseoutStart, m.saltFloor]).toEqual([20402, 255025, 5000]);
+    expect(m.saltCap).toBe(Math.round(20402 - 0.3 * (300000 - 255025)));
+  });
+  it("2027 bracket tables reproduce the tax the IRS prints at each step (Rev. Proc. 2026-35)", () => {
+    const top = { Single: [661375, 199237.75], MFJ: [793650, 213290.5], MFS: [396825, 106645.25], HOH: [661350, 197360] };
+    for (const [status, [income, tax]] of Object.entries(top)) {
+      // Bracket floors carry the table's +$1 convention, so a few cents a step.
+      expect(Math.abs(progressiveTax(income, fedTaxTable(2027).brackets[status]) - tax)).toBeLessThan(2);
+    }
+  });
+  it("the cap rises 1% a year through 2029 and is a flat $10,000 from 2030", () => {
+    expect(saltLimits(2028, "MFJ")).toEqual({ base: 41212, phaseStart: 515151, floor: 10000 });
+    expect(saltLimits(2029, "Single").base).toBe(41624);
+    expect(saltLimits(2030, "MFJ")).toEqual({ base: 10000, phaseStart: null, floor: 10000 });
+    expect(saltLimits(2035, "MFS").base).toBe(5000);
+    expect(computeTaxSavings({ ...SHEET, yearlyInc: 250000, married: "MFJ", taxYear: 2030 }).saltCap).toBe(10000);
   });
   it("California allows interest on $1M of debt where federal stops at $750K", () => {
     const t = computeTaxSavings({ ...SHEET, yearlyInc: 300000, married: "MFJ", loan: 1200000 });

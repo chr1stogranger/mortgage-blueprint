@@ -34,6 +34,47 @@ export const FED_BRACKETS = {
 /** 2026 federal standard deduction by filing status. */
 export const FED_STD_DEDUCTION = { Single: 16100, MFJ: 32200, MFS: 16100, HOH: 24150 };
 
+/** 2027 federal brackets and standard deduction: IRS Rev. Proc. 2026-35, sections 4.01 (tables 1 to 4) and 4.15, read 2026-12-30. */
+const fedRows = (tops) => [0.10, 0.12, 0.22, 0.24, 0.32, 0.35, 0.37].map((rate, i) => ({ min: i ? tops[i - 1] + 1 : 0, max: tops[i] ?? Infinity, rate }));
+export const FED_TAX_TABLES = {
+ 2026: { source: "IRS Rev. Proc. 2025-32", brackets: FED_BRACKETS, std: FED_STD_DEDUCTION },
+ 2027: {
+  source: "IRS Rev. Proc. 2026-35",
+  brackets: {
+   Single: fedRows([12800, 52025, 109125, 208325, 264550, 661375]),
+   MFJ: fedRows([25600, 104050, 218250, 416650, 529100, 793650]),
+   MFS: fedRows([12800, 52025, 109125, 208325, 264550, 396825]),
+   HOH: fedRows([18250, 69650, 109100, 208300, 264550, 661350]),
+  },
+  std: { Single: 16600, MFJ: 33200, MFS: 16600, HOH: 24925 },
+ },
+};
+const FIRST_FED_YEAR = 2026, LATEST_FED_YEAR = 2027;
+
+/** The published federal table for a tax year; a year past the last one published uses the latest. */
+export function fedTaxTable(taxYear) {
+ const y = Math.max(FIRST_FED_YEAR, Math.min(LATEST_FED_YEAR, Math.floor(Number(taxYear)) || LATEST_FED_YEAR));
+ return { year: y, ...FED_TAX_TABLES[y] };
+}
+
+/**
+ * The federal SALT cap for a tax year, 26 USC 164(b)(6) and (7) as amended by
+ * P.L. 119-21 (statute read 2026-12-30). 2026: $40,400, less 30% of income over
+ * $505,000, never under $10,000. Both the cap and the income line then rise 1%
+ * a year (2027: $40,804 and $510,050) through 2029. From 2030 the cap is a flat
+ * $10,000 at every income. Married filing separately uses half of each.
+ * Nothing to refresh each January unless Congress changes the law.
+ * @returns {{ base: number, phaseStart: number|null, floor: number }}
+ */
+export function saltLimits(taxYear, married) {
+ const half = married === "MFS" ? 0.5 : 1;
+ const y = Math.max(FIRST_FED_YEAR, Math.floor(Number(taxYear)) || LATEST_FED_YEAR);
+ const floor = 10000 * half;
+ if (y >= 2030) return { base: floor, phaseStart: null, floor };
+ const grown = (n) => Math.round(n * Math.pow(1.01, y - 2026) * half);
+ return { base: grown(40400), phaseStart: grown(505000), floor };
+}
+
 /** Build bracket array from [max, rate] pairs (mins derived from prior max). */
 const B = (pairs) => pairs.map(([max, rate]) => ({ min: 0, max, rate })).reduce((acc, b, i) => { if (i > 0) acc[i].min = acc[i - 1].max + 1; return acc; }, pairs.map(([max, rate]) => ({ min: 0, max, rate })));
 
@@ -793,7 +834,7 @@ export function gainNIIT(gain, income, married) {
 /**
  * Homeownership tax-savings analysis: itemized-vs-standard differential across
  * full federal + state brackets, with the $750k mortgage-interest cap and the
- * 2026 SALT cap/phase-out. IMPORTANT: interest is YEAR-1 interest on the full
+ * year's SALT cap/phase-out (saltLimits). IMPORTANT: interest is YEAR-1 interest on the full
  * balance (loan × rate) — a first-year estimate, not a lifetime average.
  *
  * Mirrors the "Analysis of Tax Savings" section of the TEMPLATE - Blueprint
@@ -825,6 +866,8 @@ export function gainNIIT(gain, income, married) {
  *   twelve payments, from the amortization schedule (firstYearInterest). The
  *   balance falls a little every month, so this runs a touch under
  *   loan x rate; without it the simple product stands in.
+ * @param {number} [p.taxYear] tax year priced: picks the federal brackets,
+ *   standard deduction and SALT cap. Left out = the latest published table.
  * @param {number} [p.schedAShare=1] Fraction of property tax and mortgage
  *   interest that belongs on SCHEDULE A (personal use). On an owner-occupied
  *   duplex the borrower lives in half the building, so only half the tax and
@@ -833,7 +876,7 @@ export function gainNIIT(gain, income, married) {
  *   1 = fully personal (a plain primary residence). 0 = pure investment.
  * @returns {object} every intermediate + totalTaxSavings (≥ 0)
  */
-export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare = 1, yearOneInterest, current = null }) {
+export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loan, rate, schedAShare = 1, yearOneInterest, current = null, taxYear }) {
   // The home owned today (lib/currentHome.js), when there is one: its property
   // tax and mortgage interest are already being written off, so the "before"
   // side is that return, not a renter's. null = renting, the figures below are
@@ -846,8 +889,9 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
   // caught explicitly or it poisons every downstream figure.
   const shareNum = Number(schedAShare);
   const share = Number.isFinite(shareNum) ? Math.max(0, Math.min(1, shareNum)) : 1;
-  const fedBrackets = FED_BRACKETS[married] || FED_BRACKETS.Single;
-  const fedStdDeduction = FED_STD_DEDUCTION[married] || FED_STD_DEDUCTION.Single;
+  const fedTable = fedTaxTable(taxYear);
+  const fedBrackets = fedTable.brackets[married] || fedTable.brackets.Single;
+  const fedStdDeduction = fedTable.std[married] || fedTable.std.Single;
   const stInfo = STATE_TAX[taxState] || { type: "none" };
   const stKey = married === "MFJ" ? "m" : "s";
   const stHasHOH = stInfo.h;
@@ -855,13 +899,8 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
   const stStdKey = married === "MFJ" ? "m" : married === "HOH" ? "h" : "s";
   const stStdDeduction = stInfo.std ? (stInfo.std[stStdKey] || stInfo.std.s || 0) : 0;
   const stFlatRate = stInfo.rate || 0;
-  // 2026 SALT cap: $40,400 base ($20,200 MFS) — IRS Rev. Proc. 2025-32.
-  // Phase-out: above $505K MAGI, cap reduces by 30% of excess, floor $10,000 ($5,000 MFS).
-  // MAINTENANCE (every January): 2027–2029 index ~+1%/yr; 2030 reverts to a flat $10,000.
-  const saltBase = married === "MFS" ? 20200 : 40400;
-  const saltFloor = married === "MFS" ? 5000 : 10000;
-  const saltPhaseoutStart = married === "MFS" ? 252500 : 505000;
-  const saltCap = yearlyInc > saltPhaseoutStart
+  const { base: saltBase, phaseStart: saltPhaseoutStart, floor: saltFloor } = saltLimits(taxYear, married);
+  const saltCap = saltPhaseoutStart !== null && yearlyInc > saltPhaseoutStart
     ? Math.max(saltFloor, Math.round(saltBase - 0.30 * (yearlyInc - saltPhaseoutStart)))
     : saltBase;
   // Only the personal-use portion is itemized, and the SALT cap applies to that
@@ -981,6 +1020,7 @@ export function computeTaxSavings({ yearlyInc, married, taxState, yearlyTax, loa
    stateIncomeTax, fedStateIncomeTax, saltUncapped, fedSalt, fedDeductionBefore, fedDeductionAfter,
    propTaxFedValue, propTaxFedValueMonthly, stMortIntLimit, stateDeductibleLoanPct,
    stateTaxYear: stInfo.year || null,
+   fedTaxYear: fedTable.year, fedTaxSource: fedTable.source, saltTaxYear: Math.max(FIRST_FED_YEAR, Math.floor(Number(taxYear)) || LATEST_FED_YEAR), fedBrackets, saltBase, saltPhaseoutStart, saltFloor,
    // The home owned today (zeros when renting)
    hasCurrentHome, curYearlyTax, curMortInt, curLoan, curSaltUncapped, curFedSalt, curFedPropTax,
    curFedMortInt, curFedItemized, curStateMortInt, curStateItemized, stateDeductionBefore,

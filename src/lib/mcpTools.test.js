@@ -98,11 +98,11 @@ describe("estimate_max_home_price", () => {
 describe("compare_rent_vs_buy", () => {
   const args = { monthly_rent: 2600, home_price: 400000, down_payment: 20000, interest_rate: 6.5, state: "Texas", annual_income: 150000, filing_status: "MFJ" };
   it("MFJ $150K in Texas: tax savings are $0 and the text says why", async () => {
-    // Standard deduction $32,200 beats 380,000 × 6.5% = $24,700 interest + 400,000 × 1.68% = $6,720 tax = $31,420.
+    // Standard deduction $33,200 (2027) beats 380,000 × 6.5% = $24,700 interest + 400,000 × 1.68% = $6,720 tax = $31,420.
     const r = await run("compare_rent_vs_buy", args);
     expect(r.structuredContent.annual_tax_savings).toBe(0);
     expect(text(r)).toContain("Year-1 income-tax savings from owning: $0");
-    expect(text(r)).toContain("standard deduction ($32,200)");
+    expect(text(r)).toContain("standard deduction ($33,200)");
     expect(text(r)).toContain("$31,420");
     expect(text(r)).toContain("Texas has no state income tax");
   });
