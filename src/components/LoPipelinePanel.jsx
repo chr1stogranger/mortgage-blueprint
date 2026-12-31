@@ -21,6 +21,12 @@
  * Applications | Funded | Flyers on one row under the title block. The title
  * block's cells still filter too; both read the same `filter`.
  *
+ * Signed in | Not yet (Chris 2026-12-31): a second switch that narrows
+ * whichever stage is picked to clients who have, or have not, signed in to
+ * their Blueprint. Only rows with a Blueprint are in either. Not yet lists the
+ * people who were emailed it first. Ops works it out (`signIns` on the answer);
+ * without it the switch is not drawn.
+ *
  * Flyers (2026-12-01): the last pill lists the book's flyers that have a
  * property link (Ops Marketing tab). They live here and not in the sidebar
  * (Christo 2026-12-01). A row opens what someone who scans the flyer sees and
@@ -40,7 +46,7 @@ import Icon from "../Icon.jsx";
 import { fetchMyPipeline, fetchMyFlyers, lastMyPipeline, lastMyFlyers, pipelineImported } from "../api.js";
 import { clientStage, STAGES } from "../lib/clientStage.js";
 import { matchesWords } from "../lib/clientSearch.js";
-import { readPipelineSort, writePipelineSort, splitByRecent, flyerKind, filterFlyers, flyerLeadsLabel, flyerScansLabel, matchClients, JOURNEY, journeyStep, daysUntil, runwayItems, runwayLanes, runwaySpan, runwayTicks, readRunwayRange, writeRunwayRange, RUNWAY_MAX } from "../lib/pipelineView.js";
+import { readPipelineSort, writePipelineSort, splitByRecent, flyerKind, filterFlyers, flyerLeadsLabel, flyerScansLabel, matchClients, JOURNEY, journeyStep, daysUntil, runwayItems, runwayLanes, runwaySpan, runwayTicks, readRunwayRange, writeRunwayRange, RUNWAY_MAX, signInState, splitByInvite } from "../lib/pipelineView.js";
 import { useWidth } from "../lib/useWidth.js";
 import { CountUp, useShown } from "./Motion.jsx";
 import PipelineImportModal from "./PipelineImportModal.jsx";
@@ -142,7 +148,7 @@ function agoLabel(ts) {
 
 // One file in the ledger. Memoized: a book runs to hundreds of rows, and typing
 // in the search or a refresh should redraw only the rows that changed.
-const PipelineRow = React.memo(function PipelineRow({ l, T, bpId, ago, onOpen, onImport }) {
+const PipelineRow = React.memo(function PipelineRow({ l, T, bpId, ago, signNote, onOpen, onImport }) {
   const sc = statusColor(l.status, T);
   const st = clientStage({ ...l, class: l.class || "live" });
   const isLead = (l.class || "live") === "lead";
@@ -188,7 +194,7 @@ const PipelineRow = React.memo(function PipelineRow({ l, T, bpId, ago, onOpen, o
             <Icon name="external-link" size={11} /> Blueprint
           </button>
         )}
-        {ago && <span className="bp-pl-ago">{ago}</span>}
+        {(signNote || ago) && <span className="bp-pl-ago">{signNote || ago}</span>}
       </div>
       <div className="bp-pl-dt" title={isLead ? "Lead received" : st === "funded" ? "Closing date" : "Estimated closing"}>
         <b style={dateStr ? undefined : { color: T.textTertiary }}>{fmtDate(dateStr)}</b>
@@ -214,6 +220,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   const [error, setError] = useState(null); // { kind: 'auth' | 'network', message }
   const [fetchedAt, setFetchedAt] = useState(first?.at || null);
   const [filter, setFilter] = useState("all"); // 'all' | 'live' | 'pre' | 'leads' | 'funded' | 'flyers'
+  const [signed, setSigned] = useState(null); // null | 'in' | 'not'
   const [sort, setSort] = useState(() => readPipelineSort()); // 'stage' | 'recent'
   const [runRange, setRunRange] = useState(() => readRunwayRange()); // 'auto' | '30' | '60'
   const [flyers, setFlyers] = useState(lastMyFlyers);
@@ -280,6 +287,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   // Pre-Approved, Lead (Application / Qualification), Funded.
   const stageOf = (l) => clientStage({ ...l, class: l.class || "live" });
   const countOf = (st) => [...loans, ...leads].filter((l) => stageOf(l) === st).length;
+  const signOf = (l) => signInState(l, l.bpClientId || importedIds[l.id]);
   const liveCount = countOf("live");
   const preCount = countOf("pre_approved");
   const leadCount = countOf("lead");
@@ -291,7 +299,13 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   // The Flyers pill only exists while the book has flyers; without it, All.
   const view = filter === "flyers" && flyers.length === 0 ? "all" : filter;
   const onFlyers = view === "flyers";
-  const inView = (l) => !onFlyers && matches(l) && (view === "all" || stageOf(l) === PILL_STAGE[view]);
+  const inStage = (l, key) => key === "all" || stageOf(l) === PILL_STAGE[key];
+  const signOn = data?.signIns && !onFlyers ? signed : null;
+  const inView = (l) => !onFlyers && matches(l) && inStage(l, view) && (!signOn || signOf(l) === signOn);
+  // What a tap would show: a stage pill counts under the switch, the switch
+  // counts inside the stage.
+  const pillCount = (key) => [...loans, ...leads].filter((l) => inStage(l, key) && (!signOn || signOf(l) === signOn)).length;
+  const signCount = (key) => [...loans, ...leads].filter((l) => inStage(l, view) && signOf(l) === key).length;
   const visibleLoans = loans.filter(inView);
   const visibleLeads = leads.filter(inView);
   const visibleFlyers = onFlyers ? filterFlyers(flyers, query) : [];
@@ -318,9 +332,20 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   // Recent: one list across every stage. Blueprints someone opened or edited
   // come first, newest on top; the rest follow in stage order.
   const recent = sort === "recent" ? splitByRecent([...visibleLoans, ...visibleLeads], touchedAt) : null;
-  const groups = recent
+  // Not yet: the people who were emailed their Blueprint come first, whatever
+  // the sort. They are the ones to nudge. The others are never called "not
+  // sent": a text, or an email from before 2026-12-07, is not on record.
+  const byInvite = signOn === "not" ? splitByInvite([...visibleLoans, ...visibleLeads]) : null;
+  const signNoteOf = (l) => (signOn === "in" ? `signed in ${fmtDate(l.signedInAt)}`
+    : signOn === "not" && l.invitedAt ? `emailed ${fmtDate(l.invitedAt)}` : "");
+  const invitedIds = new Set((byInvite?.invited || []).map((l) => l.id));
+  const stageGroups = recent
     ? [["Recently used", recent.used], ["No recent Blueprint activity", recent.rest]].filter(([, list]) => list.length > 0)
     : [...loanGroups, ...leadGroups];
+  const groups = invitedIds.size === 0 ? stageGroups : [
+    ["Blueprint emailed, not signed in", byInvite.invited],
+    ...stageGroups.map(([name, list]) => [name, list.filter((l) => !invitedIds.has(l.id))]).filter(([, list]) => list.length > 0),
+  ];
   const visibleCount = visibleLoans.length + visibleLeads.length;
   let room = rowCap;
   const drawn = groups.map(([name, list]) => {
@@ -331,7 +356,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   // A search also looks through the LO's Blueprint clients (Chris 2026-12-07:
   // a test file with no Arive loan never showed here). Clients already on a
   // pipeline row are left out, so a name shows once.
-  const clientHits = matchClients(clients, query, [...loans, ...leads].map((l) => l.bpClientId || importedIds[l.id]), onFlyers || !onOpenClient);
+  const clientHits = matchClients(clients, query, [...loans, ...leads].map((l) => l.bpClientId || importedIds[l.id]), onFlyers || Boolean(signOn) || !onOpenClient);
 
   // The title block's four cells. Funded counts the year; its filter lists the
   // files funded recently, so the cell says how many of those there are.
@@ -360,7 +385,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
   const runSpan = runwaySpan(runRange, liveLoans, runNow);
   const runway = runAhead.filter((r) => r.days <= runSpan);
   const runEnd = new Date(runNow + runSpan * 86400000).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  const showRunway = Boolean(data) && !onFlyers && !q && (view === "all" || view === "live") && runAhead.length > 0;
+  const showRunway = Boolean(data) && !onFlyers && !signOn && !q && (view === "all" || view === "live") && runAhead.length > 0;
   const runW = layout === "narrow" ? 0 : Math.max(0, rootW - 300 - 52);
   const runList = runW < 420;
   const placed = runList ? [] : runwayLanes(runway, runW, CHIP_W, runSpan);
@@ -455,11 +480,11 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
       <div className="bp-pl-bar">
         <div className="bp-pl-fl" role="group" aria-label="Show">
           {[
-            ["all", "Everyone", loans.length + leads.length],
-            ["live", "Live", liveCount],
-            ["pre", "Pre-Approved", preCount],
-            ["leads", "Applications", leadCount],
-            ["funded", "Funded", fundedCount],
+            ["all", "Everyone", pillCount("all")],
+            ["live", "Live", pillCount("live")],
+            ["pre", "Pre-Approved", pillCount("pre")],
+            ["leads", "Applications", pillCount("leads")],
+            ["funded", "Funded", pillCount("funded")],
             // Shown only when the book has a flyer with a property link.
             ...(flyers.length > 0 ? [["flyers", "Flyers", flyers.length]] : []),
           ].map(([key, label, count]) => (
@@ -468,6 +493,23 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
             </button>
           ))}
         </div>
+        {/* Signed in or not: narrows the stage that is on. A tap on the one
+            that is on takes it off. */}
+        {data?.signIns && !onFlyers && (
+          <div className="bp-pl-sgn" role="group" aria-label="Signed in to their Blueprint">
+            {[
+              ["in", "Signed in", "Clients who have signed in to their Blueprint"],
+              ["not", "Not yet", "Clients with a Blueprint who have not signed in. The ones you emailed it to come first"],
+            ].map(([key, label, tip]) => {
+              const on = signOn === key;
+              return (
+                <button key={key} type="button" className={on ? "on" : ""} aria-pressed={on} title={on ? "Show both" : tip} onClick={() => setSigned(on ? null : key)}>
+                  {label}<span>{signCount(key)}</span>{on ? <Icon name="x" size={11} /> : null}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div style={{ flex: 1, minWidth: 160, maxWidth: 320, display: "flex", alignItems: "center", gap: 7, padding: "6px 12px", borderRadius: 9999, background: T.card, border: `1px solid ${T.cardBorder}` }}>
           <Icon name="search" size={13} style={{ color: T.textTertiary, flexShrink: 0 }} />
           <input
@@ -564,7 +606,9 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
       )}
 
       {!error && data && !onFlyers && visibleCount === 0 && clientHits.length === 0 && (
-        q
+        signOn && !q
+          ? emptyCard("user", signOn === "in" ? "Nobody here has signed in yet" : "Nobody here is waiting to sign in", signOn === "in" ? "Clients show up here once they sign in to their Blueprint." : "Every client here with a Blueprint has signed in.")
+        : q
           ? emptyCard("search", "No matches", `Nothing in ${({ all: "your pipeline", live: "live loans", pre: "pre-approved files", leads: "applications", funded: "funded loans" })[view] || "your pipeline"} matches "${query.trim()}".`)
           : view === "leads"
             ? emptyCard("user", "No applications right now", "Arive files assigned to you at Application or Qualification will show up here.")
@@ -724,7 +768,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
           <div className="bp-pl-led">
             {list.map((l, i) => (
               <PipelineRow key={l.id || `${milestone}-${i}`} l={l} T={T} bpId={l.bpClientId || importedIds[l.id] || null}
-                ago={touchedAt(l) > 0 ? touchAgo(touchedAt(l)) : ""}
+                signNote={signNoteOf(l)} ago={touchedAt(l) > 0 ? touchAgo(touchedAt(l)) : ""}
                 onOpen={onOpenClient ? openRow : null} onImport={importCtx ? setImportRow : null} />
             ))}
           </div>

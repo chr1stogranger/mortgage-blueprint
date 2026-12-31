@@ -1447,6 +1447,14 @@ button.bp-pl-cell:focus-visible { outline: 2px solid #7FE3D4; outline-offset: -3
 .bp-pl-fl button span { font-family: "Geist Mono", "JetBrains Mono", ui-monospace, monospace; font-size: 9.5px; letter-spacing: 0.1em; opacity: 0.65; }
 .bp-pl-fl button.on { background: var(--pl-ink); border-color: var(--pl-ink); color: var(--pl-card); }
 .bp-pl-fl button:focus-visible { outline: 2px solid var(--pl-acc); outline-offset: 2px; }
+/* Signed in | Not yet: one two-part switch, so it does not read as a stage. */
+.bp-pl-sgn { display: inline-flex; padding: 2px; border-radius: 9999px; border: 1px solid var(--pl-border); background: var(--pl-card); }
+.bp-pl-sgn button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 11px; border: 0; border-radius: 9999px; background: none; color: var(--pl-t2); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.bp-pl-sgn button span { font-family: "Geist Mono", "JetBrains Mono", ui-monospace, monospace; font-size: 9.5px; letter-spacing: 0.1em; opacity: 0.65; }
+.bp-pl-sgn button.on { background: color-mix(in srgb, var(--pl-acc) 12%, transparent); color: var(--pl-acc); font-weight: 700; }
+.bp-pl-sgn button:focus-visible { outline: 2px solid var(--pl-acc); outline-offset: 1px; }
+.bp-pl.narrow .bp-pl-sgn { width: 100%; }
+.bp-pl.narrow .bp-pl-sgn button { flex: 1 1 0; min-height: 40px; font-size: 13px; }
 .bp-pl.narrow .bp-pl-fl { width: 100%; }
 .bp-pl.narrow .bp-pl-fl button { flex: 1 1 auto; min-height: 40px; padding: 0 12px; font-size: 13px; }
 

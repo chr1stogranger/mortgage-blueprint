@@ -230,6 +230,14 @@
   and Qualification); the sidebar badge still says Lead. Funded YTD counts the
   year; the Funded pill counts the files funded recently, which is what it
   lists, and stays with an empty state when there are none.
+- **Signed in | Not yet (Chris 2026-12-31)** is a two-part switch beside the
+  pills, never another stage: it narrows the stage that is on, and every
+  count on the row is what a tap would show. Ops decides (`signedInAt`,
+  `invitedAt` per row, `signIns` on the answer; no `signIns`, no switch): the
+  client or co-borrower by email, never a guest. A file with no Blueprint is
+  in neither. Not yet lists the clients who were emailed their Blueprint
+  first. Never label the rest "not sent": texts, copied links and emails from
+  before 2026-12-07 are not on record.
 - **Closing runway:** live loans closing soon on one line, beside a glass
   plate (dollars in process, next to close). Over the whole book or the Live
   filter only, never over a search, and not drawn at all when nothing closes

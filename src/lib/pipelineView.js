@@ -181,3 +181,24 @@ export function runwayLanes(items, width, chipW = 176, span = 60, gap = 8) {
     return { ...it, x, left, lane };
   });
 }
+
+/**
+ * Has this row's client signed in to their Blueprint? 'in' | 'not', or null
+ * when there is no Blueprint to sign in to (such a row is in neither list).
+ */
+export function signInState(row, bpId) {
+  if (!bpId) return null;
+  return row?.signedInAt ? "in" : "not";
+}
+
+/**
+ * The Not yet list, split: clients who were emailed their Blueprint and have
+ * not signed in (newest first), then everyone with no email on record.
+ */
+export function splitByInvite(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  return {
+    invited: list.filter((l) => l.invitedAt).sort((a, b) => Date.parse(b.invitedAt) - Date.parse(a.invitedAt)),
+    rest: list.filter((l) => !l.invitedAt),
+  };
+}

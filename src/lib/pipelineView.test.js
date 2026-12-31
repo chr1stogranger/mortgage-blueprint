@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   PIPELINE_SORT_KEY, readPipelineSort, writePipelineSort, splitByRecent,
-  flyerKind, filterFlyers, flyerLeadsLabel, flyerScansLabel, matchClients,
+  flyerKind, filterFlyers, flyerLeadsLabel, flyerScansLabel, matchClients, signInState, splitByInvite,
 } from './pipelineView.js';
 
 const store = (init = {}) => {
@@ -176,5 +176,18 @@ describe('closing runway', () => {
   it('reuses a row once there is room', () => {
     const placed = runwayLanes([{ days: 5 }, { days: 50 }], 800);
     expect(placed.map((p) => p.lane)).toEqual([0, 0]);
+  });
+});
+
+describe('signed in or not', () => {
+  it('a row with no Blueprint is in neither list', () => {
+    expect(signInState({ signedInAt: null }, null)).toBe(null);
+    expect(signInState({ signedInAt: '2026-12-01T00:00:00Z' }, 'b1')).toBe('in');
+    expect(signInState({}, 'b1')).toBe('not');
+  });
+  it('puts people who were sent it first, newest invite on top', () => {
+    const { invited, rest } = splitByInvite([{ id: 1 }, { id: 2, invitedAt: '2026-12-08T00:00:00Z' }, { id: 3, invitedAt: '2026-12-20T00:00:00Z' }]);
+    expect(invited.map((l) => l.id)).toEqual([3, 2]);
+    expect(rest.map((l) => l.id)).toEqual([1]);
   });
 });
