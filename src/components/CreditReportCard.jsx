@@ -107,14 +107,22 @@ export default function CreditReportCard({ T, isDesktop, Sec, Card, creditReport
     );
   }
 
-  // ── Editing: one row per bureau (fits a phone; date inputs are wide) ──
+  // ── Editing: the same way round as the read view, bureaus across and one row
+  // per score, so Tab runs through all three FICOs, then all three
+  // VantageScores, then the dates (Chris 2027-01-01). Date inputs are too wide
+  // for three across on a phone: there each date gets a line of its own.
   if (editing) {
     const scoreInput = (p, b, field, name) => (
-      <input type="text" inputMode="numeric" aria-label={`${p.name} ${b.name} ${name}`} placeholder="—" value={draft[p.id][b.key][field]}
+      <input key={b.key} type="text" inputMode="numeric" aria-label={`${p.name} ${b.name} ${name}`} placeholder="—" value={draft[p.id][b.key][field]}
         onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 3); patch(p.id, b.key, field, v === "" ? "" : String(Math.min(parseInt(v, 10), SCORE_MAX))); }}
         style={input} />
     );
-    const cols = isDesktop ? "140px 1fr 1fr 1.4fr" : "1fr 1fr 2.2fr";
+    const dateInput = (p, b) => (
+      <input key={b.key} type="date" aria-label={`${p.name} ${b.name} pull date`} value={draft[p.id][b.key].pulled} max={ymd(new Date())}
+        onChange={(e) => patch(p.id, b.key, "pulled", e.target.value)}
+        style={{ ...input, fontSize: isDesktop ? 14 : 16, fontWeight: 500, padding: "8px 4px" }} />
+    );
+    const cols = `${isDesktop ? 130 : 54}px repeat(3, minmax(0, 1fr))`;
     const shown = people.filter((p) => draft[p.id]);
     return (
       <Sec title="Credit Report">
@@ -131,24 +139,30 @@ export default function CreditReportCard({ T, isDesktop, Sec, Card, creditReport
                   {p.id === "co" && <button onClick={() => setDraft((d) => ({ ...d, co: null }))} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: T.textSecondary, fontSize: 12, fontWeight: 600, fontFamily: FONT }}>Remove co-borrower</button>}
                 </div>
               )}
-              <div style={{ display: "grid", gridTemplateColumns: cols, columnGap: 10, rowGap: 8, alignItems: "center" }}>
-                {isDesktop && <div />}
-                <div style={{ ...label, textAlign: "center" }}>FICO</div>
-                <div style={{ ...label, textAlign: "center" }}>VantageScore</div>
-                <div style={{ ...label, textAlign: "center" }}>Pulled</div>
+              <div style={{ display: "grid", gridTemplateColumns: cols, columnGap: isDesktop ? 10 : 5, rowGap: 8, alignItems: "center" }}>
+                <div />
                 {BUREAUS.map((b) => (
-                  <React.Fragment key={b.key}>
-                    <div style={{ gridColumn: isDesktop ? "auto" : "1 / -1", marginTop: isDesktop ? 0 : 6 }}>
-                      <span style={{ fontSize: 14, fontWeight: draft.co ? 600 : 700, color: T.text, fontFamily: FONT }}>{b.name}</span>
-                      <span style={{ ...sub, marginLeft: 8 }}>{b.ficoModel}</span>
-                    </div>
-                    {scoreInput(p, b, "fico", "FICO")}
-                    {scoreInput(p, b, "vantage", "VantageScore")}
-                    <input type="date" aria-label={`${p.name} ${b.name} pull date`} value={draft[p.id][b.key].pulled} max={ymd(new Date())}
-                      onChange={(e) => patch(p.id, b.key, "pulled", e.target.value)}
-                      style={{ ...input, fontSize: isDesktop ? 14 : 16, fontWeight: 500, padding: "8px 4px" }} />
-                  </React.Fragment>
+                  <div key={b.key} style={{ textAlign: "center", minWidth: 0 }}>
+                    <div style={{ fontSize: isDesktop ? 14 : "min(12px, 3.2vw)", fontWeight: 700, color: T.text, fontFamily: FONT }}>{b.name}</div>
+                    <div style={sub}>{b.ficoModel}</div>
+                  </div>
                 ))}
+                <div style={label}>FICO</div>
+                {BUREAUS.map((b) => scoreInput(p, b, "fico", "FICO"))}
+                <div style={label}>{isDesktop ? "VantageScore" : "Vantage"}</div>
+                {BUREAUS.map((b) => scoreInput(p, b, "vantage", "VantageScore"))}
+                {isDesktop ? <>
+                  <div style={label}>Pulled</div>
+                  {BUREAUS.map((b) => dateInput(p, b))}
+                </> : <>
+                  <div style={{ ...label, gridColumn: "1 / -1", marginTop: 8 }}>Date pulled</div>
+                  {BUREAUS.map((b) => (
+                    <div key={b.key} style={{ gridColumn: "1 / -1", display: "grid", gridTemplateColumns: "76px minmax(0, 1fr)", columnGap: 8, alignItems: "center" }}>
+                      <div style={{ ...label, color: T.text }}>{b.name}</div>
+                      {dateInput(p, b)}
+                    </div>
+                  ))}
+                </>}
               </div>
             </div>
           ))}
