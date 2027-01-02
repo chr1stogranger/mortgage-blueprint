@@ -85,13 +85,24 @@ export function pastClientMessage({ firstName = "" } = {}) {
   return [
     firstName ? `Hi ${firstName},` : "Hi there,",
     "",
-    "Remember the Blueprint spreadsheet I built for you? I've been turning it into a real app, and I've moved your numbers into it.",
+    "**Remember the Blueprint spreadsheet I built for you?** I've been turning it into a real app, and I've moved your numbers into it.",
     "",
-    `Same idea, a lot easier to use. It works on the web, on any computer or phone, and there's an iPhone app too (get [Mortgage Blueprint on the App Store](${APP_STORE_URL})). It follows today's rates, and you can try a different price, down payment or a refinance in a few taps. We both see the same file, so if you want to talk something through we're looking at the same page.`,
+    "**Same idea, a lot easier to use**",
+    "Try a different price, down payment or a refinance in a few taps. It follows today's rates.",
     "",
-    "Your Google Sheet isn't going anywhere. If you like it, keep using it.",
+    "**Want to talk something through?**",
+    "We both see the same file, so we're looking at the same page.",
     "",
-    "I'm really excited about this one and I hope you are too. Take a look and tell me what you think. And if anything has changed on your end, like a move, a refinance question or a friend who's buying, just reply here.",
+    "**Use it anywhere**",
+    `It works on the web, on any computer or phone, and there's an iPhone app too (get [Mortgage Blueprint on the App Store](${APP_STORE_URL})).`,
+    "",
+    "**Your Google Sheet isn't going anywhere**",
+    "If you like it, keep using it.",
+    "",
+    "**Anything changed on your end?**",
+    "A move, a refinance question or a friend who's buying? Just reply here.",
+    "",
+    "I'm really excited about this one and I hope you are too. Take a look and tell me what you think.",
   ].join("\n");
 }
 
@@ -111,20 +122,29 @@ export function nextStepsSubject({ firstName = "" } = {}) {
 export function nextStepsMessage({ firstName = "", applyUrl = "" } = {}) {
   const url = String(applyUrl || "").trim();
   const app = /^https:\/\/\S+$/i.test(url)
-    ? `[complete the online loan application](${url})`
-    : "complete the online loan application";
+    ? `[Complete the online loan application](${url})`
+    : "Complete the online loan application";
   return [
     firstName ? `Hi ${firstName},` : "Hi there,",
     "",
-    `It's nice to meet you. Here's your Mortgage Blueprint, an app I built so you can plan, stress-test and fully understand your mortgage options. It works on your computer or your phone (get [Mortgage Blueprint on the App Store](${APP_STORE_URL})), and we'll use it together to run scenarios so there are no surprises along the way.`,
+    "**It's nice to meet you!** Here's your Mortgage Blueprint, an app I built so you can plan, stress-test and fully understand your mortgage options.",
+    "",
+    "**Use it anywhere**",
+    `It works on your computer or your phone (get [Mortgage Blueprint on the App Store](${APP_STORE_URL})). We'll use it together to run scenarios so there are no surprises along the way.`,
     "",
     "Here's how the next steps go:",
     "",
-    `1. Your part: ${app}. When you submit it, you'll get a secure document portal with a checklist for your situation.`,
-    "2. My part: once your application and documents are in, I update your Blueprint with your real numbers. If they're not in yet, the numbers you see are placeholders, so feel free to play with it.",
-    "3. Our call: we walk through it together. Plan on about 60 minutes (90 for first-time homebuyers). It usually answers about 95% of questions up front.",
+    "**1. Your part: the application**",
+    `${app}. When you submit it, you'll get a secure document portal with a checklist for your situation.`,
     "",
-    "Questions in the meantime? Reply here or call me.",
+    "**2. My part: your real numbers**",
+    "Once your application and documents are in, I update your Blueprint. If they're not in yet, the numbers you see are placeholders, so feel free to play with it.",
+    "",
+    "**3. Our call: we walk through it together**",
+    "Plan on about 60 minutes (90 for first-time homebuyers). It usually answers about 95% of questions up front.",
+    "",
+    "**Questions in the meantime?**",
+    "Reply here or call me.",
   ].join("\n");
 }
 

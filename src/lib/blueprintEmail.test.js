@@ -179,19 +179,19 @@ describe("next steps wording", () => {
     const m = await import("./blueprintEmail.js");
     const { subject, message } = m.wordingDefaults("next", { firstName: "Jon", applyUrl: "https://apply.example.com/x?a=1&b=2" });
     expect(subject).toBe("Jon, next steps and your Mortgage Blueprint");
-    expect(message).toMatch(/1\. Your part: \[complete the online loan application\]\(https:\/\/apply\.example\.com\/x\?a=1&b=2\)/);
+    expect(message).toMatch(/\*\*1\. Your part: the application\*\*\n\[Complete the online loan application\]\(https:\/\/apply\.example\.com\/x\?a=1&b=2\)/);
     expect(message).toContain(`[Mortgage Blueprint on the App Store](${m.APP_STORE_URL})`);
     const html = m.buildBlueprintEmailHtml({ message, shareUrl: "https://blueprint.realstack.app/?open=1" });
     expect(html).toContain('<a href="https://apply.example.com/x?a=1&amp;b=2"');
-    expect(html).toContain(">complete the online loan application</a>");
+    expect(html).toContain(">Complete the online loan application</a>");
     expect(html).not.toContain("](");
     const text = m.buildBlueprintEmailText({ message, shareUrl: "https://blueprint.realstack.app/" });
-    expect(text).toContain("complete the online loan application (https://apply.example.com/x?a=1&b=2)");
+    expect(text).toContain("Complete the online loan application (https://apply.example.com/x?a=1&b=2)");
   });
   it("leaves the words unlinked without an https application link", async () => {
     const m = await import("./blueprintEmail.js");
     const msg = m.nextStepsMessage({ applyUrl: "" });
-    expect(msg).toMatch(/Your part: complete the online loan application\./);
+    expect(msg).toMatch(/\nComplete the online loan application\./);
     expect(m.linkify("[x](javascript:alert(1))")).not.toContain("<a");
   });
 });
