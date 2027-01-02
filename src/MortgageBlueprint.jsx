@@ -72,6 +72,7 @@ import { quickIncomeMonthly, miModeFor, borrowCostSeries, refiNetSavingsSeries }
 import { gmailSendAvailable, warmGmailToken } from "./lib/gmailAuth.js";
 import { DARK, LIGHT, tintOver, isTranslucentColor, themeFor, readBrand, BRAND_KEY, PLAID_EDGE } from "./lib/theme.js";
 import { canvasCta, canvasGhost, washOn } from "./lib/onColor.js";
+import { ariveFacts, ariveFees, ariveCashCheck } from "./lib/ariveCosts.js";
 import { dashZip, normalizeArivePrefill, withAriveLoan, withCurrentMortgage, householdCoEmail, householdTeam } from "./lib/arivePrefill.js";
 import { useBlueprintAuth } from "./BlueprintAuth";
 import { DEFAULT_APPLY_URL, getApplyUrl, applyHref } from "./lib/applyUrl.js";
@@ -170,7 +171,7 @@ import {
   fetchScenarios as apiFetchScenarios, fetchScenario as apiFetchScenario, createScenario as apiCreateScenario,
   updateScenario as apiUpdateScenario, deleteScenarioAPI,
   fetchBorrowerPrefill,
-  searchAriveLoans, fetchAriveImport, fetchAriveUrlFor, fetchOpsContacts, pipelineImported, fetchMyPipelineShared, fetchArivePendingImports, claimArivePendingImport, finishArivePendingImport, fetchRefiHandoff, markRefiOfferSent, fetchDealTeam, saveDealTeam,
+  searchAriveLoans, fetchAriveImport, fetchAriveUrlFor, fetchOpsContacts, pipelineImported, fetchMyPipelineShared, pipelineRowFor, fetchArivePendingImports, claimArivePendingImport, finishArivePendingImport, fetchRefiHandoff, markRefiOfferSent, fetchDealTeam, saveDealTeam,
   listStatements, signStatementUpload, putStatementToSignedUrl,
   fetchStatementDoc, deleteStatementDoc, extractStatements,
   fetchSharedData, fetchSharedTeamPhotos, fetchLoPhoto, fetchListing, fetchListingPhotos, fetchLoCard, fetchPlan,
@@ -2658,6 +2659,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // name just imported, so the modal reads as step 2 and can flag a file that
  // belongs to someone else. null when opened from Assets/Debts.
  const [mismoAfterArive, setMismoAfterArive] = useState(null);
+ // What the client's Arive file says about costs, for that screen's "Use the
+ // fees from Arive" box (lib/ariveCosts.js). { id, costs, list } of the scenario
+ // it was read for; list is what the import itself just filled in.
+ const [mismoArive, setMismoArive] = useState(null);
  const [importArivePrefill, setImportArivePrefill] = useState("");
  // ── Share modal: live-link send state (ephemeral, modal-local) ──
  // liveLinkSending disables both new buttons during the create-borrower →
@@ -2762,7 +2767,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [rbInvestReturn, setRbInvestReturn] = useState(7);
  const addReo = () => setReos(prev => [...prev, { id: Date.now(), address: "", propType: "Single Family", occupancy: "Invest.", value: 0, mortgageBalance: 0, payment: 0, includesTI: true, reoTax: 0, reoIns: 0, reoHoa: 0, rentalIncome: 0, propUse: "Investment", linkedDebtIdx: -1 }]);
  // Apply a mergeMismoImport() result (rows already appended + deduped).
- const applyMismoImport = (merged) => {
+ // merged is null when only Arive's fees are taken.
+ const applyMismoImport = (merged, useFees = false) => {
+  // Straight to the fields: applyFeePatch would also stop title and escrow from
+  // following a refinance's loan amount, and neither is Arive's.
+  if (useFees && mismoAriveView) Object.entries(mismoAriveView.fees.fields).forEach(([k, v]) => FEE_PATCH_SETTERS[k](v));
+  if (merged) addMismoRows(merged);
+  closeMismoImport();
+ };
+ const closeMismoImport = () => { setMismoImportOpen(false); setMismoAfterArive(null); setMismoArive(null); };
+ const addMismoRows = (merged) => {
   setAssets(merged.assets);
   setDebts(merged.debts);
   setReos(merged.reos);
@@ -2774,12 +2788,19 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   }
   if (merged.added.debts > 0) setDebtFree(false);
   if (merged.reos.length > 0) pickOwnsProperties(true);
-  setMismoImportOpen(false);
-  setMismoAfterArive(null);
  };
  // Signed-in LOs only — same audience as Import from Arive. Anonymous
  // visitors and borrowers on a share link never see the link.
- const openMismoImport = isCloud && !isBorrower ? () => { setMismoAfterArive(null); setMismoImportOpen(true); } : null;
+ const openMismoImport = isCloud && !isBorrower ? () => {
+  setMismoAfterArive(null); setMismoArive(null); setMismoImportOpen(true);
+  // Opened later, from Debts or Assets: the client's file in Arive is asked for
+  // its fees. No file, the other kind of loan or no answer: just no box.
+  const who = activeBorrower, id = activeScenarioId, refi = !!isRefi;
+  if (!who?.id) return;
+  fetchMyPipelineShared().then((res) => pipelineRowFor(res, who, (r) => r.guid)).then((r) => (r ? fetchAriveImport(r.guid) : null))
+   .then((p) => { if (p?.loan?.costs && (p.prefill?.isRefi === true) === refi) setMismoArive({ id, costs: p.loan.costs, list: [] }); })
+   .catch(() => { /* the 3.4 file works without it */ });
+ } : null;
  // The city whose transfer tax the sale pays: the linked property's own city
  // (a home in San Jose never pays Oakland's), unless one was picked by hand
  // or the row has no city on it.
@@ -5043,7 +5064,17 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // off, so everything shifts one slot: origination terms become the refi*
  // "current loan" fields, and the new loan starts at a default quote.
  // lib/prebuiltRefi.js restates it (shared with the ?prebuild= batch).
- const createClientFromArivePayload = async (payload, { asRefi = false, extraState = null, label: labelOverride = '' } = {}) => {
+ const ariveCostsOn = (payload, state) => {
+  const costs = payload?.loan?.costs;
+  return { ...ariveFacts(costs, state), fees: ariveFees(costs, state, payload?.loan?.total_loan_amount || payload?.loan?.base_loan_amount || 0) };
+ };
+ // The same, before anything is created: My Pipeline's import shows it.
+ const arivePayloadCosts = (payload) => {
+  const pf = normalizeArivePrefill(payload?.prefill);
+  const type = pf.isRefi === true ? "refi" : "purchase";
+  return ariveCostsOn(payload, { ...blankStateRef.current, ...sheetState(type, feeDefaults[type]), ...withAriveLoan(pf, payload?.loan) });
+ };
+ const createClientFromArivePayload = async (payload, { asRefi = false, extraState = null, label: labelOverride = '', useFees = false } = {}) => {
   if (!payload?.borrower) throw new Error('Arive returned no borrower data');
 
   // Normalize the financial rows before they become state_data. Ops is the
@@ -5058,7 +5089,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // loadState receives and what gets persisted as state_data, so reopening the
   // imported scenario later behaves like any other saved one.
   const sheetType = asRefi || basePrefill.isRefi === true ? "refi" : "purchase";
-  const prefill = withCurrentMortgage({ ...blankStateRef.current, ...sheetState(sheetType, feeDefaults[sheetType]), ...(asRefi ? prebuiltRefiState(payload, { lookupZip }) : withAriveLoan(basePrefill, payload.loan)), ...(extraState || {}) });
+  const loanState = { ...blankStateRef.current, ...sheetState(sheetType, feeDefaults[sheetType]), ...(asRefi ? prebuiltRefiState(payload, { lookupZip }) : withAriveLoan(basePrefill, payload.loan)) };
+  // Tax, insurance, HOA and credits on the file come over; its fees only when
+  // asked for. Never on "Refi in Blueprint": those costs were the closed loan's.
+  const costs = asRefi ? null : ariveCostsOn(payload, loanState);
+  const prefill = withCurrentMortgage({ ...loanState, ...(costs?.fields || {}), ...(costs && useFees ? costs.fees.fields : {}), ...(extraState || {}) });
 
   // 1. Client record (POST dedupes by email and returns the existing row).
   //    Lead-stage Arive files (Application / Qualification / Pre-Approved)
@@ -5124,7 +5159,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   recordRecentBlueprint(makeClientEntry(b));
   pipelineImported(); // My Pipeline's copy still says Import on this file
 
-  return { borrower: b, scenario: s, label, prefill };
+  return { borrower: b, scenario: s, label, prefill, costsList: costs?.list || [] };
  };
 
  // The scenario list after an import: the new scenario alone at once, then
@@ -5145,7 +5180,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // open the new client's fresh scenario immediately.
  const handleImportAriveLoan = async (searchRow) => {
   const payload = await fetchAriveImport(searchRow.id);
-  const { borrower: b, scenario: s, label, prefill } = await createClientFromArivePayload(payload);
+  const { borrower: b, scenario: s, label, prefill, costsList } = await createClientFromArivePayload(payload);
   const seq = ++openClientSeqRef.current;
   setActiveBorrower(b);
   showClientScenarios(b, s, seq);
@@ -5159,7 +5194,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   setTab('overview');
   // Arive's API has no debts or assets, so go straight to the 3.4 file step
   // (skippable) instead of leaving the LO to find it on the Debts screen.
-  if (s?.id) { setMismoAfterArive(b?.name || searchRow?.name || ""); setMismoImportOpen(true); }
+  if (s?.id) { setMismoArive(payload.loan?.costs ? { id: s.id, costs: payload.loan.costs, list: costsList } : null); setMismoAfterArive(b?.name || searchRow?.name || ""); setMismoImportOpen(true); }
  };
 
  // Applications that came in on Arive (Ops' Blueprint Sync job marks them):
@@ -10580,6 +10615,13 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   refiSecondLien: (v) => setRefiSecondLien(v === true), refiSecondKind: setRefiSecondKind, refiSecondBalance: setRefiSecondBalance, refiSecondPlan: setRefiSecondPlan,
   refiThirdLien: (v) => setRefiThirdLien(v === true), refiThirdBalance: setRefiThirdBalance, refiThirdPlan: setRefiThirdPlan,
  };
+ // Only on the scenario it was read for. The cash check is for a fresh import:
+ // later on the scenario has moved away from the file on purpose.
+ const mismoAriveView = mismoImportOpen && mismoArive && mismoArive.id === activeScenarioId ? {
+  list: mismoArive.list,
+  fees: ariveFees(mismoArive.costs, { discountPts, discountAmt, creditReportFee, hiddenFees }, calc.feeLoanBasis),
+  check: mismoAfterArive != null ? ariveCashCheck(mismoArive.costs, { ours: calc.cashToClose, emdUnpaid: emdPaid ? 0 : mismoArive.costs.earnest_money || 0, isRefi: !!isRefi }) : null,
+ } : null;
  function applyFeePatch(patch) {
   titleEscrowTouchedRef.current = true;
   Object.entries(patch || {}).forEach(([k, v]) => { if (FEE_PATCH_SETTERS[k] && v !== undefined) { if (k === "settled") FEE_PATCH_SETTERS.settled(v, patch); else FEE_PATCH_SETTERS[k](v); } });
@@ -13614,7 +13656,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   {/* ═══ IMPORT CLIENT FROM ARIVE ═══ */}
   {mismoImportOpen && <Mismo34ImportModal
    open={mismoImportOpen}
-   onClose={() => { setMismoImportOpen(false); setMismoAfterArive(null); }}
+   onClose={closeMismoImport}
+   arive={mismoAriveView}
    onApply={applyMismoImport}
    existing={{ assets, debts, reos, creditReport }}
    afterArive={mismoAfterArive}
@@ -13974,6 +14017,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     // lack it — row.id then degrades to a friendly in-modal error.
     fetchPayload: (row) => fetchAriveImport(row.guid || row.id),
     create: createClientFromArivePayload,
+    costsFor: arivePayloadCosts,
     loInfo: { ...mailLo, loSignature, authEmail: auth?.user?.email || "" },
    }} />
  </Suspense>

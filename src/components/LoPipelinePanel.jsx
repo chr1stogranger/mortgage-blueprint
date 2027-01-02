@@ -783,6 +783,7 @@ export default function LoPipelinePanel({ T, FONT: FONT_PROP, auth, isDesktop, o
           T={T}
           fetchPayload={importCtx.fetchPayload}
           createClient={importCtx.create}
+          costsFor={importCtx.costsFor}
           loInfo={importCtx.loInfo}
           onClose={(result) => {
             if (result?.borrowerId && importRow) {

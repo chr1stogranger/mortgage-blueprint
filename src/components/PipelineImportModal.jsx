@@ -28,6 +28,8 @@ import { FONT, MONO } from "../lib/fonts.js";
  *                      row to the normal Blueprint pill), else null
  *   T                — theme tokens
  *   fetchPayload(row), createClient(payload) — provided by MortgageBlueprint
+ *   costsFor(payload) — { list, fees } for <AriveCosts>; createClient takes
+ *                      { useFees } when the box is ticked
  *   loInfo           — { loanOfficer, loEmail, loPhone, loNmls, companyName, companyNmls, loSignature }
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -38,6 +40,7 @@ import { gmailSendAvailable, getStoredGmailToken } from "../lib/gmailAuth.js";
 import { mailName } from "../lib/microsoftAuth.js";
 import { sendMailViaOps } from "../lib/opsMail.js";
 import MessageLinkTools from "./MessageLinkTools.jsx";
+import AriveCosts from "./AriveCosts.jsx";
 import CcPicker from "./CcPicker.jsx";
 import {
   buildBlueprintEmailHtml, buildBlueprintMailto, defaultBlueprintMessage, defaultBlueprintSubject,
@@ -49,7 +52,7 @@ const fmtMoney = (v) => (Number(v) > 0
   ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(v))
   : "");
 
-export default function PipelineImportModal({ open, row, onClose, T, fetchPayload, createClient, loInfo = {} }) {
+export default function PipelineImportModal({ open, row, onClose, T, fetchPayload, createClient, costsFor = null, loInfo = {} }) {
   const [phase, setPhase] = useState("loading"); // loading | confirm | creating | email | sending | sent | error
   const [payload, setPayload] = useState(null);
   const [borrower, setBorrower] = useState(null); // created Blueprint client row
@@ -58,6 +61,7 @@ export default function PipelineImportModal({ open, row, onClose, T, fetchPayloa
   const [buttonLabel, setButtonLabel] = useState(BLUEPRINT_EMAIL_BUTTON);
   const [cc, setCc] = useState([]); // from CcPicker: loan team + saved addresses
   const [error, setError] = useState(null);
+  const [useFees, setUseFees] = useState(false); // the default fees stay until asked
 
   const firstName = (payload?.borrower?.name || row?.borrower || "").trim().split(/\s+/)[0] || "";
 
@@ -65,7 +69,7 @@ export default function PipelineImportModal({ open, row, onClose, T, fetchPayloa
   useEffect(() => {
     if (!open || !row) return;
     let live = true;
-    setPhase("loading"); setPayload(null); setBorrower(null); setError(null);
+    setPhase("loading"); setPayload(null); setBorrower(null); setError(null); setUseFees(false);
     fetchPayload(row)
       .then((p) => {
         if (!live) return;
@@ -86,6 +90,8 @@ export default function PipelineImportModal({ open, row, onClose, T, fetchPayloa
   const emailValid = useMemo(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail), [clientEmail]);
   const gmailPath = gmailSendAvailable();
 
+  const costs = useMemo(() => (payload && costsFor ? costsFor(payload) : null), [payload]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!open || !row) return null;
 
   const busy = phase === "creating" || phase === "sending";
@@ -93,7 +99,7 @@ export default function PipelineImportModal({ open, row, onClose, T, fetchPayloa
   const handleCreate = async () => {
     setPhase("creating"); setError(null);
     try {
-      const { borrower: b } = await createClient(payload);
+      const { borrower: b } = await createClient(payload, { useFees });
       setBorrower(b);
       // The LO's saved wording if they have one, else the built-in message.
       const tpl = loadEmailTemplate();
@@ -248,6 +254,7 @@ export default function PipelineImportModal({ open, row, onClose, T, fetchPayloa
                 : null)}
               {row.class === "lead" ? detailRow("Status", "Lead") : null}
             </div>
+            {costs && <AriveCosts T={T} {...costs} use={useFees} onUse={setUseFees} disabled={phase === "creating"} />}
             {error && <div style={{ fontSize: 13, color: T.red, fontWeight: 600, marginBottom: 10, fontFamily: FONT }}>{error}</div>}
             <button onClick={handleCreate} disabled={phase === "creating"} style={primaryBtn(phase !== "creating")}>
               {phase === "creating" ? "Creating…" : "Create Blueprint"}

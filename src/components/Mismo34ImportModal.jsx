@@ -16,12 +16,16 @@ import { FONT, MONO } from "../lib/fonts.js";
  *   afterArive — borrower name when this opens as step 2 of Import from Arive
  *   (null from Assets/Debts): retitles it, makes Cancel "Skip for now", and
  *   warns when the file's borrowers don't include that name.
+ *   arive — what the client's Arive file says about costs, or null:
+ *   { list, fees, check } for <AriveCosts>. onApply(merged, useFees): merged is
+ *   null when the fees are taken without a 3.4 file.
  *   ariveUrl, clientName — the open client's file in Arive: a button that
  *   opens it in its own window. No link, no button.
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Icon from "../Icon";
+import AriveCosts from "./AriveCosts.jsx";
 import useEscape from "../hooks/useEscape.js";
 import { parseMismo34, mergeMismoImport, MismoImportError } from "../lib/mismo34Import.js";
 
@@ -46,16 +50,17 @@ const openAriveWindow = (e, url) => {
   if (win) { e.preventDefault(); try { win.opener = null; win.focus(); } catch { /* cross-origin: fine */ } }
 };
 
-export default function Mismo34ImportModal({ open, onClose, onApply, existing, T, fmt, afterArive = null, ariveUrl = "", clientName = "" }) {
+export default function Mismo34ImportModal({ open, onClose, onApply, existing, T, fmt, afterArive = null, arive = null, ariveUrl = "", clientName = "" }) {
   const [parsed, setParsed] = useState(null);
   const [fileName, setFileName] = useState("");
   const [err, setErr] = useState(null);
   const [reading, setReading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [useFees, setUseFees] = useState(false); // never on by itself: the default fees stay until asked
   const inputRef = useRef(null);
 
   useEffect(() => {
-    if (open) { setParsed(null); setFileName(""); setErr(null); setReading(false); setDragOver(false); }
+    if (open) { setParsed(null); setFileName(""); setErr(null); setReading(false); setDragOver(false); setUseFees(false); }
   }, [open]);
   useEscape(open, onClose);
 
@@ -74,6 +79,7 @@ export default function Mismo34ImportModal({ open, onClose, onApply, existing, T
       .finally(() => setReading(false));
   };
 
+  const takeFees = useFees && (arive?.fees?.rows?.length || 0) > 0;
   const added = merged?.added || { assets: 0, debts: 0, reos: 0, scores: 0 };
   const skipped = merged?.skipped || { assets: 0, debts: 0, reos: 0 };
   const nothingNew = merged && added.assets + added.debts + added.reos + (added.scores || 0) === 0;
@@ -191,10 +197,15 @@ export default function Mismo34ImportModal({ open, onClose, onApply, existing, T
           <div style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, lineHeight: 1.5, marginBottom: 14 }}>
             Income isn't imported from the file. Rates aren't in a 3.4 file, so each debt's rate stays blank.
           </div>
-          <button disabled={nothingNew} onClick={() => onApply(merged)} style={pillBtn(true, !nothingNew)}>
-            {nothingNew ? "Everything here is already in this scenario" : "Add to this scenario"}
-          </button>
         </>)}
+        {!reading && arive && <AriveCosts T={T} {...arive} use={takeFees} onUse={setUseFees} />}
+        {merged ? (
+          <button disabled={nothingNew && !takeFees} onClick={() => onApply(merged, takeFees)} style={pillBtn(true, !nothingNew || takeFees)}>
+            {takeFees ? (nothingNew ? "Use the fees from Arive" : "Add to this scenario, with Arive's fees") : nothingNew ? "Everything here is already in this scenario" : "Add to this scenario"}
+          </button>
+        ) : takeFees && !reading ? (
+          <button onClick={() => onApply(null, true)} style={pillBtn(true)}>{afterArive != null ? "Use these fees, skip the 3.4 file" : "Use the fees from Arive"}</button>
+        ) : null}
         <button onClick={onClose} style={{ ...pillBtn(false), marginTop: 10 }}>{afterArive != null ? "Skip for now" : "Cancel"}</button>
         {afterArive != null && (
           <div style={{ fontSize: 11.5, color: T.textTertiary, fontFamily: FONT, textAlign: "center", marginTop: 8 }}>
