@@ -167,6 +167,7 @@ describe("bold words and the line under the button", () => {
     expect(m.preApprovedClosing({ now: new Date(2027, 0, 20) })).toBe(line);
     const html = m.buildBlueprintEmailHtml({ message: "Hi", closing: line, shareUrl: URL, loInfo: lo });
     const at = html.indexOf("Here&#39;s to a great 2027.");
+    expect(html).toContain('<span style="display:inline-block;">Here&#39;s to a great 2027.</span>');
     expect(at).toBeGreaterThan(html.indexOf(BLUEPRINT_EMAIL_BUTTON));
     expect(at).toBeLessThan(html.indexOf("NMLS #111"));
     expect(m.buildBlueprintEmailText({ message: "Hi", closing: line, shareUrl: URL })).toContain(line);

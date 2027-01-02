@@ -235,6 +235,8 @@ export function buildBlueprintEmailHtml({ message = "", buttonLabel, closing = "
   const shown = esc(httpsUrl(shareUrl).replace(/^https:\/\//i, "").replace(/[/?].*$/, ""));
   const label = esc(String(buttonLabel || "").trim() || BLUEPRINT_EMAIL_BUTTON);
   const closeText = String(closing || "").trim();
+  // A narrow phone breaks the line between sentences, never before its last word.
+  const closeHtml = closeText.split(/(?<=[.!?])\s+/).map((t) => `<span style="display:inline-block;">${esc(t)}</span>`).join(" ");
   const msgHtml = esc(String(message).replace(/\s+$/, "")).split("\n")
     .map((ln) => (ln.trim() === "" ? '<div style="height:12px;line-height:12px;font-size:12px;">&nbsp;</div>' : `<div>${boldHtml(messageLineHtml(ln))}</div>`))
     .join("");
@@ -263,8 +265,8 @@ export function buildBlueprintEmailHtml({ message = "", buttonLabel, closing = "
 <tr><td align="center" style="padding:4px 28px 22px;">
 <div style="font-family:${SANS};font-size:12.5px;line-height:1.55;color:#6B7280;">${esc(signInLine(signInEmails))}</div>
 </td></tr>${closeText ? `
-<tr><td align="center" style="padding:0 28px 24px;">
-<div style="font-family:${SANS};font-size:15px;font-weight:700;line-height:1.4;color:${NAVY};">${esc(closeText)}</div>
+<tr><td align="center" style="padding:0 12px 24px;">
+<div style="font-family:${SANS};font-size:15px;font-weight:700;line-height:1.4;color:${NAVY};">${closeHtml}</div>
 </td></tr>` : ""}
 <tr><td style="padding:0 20px;"><div style="height:1px;line-height:1px;font-size:1px;background:#E5E8EE;">&nbsp;</div></td></tr>
 <tr><td style="padding:18px 20px 22px;">${sigHtml}</td></tr>
