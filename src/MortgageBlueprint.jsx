@@ -11813,13 +11813,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   if (!isDesktop) setMobileMenuOpen(false);
   // Refi steps show one step at a time: let the Overview switch to the step
   // that holds this section first; the retry below then finds it.
-  try { window.dispatchEvent(new CustomEvent("bp:show-section", { detail: { id: sectionId } })); } catch { /* old browser */ }
+  const show = () => { try { window.dispatchEvent(new CustomEvent("bp:show-section", { detail: { id: sectionId } })); } catch { /* old browser */ } };
+  show();
   const tryScroll = (attempts) => {
    const el = document.getElementById(sectionId);
    if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
    if (attempts > 0) setTimeout(() => tryScroll(attempts - 1), 80);
   };
-  if (tab !== "overview") { setTab("overview"); setTimeout(() => tryScroll(10), 90); }
+  if (tab !== "overview") { setTab("overview"); setTimeout(() => { show(); tryScroll(10); }, 90); } // again once the Overview is there to hear it
   else tryScroll(10);
  };
  // Switching clients lands on the Overview at the top of Monthly Payment

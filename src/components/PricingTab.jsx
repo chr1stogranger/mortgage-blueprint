@@ -169,6 +169,8 @@ export default function PricingTab({ T, Note, feesEl = null, clientName, borrowe
       <div style={{ ...card, padding: 18, display: "flex", alignItems: "center", gap: 10, color: T.textSecondary, fontSize: 13 }}>
         <span style={{ flex: 1 }}>Off the screen on this device.</span><CompEye T={T} />
       </div>
+      {/* Nothing about the comp in it, so Hide leaves it (Chris 2027-01-01: "permanently"). */}
+      {feesEl && <div style={{ marginTop: 14 }}>{feesEl}</div>}
     </div>);
   }
   if (saved.where === "loading") return <div ref={boxRef} style={{ padding: 40, textAlign: "center", color: T.textTertiary, fontFamily: FONT, fontSize: 13 }}>Looking for saved rate sheets…</div>;
