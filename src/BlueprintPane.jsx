@@ -17,7 +17,7 @@ import { STATE_PROPERTY_TAX_RATES } from "./data/propertyTax.js";
 import { calcPI, getPMIRate } from "./lib/finance.js"; // shared engine — was a drift-prone local copy
 import Icon from "./Icon";
 import { CONF_BASELINE } from "./data/loanLimits.js";
-import { reoNetsRent, reoRentCounted } from "./lib/reoDti.js";
+import { reoNetsRent, reoExtra, reoRentCounted } from "./lib/reoDti.js";
 
 
 // ── Theme (passed in as prop, but need a module-level ref for components) ──
@@ -305,7 +305,7 @@ export default function BlueprintPane({ theme, paneId, paneConfig, onCalcUpdate,
     reoArr.filter(reoNetsRent).forEach(r => {
       const linked = debtArr.filter(d => d.linkedReoId === String(r.id));
       const linkedPmt = linked.reduce((s, d) => s + (Number(d.monthly || d.payment) || 0), 0);
-      const pitia = linked.length > 0 ? linkedPmt : (Number(r.payment) || 0);
+      const pitia = (linked.length > 0 ? linkedPmt : (Number(r.payment) || 0)) + reoExtra(r, debtArr);
       reoInvNet += reoRentCounted(r) - pitia;
     });
 
@@ -313,7 +313,7 @@ export default function BlueprintPane({ theme, paneId, paneConfig, onCalcUpdate,
     let reoPrimDebt = 0;
     reoArr.filter(r => !reoNetsRent(r)).forEach(r => {
       const linked = debtArr.filter(d => d.linkedReoId === String(r.id));
-      if (linked.length === 0) reoPrimDebt += (Number(r.payment) || 0);
+      reoPrimDebt += (linked.length === 0 ? (Number(r.payment) || 0) : 0) + reoExtra(r, debtArr);
     });
 
     const reoIncAdd = reoInvNet > 0 ? reoInvNet : 0;

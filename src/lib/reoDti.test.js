@@ -68,9 +68,34 @@ describe("separate tax and insurance switches (reoPayIncludes / reoExtra / reoRo
   const sj = { id: 9, occupancy: "Invest.", propUse: "Investment", payment: 7600, reoTax: 1200, reoIns: 80, reoHoa: 700, rentalIncome: 3750, value: 1050000, mortgageBalance: 1034000 };
 
   it("reads the old single flag as both, until a switch is set", () => {
-    expect(reoPayIncludes({ includesTI: true })).toEqual({ tax: true, ins: true });
-    expect(reoPayIncludes({ includesTI: false })).toEqual({ tax: false, ins: false });
-    expect(reoPayIncludes({ includesTI: true, payIncludesTax: true, payIncludesIns: false })).toEqual({ tax: true, ins: false });
+    const debts = [mortgage()];
+    expect(reoPayIncludes({ id: 1, includesTI: true }, debts)).toEqual({ tax: true, ins: true });
+    expect(reoPayIncludes({ id: 1, includesTI: false }, debts)).toEqual({ tax: false, ins: false });
+    expect(reoPayIncludes({ id: 1, includesTI: true, payIncludesTax: true, payIncludesIns: false }, debts)).toEqual({ tax: true, ins: false });
+  });
+
+  it("never has taxes or insurance in a payment when there is no loan", () => {
+    // The home Chris sent: $400,000, $1,650 rent, nothing owed.
+    const free = { id: 1, occupancy: "Invest.", propUse: "Investment", value: 400000, rentalIncome: 1650, payment: 0, mortgageBalance: 0, includesTI: true };
+    expect(reoPayIncludes(free)).toEqual({ tax: false, ins: false });
+    expect(reoPayIncludes({ ...free, payIncludesTax: true, payIncludesIns: true })).toEqual({ tax: false, ins: false });
+    expect(reoRow(free)).toMatchObject({ noLien: true, freeClear: false, missing: ["tax", "insurance"] });
+    const typed = { ...free, freeClear: true, reoTax: 200, reoIns: 90 };
+    expect(reoRow(typed)).toMatchObject({ freeClear: true, pitia: 290, dti: 947.5, missing: [] });
+    expect(reoDti([typed]).reoInvestmentNet).toBe(947.5);
+    // A HELOC alone is a loan, but it never carries taxes or insurance.
+    const heloc = [{ id: "h", type: "HELOC", monthly: 100, linkedReoId: "1" }];
+    expect(reoRow(typed, heloc)).toMatchObject({ freeClear: false, taxIn: false, expenses: 390 });
+    // Linking a mortgage outranks the mark.
+    expect(reoRow({ ...free, freeClear: true }, [mortgage()])).toMatchObject({ freeClear: false, taxIn: true, insIn: true, missing: [] });
+  });
+
+  it("assumes nothing about a payment typed on the row, and keeps an older row's answer", () => {
+    const row = { id: 1, payment: 2000, includesTI: true };
+    expect(reoPayIncludes(row)).toEqual({ tax: false, ins: false });
+    expect(reoPayIncludes({ ...row, payIncludesTax: true })).toEqual({ tax: true, ins: false });
+    expect(reoPayIncludes({ ...row, reoTax: 300 })).toEqual({ tax: true, ins: false });      // typed, then marked included
+    expect(reoPayIncludes({ ...row, reoTax: 300, payIncludesTax: false })).toEqual({ tax: false, ins: false });
   });
 
   it("adds only what the payment leaves out, and HOA always", () => {

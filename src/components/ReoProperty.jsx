@@ -4,7 +4,10 @@
 //   Monthly payment   mortgage payment, then property tax and insurance, each
 //                     with its own "in payment" switch (a payment can carry
 //                     both, one or neither), then HOA dues, which are never in
-//                     a mortgage payment. It ends on Total PITIA.
+//                     a mortgage payment. It ends on Total PITIA. With no loan
+//                     on the property there is no payment to be in, so the two
+//                     switches are gone and both are typed; "Free and clear"
+//                     on the mortgage line says there is no loan.
 //   How it counts     gross rent × 75% (or the Schedule E figure,
 //                     ReoSchedE.jsx) less Total PITIA, ending on the figure
 //                     that goes into DTI. A home with no rent offset says why.
@@ -29,13 +32,13 @@ function useFilled() {
 
 const pctOf = (v, scale) => (scale > 0 ? `${Math.max(0, Math.min(100, (v / scale) * 100))}%` : "0%");
 
-function Switch({ T, on, onChange, label }) {
+function Switch({ T, on, onChange, label, words = ["In payment", "Paid separately"] }) {
   return (
     <button type="button" role="switch" aria-checked={!!on} aria-label={label} className="bp-reo-sw"
       onClick={() => onChange(!on)}
       style={{ color: on ? T.green : T.textSecondary, background: on ? `${T.green}14` : T.inputBg, borderColor: on ? `${T.green}40` : T.separator }}>
       <i style={{ background: on ? T.green : T.textTertiary }} aria-hidden />
-      {on ? "In payment" : "Paid separately"}
+      {on ? words[0] : words[1]}
     </button>
   );
 }
@@ -98,7 +101,7 @@ function Line({ T, color, name, hint, tools, sw, children, narrow }) {
       {sw || (narrow ? null : <span />)}
       <div style={{ minWidth: 0 }}>{children}</div>
       {/* A phone has no room beside the name: the per month | per year pick and the yearly box get a line of their own. */}
-      {tools && narrow && <div className="bp-reo-tools">{tools}</div>}
+      {tools && narrow && <div className="bp-reo-tools" style={sw ? undefined : { gridRow: 2 }}>{tools}</div>}
     </div>
   );
 }
@@ -109,13 +112,14 @@ const head = (T) => ({ fontFamily: MONO, color: T.textTertiary });
 /**
  * @param c       reoRow(r, debts)
  * @param setPays (key: "tax" | "ins", on: boolean) => void
+ * @param setFree (on) => void, or null while a debt is linked (it has a loan)
  * @param setPayment  (value) => void, or null when the payment comes from linked debts and can't be typed here
  */
-export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setPayment, scale, narrow }) {
+export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setFree, setPayment, scale, narrow }) {
   const filled = useFilled();
   const insColor = T.purple || "#8B7BF0";
   const inside = [c.taxIn && "taxes", c.insIn && "insurance"].filter(Boolean);
-  const payHint = c.hasLinked
+  const payHint = c.freeClear ? "No loan on this property" : c.noLien ? "Type it, or link the mortgage from Debts" : c.hasLinked
     ? `From the linked mortgage${inside.length ? `, with ${inside.join(" and ")}` : ""}`
     : inside.length ? `Principal and interest, with ${inside.join(" and ")}` : "Principal and interest only";
   const segs = [
@@ -130,7 +134,10 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setPayment, 
   // right is always the month, to the cent. The yearly figure typed is kept
   // (16,000 a year is 1,333.33 a month, and 1,333.33 × 12 is not 16,000);
   // typing the month sets the year from it.
-  const amount = (field, perKey, yrKey, what) => {
+  // Typing an amount says it is paid separately, so a payment or a mortgage
+  // added later never swallows it.
+  const amount = (field, perKey, yrKey, what, inKey) => {
+    const apart = () => { if (r[inKey] == null) updateReo(r.id, inKey, false); };
     const yr = r[perKey] === "yr";
     const monthly = round2(r[field]);
     const yearly = r[yrKey] != null && r[yrKey] !== "" ? round2(r[yrKey]) : round2(monthly * 12);
@@ -139,15 +146,15 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setPayment, 
         <span style={{ display: narrow ? "flex" : "inline-flex", alignItems: "center", gap: 7, flexWrap: "wrap", marginTop: narrow ? 0 : 3 }}>
           <Per T={T} per={yr ? "yr" : "mo"} onChange={(k) => updateReo(r.id, perKey, k)} what={what} short={narrow} />
           {yr && <YearBox T={T} value={yearly} what={what}
-            onChange={(v) => { updateReo(r.id, yrKey, v); updateReo(r.id, field, round2(v / 12)); }} />}
+            onChange={(v) => { apart(); updateReo(r.id, yrKey, v); updateReo(r.id, field, round2(v / 12)); }} />}
         </span>
       ),
       box: <Inp value={monthly} sm
-        onChange={(v) => { updateReo(r.id, field, v); updateReo(r.id, yrKey, round2((Number(v) || 0) * 12)); }} />,
+        onChange={(v) => { apart(); updateReo(r.id, field, v); updateReo(r.id, yrKey, round2((Number(v) || 0) * 12)); }} />,
     };
   };
-  const taxAmt = amount("reoTax", "reoTaxPer", "reoTaxYr", "Property tax");
-  const insAmt = amount("reoIns", "reoInsPer", "reoInsYr", "Insurance");
+  const taxAmt = amount("reoTax", "reoTaxPer", "reoTaxYr", "Property tax", "payIncludesTax");
+  const insAmt = amount("reoIns", "reoInsPer", "reoInsYr", "Insurance", "payIncludesIns");
   const inPay = (
     <div className="bp-reo-in" style={{ color: T.green, borderColor: `${T.green}55`, background: `${T.green}0d` }}>In the payment</div>
   );
@@ -163,9 +170,13 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setPayment, 
               <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 1 }}>{payHint}</div>
             </div>
           </div>
-          {narrow ? null : <span />}
+          {setFree && (c.noLien || r.freeClear)
+            ? <Switch T={T} on={c.freeClear} onChange={setFree} label="Free and clear: no loan on this property" words={["Free and clear", "Free and clear"]} />
+            : (narrow ? null : <span />)}
           <div style={{ minWidth: 0 }}>
-            {setPayment
+            {c.freeClear
+              ? <div className="bp-reo-in" style={{ color: T.textSecondary, borderColor: T.separator, background: T.inputBg }}>No mortgage</div>
+              : setPayment
               ? <Inp value={round2(c.hasLinked ? c.pi : r.payment)} onChange={setPayment} sm />
               : <Inp value={round2(c.pi)} onChange={() => {}} sm readOnly />}
           </div>
@@ -176,11 +187,11 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setPayment, 
           </Line>
         )}
         <Line T={T} color={T.orange} name="Property tax" narrow={narrow} tools={c.taxIn ? null : taxAmt.hint}
-          sw={<Switch T={T} on={c.taxIn} onChange={(v) => setPays("tax", v)} label="Property tax is in the mortgage payment" />}>
+          sw={c.noLien ? null : <Switch T={T} on={c.taxIn} onChange={(v) => setPays("tax", v)} label="Property tax is in the mortgage payment" />}>
           {c.taxIn ? inPay : taxAmt.box}
         </Line>
         <Line T={T} color={insColor} name="Insurance" narrow={narrow} tools={c.insIn ? null : insAmt.hint}
-          sw={<Switch T={T} on={c.insIn} onChange={(v) => setPays("ins", v)} label="Insurance is in the mortgage payment" />}>
+          sw={c.noLien ? null : <Switch T={T} on={c.insIn} onChange={(v) => setPays("ins", v)} label="Insurance is in the mortgage payment" />}>
           {c.insIn ? inPay : insAmt.box}
         </Line>
         <Line T={T} color={HOA_COLOR} name="HOA dues" hint="Never part of a mortgage payment" narrow={narrow}>
@@ -196,7 +207,9 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setPayment, 
         <div>
           <div className="bp-reo-h" style={{ fontFamily: MONO, color: T.text }}>Total PITIA</div>
           <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 3 }}>
-            {c.helocPmt > 0 ? "Mortgage, HELOC, taxes, insurance and HOA" : "Principal, interest, taxes, insurance and HOA"}
+            {c.missing.length ? <span style={{ color: T.orange, fontWeight: 600 }}>{`Add the ${c.missing.length === 2 ? "property tax and insurance" : c.missing[0] === "tax" ? "property tax" : "insurance"}`}</span>
+              : c.noLien ? "Taxes, insurance and HOA"
+              : c.helocPmt > 0 ? "Mortgage, HELOC, taxes, insurance and HOA" : "Principal, interest, taxes, insurance and HOA"}
           </div>
         </div>
         <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-0.02em", color: T.text, fontFamily: FONT, whiteSpace: "nowrap" }}>

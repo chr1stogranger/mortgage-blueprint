@@ -19,7 +19,7 @@ const LABELS = {
   creditScore: "Credit score", fico: "Credit score", married: "Marital status",
   numBorrowers: "Number of borrowers", borrowerNames: "Borrower names",
   firstTimeBuyer: "First-time buyer", incomes: "Income", otherIncomeItems: "Other income",
-  otherIncome: "Other income", debts: "Debts", assets: "Assets", reos: "Properties owned", lienPos: "Lien position",
+  otherIncome: "Other income", debts: "Debts", assets: "Assets", reos: "Properties owned", freeClear: "Free and clear", payIncludesTax: "Property tax in the payment", payIncludesIns: "Insurance in the payment", lienPos: "Lien position",
   unitRents: "Unit rents", sideNotes: "Side notes", creditReport: "Credit report",
   discountPts: "Discount points %", discountAmt: "Discount points amount", originatorComp: "Origination fee", originatorPct: "Origination fee %",
   buydownType: "Buydown", buydownPaidBy: "Buydown paid by", nonQm: "Non-QM details",

@@ -6302,14 +6302,14 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   reoArr.filter(reoNetsRent).forEach(r => {
    const linked = debtArr.filter(d => d.linkedReoId === String(r.id));
    const linkedPmt = linked.reduce((sum, d) => sum + (Number(d.monthly || d.payment) || 0), 0);
-   const pitia = linked.length > 0 ? linkedPmt + reoExtra(r) : (Number(r.payment) || 0) + reoExtra(r);
+   const pitia = linked.length > 0 ? linkedPmt + reoExtra(r, debtArr) : (Number(r.payment) || 0) + reoExtra(r, debtArr);
    reoInvNet += reoRentCounted(r) - pitia;
   });
   // Primary/Second Home: full PITIA as debt
   let reoPrimDebt = 0;
   reoArr.filter(r => !reoNetsRent(r)).forEach(r => {
    const linked = debtArr.filter(d => d.linkedReoId === String(r.id));
-   const extraTI = reoExtra(r);
+   const extraTI = reoExtra(r, debtArr);
    if (linked.length > 0) { reoPrimDebt += extraTI; }
    else { reoPrimDebt += (Number(r.payment) || 0) + extraTI; }
   });

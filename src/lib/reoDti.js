@@ -30,16 +30,32 @@ export const reoNetsRent = (r) =>
  * one or neither. HOA dues are never in a mortgage payment, so they are always
  * added. A row saved before the two switches existed has one flag
  * (`includesTI`) that meant both.
+ *
+ * Only a mortgage can carry them (Chris 2027-01-01). With no loan on the
+ * property nothing is in the payment, whatever the row says. And it is assumed
+ * only for a mortgage LINKED from Debts: a payment typed on the row carries
+ * them when someone switched it on, or (an older row) typed the amount and
+ * then marked it as included.
  */
-export const reoPayIncludes = (r) => ({
-  tax: r?.payIncludesTax != null ? !!r.payIncludesTax : !!r?.includesTI,
-  ins: r?.payIncludesIns != null ? !!r.payIncludesIns : !!r?.includesTI,
-});
+export function reoPayIncludes(r, debts = []) {
+  const linked = reoLinkedLiens(r, debts).some((d) => d.type === "Mortgage");
+  const typed = num(r?.payment) > 0 || num(r?.mortgageBalance) > 0;
+  const one = (pick, amount) => {
+    if (!linked && !typed) return false;
+    if (pick != null) return !!pick;
+    return !!r?.includesTI && (linked || num(amount) > 0);
+  };
+  return { tax: one(r?.payIncludesTax, r?.reoTax), ins: one(r?.payIncludesIns, r?.reoIns) };
+}
+
+/** The Mortgage and HELOC debts linked to a property. */
+const reoLinkedLiens = (r, debts) =>
+  (debts || []).filter((d) => r && d.linkedReoId === String(r.id) && (d.type === "Mortgage" || d.type === "HELOC"));
 
 /** Taxes, insurance and HOA paid on top of the mortgage payment, per month. */
-export const reoExtra = (r) => {
+export const reoExtra = (r, debts = []) => {
   if (!r) return 0;
-  const inc = reoPayIncludes(r);
+  const inc = reoPayIncludes(r, debts);
   return (inc.tax ? 0 : num(r.reoTax)) + (inc.ins ? 0 : num(r.reoIns)) + num(r.reoHoa);
 };
 
@@ -63,7 +79,7 @@ export const reoRentCounted = (r) => {
  * any, else from the row's own balance and payment.
  */
 export function reoRow(r, debts = []) {
-  const linked = (debts || []).filter((d) => d.linkedReoId === String(r.id) && (d.type === "Mortgage" || d.type === "HELOC"));
+  const linked = reoLinkedLiens(r, debts);
   const mort = linked.filter((d) => d.type === "Mortgage");
   const heloc = linked.filter((d) => d.type === "HELOC");
   const sum = (list, k) => list.reduce((s, d) => s + num(d[k]), 0);
@@ -73,7 +89,10 @@ export function reoRow(r, debts = []) {
   const liens = (hasLinked ? sum(mort, "balance") : num(r.mortgageBalance)) + helocBal;
   const value = num(r.value);
   const pi = hasLinked ? sum(mort, "monthly") : num(r.payment);
-  const inc = reoPayIncludes(r);
+  const inc = reoPayIncludes(r, debts);
+  // No loan on it at all: nothing linked, nothing typed. Marked free and clear
+  // (`freeClear`) it says so; a loan linked or typed later outranks the mark.
+  const noLien = linked.length === 0 && !(num(r.payment) > 0) && !(num(r.mortgageBalance) > 0);
   const tax = inc.tax ? 0 : num(r.reoTax);
   const ins = inc.ins ? 0 : num(r.reoIns);
   const hoa = num(r.reoHoa);
@@ -83,13 +102,15 @@ export function reoRow(r, debts = []) {
   const isSubject = isSubjectReo(r);
   // A row with no propUse yet (just added) is an investment property.
   const netsRent = reoNetsRent(r) || (r.propUse || "Investment") === "Investment" || String(r.occupancy || "").startsWith("Invest");
+  // Paid separately and still blank: the PITIA is short until they are typed.
+  const missing = isSubject ? [] : [!inc.tax && !(tax > 0) && "tax", !inc.ins && !(ins > 0) && "insurance"].filter(Boolean);
   const schedE = schedEOf(r);
   const rentCounted = netsRent ? reoRentCounted(r) : 0;
   const dti = isSubject ? 0 : rentCounted - expenses;
   return {
     linked, mortLinked: mort, helocLinked: heloc, hasLinked,
     liens, value, equity: value - liens, ltv: value > 0 ? (liens / value) * 100 : 0,
-    pi, tax, ins, hoa, taxIn: inc.tax, insIn: inc.ins, helocPmt, helocBal,
+    pi, tax, ins, hoa, taxIn: inc.tax, insIn: inc.ins, noLien, freeClear: noLien && !!r.freeClear, missing, helocPmt, helocBal,
     pitia, expenses, rent, rentCounted, netsRent, isSubject, schedE,
     cashFlow: rent - expenses, dti,
   };
@@ -114,7 +135,7 @@ export function reoDti(reos = [], debts = []) {
       .filter((d) => d.linkedReoId && rentalIds.has(d.linkedReoId) && (d.type === "Mortgage" || d.type === "HELOC"))
       .map((d) => d.id),
   );
-  const extraTI = reoExtra;
+  const extraTI = (r) => reoExtra(r, debts);
   const linkedTo = (r) => live.filter((d) => d.linkedReoId === String(r.id));
 
   let reoInvestmentNet = 0;

@@ -63,7 +63,7 @@ export function oldHomePayment(reo, debts = []) {
   const gone = (d) => d.payoff === "Yes - at Escrow" || d.payoff === "Yes - POC" || d.payoff === "Omit";
   const linked = (debts || []).filter((d) => d.linkedReoId === String(reo.id) && (d.type === "Mortgage" || d.type === "HELOC") && !gone(d));
   const liens = linked.length > 0 ? linked.reduce((t, d) => t + num(d.monthly), 0) : num(reo.payment);
-  const extra = reoExtra(reo);
+  const extra = reoExtra(reo, debts);
   return liens + extra > 0 ? liens + extra : null;
 }
 

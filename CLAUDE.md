@@ -1023,6 +1023,16 @@
   the name and the monthly box, then the In payment switch, then Monthly |
   Yearly with the yearly box on a line of their own. Never put the per month
   pick under the name there: the switch or the box covers it.
+- **Taxes and insurance are in the payment only when there is a mortgage
+  (Chris 2027-01-01).** With no loan on the property (nothing linked, no
+  payment or balance typed) there are no In payment switches: both are typed.
+  It is assumed only for a mortgage linked from Debts; a payment typed on the
+  row starts as Paid separately. One rule, `reoPayIncludes(r, debts)`: always
+  pass the debts, to `reoExtra` too. **Free and clear** (`freeClear`) is a
+  switch on the mortgage line, offered only with nothing linked; it zeroes the
+  typed payment and balance, and a loan added later outranks it
+  (`reoRow().freeClear`, never the raw field). A blank tax or insurance that is
+  paid separately says "add tax and insurance" in orange (`missing`).
 - The table's columns are Gross rent · Total PITIA · Counts in DTI. Rent is
   always typed gross; the 75% is shown, never typed. A primary or second home
   shows the full PITIA as debt and says rent is not counted.

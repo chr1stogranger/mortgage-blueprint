@@ -297,7 +297,7 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
   for (const d of debts) {
     if (!(Number(d.balance) > 0) && !(Number(d.monthly) > 0)) continue;
     const reo = reoById.get(String(d.linkedReoId || ""));
-    const inc = reo ? reoPayIncludes(reo) : null;
+    const inc = reo ? reoPayIncludes(reo, debts) : null;
     liabLabelOfDebt.set(d.id, addLiability({
       name: d.name, type: d.type, balance: d.balance, monthly: d.monthly, months: d.months, payoff: d.payoff, owner: d.borrower,
       includesTI: d.type === "Mortgage" && !!inc && inc.tax && inc.ins,
@@ -326,7 +326,7 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
       box("OWNED_PROPERTY_DETAIL", [
         dp("OwnedPropertyDispositionStatusType", selling ? "PendingSale" : "Retain"),
         dp("OwnedPropertyLienUPBAmount", posMoney(row.liens)),
-        dp("OwnedPropertyMaintenanceExpenseAmount", posMoney(reoExtra(r))),
+        dp("OwnedPropertyMaintenanceExpenseAmount", posMoney(reoExtra(r, debts))),
         dp("OwnedPropertyRentalIncomeGrossAmount", posMoney(row.rent)),
         row.netsRent && (row.rent > 0 || row.schedE.on) && !row.isSubject ? dp("OwnedPropertyRentalIncomeNetAmount", money(row.rentCounted - row.expenses)) : "",
         dp("OwnedPropertySubjectIndicator", tf(row.isSubject)),
@@ -345,7 +345,7 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
     for (const d of row.linked) if (liabLabelOfDebt.has(d.id)) rel(lab, liabLabelOfDebt.get(d.id), "ASSET_IsAssociatedWith_LIABILITY");
     // A lien typed on the property itself, with no debt row behind it.
     if (!row.linked.length && (Number(r.mortgageBalance) > 0 || Number(r.payment) > 0)) {
-      const inc = reoPayIncludes(r);
+      const inc = reoPayIncludes(r, debts);
       const l = addLiability({ name: "Mortgage", type: "Mortgage", balance: r.mortgageBalance, monthly: r.payment, payoff: "No", owner: "Joint", includesTI: inc.tax && inc.ins, lien: "FirstLien" });
       rel(lab, l, "ASSET_IsAssociatedWith_LIABILITY");
       debtCount += 1;

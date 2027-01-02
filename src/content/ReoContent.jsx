@@ -1,5 +1,5 @@
 import { FONT } from "../lib/fonts.js";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import TabCard from "../components/TabCard.jsx";
 import { useSharedOpenMap } from "../lib/sharedOpen.js";
 import PlacesAddressInput from "../components/AddressAutocomplete.jsx";
@@ -79,6 +79,16 @@ export default function ReoContent(props) {
     updateReo(r.id, "payIncludesTax", tax);
     updateReo(r.id, "payIncludesIns", ins);
     updateReo(r.id, "includesTI", tax && ins);
+  };
+  // Free and clear (Chris 2027-01-01): no loan, so the payment and balance go to
+  // zero and taxes and insurance are typed in. What was typed comes back if it
+  // is switched off again. Only offered with nothing linked in Debts.
+  const beforeFree = useRef({});
+  const setFree = (r, c) => c.linked.length > 0 ? null : (on) => {
+    updateReo(r.id, "freeClear", on);
+    if (on) beforeFree.current[r.id] = { payment: r.payment, mortgageBalance: r.mortgageBalance };
+    const was = on ? { payment: 0, mortgageBalance: 0 } : beforeFree.current[r.id];
+    if (was) { updateReo(r.id, "payment", was.payment || 0); updateReo(r.id, "mortgageBalance", was.mortgageBalance || 0); }
   };
   // The payment is typed on the row, or follows the one linked mortgage. With
   // several linked liens it is their sum and is changed in Debts.
@@ -174,7 +184,9 @@ export default function ReoContent(props) {
 
   // What the Total PITIA column is made of, in a few words.
   const pitiaNote = (c) => {
+    if (c.missing.length) return <span style={{ color: T.orange }}>{c.missing.length === 2 ? "add tax and insurance" : `add ${c.missing[0]}`}</span>;
     const extra = [c.tax > 0 && "tax", c.ins > 0 && "ins", c.hoa > 0 && "HOA", c.helocPmt > 0 && "HELOC"].filter(Boolean);
+    if (c.noLien) return `${c.freeClear ? "free and clear: " : ""}${extra.join(", ")}`;
     return extra.length ? `payment + ${extra.join(", ")}` : (c.taxIn && c.insIn ? "tax and ins in payment" : "payment only");
   };
   // The two cards of a property: Monthly payment | How it counts in DTI. Side
@@ -189,7 +201,7 @@ export default function ReoContent(props) {
     const scale = Math.max(c.expenses, c.rent, c.rentCounted, 1);
     return (<>
       <div className={`bp-reo${two ? " two" : ""}`}>
-        <ReoPayment T={T} r={r} c={c} fmt={fmt} Inp={Inp} updateReo={updateReo} setPays={setPays(r, c)} setPayment={paymentSetter(r, c)} scale={scale} narrow={payNarrow} />
+        <ReoPayment T={T} r={r} c={c} fmt={fmt} Inp={Inp} updateReo={updateReo} setPays={setPays(r, c)} setFree={setFree(r, c)} setPayment={paymentSetter(r, c)} scale={scale} narrow={payNarrow} />
         <ReoCounts T={T} r={r} c={c} fmt={fmt} scale={scale} updateReo={updateReo} />
       </div>
       <ReoSchedE T={T} r={r} c={c} fmt={fmt} updateReo={updateReo} Note={Note} narrow={!two} />
@@ -244,7 +256,6 @@ export default function ReoContent(props) {
         {reos.map((r) => {
           const c = computeRow(r);
           const isExpanded = expandedRowId != null && expandedRowId === String(r.id);
-          const piMerged = r.includesTI;
           return (
             <div key={r.id} style={{ borderBottom: `1px solid ${T.separator}` }}>
               <div className="bp-eqf" style={{ display: "grid", gridTemplateColumns: COLS, gap: 8, padding: "10px 0", alignItems: "start" }}>
@@ -301,7 +312,7 @@ export default function ReoContent(props) {
                       </div>
                       {c.linked.length === 0 && (
                         <div style={{ fontSize: 11, color: T.textTertiary, marginBottom: 8 }}>
-                          Link Mortgage or HELOC debts so payments don't double-count in DTI.
+                          {c.freeClear ? "Free and clear: no loan to link." : "Link Mortgage or HELOC debts so payments don't double-count in DTI."}
                         </div>
                       )}
                       {c.linked.map(d => (

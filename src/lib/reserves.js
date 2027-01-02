@@ -58,7 +58,7 @@ export function otherFinancedHomes(reos = [], debts = [], skipId = null) {
     if (linked.length > 0 && liens.length === 0) return;
     const lienPmt = liens.length > 0 ? liens.reduce((s, d) => s + num(d.monthly), 0) : num(r.payment);
     if (liens.length === 0 && !(num(r.payment) > 0 || num(r.mortgageBalance) > 0)) return;
-    const extra = reoExtra(r);
+    const extra = reoExtra(r, all);
     out.push({ id: r.id, name: r.address || r.name || "Property", payment: lienPmt + extra });
   });
   return out;
