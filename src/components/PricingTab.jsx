@@ -55,7 +55,7 @@ const READ_WHY = {
   off: "The screenshot reader isn't switched on. Copy the table as text instead.", error: "The reader didn't answer. Try again, or copy the table as text.",
 };
 
-export default function PricingTab({ T, Note, clientName, borrowerId, book: saved, pricingSwitch, scenario, rateLadder, setRateLadder }) {
+export default function PricingTab({ T, Note, feesEl = null, clientName, borrowerId, book: saved, pricingSwitch, scenario, rateLadder, setRateLadder }) {
   const hidden = useCompHidden();
   const [boxRef, boxW] = useWidth();
   const narrow = boxW > 0 && boxW < 620;
@@ -287,6 +287,9 @@ export default function PricingTab({ T, Note, clientName, borrowerId, book: save
         </div>
       </TabCard>
     )}
+
+    {/* The statement reader for the open scenario's fees (Chris 2027-01-01): always here, on Costs only in contract. */}
+    {feesEl}
 
     {groups.map((g) => {
       const dates = [...new Set(g.list.map((s) => s.asOf).filter(Boolean))];

@@ -10,7 +10,8 @@ import { buildPlan, planPatch, monthlyFields, statementName, statementDate, pror
 
 /**
  * SettlementFees: the strip at the top of Costs for a file in contract (Chris
- * 2026-12-22). Loan officers only.
+ * 2026-12-22), and on the Pricing tab at any time (`where`, Chris 2027-01-01).
+ * Loan officers only.
  *
  *   Read a settlement statement   a PDF or photo of escrow's statement goes to
  *     /api/settlement-read, which copies the buyer's column; lib/settlement.js
@@ -105,6 +106,9 @@ export default function SettlementFees({
   // `settled`: { why, check, estimated, terms } while a statement's figures are held.
   settled = null, onRelease, onRestore, terms = {}, loanType = "",
   onApply, onUndo = null, shared = null, demo = false,
+  // "costs" | "pricing": on Pricing the fees are on another page, so it links to them.
+  // `reader` off: only the This scenario | All scenarios switch (not in contract).
+  where = "costs", reader = true, onSeeFees = null,
   // Where the read is up to, held by the parent: Costs is drawn in two places
   // and remounts as the Overview scrolls, and a review must not vanish with it.
   state: st = { status: "idle" }, setState: setSt = () => {},
@@ -112,7 +116,8 @@ export default function SettlementFees({
   const [ref, w] = useWidth();
   // Not measured yet: go by the window, so a phone never starts side by side.
   const narrow = w > 0 ? w < 620 : typeof window === "undefined" || window.innerWidth < 720;
-  const [on, setOn] = useState(false);
+  const [canRead, setOn] = useState(false);
+  const on = canRead && reader, pricing = where === "pricing";
   const [over, setOver] = useState(false);
   const fileRef = useRef(null);
   const seq = useRef(0);
@@ -165,16 +170,17 @@ export default function SettlementFees({
         style={{ background: T.card, border: `1px ${over ? "dashed" : "solid"} ${over ? T.blue : T.cardBorder}`, borderRadius: 14, padding: narrow ? "12px 14px" : "10px 16px", display: "flex", flexDirection: narrow ? "column" : "row", alignItems: narrow ? "stretch" : "center", gap: narrow ? 10 : 14, fontFamily: FONT }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontFamily: MONO, fontSize: 10, letterSpacing: "0.12em", textTransform: "uppercase", color: estimate ? T.orange : feesFrom ? T.green : T.textTertiary, marginBottom: 3 }}>
-            {estimate ? "Fees · escrow's estimate" : feesFrom ? feesFrom.kind === "closing_disclosure" ? "Fees · from the Closing Disclosure" : "Fees · from escrow" : "Fees · in contract"}
+            {estimate ? "Fees · escrow's estimate" : feesFrom ? feesFrom.kind === "closing_disclosure" ? "Fees · from the Closing Disclosure" : "Fees · from escrow" : pricing || !reader ? "Fees · this scenario" : "Fees · in contract"}
           </div>
           <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text, lineHeight: 1.4 }}>
-            {st.status === "reading" ? "Reading the statement…" : feesFrom ? from : "Have the settlement statement or Closing Disclosure?"}
+            {st.status === "reading" ? "Reading the statement…" : feesFrom ? from : reader ? "Have the settlement statement or Closing Disclosure?" : "Same fees on every scenario"}
           </div>
           <div style={{ fontSize: 12.5, color: T.textSecondary, marginTop: narrow ? 6 : 3, lineHeight: 1.5, display: "flex", flexWrap: "wrap", gap: narrow ? 8 : "2px 12px", alignItems: narrow ? "center" : "baseline" }}>
             {st.status === "reading" ? <span>About ten seconds. Nothing changes until you review it.</span> : (
               <>
-                {!feesFrom && on && <span>Drop it here and the fees below take escrow's names and amounts.</span>}
+                {!feesFrom && on && <span>{pricing ? "Drop it here and the fees on Costs take its names and amounts." : "Drop it here and the fees below take escrow's names and amounts."}</span>}
                 {on && <button type="button" onClick={pick} style={link}>{feesFrom ? "Read another statement" : "Read a statement (PDF or photo)"}</button>}
+                {pricing && onSeeFees && <button type="button" onClick={onSeeFees} style={link}>See the fees</button>}
                 {onUndo && <button type="button" onClick={onUndo} style={{ ...link, color: T.textSecondary }}>Undo</button>}
               </>
             )}

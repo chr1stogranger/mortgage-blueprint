@@ -87,3 +87,18 @@ describe("the monthly figures in the review", () => {
     expect(h).not.toContain("This is an estimate: read the final one");
   });
 });
+
+describe("where the strip is (Chris 2027-01-01)", () => {
+  const shared = { on: true, count: 3, busy: false, failed: false, set: () => {} };
+  const draw = (props) => renderToStaticMarkup(<SettlementFees T={T} fmt={fmt2} fmt2={fmt2} {...props} />);
+  it("not in contract, Costs keeps only the switch", () => {
+    const h = draw({ shared, reader: false });
+    expect(h).toContain("All scenarios");
+    expect(h).not.toMatch(/in contract|settlement statement|Read a statement/);
+  });
+  it("on Pricing it never says in contract and links to the fees", () => {
+    const h = draw({ shared, where: "pricing", onSeeFees: () => {} });
+    expect(h).toContain("See the fees");
+    expect(h).not.toContain("in contract");
+  });
+});
