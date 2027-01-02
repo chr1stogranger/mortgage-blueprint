@@ -65,6 +65,29 @@ describe("the other returns", () => {
   });
 });
 
+describe("against Fannie Mae's guide, 2027-01-01", () => {
+  it("Schedule C, every line of his sheet: meals come off, the rest go on", () => {
+    const c = { net: 60000, depl: 100, dep: 2000, home: 1500, miles: 1000, meals: 700 };
+    expect(bizYear("Sch-C", c, 2025).ordinary).toBeCloseTo(60000 + 100 + 2000 + 1500 + 330 - 700, 6);
+    expect(bizYear("Sch-C", { net: 60000, other: -5000 }, 2025).ordinary).toBe(65000);
+  });
+  it("an 1120's counted earnings always need liquidity; a W-2 alone or a loss does not", () => {
+    const need = (y) => bizOf(row("1120", [y])).needsLiquidity;
+    expect(need({ w2: 90000, ord: 50000, own: 100 })).toBe(true);
+    expect(need({ w2: 90000 })).toBe(false);
+    expect(need({ w2: 90000, ord: 50000, own: 60 })).toBe(false);
+    expect(need({ w2: 90000, ord: -5000, own: 100 })).toBe(false);
+  });
+  it("one return: asked when one year is used, not on a declining file", () => {
+    const of = (years, five, over) => bizOf(row("Sch-C", years, { biz: { five }, ...over }));
+    expect(of([{ net: 100 }])).toMatchObject({ oneReturn: true, five: null });
+    expect(of([{ net: 100 }], true)).toMatchObject({ oneReturn: true, five: true });
+    expect(of([{ net: 100 }, { net: 90 }], false)).toMatchObject({ oneReturn: false, five: false });
+    expect(of([{ net: 100 }, { net: 90 }], false, { row: { selection: "1Y+" } }).oneReturn).toBe(true);
+    expect(of([{ net: 90 }, { net: 100 }], false).oneReturn).toBe(false);
+  });
+});
+
 describe("which years count", () => {
   it("a blank second year is never averaged in as $0", () => {
     const b = bizOf(row("Sch-C", [{ net: 120000 }, {}]));

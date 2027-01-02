@@ -12,7 +12,12 @@
 // -03 (1065, 1120-S, 1120; an 1120's earnings count only at 100% ownership).
 // Line numbers are off the IRS's own 2025 forms.
 //
-// On the income row: biz = { year, basis, years: [latest, prior], liq: [..] }.
+// Checked line by line on 2027-01-01 against those topics and a published
+// summary of Form 1084 (June 2019). An 1120's earnings also need the business
+// shown to be liquid, every time: there are no distributions to point to.
+//
+// On the income row: biz = { year, basis, five, years: [latest, prior], liq: [..] }.
+// `five` is his sheet's "More than 5 Years": true, false, or not answered.
 // A blank line is null and a typed 0 is 0. Which years count is the row's own
 // `selection` ("1Y+" / "2Y+"), the same field every averaged row uses.
 import { latestTaxYear } from "./schedE.js";
@@ -31,9 +36,9 @@ export const BIZ_FORMS = {
     base: [["net", "Net profit or loss", "Line 31", "neg"]],
     add: [
       ["depl", "Depletion", "Line 12"], ["dep", "Depreciation", "Line 13"], ["home", "Business use of home", "Line 30"],
-      ["amort", "Amortization or casualty loss", "Part V, in line 48"], ["miles", "Business miles", "Line 44a", "miles"],
+      ["miles", "Business miles", "Line 44a", "miles"], ["amort", "Amortization or casualty loss", "Part V, in line 48"],
     ],
-    less: [["other", "Other income, if it won't recur", "Line 6", "neg"], ["meals", "Meals not deducted", "Usually the same as line 24b"]],
+    less: [["meals", "Meals not deducted", "Usually the same as line 24b"], ["other", "Other income, if it won't recur", "Line 6. A one-time loss takes a minus", "neg"]],
   },
   1065: {
     name: "Form 1065",
@@ -46,8 +51,8 @@ export const BIZ_FORMS = {
       ["amort", "Amortization or casualty loss", "1065, in line 21"], ["dep8825", "Rental depreciation", "Form 8825, line 14"],
     ], [
       ["otherBiz", "Income from other partnerships", "1065, line 4", "neg"], ["farm", "Net farm profit", "1065, line 5", "neg"],
-      ["gain", "Net gain", "1065, line 6", "neg"], ["other", "Other income, if it won't recur", "1065, line 7", "neg"],
-      ["notes", "Notes due within a year", "Sch. L, line 16d. Skip if they roll over"], ["te", "Travel and meals", "Sch. M-1, line 4b"],
+      ["gain", "Net gain", "1065, line 6", "neg"], ["other", "Other income, if it won't recur", "1065, line 7. A one-time loss takes a minus", "neg"],
+      ["notes", "Notes due within a year", "Sch. L, line 16d. Skip credit lines and any that roll over"], ["te", "Travel and meals", "Sch. M-1, line 4b"],
     ]),
   },
   "1120-S": {
@@ -59,8 +64,8 @@ export const BIZ_FORMS = {
       ["dep", "Depreciation", "1120-S, line 14"], ["depl", "Depletion", "1120-S, line 15"],
       ["amort", "Amortization or casualty loss", "1120-S, in line 20"], ["dep8825", "Rental depreciation", "Form 8825, line 14"],
     ], [
-      ["gain", "Net gain", "1120-S, line 4", "neg"], ["other", "Other income, if it won't recur", "1120-S, line 5", "neg"],
-      ["notes", "Notes due within a year", "Sch. L, line 17d. Skip if they roll over"], ["te", "Travel and meals", "Sch. M-1, line 3b"],
+      ["gain", "Net gain", "1120-S, line 4", "neg"], ["other", "Other income, if it won't recur", "1120-S, line 5. A one-time loss takes a minus", "neg"],
+      ["notes", "Notes due within a year", "Sch. L, line 17d. Skip credit lines and any that roll over"], ["te", "Travel and meals", "Sch. M-1, line 3b"],
     ]),
   },
   1120: {
@@ -73,8 +78,8 @@ export const BIZ_FORMS = {
     ],
     less: [
       ["tax", "Total tax", "1120, line 31"], ["gain", "Capital and net gains", "1120, lines 8 and 9", "neg"],
-      ["other", "Other income, if it won't recur", "1120, line 10", "neg"],
-      ["notes", "Notes due within a year", "Sch. L, line 17d. Skip if they roll over"], ["te", "Travel and meals", "Sch. M-1, line 5c"],
+      ["other", "Other income, if it won't recur", "1120, line 10. A one-time loss takes a minus", "neg"],
+      ["notes", "Notes due within a year", "Sch. L, line 17d. Skip any that roll over"], ["te", "Travel and meals", "Sch. M-1, line 5c"],
       ["div", "Dividends paid out", "Sch. M-2, line 5a"],
     ],
   },
@@ -162,9 +167,13 @@ export function bizOf(inc, now = new Date()) {
   const fig = byBasis[basis];
   const method = wantTwo && fig.twoYr !== null && !fig.declining ? "2Y+" : "1Y+";
   // K-1 income past what was paid out needs the business shown to be liquid.
-  const shortYears = f.kind !== "k1" ? [] : years.map((y, i) => (y.ready && y.k1 + y.adjustShare > y.dist + 0.5 && y.k1 + y.adjustShare > 0 ? year - i : null)).filter(Boolean);
+  // An 1120's counted earnings always do (B3-3.7-03).
+  const shortYears = f.kind === "corp" ? years.map((y, i) => (y.ready && y.ordinary - y.w2 > 0.5 ? year - i : null)).filter(Boolean)
+    : f.kind !== "k1" ? [] : years.map((y, i) => (y.ready && y.k1 + y.adjustShare > y.dist + 0.5 && y.k1 + y.adjustShare > 0 ? year - i : null)).filter(Boolean);
   return {
     form: f, year, years, basis, ...fig, method,
+    // One return is enough only at five years in business (B3-3.5-01).
+    five: typeof s.five === "boolean" ? s.five : null, oneReturn: a.ready && method === "1Y+" && !fig.declining,
     on: a.entered || b.entered, ready: a.ready,
     annual: { p1: a.ready ? a[basis === "dist" ? "distributed" : "ordinary"] : 0, p2: b.ready ? b[basis === "dist" ? "distributed" : "ordinary"] : 0 },
     monthly: monthlyOf(fig),

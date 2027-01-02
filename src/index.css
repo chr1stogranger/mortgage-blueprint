@@ -1367,6 +1367,9 @@ html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { displa
 .bp-se-wrap { container-type: inline-size; min-width: 0; }
 /* The tax return calculators on Income (BizIncome.jsx): the same rows. Goes by
    its own width, so the Ops panel and the split pane stack. */
+.bp-biz-five { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 0; border-bottom: 1px solid; }
+.bp-biz-five > div:last-child { display: flex; gap: 6px; }
+.bp-biz-five button { min-height: 36px; padding: 0 13px; border: 1px solid; border-radius: 9999px; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .bp-biz-liq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
 @container (max-width: 780px) {
   .bp-biz.two, .bp-biz-liq { grid-template-columns: minmax(0, 1fr); }

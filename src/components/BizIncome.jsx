@@ -98,6 +98,7 @@ export default function BizIncome({ T, inc, updateIncome, fmt, fmt2, ACCENT, isD
   const used = b.method === "2Y+" ? [0, 1] : [0];
   const lowOwn = b.years.some((y) => y.own !== null && y.own < 25);
   const overPaid = dist && used.some((i) => b.years[i].distributed > b.years[i].ordinary + 0.5);
+  const corp = f.kind === "corp";
   const noRate = b.years.some((y, i) => y.mileRate === null && !blank(s.years?.[i]?.miles));
   const liq = LIQ_LINES(inc.payType);
   const liqRow = ([k, name, hint]) => row(k, name, hint, [0, 1].map((i) => (
@@ -119,6 +120,18 @@ export default function BizIncome({ T, inc, updateIncome, fmt, fmt2, ACCENT, isD
           </div>
           {f.base.map(line)}
           {f.own && row("own", "Ownership", f.own, [0, 1].map((i) => <Box key={i} T={T} unit="%" max={100} placeholder="--" value={s.years?.[i]?.own} onChange={(v) => setIn("years", i, "own", v)} label={`Ownership percent, ${names[i]}`} />))}
+          <div className="bp-biz-five" style={{ borderColor: T.separator }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: T.text }}>In business 5 years or more?</div>
+              <div style={{ fontSize: 10.5, color: T.textTertiary }}>{f.own ? "And 25% or more theirs the whole time" : "Decides if one return is enough"}</div>
+            </div>
+            <div role="radiogroup" aria-label="In business 5 years or more">
+              {[[true, "Yes"], [false, "No"], [null, "Not sure"]].map(([v, t]) => {
+                const on = b.five === v;
+                return <button key={t} type="button" role="radio" aria-checked={on} onClick={() => save({ five: v })} style={{ fontFamily: FONT, color: on ? ACCENT : T.textSecondary, background: on ? `${ACCENT}12` : T.card, borderColor: on ? ACCENT : T.separator }}>{t}</button>;
+              })}
+            </div>
+          </div>
           {head("Added back")}
           {f.add.map((l) => line(l[3] === "miles" ? [l[0], l[1], `${l[2]}. ${names.map((n, i) => `${n}: ${b.years[i].mileRate ? `${Math.round(b.years[i].mileRate * 100)}¢` : "no rate"}`).join(", ")}`, l[3]] : l))}
           {head("Taken off")}
@@ -169,30 +182,33 @@ export default function BizIncome({ T, inc, updateIncome, fmt, fmt2, ACCENT, isD
 
         <div style={{ gridColumn: "1 / -1", minWidth: 0 }}>
           {problems.length > 0 && note("p", `${f.name} · check`, T.orange, problems.join(" "))}
-          {b.declining && note("d", "Income · declining", T.orange, `${names[0]} came in under ${names[1]}, so ${names[0]} alone counts.`)}
-          {a.ready && !p.entered && note("one", "Income · one year", T.blue, "One return can be enough when the business is at least five years old and was 25% or more theirs the whole time. Otherwise the lender wants two.")}
-          {lowOwn && note("own", "Ownership · under 25%", T.blue, "Under 25% is not treated as self-employed. Lenders handle that K-1 income differently.")}
+          {b.declining && note("d", "Income · declining", T.orange, `${names[0]} came in under ${names[1]}, so ${names[0]} alone counts.${f.kind !== "sole" && !dist ? " Fannie Mae wants steady income and a positive trend before business income counts, so have the reason for the drop." : ""}`)}
+          {b.oneReturn && (b.five === true ? note("one", "Income · one year", T.green, "Five years in business, so one year of returns is enough.")
+            : b.five === false ? note("one", "Income · needs two years", T.orange, "Under five years in business, the lender wants two years of returns. Under two years of history, they look for a full 12 months on the return and similar pay before it.")
+            : note("one", "Income · one year", T.blue, "One year is enough only when the business is five years old and was 25% or more theirs the whole time. Answer the question above."))}
+          {lowOwn && note("own", "Ownership · under 25%", T.blue, corp ? "Under 25% is not treated as self-employed." : "Under 25% is not treated as self-employed. It takes two years of K-1s, and either distributions that match the income or a business that can pay it.")}
           {b.years.some((y) => y.excluded) && note("ex", "Form 1120 · W-2 only", T.orange, "A corporation's earnings count only when the borrower owns 100% of it.")}
           {overPaid && note("op", "Distributions · above income", T.orange, "More was paid out than the business income shows. The lender wants distributions in line with the income, so the higher figure may not hold.")}
           {noRate && note("mi", "Business miles · no rate", T.orange, "There is no IRS depreciation rate on file for one of these years, so its miles add nothing.")}
           {k1 && !dist && b.ready && !b.needsLiquidity && note("lo", "Liquidity · covered", T.green, "Distributions covered the business income, so no liquidity test is needed. The lender still wants to see a steady history of them.")}
           {b.needsLiquidity && (
             <>
-              {note("ln", "Liquidity · needed", T.orange, `Distributions did not cover the business income in ${[...b.shortYears].reverse().join(" and ")}. Show the business can pay it: a ratio of 1 or more, off Schedule L.`)}
+              {note("ln", "Liquidity · needed", T.orange, corp ? "A corporation's earnings count only when the business can spare the cash. Show a ratio of 1 or more, off Schedule L."
+                : `Distributions did not cover the business income in ${[...b.shortYears].reverse().join(" and ")}. Show the business can pay it: a ratio of 1 or more, off Schedule L.`)}
               <div className="bp-biz-liq">
                 <div style={{ minWidth: 0 }}>{head("Liquidity test · owns")}{liq.assets.map(liqRow)}</div>
                 <div style={{ minWidth: 0 }}>{head("Liquidity test · owes")}{liq.debts.map(liqRow)}</div>
               </div>
-              {row("ratio", "Liquidity ratio", "Owns ÷ owes", b.liquidity.map((l, i) => (
+              {row("ratio", "Liquidity ratio", "Owns ÷ owes, inventory left out", b.liquidity.map((l, i) => (
                 <span key={i} style={{ textAlign: "right", paddingRight: 10, fontSize: 15, fontWeight: 800, color: !l.entered ? T.textTertiary : l.ok ? T.green : T.orange, whiteSpace: "nowrap" }}>{ratioText(l)}</span>
               )), "fig")}
               {b.liquidity[0].entered && note("lr", b.liquidity[0].ok ? "Liquidity · passes" : "Liquidity · short", b.liquidity[0].ok ? T.green : T.orange,
                 b.liquidity[0].ok ? `The business covers what it owes in ${names[0]}. Using business money for the down payment? Take it out of cash first.`
-                  : `The business owes more than it has on hand in ${names[0]}. Distributions may be the figure to use.`)}
+                  : `The business owes more than it has on hand in ${names[0]}. ${corp ? "Only the W-2 may count." : "Distributions may be the figure to use."}`)}
             </>
           )}
           <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 10, lineHeight: 1.5 }}>
-            Fannie Mae Selling Guide {{ "Sch-C": "B3-3.6-03", 1065: "B3-3.6-07 and B3-3.7-01", "1120-S": "B3-3.6-07 and B3-3.7-02", 1120: "B3-3.7-03" }[inc.payType]}. Line numbers are off the 2025 forms. An older return can be a line off.
+            Fannie Mae Selling Guide {{ "Sch-C": "B3-3.6-03", 1065: "B3-3.6-07 and B3-3.7-01", "1120-S": "B3-3.6-07 and B3-3.7-02", 1120: "B3-3.7-03" }[inc.payType]}, and B3-3.5-01 for how many years. Line numbers are off the 2025 forms. An older return can be a line off.
           </div>
         </div>
       </div>
