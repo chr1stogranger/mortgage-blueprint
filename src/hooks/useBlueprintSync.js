@@ -57,6 +57,8 @@ export function stateSig(state) {
   for (const k of Object.keys(state)) if (!UI_ONLY_KEYS.has(k)) o[k] = state[k];
   return stable(o);
 }
+// { key: { old, new } } for the change log.
+const diffsOf = (from, to) => Object.fromEntries(changedKeys(from, to).map(k => [k, { old: from[k] ?? null, new: to[k] ?? null }]));
 // Keys whose value differs between a and b (UI-only keys ignored).
 export function changedKeys(a, b) {
   const keys = new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);
@@ -132,6 +134,7 @@ export default function useBlueprintSync({
   enabled = true,
   readOnly = false,    // borrower on a view-only scenario/link: never write
   buildSummary = buildCalcSummary, // (state) => calc_summary; the app adds what its engine worked out
+  onSettled = null,    // (result, job) => void: a scheduled write ended ('saved' | 'error' | 'skip')
   onReadOnly = null,   // (info) => void — the share-sync PATCH came back 403
 }) {
   const [status, setStatus] = useState('idle');        // idle, saving, saved, error
@@ -165,6 +168,8 @@ export default function useBlueprintSync({
   // (Christo 2026-10-12).
   const readOnlyRef = useRef(readOnly);
   const onReadOnlyRef = useRef(onReadOnly);
+  const onSettledRef = useRef(onSettled);
+  useLayoutEffect(() => { onSettledRef.current = onSettled; });
   useLayoutEffect(() => { readOnlyRef.current = readOnly; onReadOnlyRef.current = onReadOnly; });
 
   // Keep refs current
@@ -330,26 +335,54 @@ export default function useBlueprintSync({
     presenceRef.current?.track(partial);
   }, []);
 
+  // One scenario's state through the share link (the borrower's only way in).
+  const sendShared = useCallback(async (id, state, summary, diffs) => {
+    const API_BASE = import.meta.env.VITE_API_BASE || 'https://ops.realstack.app';
+    const res = await fetch(`${API_BASE}/api/collab?resource=sync`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...(await shareAuthHeaders()) },
+      body: JSON.stringify({
+        token: shareToken,
+        scenario_id: id,
+        state_data: state,
+        calc_summary: summary,
+        field_diffs: diffs,
+        changed_by: 'borrower',
+        changed_by_name: userInfoRef.current.name || '',
+        changed_by_email: userInfoRef.current.email || '',
+      }),
+    });
+    if (res.ok) return;
+    const err = await res.json().catch(() => ({}));
+    // 403 = this scenario (code 'scenario_read_only') or the whole
+    // link is view-only. Not a failure to retry: hand it to the
+    // caller, which locks the UI and re-reads the row.
+    if (res.status === 403) {
+      const e403 = new Error(err.error || 'Read only');
+      e403.readOnly = true;
+      e403.info = { code: err.code || null, borrower_visibility: err.borrower_visibility || null, scenarioId: id };
+      throw e403;
+    }
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }, [shareToken]);
+
   // ── Debounced write to Supabase ───────────────────────────────────────
   const flush = useCallback(async () => {
-    if (!scenarioIdRef.current || !getStateRef.current) return;
-    if (readOnlyRef.current) return;
+    const settle = (result, job) => { try { onSettledRef.current?.(result, job); } catch { /* caller's problem */ } };
+    if (!scenarioIdRef.current || !getStateRef.current || readOnlyRef.current) { settle('skip'); return; }
 
     const currentState = getStateRef.current();
     const base = baseRef.current;
-    if (!shouldWrite(currentState)) return; // echo, or a remote change's knock-on
+    if (!shouldWrite(currentState)) { settle('skip', { key: scenarioIdRef.current, state: currentState }); return; } // echo, or a remote change's knock-on
 
-    const fieldDiffs = {};
-    if (base) {
-      for (const k of changedKeys(base, currentState)) {
-        fieldDiffs[k] = { old: base[k] ?? null, new: currentState[k] ?? null };
-      }
-    }
+    const fieldDiffs = base ? diffsOf(base, currentState) : {};
+    const id = scenarioIdRef.current;
+    let calcSummary = null;
 
     setStatus('saving');
 
     try {
-      const calcSummary = buildSummaryRef.current(currentState);
+      calcSummary = buildSummaryRef.current(currentState);
 
       // Register before the request so the realtime echo is recognized even
       // if it beats the HTTP response back.
@@ -357,39 +390,11 @@ export default function useBlueprintSync({
 
       try {
         if (shareToken) {
-          // Borrower: use share-sync endpoint
-          const API_BASE = import.meta.env.VITE_API_BASE || 'https://ops.realstack.app';
-          const res = await fetch(`${API_BASE}/api/collab?resource=sync`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', ...(await shareAuthHeaders()) },
-            body: JSON.stringify({
-              token: shareToken,
-              scenario_id: scenarioIdRef.current,
-              state_data: currentState,
-              calc_summary: calcSummary,
-              field_diffs: fieldDiffs,
-              changed_by: 'borrower',
-              changed_by_name: userInfoRef.current.name || '',
-              changed_by_email: userInfoRef.current.email || '',
-            }),
-          });
-          if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            // 403 = this scenario (code 'scenario_read_only') or the whole
-            // link is view-only. Not a failure to retry: hand it to the
-            // caller, which locks the UI and re-reads the row.
-            if (res.status === 403) {
-              const e403 = new Error(err.error || 'Read only');
-              e403.readOnly = true;
-              e403.info = { code: err.code || null, borrower_visibility: err.borrower_visibility || null, scenarioId: scenarioIdRef.current };
-              throw e403;
-            }
-            throw new Error(err.error || `HTTP ${res.status}`);
-          }
+          await sendShared(id, currentState, calcSummary, fieldDiffs);
         } else {
           // LO: use authenticated endpoint
           await updateScenario({
-            id: scenarioIdRef.current,
+            id,
             state_data: currentState,
             calc_summary: calcSummary,
           });
@@ -402,16 +407,19 @@ export default function useBlueprintSync({
       setLastSavedAt(new Date());
       setStatus('saved');
       setTimeout(() => setStatus(s => s === 'saved' ? 'idle' : s), 2000);
+      settle('saved', { key: id, state: currentState });
     } catch (e) {
       if (e?.readOnly) {
         setStatus('idle');
+        settle('skip');
         try { onReadOnlyRef.current?.(e.info); } catch { /* caller's problem */ }
         return;
       }
       console.error('[useBlueprintSync] Save failed:', e);
       setStatus('error');
+      settle('error', { key: id, base, state: currentState, summary: calcSummary });
     }
-  }, [shareToken, noteLocalWrite, shouldWrite]);
+  }, [shareToken, sendShared, noteLocalWrite, shouldWrite]);
 
   // ── Trigger sync (call this after any state change) ───────────────────
   const scheduleSync = useCallback(() => {
@@ -475,6 +483,11 @@ export default function useBlueprintSync({
     setPresenceInfo,    // ({ tab, field, field_active }) => broadcast where I am
     sendCursor,         // (anchor) => broadcast my mouse pointer
     subscribeCursor,    // (fn) => unsubscribe; fn gets the other person's pointer
+    /** Was something on this page typed or tapped in the last `ms`? */
+    touchedWithin: (ms) => Date.now() - lastUserInputAtRef.current < ms,
+    getBase: () => baseRef.current,
+    // A scenario that was left before its save went through (lib/saveStatus.js).
+    writeShared: (id, state, summary, from) => sendShared(id, state, summary, diffsOf(from || {}, state)),
     // Undo / restore change state from a shortcut or a sheet button, not a
     // form control — mark it as this person's edit so it gets written.
     noteUserInput: () => { lastUserInputAtRef.current = Date.now(); },

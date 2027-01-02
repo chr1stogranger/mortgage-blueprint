@@ -3,6 +3,7 @@ import React, { useState, useRef, useLayoutEffect, useEffect, useMemo } from "re
 import { Roll, useDelta } from "./components/Motion.jsx";
 import { createPortal } from "react-dom";
 import Icon from "./Icon";
+import SaveStatus from "./components/SaveStatus";
 import { repayPillar } from "./lib/nonQm.js";
 import { refiGapNote } from "./lib/refiGap.js";
 import { refiMonthly } from "./lib/refiPayTable.js";
@@ -68,7 +69,7 @@ export default function UnifiedHeader({
   dpOk, refiLtvCheck,
   /* Scenarios */
   scenarioName, scenarioList, switchScenario,
-  saving, loaded, cloudSyncStatus, sync,
+  loaded, saveStatus, saveWhere, onRetrySave, sync, // the save label: null = nothing here is saved by this person
   /* Whose blueprint this is */
   borrowerName, loanNumber,
   /* Controls */
@@ -83,7 +84,7 @@ export default function UnifiedHeader({
   /* LO quick action — Arive-style blue "+" next to the account pill */
   onCreateNewBlueprint,
   /* Borrower account (self-serve sign-in on the public calculator) */
-  showAccountButton, selfAccount, onOpenAccountSheet, selfSyncStatus,
+  showAccountButton, selfAccount, onOpenAccountSheet,
   sharedBlueprints, // { items, currentToken }: Blueprints shared with this person, or null
   borrowerList, activeBorrower, borrowerLoading,
   clientAriveUrl = '', /* the client's file in Arive: the name links to it */
@@ -682,6 +683,7 @@ export default function UnifiedHeader({
       transition: "left 0.2s",
       fontFamily: FONT,
     }}>
+      {!isDesktop && saveStatus && <SaveStatus T={T} store={saveStatus} where={saveWhere} onRetry={onRetrySave} phone />}
       {/* ══════════════════════════════════════════════════════════
           ROW 1 — Brand + Qualification + Controls
           Desktop: 44px   Mobile: 40px
@@ -790,21 +792,8 @@ export default function UnifiedHeader({
               button, which used to live on its own header row; folding it in
               here makes the fixed header one row shorter. */}
           {isDesktop && shareLinkPill}
-          {/* Sync indicators — hidden on mobile to avoid visual overlap with centered badge */}
-          {isDesktop && (
-            <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
-              {saving && <span style={{ fontSize: 9, color: T.textTertiary, fontStyle: "italic" }}>saving...</span>}
-              {!saving && loaded && <div style={{ width: 5, height: 5, borderRadius: "50%", background: T.green, flexShrink: 0 }} />}
-              {cloudSyncStatus === 'saving' && <span style={{ fontSize: 9, color: T.blue, fontStyle: "italic" }}></span>}
-              {cloudSyncStatus === 'saved' && <div style={{ width: 5, height: 5, borderRadius: "50%", background: T.green, flexShrink: 0 }} />}
-              {cloudSyncStatus === 'error' && <span style={{ fontSize: 9, color: T.red }}>✗</span>}
-              {sync?.status === 'saving' && <span style={{ fontSize: 9, color: T.blue, fontStyle: "italic" }}>syncing...</span>}
-              {sync?.status === 'saved' && <span style={{ fontSize: 9, color: T.green }}>live</span>}
-              {selfSyncStatus === 'saving' && <span style={{ fontSize: 9, color: T.blue, fontStyle: "italic" }}>syncing...</span>}
-              {selfSyncStatus === 'saved' && <span style={{ fontSize: 9, color: T.green }}>synced</span>}
-              {selfSyncStatus === 'error' && <span style={{ fontSize: 9, color: T.red }}>sync error</span>}
-            </div>
-          )}
+          {/* Is it saved? (Chris 2027-01-01: words, never a dot.) */}
+          {isDesktop && saveStatus && <SaveStatus T={T} store={saveStatus} where={saveWhere} onRetry={onRetrySave} tight={barW < 760} onNavy={navyBar || darkMode} />}
         </div>
 
         {/* Spacer */}

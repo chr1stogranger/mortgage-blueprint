@@ -29,7 +29,7 @@ import { fixedAssessmentEstimate, CA_FIXED_ASSESSMENT_DEFAULT } from "./data/caF
 import VaResidualSummary from "./components/VaResidualSummary.jsx";
 import { DEFAULT_VA_RESIDUAL, buildVaResidualView, vaResidualPdfData, vaDtiPillar } from "./lib/vaResidual.js";
 import { DEFAULT_VA_ELIG, normalizeVaElig, vaEntitlement, vaMinDownPct } from "./lib/vaEntitlement.js";
-import React, { useState, useMemo, useRef, useEffect, useCallback, useId, Suspense } from "react";
+import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback, useId, Suspense } from "react";
 import TabCard, { TabBand } from "./components/TabCard.jsx";
 import { SharedOpenContext, sharedOpenValue } from "./lib/sharedOpen.js";
 import { lazyWithRetry } from "./lib/lazyWithRetry.js";
@@ -175,6 +175,7 @@ import {
   fetchSharedData, fetchSharedTeamPhotos, fetchLoPhoto, fetchListing, fetchListingPhotos, fetchLoCard, fetchPlan,
   saveSharedScenario, renameSharedScenario, deleteSharedScenario, reorderSharedScenarios,
 } from "./api";
+import { createSaveStatus, rowToWrite } from "./lib/saveStatus";
 import { fetchScenarioRow, subscribeToBorrowerScenarios, saveScenarioVersion } from "./lib/supabaseClient";
 import { whenLabel } from "./lib/whenLabel.js";
 import useBlueprintSync, { changedKeys } from "./hooks/useBlueprintSync";
@@ -1379,7 +1380,8 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [activeScenarioId, setActiveScenarioId] = useState(
   isBorrower ? (borrowerMode.scenarioId || null) : null
  );
- const [cloudSyncStatus, setCloudSyncStatus] = useState('');     // '', 'saving', 'saved', 'error'
+ // Is the work saved? One store the top bar's label reads (lib/saveStatus.js).
+ const [saveStatus] = useState(createSaveStatus);
  // Share-link borrowers start with every scenario the LO hasn't hidden (Ops
  // filters them), so the sidebar lists them all (Christo 2026-10-12).
  const [borrowerScenarios, setBorrowerScenarios] = useState(() => (
@@ -1499,6 +1501,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const onSyncReadOnlyRef = useRef(null); // borrower: share-sync PATCH said 403 (set below)
  // The new loan the engine worked out, for a refinance's calc_summary.
  const refiSummaryRef = useRef(null);
+ const onShareSettledRef = useRef(null);
  const sync = useBlueprintSync({
   buildSummary: (s) => buildCalcSummaryFromState(s, refiSummaryRef.current),
   scenarioId: activeScenarioId,
@@ -1522,6 +1525,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    ? !!activeScenarioId
    : (isCloud && !!activeBorrower && !!activeScenarioId),
   readOnly: scenarioReadOnly || borrowerListEmpty,
+  onSettled: (result, job) => onShareSettledRef.current?.(result, job),
   onReadOnly: (info) => onSyncReadOnlyRef.current?.(info),
  });
 
@@ -3022,7 +3026,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [showFedBrackets, setShowFedBrackets] = useState(true);
  const [showStateBrackets, setShowStateBrackets] = useState(true);
  const [loaded, setLoaded] = useState(false);
- const [saving, setSaving] = useState(false);
  // ── Borrower account (self-serve cloud sync on the public calculator) ──
  // Entirely optional: anonymous users never touch this. LO mode (isCloud)
  // and share-link borrower mode are unaffected. LO allowlist emails keep
@@ -3082,6 +3085,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   getStateRef,
   loadStateRef,
   loaded,
+  onSettled: (result, name) => {
+   if (name === scenarioName) saveStatus.pending(false);
+   if (result === 'saved') saveStatus.saved(`account:${name}`);
+   else if (result === 'error') saveStatus.failed({ key: `account:${name}`, name, onDevice: true });
+  },
  });
  // First sign-in from this device: record Terms/Privacy consent and turn
  // cloud sync on (signing in to save is the whole point of the flow).
@@ -4459,11 +4467,30 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  }, refiSummaryRef.current), [isRefi, refiHomeValue, salesPrice, downPct, rate, term, loanType, incomes, otherIncome, otherIncome2, debts, creditScore, loanPurpose, city, propertyState, borrowerName]);
 
  // ── Supabase write-through: save scenario to cloud ──
+ const cloudSavesRef = useRef(0);   // writes on their way
+ const retryLeftRef = useRef(null);
+ // A save that did not go through is kept until it does, also when it was the
+ // one made on the way to another scenario or client.
+ const noteSaveFailed = (id, { base, state, summary, error }) => saveStatus.failed({
+  key: id, base, state, summary, borrowerId: openClientIdRef.current || null,
+  name: cloudScenarioIndexRef.current?.byId?.[id] || "",
+  left: borrowerActiveIdRef.current !== id,
+  signedOut: /Session expired|Not authenticated/.test(error?.message || ''),
+ });
+ // Write a scenario that is being left. Never throws: a failure stays in the
+ // top bar until it goes through.
+ const saveOutgoing = async (id, state, summary, why) => {
+  const base = sync.getBase();
+  try { await apiUpdateScenario({ id, state_data: state, calc_summary: summary }); saveStatus.saved(id, state); }
+  catch (e) { console.warn(`[Blueprint] ${why} failed:`, e.message); noteSaveFailed(id, { base, state, summary, error: e }); }
+ };
  const saveToCloud = useCallback(async (stateData, scenarioId) => {
   if (!isCloud || !activeBorrower) return;
-  setCloudSyncStatus('saving');
+  const base = sync.getBase();
+  const summary = buildCalcSummary();
+  cloudSavesRef.current++;
+  if (scenarioId) saveStatus.pending(true);
   try {
-   const summary = buildCalcSummary();
    if (scenarioId) {
     // Update the active row's STATE only. Never write `name` here: the sidebar
     // display name may carry a "(2)" de-dupe suffix, and renames are explicit
@@ -4480,15 +4507,17 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     // No active cloud row → do NOT auto-create. Auto-creation on save is exactly
     // what spawned the duplicate/clobbered rows. Scenarios are created
     // explicitly (openClient / onAutoCreateScenario / createScenario). Skip.
-    setCloudSyncStatus('');
     return;
    }
-   setCloudSyncStatus('saved');
-   setTimeout(() => setCloudSyncStatus(''), 2000);
+   saveStatus.saved(scenarioId, stateData);
+   retryLeftRef.current?.();
   } catch (e) {
    console.warn('[Blueprint] Cloud save failed:', e.message);
-   setCloudSyncStatus('error');
-   setTimeout(() => setCloudSyncStatus(''), 3000);
+   noteSaveFailed(scenarioId, { base, state: stateData, summary, error: e });
+  } finally {
+   cloudSavesRef.current--;
+   // An edit made while this was on its way is still to come.
+   if (!cloudSavesRef.current && !pendingSaveRef.current) saveStatus.pending(false);
   }
  }, [isCloud, activeBorrower, buildCalcSummary, scenarioName, isRefi]);
 
@@ -4669,7 +4698,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    setBorrowerScenarios(prev => [...prev, row]);
    loadState(v.state_data); setActiveScenarioId(row.id); setScenarioName(name); sync.initSync(v.state_data, null);
    flashUndoToast(`Opened a copy: ${name}`);
-  } catch (e) { console.warn('[Blueprint] Open version as copy failed:', e.message); setCloudSyncStatus('error'); setTimeout(() => setCloudSyncStatus(''), 3000); }
+  } catch (e) { console.warn('[Blueprint] Open version as copy failed:', e.message); saveStatus.refuse(); }
  };
  const recoverDeletedScenario = async (v) => {
   if (!scenariosAreCloud || isBorrower || !activeBorrower || !v?.state_data) return;
@@ -4680,8 +4709,78 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const created = await apiCreateScenario({ borrower_id: activeBorrower.id, name, type: v.type || 'purchase', status: 'draft', created_by: 'lo', state_data: withoutSettled(v.state_data), calc_summary: {}, ...nextSortOrderField() });
    const row = Array.isArray(created) ? created[0] : created;
    if (row?.id) { if (openClientIdRef.current === activeBorrower.id) setBorrowerScenarios(prev => [...prev, row]); flashUndoToast(`Brought back ${name}`); }
-  } catch (e) { console.warn('[Blueprint] Recover deleted scenario failed:', e.message); setCloudSyncStatus('error'); setTimeout(() => setCloudSyncStatus(''), 3000); }
+  } catch (e) { console.warn('[Blueprint] Recover deleted scenario failed:', e.message); saveStatus.refuse(); }
  };
+
+ // ── The save label (components/SaveStatus.jsx) ──
+ const saveWhere = scenariosAreCloud || isBorrower ? "cloud"
+  : selfMode && account.syncEnabled && !listingScenarios.includes(scenarioName) ? "account" : "device";
+ const openSaveKey = saveWhere === "cloud" ? activeScenarioId : saveWhere === "account" ? `account:${scenarioName}` : "device";
+ useLayoutEffect(() => { saveStatus.opened(openSaveKey); }, [openSaveKey, saveStatus]);
+ onShareSettledRef.current = (result, job) => {
+  if (!pendingSaveRef.current) saveStatus.pending(false);
+  if (result === "saved") { saveStatus.saved(job.key, job.state); retryLeftRef.current?.(); }
+  else if (result === "error") noteSaveFailed(job.key, job);
+  else if (job && saveStatus.job(job.key) && !saveStatus.job(job.key).left && sync.isEcho(job.state)) saveStatus.drop(job.key);
+ };
+ // Saves that failed for a scenario no longer on screen: read the row as it is
+ // now and put back only those edits, never over a newer one.
+ const retryingRef = useRef(false);
+ const retryLeft = async () => {
+  if (retryingRef.current) return;
+  retryingRef.current = true;
+  try {
+   for (const j of saveStatus.get().jobs.filter(x => x.left)) {
+    if (j.key === "device") { saveStatus.drop(j.key); continue; } // its figures are gone with the page that held them
+    if (j.onDevice && !(await LS.get("scenario:" + j.name).catch(() => null))) { saveStatus.drop(j.key); continue; } // renamed or deleted since
+    if (j.onDevice) { if (await selfSync.uploadLocal([j.name])) saveStatus.saved(j.key); continue; }
+    try {
+     let row;
+     if (isBorrower) row = await fetchScenarioRow(j.key, borrowerMode.borrower?.id);
+     else {
+      const rows = await apiFetchScenarios(j.borrowerId);
+      if (!Array.isArray(rows)) continue;
+      row = rows.find(x => x.id === j.key);
+      if (!row) { saveStatus.drop(j.key); continue; } // deleted since
+     }
+     if (!row?.state_data) continue;
+     const next = rowToWrite(j, row.state_data);
+     if (next) {
+      if (isBorrower) await sync.writeShared(j.key, next, j.summary, row.state_data);
+      else await apiUpdateScenario({ id: j.key, state_data: next, calc_summary: j.summary });
+      setBorrowerScenarios(prev => prev.map(s => s.id === j.key ? { ...s, state_data: next } : s));
+     }
+     saveStatus.drop(j.key);
+    } catch (e) {
+     console.warn('[Blueprint] Retry of a left scenario failed:', e.message);
+     if (e?.readOnly) saveStatus.drop(j.key);
+    }
+   }
+  } finally { retryingRef.current = false; }
+ };
+ retryLeftRef.current = () => { if (saveStatus.get().jobs.some(j => j.left)) retryLeft(); };
+ const retrySave = async () => {
+  const { jobs, pending } = saveStatus.get();
+  if (!jobs.length || pending || pdfSwapRef.current) return;
+  saveStatus.pending(true);
+  try {
+   if (jobs.some(j => !j.left)) {
+    sync.noteUserInput?.(); // still this person's edit, whatever arrived since
+    if (isBorrower) await sync.flush();
+    else if (scenariosAreCloud) await saveToCloud(getStateRef.current(), activeScenarioId);
+    else if (saveWhere === "account") await selfSync.pushNow();
+    else if (await LS.set("scenario:" + scenarioName, JSON.stringify(getStateRef.current()))) saveStatus.saved("device");
+   }
+   await retryLeft();
+  } finally { if (!cloudSavesRef.current && !pendingSaveRef.current) saveStatus.pending(false); }
+ };
+ const retrySaveRef = useRef(null);
+ retrySaveRef.current = retrySave;
+ useEffect(() => {
+  const back = () => retrySaveRef.current?.();
+  window.addEventListener("online", back);
+  return () => window.removeEventListener("online", back);
+ }, []);
 
  useEffect(() => {
   if (!loaded) return;
@@ -4689,26 +4788,30 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   clearTimeout(undoRef.current.timer);
   undoRef.current.timer = setTimeout(commitUndoPoint, 700);
   if (saveTimer.current) clearTimeout(saveTimer.current);
+  // "Saving…" from the edit on, not from when the write leaves. Only for a
+  // person's own edit: opening a file moves figures too.
+  if (!saveStatus.get().pending && !scenarioReadOnly && sync.touchedWithin(1000) && !((scenariosAreCloud || isBorrower) && sync.isEcho(getState()))) saveStatus.pending(true);
   const runSave = async () => {
    pendingSaveRef.current = null;
-   setSaving(true);
    const stateData = getState();
+   let onItsWay = false; // a write that will say itself how it ended
    // ── Borrower mode: skip localStorage, only sync via Realtime ──
    if (!isBorrower) {
     // Cloud mode persists through Supabase (below); writing a "scenario:<name>"
     // localStorage copy here is what re-forked the local and cloud lists, so
     // skip it. Local (signed-out) mode still snapshots to localStorage.
     if (!scenariosAreCloud) {
-     try {
-      await LS.set("scenario:" + scenarioName, JSON.stringify(stateData));
-      await LS.set("active-scenario", scenarioName);
-     } catch(e) {}
+     // LS.set answers null when the device refuses (storage full or blocked).
+     const kept = await LS.set("scenario:" + scenarioName, JSON.stringify(stateData));
+     if (kept) saveStatus.saved("device"); else saveStatus.failed({ key: "device", name: scenarioName });
+     await LS.set("active-scenario", scenarioName);
     }
     // ── Write-through to Supabase when authenticated + borrower selected ──
     // Skipped when the DB already holds this state, or when the change on
     // screen is only the knock-on of a change that came IN from the other
     // person (derived fees recomputing) — writing either back ping-pongs.
     if (isCloud && activeBorrower && activeScenarioId && sync.shouldWrite(stateData)) {
+     onItsWay = true;
      if (supabaseSaveTimer.current) clearTimeout(supabaseSaveTimer.current);
      supabaseSaveTimer.current = setTimeout(() => saveToCloud(stateData, activeScenarioId), 500);
     }
@@ -4720,12 +4823,17 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     // No-op unless the user signed in AND turned sync on. A flyer listing
     // opened this session stays on the device (nothing from a ?listing= link
     // is written to any cloud account).
-    if (!listingScenarios.includes(scenarioName)) selfSync.schedulePush();
+    if (!listingScenarios.includes(scenarioName)) { selfSync.schedulePush(); if (selfMode && account.syncEnabled) onItsWay = true; }
    }
    // ── Real-time sync (borrower pushes via the share endpoint; the LO's write
    // is saveToCloud above — calling this for the LO too double-wrote) ──
-   if (isBorrower) sync.scheduleSync();
-   setTimeout(() => setSaving(false), 600);
+   if (isBorrower) { sync.scheduleSync(); if (activeScenarioId && !scenarioReadOnly) onItsWay = true; }
+   if (!onItsWay && !cloudSavesRef.current) {
+    saveStatus.pending(false);
+    // Put back to what the cloud holds: nothing is waiting any more.
+    const j = scenariosAreCloud && saveStatus.job(activeScenarioId);
+    if (j && !j.left && sync.isEcho(stateData)) saveStatus.drop(activeScenarioId);
+   }
   };
   pendingSaveRef.current = runSave;
   saveTimer.current = setTimeout(runSave, 1500);
@@ -4767,8 +4875,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const id = borrowerActiveIdRef.current;
   const outgoing = id && openClientIdRef.current ? getStateRef.current?.() : null;
   if (!outgoing || !sync.shouldWrite(outgoing)) return;
-  apiUpdateScenario({ id, state_data: outgoing, calc_summary: buildCalcSummaryRef.current() })
-   .catch((e) => console.warn('[Blueprint] save before opening another client failed:', e.message));
+  saveOutgoing(id, outgoing, buildCalcSummaryRef.current(), 'save before opening another client');
  };
  // ── Blueprint switcher (left panel): client callbacks + open helper ──
  const borrowerPickerCallbacks = {
@@ -4840,7 +4947,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    console.warn('[Blueprint] Rename client failed:', e.message);
    setActiveBorrower(prev => prev ? { ...prev, name: prevName } : prev);
    setBorrowerList(prev => prev.map(b => b.id === activeBorrower.id ? { ...b, name: prevName } : b));
-   setCloudSyncStatus('error'); setTimeout(() => setCloudSyncStatus(''), 3000);
+   saveStatus.refuse();
   }
  };
 
@@ -4915,7 +5022,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    setTab('overview');
   } catch (e) {
    console.warn('[Blueprint] Delete client failed:', e.message);
-   setCloudSyncStatus('error'); setTimeout(() => setCloudSyncStatus(''), 3000);
+   saveStatus.refuse();
   }
   setDeletingClient(false);
  };
@@ -5465,8 +5572,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const detach = !!live.isCloud && !live.isBorrower;
    if (detach && live.scenariosAreCloud && live.activeScenarioId) {
     // A client got opened mid-fetch: save ITS state to ITS row, then detach.
-    try { await apiUpdateScenario({ id: live.activeScenarioId, state_data: getStateRef.current(), calc_summary: live.buildCalcSummary() }); }
-    catch (e) { console.warn('[Blueprint] listing: flush outgoing client failed:', e.message); }
+    await saveOutgoing(live.activeScenarioId, getStateRef.current(), live.buildCalcSummary(), 'listing: flush outgoing client');
    }
    // Local scenario list: the current local list, or (coming off a cloud
    // client, whose rows were mirrored into the list) this device's own.
@@ -5726,8 +5832,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     const outgoing = getState();
     const outgoingSummary = buildCalcSummary();
     setBorrowerScenarios(prev => prev.map(s => s.id === activeScenarioId ? { ...s, state_data: outgoing, calc_summary: outgoingSummary } : s));
-    try { await apiUpdateScenario({ id: activeScenarioId, state_data: outgoing, calc_summary: outgoingSummary }); }
-    catch (e) { console.warn('[Blueprint] save-on-switch failed:', e.message); }
+    await saveOutgoing(activeScenarioId, outgoing, outgoingSummary, 'save-on-switch');
     if (openClientIdRef.current !== activeBorrower?.id) return; // another client was opened while it saved
    }
    if (row.state_data) loadState(row.state_data);
@@ -5895,7 +6000,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    if (activeScenarioId) {
     const outgoing = getState(); const outSummary = buildCalcSummary();
     setBorrowerScenarios(prev => prev.map(s => s.id === activeScenarioId ? { ...s, state_data: outgoing, calc_summary: outSummary } : s));
-    try { await apiUpdateScenario({ id: activeScenarioId, state_data: outgoing, calc_summary: outSummary }); } catch(e) { console.warn('[Blueprint] save-outgoing-before-create failed:', e.message); }
+    await saveOutgoing(activeScenarioId, outgoing, outSummary, 'save-outgoing-before-create');
     if (openClientIdRef.current !== activeBorrower?.id) return; // another client was opened while it saved
    }
    if (saveTimer.current) clearTimeout(saveTimer.current); pendingSaveRef.current = null;
@@ -5947,7 +6052,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
      if (supabaseSaveTimer.current) clearTimeout(supabaseSaveTimer.current);
      supabaseSaveTimer.current = setTimeout(() => { try { saveToCloud(getStateRef.current ? getStateRef.current() : defaults, newId); } catch(e) {} }, 400);
     }
-   } catch (e) { console.warn('[Blueprint] Cloud create scenario failed:', e.message); setCloudSyncStatus('error'); setTimeout(() => setCloudSyncStatus(''), 3000); }
+   } catch (e) { console.warn('[Blueprint] Cloud create scenario failed:', e.message); saveStatus.refuse(); }
   } else {
    try { await LS.set("scenario:" + name, JSON.stringify(defaults)); } catch(e) {}
    try { await LS.set("active-scenario", name); } catch(e) {}
@@ -5973,7 +6078,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const row = cloudRowForName(name);
    if (!row) return;
    try { await deleteScenarioAPI(row.id); }
-   catch (e) { console.warn('[Blueprint] Cloud delete scenario failed:', e.message); setCloudSyncStatus('error'); setTimeout(() => setCloudSyncStatus(''), 3000); return; }
+   catch (e) { console.warn('[Blueprint] Cloud delete scenario failed:', e.message); saveStatus.refuse(); return; }
    const remaining = borrowerScenarios.filter(s => s.id !== row.id);
    setBorrowerScenarios(remaining);
    if (row.id === activeScenarioId) {
@@ -6008,7 +6113,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const created = await apiCreateScenario({ borrower_id: activeBorrower.id, name: newName, type: srcType || 'purchase', status: 'draft', created_by: 'lo', state_data: withoutSettled(stateData) || {}, calc_summary: {}, ...nextSortOrderField() });
    const s = Array.isArray(created) ? created[0] : created;
    if (s?.id && openClientIdRef.current === activeBorrower.id) setBorrowerScenarios(prev => [...prev, s]);
-  } catch (e) { console.warn('[Blueprint] Cloud duplicate scenario failed:', e.message); setCloudSyncStatus('error'); setTimeout(() => setCloudSyncStatus(''), 3000); }
+  } catch (e) { console.warn('[Blueprint] Cloud duplicate scenario failed:', e.message); saveStatus.refuse(); }
  };
  const duplicateScenario = async () => {
   if (isBorrower) { await duplicateScenarioByName(scenarioName); return; }
@@ -6101,7 +6206,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    catch (e) {
     console.warn('[Blueprint] Cloud reorder scenarios failed:', e.message);
     revert();
-    setCloudSyncStatus('error'); setTimeout(() => setCloudSyncStatus(''), 3000);
+    saveStatus.refuse();
    }
    return;
   }
@@ -6131,7 +6236,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    const row = cloudRowForName(oldName);
    if (!row) return;
    try { await apiUpdateScenario({ id: row.id, name: newName }); }
-   catch (e) { console.warn('[Blueprint] Cloud rename scenario failed:', e.message); setCloudSyncStatus('error'); setTimeout(() => setCloudSyncStatus(''), 3000); return; }
+   catch (e) { console.warn('[Blueprint] Cloud rename scenario failed:', e.message); saveStatus.refuse(); return; }
    setBorrowerScenarios(prev => prev.map(s => s.id === row.id ? { ...s, name: newName } : s));
    if (row.id === activeScenarioId) setScenarioName(newName);
    return;
@@ -6166,7 +6271,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   catch (e) {
    console.warn('[Blueprint] Scenario visibility change failed:', e.message);
    setBorrowerScenarios(prev => prev.map(s => s.id === row.id ? { ...s, borrower_visibility: prevVal } : s));
-   setCloudSyncStatus('error'); setTimeout(() => setCloudSyncStatus(''), 3000);
+   saveStatus.refuse();
   }
  };
  const [editingScenarioName, setEditingScenarioName] = useState(null);
@@ -6197,7 +6302,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    if (scenariosAreCloud && activeScenarioId) {
     const outgoing = getState(); const outSummary = buildCalcSummary();
     setBorrowerScenarios(prev => prev.map(x => x.id === activeScenarioId ? { ...x, state_data: outgoing, calc_summary: outSummary } : x));
-    try { await apiUpdateScenario({ id: activeScenarioId, state_data: outgoing, calc_summary: outSummary }); } catch (e) { console.warn('[Blueprint] save-outgoing-before-import failed:', e.message); }
+    await saveOutgoing(activeScenarioId, outgoing, outSummary, 'save-outgoing-before-import');
     if (saveTimer.current) clearTimeout(saveTimer.current); pendingSaveRef.current = null;
     if (supabaseSaveTimer.current) clearTimeout(supabaseSaveTimer.current);
    }
@@ -12107,7 +12212,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    }
    setPpHome(null);
    flashUndoToast(`Saved as its own scenario: ${name}`);
-  } catch (e) { console.warn("[Blueprint] Keep PricePoint home failed:", e.message); setCloudSyncStatus("error"); setTimeout(() => setCloudSyncStatus(""), 3000); }
+  } catch (e) { console.warn("[Blueprint] Keep PricePoint home failed:", e.message); saveStatus.refuse(); }
  };
  const ppFollowBannerEl = ppHome?.by ? (
   <Note label="PricePoint · shown to you" color={T.blue} title={`PricePoint scenario: ${ppHome.address}`} style={{ margin: "4px 0 10px" }} action={
@@ -13117,7 +13222,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     purchPillarCount={purchPillarCount} refiPillarCount={refiPillarCount}
     dpOk={dpOk} refiLtvCheck={refiLtvCheck}
     scenarioName={scenarioName} scenarioList={scenarioList} switchScenario={openScenario}
-    saving={saving} loaded={loaded} cloudSyncStatus={cloudSyncStatus} sync={sync} presenceUsers={shownUsers}
+    loaded={loaded} saveStatus={loaded && !scenarioReadOnly && !guest.restricted ? saveStatus : null} saveWhere={saveWhere} onRetrySave={retrySave} sync={sync} presenceUsers={shownUsers}
     onOpenApp={openApp} ppSeen={ppSeen}
     liveMode={liveMode}
     presencePanel={sync.onlineUsers.length > 0 ? (
@@ -13155,7 +13260,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     selfAccount={selfMode ? (account.account || { email: account.session?.user?.email || '' }) : null}
     sharedBlueprints={(selfMode || isBorrower) ? { items: account.sharedBlueprints, currentToken: isBorrower ? borrowerMode?.shareToken : null } : null}
     onOpenAccountSheet={() => setShowAccountSheet(true)}
-    selfSyncStatus={selfMode && account.syncEnabled ? selfSync.status : ''}
     borrowerList={borrowerList} activeBorrower={activeBorrower} clientAriveUrl={clientAriveUrl}
     borrowerLoading={borrowerLoading}
     borrowerScenarios={borrowerScenarios}

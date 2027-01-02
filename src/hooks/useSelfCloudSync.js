@@ -90,6 +90,7 @@ export default function useSelfCloudSync({
   setScenarioList = null,   // setter — lets pull add downloaded scenarios
   getStateRef,              // ref → getState()
   loadStateRef,             // ref → loadState(s)
+  onSettled = null,         // (result, name) => void: a push ended ('saved' | 'error' | 'skip')
   loaded = false,           // calculator finished its initial local load
 }) {
   const [status, setStatus] = useState('idle');  // idle | saving | saved | error
@@ -98,6 +99,8 @@ export default function useSelfCloudSync({
 
   const pushTimer = useRef(null);
   const scenarioNameRef = useRef(scenarioName);
+  const onSettledRef = useRef(onSettled);
+  onSettledRef.current = onSettled;
   const pulledRef = useRef(false);
   const lastWriteRef = useRef(0);   // suppress our own realtime echo
   const deletedNamesRef = useRef(readTombstones()); // persistent tombstones — never re-push/re-pull these
@@ -107,9 +110,8 @@ export default function useSelfCloudSync({
 
   // ── PUSH: debounced write of the active scenario ────────────────────────
   const pushActive = useCallback(async () => {
-    if (!enabled || !accountId || !getStateRef?.current) return;
     const name = scenarioNameRef.current;
-    if (!name) return;
+    if (!enabled || !accountId || !getStateRef?.current || !name) { onSettledRef.current?.('skip', name); return; }
     // Never re-create a scenario the user just deleted (guards the race where a
     // pending debounced push fires after delete and resurrects it in the cloud).
     // EXCEPTION — self-heal: if the name exists in localStorage it is live by
@@ -120,6 +122,7 @@ export default function useSelfCloudSync({
         deletedNamesRef.current.delete(name);
         writeTombstones(deletedNamesRef.current);
       } else {
+        onSettledRef.current?.('skip', name);
         return;
       }
     }
@@ -138,10 +141,12 @@ export default function useSelfCloudSync({
       writeMap(map);
       setLastSyncedAt(new Date());
       setStatus('saved');
+      onSettledRef.current?.('saved', name);
       setTimeout(() => setStatus(s => (s === 'saved' ? 'idle' : s)), 2000);
     } catch (e) {
       console.warn('[selfCloudSync] push failed:', e.message);
       setStatus('error');
+      onSettledRef.current?.('error', name);
     }
   }, [enabled, accountId, getStateRef]);
 

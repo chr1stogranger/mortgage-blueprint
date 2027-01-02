@@ -1891,6 +1891,12 @@
 - `authFetch` renews a session that ran out (Supabase session → `lo-session`)
   and asks again, only for the address that was signed in, never after a sign-out.
 
+## Saved or not, in words (Chris 2027-01-01)
+- The green dot beside Share is gone ("what does this mean again?"): it meant saved on this device and stayed green when the cloud save failed. In its place one label, `components/SaveStatus.jsx`: **Saving…**, **✓ Saved** (quiet), **Saved on this device** with no cloud behind it, **Not saved · Try again** in coral. Never a dot, never a second word beside it.
+- **A failed save stays until it goes through**, also after a move to another scenario or client: it is kept as a job in `lib/saveStatus.js` and tried again on a tap, when the connection is back and after the next good save. A scenario that was left gets only that save's edits put on its row as it is now, never over a newer change (`rowToWrite`). Any new code that writes a scenario's state on the way out goes through `saveOutgoing`.
+- It is a store, not React state: a save starts and ends with every edit, and one `setState` in `MortgageBlueprint` redraws the whole page. Only the label listens.
+- A phone shows nothing while all is well; trouble hangs under the bar as a pill. Someone who can only look gets no label. A rename or delete that was refused says "That didn't go through" for five seconds.
+
 ## Gotchas
 - **Mortgage insurance is decided once, in `src/lib/miRate.js` (Chris 2026-12-17).** The live engine (purchase and refinance) and Compare's estimate of a scenario that isn't open (`calcQuickMetrics`) both read it: credit score, rate card, the loan officer's own bands, a typed rate, FHA and USDA schedules. Compare used a flat 0.5% and named savings that were not there. The same file holds the financed FHA / VA / USDA fees for an estimate. An estimate's payment must equal the opened scenario's, and 0% down is 0%, never 20%.
 - **DTI decimals (Chris 2026-12-15, second pass)**: the Debt-to-Income section shows three ("37.681%": the Qualifying Ratios dial, HTI and DTI rows). Everywhere else shows two: the top bar on desktop and phone, its dropdown, the closed section bar, the pillar, the Debts summary, What Can I Qualify For?, the split pane. Max DTI keeps its own format. Phone top-bar cells size to their content (`flex: 1 1 auto` in `Stat`).
