@@ -20,7 +20,7 @@ export default function AmortContent(props) {
   term, rate, salesPrice,
   appreciationRate, setAppreciationRate,
   isPulse, markTouched,
-  Hero, Card, Inp, Tab, MRow,
+  Card, Inp, Tab,
   GuidedNextButton,
 } = props;
 

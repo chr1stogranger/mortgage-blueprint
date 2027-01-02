@@ -18,15 +18,14 @@ import { reoExtra, reoTypedMortgage } from "./reoDti.js";
 
 const num = (v) => Number(v) || 0;
 
-export const SALE_AFTER_DEFAULTS = {
-  when: "before",   // "before" closing (proceeds are down payment) | "after" closing
-  months: null,     // months after closing the old home sells
-  mode: "all",      // "all" | "hold" (keep some back) | "extra" (add savings)
-  amount: 0,        // dollars held back or added
-  rate: null,       // refinance rate typed in; null follows today's rate
-  costs: null,      // refinance closing costs, rolled into the new loan
-  recastFee: null,  // the servicer's recast fee
-};
+// What is stored on the scenario as `saleAfter`:
+//   when: "before" by default; "before" closing (proceeds are down payment) | "after" closing
+//   months: null by default; months after closing the old home sells
+//   mode: "all" by default; "all" | "hold" (keep some back) | "extra" (add savings)
+//   amount: 0 by default; dollars held back or added
+//   rate: null by default; refinance rate typed in; null follows today's rate
+//   costs: null by default; refinance closing costs, rolled into the new loan
+//   recastFee: null by default; the servicer's recast fee
 
 const optNum = (v, max) => {
   if (v === null || v === undefined || v === "") return null;

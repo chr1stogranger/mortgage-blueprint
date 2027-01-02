@@ -5,7 +5,7 @@ import {
   truthToReading, savedToReading, componentOf, landings, statementLedger, blueprintLedger, reconcile, readerCheck, syntheticState, nudged,
 } from "./compare.mjs";
 import { loadEngine } from "./engine.mjs";
-import { statementFromReading, buildPlan, planPatch, settledCheck, settledTerms, normalizeSettled, PATCH_KEYS, CURRENT_KEYS } from "../../src/lib/settlement.js";
+import { statementFromReading, buildPlan, planPatch, settledCheck, settledTerms, normalizeSettled, CURRENT_KEYS } from "../../src/lib/settlement.js";
 
 const L = (section, description, debit, credit = null) => ({ section, description, debit, credit });
 const TRUTH = {

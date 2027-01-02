@@ -228,18 +228,6 @@ export default function CalculatorContent(props) {
   };
   const donutSlotRef = useRef(null);
   const [donutSlotW, setDonutSlotW] = useState(0);
-  const [donutLegendH, setDonutLegendH] = useState(0);
-  // Desktop: the donut sizes to the right column's CONTENT height (price +
-  // rate cards) so both columns end on one line and the payment card has no
-  // dead band (Christo 2026-10-12). Measured from the first child's top to
-  // the last child's bottom, which ignores the grid row's stretch.
-  const rightColRef = useRef(null);
-  const [rightColH, setRightColH] = useState(0);
-  // Everything in the payment card that isn't the ring (escrow selector,
-  // paddings), measured rather than assumed: a hard-coded 82px went stale when
-  // the three-way escrow selector landed and the columns stopped lining up.
-  const donutCardRef = useRef(null);
-  const [donutOverhead, setDonutOverhead] = useState(0);
   // Re-measure after EVERY commit (guarded setState, so no loop): the row
   // resizes when the preview panel opens/closes/drags, and all of those are
   // React state changes that re-render this tree — a mount-time
@@ -250,34 +238,6 @@ export default function CalculatorContent(props) {
     if (!el) return;
     const w = Math.floor(el.clientWidth);
     setDonutSlotW(prev => (Math.abs(prev - w) > 1 ? w : prev));
-    const lh = el.children[1] ? el.children[1].offsetHeight : 0;
-    setDonutLegendH(prev => (Math.abs(prev - lh) > 1 ? lh : prev));
-    // Natural height = padding + border + children (+ margins and gaps),
-    // never the box itself: both cards stretch to the grid row, and measuring
-    // a stretched box fed back into the ring size until it maxed out.
-    const naturalH = (box, skip) => {
-      const cs = getComputedStyle(box);
-      let h = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"].reduce((t, k) => t + (parseFloat(cs[k]) || 0), 0);
-      const kids = [...box.children];
-      h += (parseFloat(cs.rowGap) || 0) * Math.max(0, kids.length - 1);
-      for (const ch of kids) {
-        const c = getComputedStyle(ch);
-        h += (parseFloat(c.marginTop) || 0) + (parseFloat(c.marginBottom) || 0) + (ch === skip ? (parseFloat(c.paddingTop) || 0) + (parseFloat(c.paddingBottom) || 0) : ch.offsetHeight);
-      }
-      return h;
-    };
-    const rc = rightColRef.current;
-    if (rc && rc.firstElementChild && rc.lastElementChild) {
-      const last = rc.lastElementChild;
-      const lastH = props.loanStructureInQuickStart ? naturalH(last) : last.offsetHeight;
-      const h = Math.round(last.getBoundingClientRect().top - rc.firstElementChild.getBoundingClientRect().top + lastH);
-      setRightColH(prev => (Math.abs(prev - h) > 2 ? h : prev));
-    }
-    const dc = donutCardRef.current;
-    if (dc && el) {
-      const o = Math.round(naturalH(dc, el));
-      setDonutOverhead(prev => (Math.abs(prev - o) > 1 ? o : prev));
-    }
   });
   React.useEffect(() => {
     const onResize = () => {
@@ -294,10 +254,10 @@ export default function CalculatorContent(props) {
   const {
   T, isDesktop, calc, fmt, fmt2, pct,
   changedFields, paySegs,
-  salesPrice, setSalesPrice, city, taxState,
+  salesPrice, setSalesPrice, city,
   isRefi, downPct, setDownPct, downMode, setDownMode, loanLock = null, setLoanLock,
-  loanType, setLoanType, firstTimeBuyer,
-  includeEscrow, setIncludeEscrow, escrowInsWaived, setEscrowInsWaived,
+  loanType, setLoanType,
+  includeEscrow, setIncludeEscrow, setEscrowInsWaived,
   loanPurpose, setLoanPurpose, refiPrebuiltRate = false,
   refiCurrentRate: refiCurrentRateRaw, rate, setRate, term, setTerm,
   refiPurpose, refiCashOut,
@@ -307,17 +267,16 @@ export default function CalculatorContent(props) {
   rateAdj = 0, rateAdjReason = "", rateAdjSetAt = "", rateAdjs = null, setRateAdjustment, canAdjustRate = false, rateAdjLo = null,
   userLoanTypeRef, setAutoJumboSwitch, autoJumboSwitch,
   LOAN_TYPES, vaUsage, setVaUsage, VA_USAGE, vaElig, setVaElig,
-  nonQm = null, setNonQm = null, setTab = null, flip = null, setFlip = null, aio = null, setAio = null, aioView = null,
+  nonQm = null, setNonQm = null, setTab = null, flip = null, setFlip = null, setAio = null, aioView = null,
   getHighBalLimit, UNIT_COUNT,
   propType, setPropType, PROP_TYPES,
   subjectRentalIncome, setSubjectRentalIncome,
   rentMode = "total", setRentMode, unitRents = [], setUnitRents,
   occupiedUnits = 1, setOccupiedUnits, rentUnitCount = 0,
   appreciationRate, setAppreciationRate,
-  propertyState, setPropertyState, setCity,
-  propertyCounty, setPropertyCounty,
-  STATE_NAMES_PROP, CITY_NAMES, STATE_CITIES,
-  propTaxMode, STATE_PROPERTY_TAX_RATES,
+  propertyState,
+  propertyCounty,
+  STATE_PROPERTY_TAX_RATES,
   taxRateLocked, setTaxRateLocked,
   taxExemptionLocked, setTaxExemptionLocked,
   taxBaseRateOverride, setTaxBaseRateOverride,
@@ -327,21 +286,21 @@ export default function CalculatorContent(props) {
   taxBillNudge = false,
   CITY_TAX_RATES,
   taxExemptionOverride, setTaxExemptionOverride,
-  propTaxCustomize, setPropTaxCustomize,
+  setPropTaxCustomize,
   pmiRateLocked, setPmiRateLocked,
   pmiRateOverride, setPmiRateOverride,
   pmiChartOverrides, setPmiChartOverrides,
   pmiSource = "radian", setPmiSource,
-  annualIns, setAnnualIns, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode,
+  setAnnualIns, setRefiAnnualIns, refiAnnualTax, setRefiAnnualTax, refiTaxAssessedMode, setRefiTaxAssessedMode,
   refiNewEscrowTax, setRefiNewEscrowTax, refiNewEscrowIns, setRefiNewEscrowIns,
   hoa, setHoa,
   buydownType, setBuydownType, buydownPaidBy, setBuydownPaidBy,
   underwritingFee, processingFee,
-  propertyZip, setPropertyZip, creditScore,
-  StopLight, handlePillarClick,
-  allGood, someGood, refiPillarCount, purchPillarCount, refiLtvCheck,
-  PayRing, Card, Inp, Sel, Note, SearchSelect, InfoTip, Icon,
-  GuidedNextButton, ClusterContinue, rateLockApi = null, escrowAddOn = null,
+  propertyZip, creditScore,
+  handlePillarClick,
+  refiLtvCheck,
+  PayRing, Card, Inp, Sel, Note, InfoTip, Icon,
+  GuidedNextButton, rateLockApi = null, escrowAddOn = null,
 } = props;
   // The ARM "as of" view (Current period / next adjustment …) reprices the
   // current loan; this card shows the rate of the view, not the typed one.
@@ -449,9 +408,6 @@ export default function CalculatorContent(props) {
   }, [advancedOpen]);
   // Advanced PMI rate chart (LO-editable Radian matrix for the current FICO band).
   const [pmiChartOpen, setPmiChartOpen] = useSharedOpen("pay.pmiChart");
-  // Live-rates popup — opens when user clicks the inline '✓ Live' pill in the Rate
-  // card. Holds the 6 rate-type options without taking permanent UI space.
-  const [ratesPopupOpen, setRatesPopupOpen] = useState(false);
 
   // Inline expansion in Payment Breakdown — chevron next to Tax/PMI toggles the
   // breakdown table directly inside the Payment Breakdown card (no jump-and-scroll).
@@ -495,10 +451,6 @@ export default function CalculatorContent(props) {
     return out.length ? out : null;
   })();
 
-  // Helper values used by the inline PMI breakdown
-  const miLabel = loanType === "FHA" ? "Mortgage Insurance Premium (MIP)"
-                : loanType === "VA"  ? "VA Funding Fee"
-                : "Private Mortgage Insurance (PMI)";
   // On a refi these must come from the NEW loan (refiNewBaseLoan / refiNewLTV /
   // refiMiRate / refiNewMI) — calc.baseLoan/ltv/pmiRate/monthlyMI are
   // purchase-shaped and wrong there, same story as the dispPI note below.
@@ -631,28 +583,9 @@ export default function CalculatorContent(props) {
     );
   };
 
-  // Desktop payment card gets the bigger legend/gaps only when it's wide
-  // enough; a narrow desktop window falls back to the phone sizes.
-  const roomyDonut = isDesktop && donutSlotW >= 440;
   // The Price / Down card is as wide as the donut slot (the columns are equal),
   // so the same measurement says whether Loan Amount fits as a third column.
   const loanThree = stripHidden && (donutSlotW || 520) >= 510;
-  // Desktop ring size. It takes the height the right column gives the card
-  // and all the width the legend doesn't need (Chris 2026-11-21: a fixed 46%
-  // of the width left a small ring floating in a tall card). Without a
-  // measured height (loan structure outside Quick Start) it keeps the old cap.
-  const donutHeightCap = props.loanStructureInQuickStart && rightColH > 200 ? rightColH - (donutOverhead || (isRefi ? 36 : 82)) : 0;
-  const donutSideSize = Math.max(124, Math.min(
-    donutHeightCap ? 340 : 250,
-    donutHeightCap || 999,
-    Math.max(((donutSlotW || 520) - 28) * 0.46, (donutSlotW || 520) - (roomyDonut ? 28 + 16 + 200 : 14 + 150)),
-  ));
-  // A narrow, tall card (two columns squeezed by the sidebar or the preview
-  // panel) has height to spare and no width: there the ring sits above the
-  // legend, when that makes it clearly bigger.
-  const donutStackSize = donutHeightCap && donutLegendH && !roomyDonut ? Math.min(340, donutSlotW, donutHeightCap - donutLegendH - 16) : 0;
-  const donutStacked = donutStackSize > donutSideSize * 1.15;
-  const donutSize = donutStacked ? donutStackSize : donutSideSize;
   // All-in ring (Christo 2026-11-30): the headline is everything the
   // borrower pays each month in every escrow mode. Tax / insurance that
   // aren't escrowed and HOA join the ring as their own segments, and the
@@ -748,15 +681,6 @@ export default function CalculatorContent(props) {
     firstPay: calc.firstPayDate ? new Date(calc.firstPayDate) : null,
     timeOk: showTimeOk, empty: noPrice, dark: isDarkTheme(T),
   };
-  // Desktop legend type scales with how many rows it holds (Christo
-  // 2026-10-12): two rows (escrow off, no PMI/HOA) read big, six step down.
-  const nLeg = legendRows.length;
-  const legendFont = !isDesktop ? 12.5
-    : roomyDonut ? [20, 20, 20, 18.5, 17, 16, 15.5][Math.min(nLeg, 6)]
-    : [16, 16, 16, 15, 14, 13.5, 13][Math.min(nLeg, 6)];
-  const legendGap = !isDesktop ? 4
-    : roomyDonut ? [16, 16, 16, 14, 12, 10, 9][Math.min(nLeg, 6)]
-    : [12, 12, 12, 10, 8, 7, 6][Math.min(nLeg, 6)];
 
   // Price card (Purchase Price+Down / Home Value+Balance+Equity+New Loan).
   // A const because the two modes park it in different columns (Christo
@@ -1780,7 +1704,7 @@ export default function CalculatorContent(props) {
    {/* 2. Donut block: Escrow toggle row spans the top, donut centered below.
        On a solid card — the block used to sit bare on the blueprint canvas and
        the wireframe read straight through the ring (Christo 2026-07-19). */}
-   <div ref={donutCardRef} style={{ display: "flex", flexDirection: "column", marginTop: 0, marginBottom: isDesktop ? 0 : 8, ...(isDesktop ? { flex: 1 } : {}), background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, boxShadow: T.cardShadow, padding: isDesktop ? "14px 18px 18px" : "12px 14px 14px" }}>
+   <div style={{ display: "flex", flexDirection: "column", marginTop: 0, marginBottom: isDesktop ? 0 : 8, ...(isDesktop ? { flex: 1 } : {}), background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 16, boxShadow: T.cardShadow, padding: isDesktop ? "14px 18px 18px" : "12px 14px 14px" }}>
     {/* Escrow header row.
         PURCHASE — one master toggle (includeEscrow), unchanged.
         REFI — a toggle per component (Christo 2026-07-22): taxes and
@@ -2775,7 +2699,7 @@ export default function CalculatorContent(props) {
   {/* ========== RIGHT COLUMN ========== */}
   <div style={{ display: "contents" }}>
   {/* — row 1: rate + live rates + the 4 loan-structure pills — */}
-  <div ref={rightColRef} style={isDesktop ? { gridColumn: 2, gridRow: 1, display: "flex", flexDirection: "column", minWidth: 0 } : { order: 3 }}>
+  <div style={isDesktop ? { gridColumn: 2, gridRow: 1, display: "flex", flexDirection: "column", minWidth: 0 } : { order: 3 }}>
    {/* Refi: CURRENT → NEW leads the right column, above New Rate (Christo
        2026-07-22 — swapped with the price card, now on the left). */}
    {isRefi && !helocAlone && currentToNewCard}

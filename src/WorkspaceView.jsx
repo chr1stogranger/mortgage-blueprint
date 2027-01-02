@@ -175,8 +175,8 @@ function ProceedsBar({ T, workspaceMode, linkedValues, updateLinkedValue }) {
  */
 export default function WorkspaceView({ T, isDesktop, renderBlueprintPane, renderSellerNetPane, onLiveRates, scenarioList, currentScenario }) {
   const {
-    workspaceMode, workspaceActive, closeWorkspace,
-    modeConfig, linkedValues, updateLinkedValue, paneCalcs, isDebtFree,
+    workspaceMode, closeWorkspace,
+    modeConfig, linkedValues, updateLinkedValue, isDebtFree,
   } = useWorkspace();
 
   // Mobile tab state (which pane is active on mobile)
@@ -224,18 +224,6 @@ export default function WorkspaceView({ T, isDesktop, renderBlueprintPane, rende
     }
   }, []);
 
-  // Helper: get the right rate for a loan type + term
-  const getLiveRate = useCallback((loanType, term) => {
-    if (!liveRates) return null;
-    const map = {
-      "Conventional": term === 15 ? liveRates["15yr_fixed"] : liveRates["30yr_fixed"],
-      "FHA": liveRates["30yr_fha"] || liveRates["30yr_fixed"],
-      "VA": liveRates["30yr_va"] || liveRates["30yr_fixed"],
-      "Jumbo": liveRates["30yr_jumbo"] || liveRates["30yr_fixed"],
-      "USDA": liveRates["30yr_fixed"],
-    };
-    return map[loanType] || liveRates["30yr_fixed"];
-  }, [liveRates]);
 
   // ── Compute and push finalDownPayment at top level (not inside ProceedsBar) ──
   useEffect(() => {
@@ -268,11 +256,10 @@ export default function WorkspaceView({ T, isDesktop, renderBlueprintPane, rende
   if (!config) return null;
 
   const panes = config.panes;
-  const paneCount = panes.length;
 
   // ── Render individual pane content ──
   const renderPaneContent = (pane) => {
-    const { id, type, label } = pane;
+    const { id, type } = pane;
 
     switch (type) {
       case "blueprint":

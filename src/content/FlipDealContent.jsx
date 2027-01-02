@@ -72,15 +72,15 @@ function TextField({ ctx, value, onSet, placeholder, aria, area, disabled }) {
 }
 
 function makeUi(cx) {
-    const Out = ({ v, note, tone }) => { const { T, box, outBox, line, ro, Card } = cx.current; return (
+    const Out = ({ v, note, tone }) => { const { T, outBox } = cx.current; return (
       <div style={{ ...outBox, color: tone || T.text }}><span>{v}</span>{note ? <span style={{ fontWeight: 500, fontSize: 12, color: T.textSecondary }}>{note}</span> : null}</div>
     ); };
-    const Pick = ({ value, options, onSet, aria, disabled }) => { const { T, box, outBox, line, ro, Card } = cx.current; return (
+    const Pick = ({ value, options, onSet, aria, disabled }) => { const { box, ro } = cx.current; return (
       <select aria-label={aria} value={value} disabled={disabled || ro} onChange={(e) => onSet(e.target.value)} style={{ ...box, cursor: ro ? "default" : "pointer" }}>
         {options.map((o) => <option key={String(o.value)} value={o.value}>{o.label}</option>)}
       </select>
     ); };
-    const Row = ({ label, hint, shared, children }) => { const { T, box, outBox, line, ro, Card } = cx.current; return (
+    const Row = ({ label, hint, shared, children }) => { const { T, line } = cx.current; return (
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.15fr)", gap: 12, alignItems: "center", padding: "7px 16px", borderTop: line, boxShadow: shared ? `inset 3px 0 0 ${T.blue}` : "none" }}>
         <div style={{ fontSize: 14, fontWeight: 600, color: T.text, minWidth: 0 }}>
           {label}{hint ? <div style={{ fontSize: 12, fontWeight: 400, color: T.textSecondary }}>{hint}</div> : null}
@@ -88,12 +88,12 @@ function makeUi(cx) {
         <div style={{ minWidth: 0 }}>{children}</div>
       </div>
     ); };
-    const Panel = ({ title, tag, children }) => { const { T, box, outBox, line, ro, Card } = cx.current; return (
+    const Panel = ({ title, tag, children }) => { const { T } = cx.current; return (
       <TabCard T={T} title={title} chip={tag || null} style={{ background: T.card, borderRadius: 16, boxShadow: T.cardShadow, marginBottom: 12, overflow: "hidden" }}>
         {children}
       </TabCard>
     ); };
-    const Toggle = ({ value, options, onSet, aria }) => { const { T, box, outBox, line, ro, Card } = cx.current; return (
+    const Toggle = ({ value, options, onSet, aria }) => { const { T, ro } = cx.current; return (
       <div role="group" aria-label={aria} style={{ display: "flex", gap: 6 }}>
         {options.map((o) => {
           const on = value === o.value;

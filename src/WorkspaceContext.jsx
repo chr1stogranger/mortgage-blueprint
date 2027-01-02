@@ -191,5 +191,3 @@ export function useWorkspace() {
   if (!ctx) throw new Error("useWorkspace must be inside WorkspaceProvider");
   return ctx;
 }
-
-export default WorkspaceContext;

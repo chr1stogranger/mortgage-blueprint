@@ -17,7 +17,6 @@ export const centsText = (n) => "$" + (SHOW ? (Number(n) || 0).toLocaleString("e
 // the outer span (the figure's own size) rises by the figure's digit height,
 // the inner one (the cents' size) drops by its own. Inter's digits are 0.739
 // of the font size. The rules are .bp-cents / .bp-cents-i in index.css.
-export const DIGIT_H = 0.739;
 
 // `fmt` (the app's fmt2) lets Privacy mode mask the figure as it does elsewhere.
 export default function Pennies({ n, size, fmt }) {
@@ -43,9 +42,3 @@ export const CENTS_STYLE_KEY = "bp_cents_style";
 export function readCentsStyle() { try { return localStorage.getItem(CENTS_STYLE_KEY) === "standard" ? "standard" : "lifted"; } catch { return "lifted"; } }
 export function applyCentsStyle(v) { try { document.documentElement.dataset.cents = v; } catch { /* no document */ } }
 
-// The same, as HTML text for the imperative cards (PaymentShow).
-export const centsHtml = (n) => {
-  if (!SHOW) return centsText(n);
-  const [whole, pennies] = centsText(n).split(".");
-  return `${whole}<span class="bp-cents"><span class="bp-cents-i">.${pennies}</span></span>`;
-};

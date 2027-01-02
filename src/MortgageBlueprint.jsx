@@ -27,7 +27,7 @@ import { computeRentVsBuy } from "./lib/rentVsBuy.js";
 import { STATE_PROPERTY_TAX_RATES, getAutoTaxRate } from "./data/propertyTax.js";
 import { fixedAssessmentEstimate, CA_FIXED_ASSESSMENT_DEFAULT } from "./data/caFixedAssessments.js";
 import { DEFAULT_VA_RESIDUAL, buildVaResidualView, vaResidualPdfData, vaDtiPillar } from "./lib/vaResidual.js";
-import { DEFAULT_VA_ELIG, normalizeVaElig, vaEntitlement, vaMinDownPct } from "./lib/vaEntitlement.js";
+import { normalizeVaElig, vaEntitlement, vaMinDownPct } from "./lib/vaEntitlement.js";
 import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback, useId, Suspense } from "react";
 import TabCard, { TabBand } from "./components/TabCard.jsx";
 import { SharedOpenContext, sharedOpenValue } from "./lib/sharedOpen.js";
@@ -38,9 +38,9 @@ import { CA_CITY_TAX_RATES, CA_CITY_NAMES, STATE_CITIES } from "./citiesData.js"
 // Pure, unit-tested (src/lib/finance.test.js). Change formulas THERE, not here.
 import {
  calcPI, calcBalance, balanceAfter, calcAPR, calcTempBuydown, computeLTV, computeDTI,
- getPMIRate, conventionalPmiRate, getFHAMipRate, vaFundingFeeRate, incomeRowMonthly, incomeMethodOf, progressiveTax,
+ getPMIRate, conventionalPmiRate, getFHAMipRate, vaFundingFeeRate, incomeRowMonthly, incomeMethodOf,
  computeTaxSavings, computeRentalTaxEffect, computePassiveLossAllowance, buildAmortization, firstYearInterest, computeProp19,
- VA_FUNDING_FEES, FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax, longTermGainFedTax, gainNIIT, fedTaxTable, incomeRowHasValue
+ FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax, longTermGainFedTax, gainNIIT, fedTaxTable, incomeRowHasValue
 } from "./lib/finance.js";
 import { mergeBook } from "./lib/clientSearch.js";
 import { bookHeader, bookKey, bookUrl, booksFrom, inOtherBook, loanOfficerOf, pickBook, pickedBook, settleBook } from "./lib/book.js";
@@ -69,8 +69,8 @@ import { TRANSFER_TAX_CITIES, TT_CITY_NAMES, getTTCitiesForState, getTTForCity, 
 import { VARIABLE_PAY_TYPES, buildCalcSummary as buildCalcSummaryFromState } from "./lib/calcSummary.js";
 import { quickIncomeMonthly, miModeFor, borrowCostSeries, refiNetSavingsSeries } from "./lib/compareMetrics.js";
 import { gmailSendAvailable, warmGmailToken } from "./lib/gmailAuth.js";
-import { DARK, LIGHT, tintOver, isTranslucentColor, themeFor, readBrand, BRAND_KEY, PLAID_EDGE } from "./lib/theme.js";
-import { canvasCta, canvasGhost, washOn } from "./lib/onColor.js";
+import { tintOver, isTranslucentColor, themeFor, readBrand, BRAND_KEY, PLAID_EDGE } from "./lib/theme.js";
+import { washOn } from "./lib/onColor.js";
 import { ariveFacts, ariveFees, ariveCashCheck } from "./lib/ariveCosts.js";
 import { dashZip, normalizeArivePrefill, withAriveLoan, withCurrentMortgage, householdCoEmail, householdTeam } from "./lib/arivePrefill.js";
 import { useBlueprintAuth } from "./BlueprintAuth";
@@ -163,7 +163,7 @@ import { readPrebuildQueue, runPrebuild, earlierResults, QUEUE_KEY, RESULTS_KEY 
 import { defaultAnnualIns } from "./lib/defaultAnnualIns.js";
 // The loan officer's batch panel shows on ?prebuild= only; its chunk loads then.
 const PrebuildPanel = lazyWithRetry(() => import("./components/PrebuildPanel.jsx"));
-import { WorkspaceProvider, useWorkspace, WORKSPACE_MODES } from "./WorkspaceContext";
+import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 import {
   fetchBorrowers, fetchBookClients, fetchBorrowerById, findBorrowerInBook, fetchBooks, createBorrower, updateBorrower, deleteBorrower, findBorrowersByEmail,
   fetchRecentScenarios,
@@ -1698,11 +1698,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // Blueprint|PricePoint segmented pill row (2026-05-03).
  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
  // Mobile bottom tab bar (2026-09-06, council verdict) — "More" sheet, the
- // Overview "On this page" section sheet, the sticky payment pill's
- // scroll-hide state, and the scroll-spied Overview section for its label.
+ // Overview "On this page" section sheet, and the scroll-spied Overview section for its label.
  const [moreSheetOpen, setMoreSheetOpen] = useState(false);
  const [sectionSheetOpen, setSectionSheetOpen] = useState(false);
- const [stickyPillHidden, setStickyPillHidden] = useState(false);
  const [currentSectionId, setCurrentSectionId] = useState("overview-setup");
  const keyboardOpen = useKeyboardOpen();
  // ── iOS Safe Area: ensure viewport-fit=cover ──
@@ -3086,7 +3084,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [account.isSignedIn]);
- const [newScenarioName, setNewScenarioName] = useState("");
  // The LO's default fee sheets: { purchase, refi }, each null until edited.
  const [feeDefaults, setFeeDefaults] = useState(() => readFeeDefaults(localStorage));
  // Account sync (Ops `?_route=bp-fee-defaults`): "account" once this device
@@ -3166,13 +3163,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  const [skillLevel, setSkillLevel] = useState(null);
  const [sheetContent, setSheetContent] = useState(null); // null | "income" | "debts" | "assets"
  const [completedTabs, setCompletedTabs] = useState({});
- const [scrolledPast80, setScrolledPast80] = useState(false);
  const scrolledPast80Ref = useRef(false);
- const floatBarShownRef = useRef(false);
  const [unlockAll, setUnlockAll] = useState(false);
  const [gameMode, setGameMode] = useState(false);
- const [buildStep, setBuildStep] = useState(0); // 0=Quick Start, 1=Property & Borrower (refi only), 3=done
- const [highlightField, setHighlightField] = useState(null);
  const tabBarRef = useRef(null);
  // Loan lock: one rule for every way the price or the down payment can move
  // (typing, Apply to Calculator, a listing, an import, live co-editing).
@@ -3707,9 +3700,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  // so a borrower who picks another scenario from the sidebar isn't dragged
  // straight back; and never to a scenario the borrower can't see (an LO
  // working a hidden draft). (Christo 2026-10-12)
- const loOnScenario = isBorrower
-  ? (sync.onlineUsers.find(u => u.user_type === 'lo' && u.scenario_id) || null)
-  : null;
  // Nobody follows anybody unless an LO presents (Christo 2026-12-01: being
  // in the file at the same time mustn't show a borrower where he is or what
  // he's doing; following is for the first walkthrough call, and he turns it
@@ -6046,7 +6036,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    try { await LS.set("scenario:" + name, JSON.stringify(defaults)); } catch(e) {}
    try { await LS.set("active-scenario", name); } catch(e) {}
   }
-  setNewScenarioName("");
   setShowCompareHint(true);
  };
  const deleteScenario = async (name) => {
@@ -7579,10 +7568,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
    try { const ct = await LS.get("app:completedTabs"); if (ct?.value) setCompletedTabs(JSON.parse(ct.value)); } catch(e) {}
    try { const ua = await LS.get("app:unlockAll"); if (ua?.value === "true") setUnlockAll(true); } catch(e) {}
    try { const gm = await LS.get("app:gameMode"); if (gm?.value === "true") setGameMode(true); } catch(e) {}
-   try { const bs = await LS.get("app:buildStepV2"); if (bs?.value) setBuildStep(parseInt(bs.value) || 0); else {
-    // Existing users who already completed setup should skip the guided flow
-    const ct = await LS.get("app:completedTabs"); if (ct?.value) { const parsed = JSON.parse(ct.value); if (parsed.setup) setBuildStep(3); }
-   } } catch(e) {}
   })();
  }, []);
  const saveCompletedTabs = (newTabs) => {
@@ -7766,7 +7751,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
 
   // Only switch tabs when we're NOT already on Overview.
   if (!isOnOverview) setTab(target.tab);
-  setHighlightField(target.field);
 
   // Wait a tick longer when switching tabs so the per-tab DOM is mounted; on Overview the element already exists.
   setTimeout(() => {
@@ -7776,24 +7760,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     el.classList.add("pulse-next");
     setTimeout(() => {
      el.classList.remove("pulse-next");
-     setHighlightField(null);
     }, 3000);
    }
   }, isOnOverview ? 100 : 400);
  };
- // Determine which tabs are unlocked
- const getUnlockedIndex = () => {
-  if (!gameMode || unlockAll || skillLevel === "standard") return TAB_PROGRESSION.length - 1;
-  const preset = SKILL_PRESETS[skillLevel];
-  let maxUnlocked = preset ? preset.unlockedThrough : 0;
-  // Extend by completed tabs
-  for (let i = maxUnlocked + 1; i < TAB_PROGRESSION.length; i++) {
-   if (completedTabs[TAB_PROGRESSION[i - 1]]) maxUnlocked = i;
-   else break;
-  }
-  return maxUnlocked;
- };
- const unlockedIndex = getUnlockedIndex();
  // All tabs are always unlocked, in every flow (guided/standard).
  // Christo 2026-06-02: no tab should ever be grayed out or gated by flow or
  // input-completion. The sidebar/swipe nav rely on this returning true.
@@ -8192,19 +8162,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
  }, [guideField]);
  // Scroll-to-bottom detection — marks current tab as complete + tracks 80% scroll for floating bar
  useEffect(() => {
-  setScrolledPast80(false);
   scrolledPast80Ref.current = false;
-  floatBarShownRef.current = false;
   const handleScroll = () => {
    if (scrolledPast80Ref.current) return; // Already past threshold, stop checking
    const el = document.documentElement;
    const scrollable = el.scrollHeight - el.clientHeight;
-   if (scrollable < 100) { scrolledPast80Ref.current = true; setScrolledPast80(true); return; }
+   if (scrollable < 100) { scrolledPast80Ref.current = true; return; }
    const scrollPct = scrollable > 0 ? el.scrollTop / scrollable : 1;
    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
    if (scrollPct >= 0.9 || atBottom) {
     scrolledPast80Ref.current = true;
-    setScrolledPast80(true);
    }
    if (atBottom && tab !== "settings") markTabComplete(tab);
   };
@@ -11792,24 +11759,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [borrowerScenariosLoading, activeBorrower?.id]);
  // ── Mobile chrome effects (2026-09-06) ──
- // Sticky payment pill: hide on scroll-down, show on scroll-up, always shown
- // near the top. 8px hysteresis so momentum jitter doesn't flicker it.
- React.useEffect(() => {
-  if (isDesktop || appMode !== "blueprint") { setStickyPillHidden(false); return; }
-  let last = window.scrollY || 0, ticking = false;
-  const onScroll = () => {
-   if (ticking) return; ticking = true;
-   requestAnimationFrame(() => {
-    const y = window.scrollY || 0;
-    if (y < 80) setStickyPillHidden(false);
-    else if (y - last > 8) setStickyPillHidden(true);
-    else if (last - y > 8) setStickyPillHidden(false);
-    last = y; ticking = false;
-   });
-  };
-  window.addEventListener("scroll", onScroll, { passive: true });
-  return () => window.removeEventListener("scroll", onScroll);
- }, [isDesktop, appMode]);
  // Overview scroll-spy for the "On this page" pill label: the last section
  // whose top has scrolled up to (or past) the header bottom is "current".
  const overviewSectionKey = OVERVIEW_SECTIONS.map((x) => x.id).join(",");
@@ -12585,14 +12534,10 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     @viewport { width: device-width; }
     @supports (padding-top: env(safe-area-inset-top)) {
      .mb-safe-top { padding-top: env(safe-area-inset-top) !important; }
-     .mb-safe-bottom { padding-bottom: env(safe-area-inset-bottom) !important; }
     }
     @media all and (display-mode: standalone) {
      .mb-safe-top { padding-top: env(safe-area-inset-top, 20px) !important; }
     }
-    @keyframes buildGlow { 0%, 100% { box-shadow: 0 0 0 2px rgba(74,144,217,0.5), 0 0 20px rgba(74,144,217,0.15); } 50% { box-shadow: 0 0 0 2px rgba(74,144,217,0.8), 0 0 30px rgba(74,144,217,0.25); } }
-    @keyframes pulseBlue { 0%, 100% { box-shadow: 0 0 0 3px rgba(74,144,217,0.3), 0 0 12px rgba(74,144,217,0.1); } 50% { box-shadow: 0 0 0 3px rgba(74,144,217,0.7), 0 0 24px rgba(74,144,217,0.25); } }
-    @keyframes floatBarSlide { 0% { transform: translateY(100%); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
     @keyframes fadeSlide { 0% { opacity: 0; transform: translateY(-8px); } 100% { opacity: 1; transform: translateY(0); } }
     @keyframes highlightPulse { 0% { background: rgba(10,132,255,0.15); } 100% { background: transparent; } }
     @keyframes fadeSlideUp { 0% { opacity: 0; transform: translateY(12px); } 100% { opacity: 1; transform: translateY(0); } }
@@ -12600,7 +12545,6 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
     @keyframes sheetFadeOut { from { opacity: 1; } to { opacity: 0; } }
     @keyframes sheetSlideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
     @keyframes sheetSlideDown { from { transform: translateY(0); } to { transform: translateY(100%); } }
-    .build-active { animation: buildGlow 2.5s ease-in-out infinite; border-radius: 20px; }
     /* The guided "fill this next" ring breathes so the eye finds it (Christo 2026-10-21: "if it's not pulsing, it should be"). */
     @keyframes pulseNext { 0%, 100% { box-shadow: 0 0 0 2px rgba(59,107,245,0.45), 0 0 6px rgba(59,107,245,0.12); } 50% { box-shadow: 0 0 0 3px rgba(59,107,245,0.85), 0 0 18px rgba(59,107,245,0.3); } }
     .pulse-next { box-shadow: 0 0 0 2px rgba(59,107,245,0.5), 0 0 8px rgba(59,107,245,0.15); border-radius: 14px; padding: 4px 5px; animation: pulseNext 1.8s ease-in-out infinite; }

@@ -195,7 +195,6 @@ async function initMap(el, data, { onPick }) {
   let fireOn = true; // the zones are the first thing people look for
   let floodOn = false;
   let floodState = "none"; // none | loading | ready | failed
-  let selected = null;
   const year = data.year;
 
   const chips = h("div", "m-chips");
@@ -516,7 +515,6 @@ async function initMap(el, data, { onPick }) {
   }
 
   function select(z, { frame: doFrame = false } = {}) {
-    selected = z;
     const p = pathOf.get(z);
     selP.setAttribute("d", p ? p.getAttribute("d") : "");
     selHaloP.setAttribute("d", p ? p.getAttribute("d") : "");

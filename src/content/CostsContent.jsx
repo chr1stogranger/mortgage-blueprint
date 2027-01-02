@@ -555,7 +555,7 @@ function FeeRow({
   editorInline = false,          // with calcFirst: a small prefixEditor stays on line 1, after the ⓘ
   editorBelow = false,           // phones: a wide prefixEditor takes its own line under the label AND the amount
 }) {
-  const { T, fmt2, Inp, escrowEstimate } = useContext(CostsCtx);
+  const { T, fmt2, escrowEstimate } = useContext(CostsCtx);
   const { unlocked: sectionUnlocked, inSection } = useContext(LockCtx);
 
   // Hide-when-locked-and-zero: lets a section have "advanced" rows that only appear
@@ -885,7 +885,7 @@ export default function CostsContent(props) {
   if (import.meta.env.DEV) devCheckProps("CostsContent", props, ["T", "isDesktop", "calc", "fmt", "fmt2", "isRefi", "downPct", "underwritingFee", "setUnderwritingFee", "processingFee", "setProcessingFee", "adminFee", "setAdminFee", "lenderWireFee", "setLenderWireFee", "discountPts", "setDiscountPts", "discountAmt", "setDiscountAmt", "originatorComp", "setOriginatorComp", "originatorPct", "setOriginatorPct", "appraisalFee", "setAppraisalFee", "creditReportFee", "setCreditReportFee", "floodCertFee", "setFloodCertFee", "mersFee", "setMersFee", "taxServiceFee", "setTaxServiceFee", "escrowFee", "setEscrowFee", "courierFee", "setCourierFee", "loanTieInFee", "setLoanTieInFee", "notaryFee", "setNotaryFee", "envProtectionLien", "setEnvProtectionLien", "titleInsurance", "setTitleInsurance", "titleSearch", "setTitleSearch", "settlementFee", "setSettlementFee", "transferTaxCity", "setTransferTaxCity", "transferTaxSplit", "setTransferTaxSplit", "transferTaxCountySplit", "setTransferTaxCountySplit", "city", "propertyState", "propertyCounty", "salesPrice", "getTTCitiesForState", "getTTForCity", "recordingFee", "setRecordingFee", "ownersTitleIns", "setOwnersTitleIns", "homeWarranty", "setHomeWarranty", "hoa", "hoaTransferFee", "setHoaTransferFee", "buyerPaysComm", "setBuyerPaysComm", "buyerCommPct", "setBuyerCommPct", "closingMonth", "setClosingMonth", "closingDay", "setClosingDay", "closingYear", "setClosingYear", "propertyTaxesInstallment", "setPropertyTaxesInstallment", "sellersProratedTaxCredit", "setSellersProratedTaxCredit", "annualIns", "setAnnualIns", "includeEscrow", "setIncludeEscrow", "lenderCredit", "setLenderCredit", "sellerCredit", "setSellerCredit", "sellerCreditPct", "setSellerCreditPct", "realtorCredit", "setRealtorCredit", "emd", "setEmd", "emdPct", "setEmdPct", "emdPaid", "setEmdPaid", "customFees", "setCustomFees", "hiddenFees", "setHiddenFees", "feeLabels", "feeTools", "emdLocked", "setEmdLocked", "emdFlat", "setEmdFlat", "Hero", "Card", "Sec", "Inp", "Sel", "Note", "MRow", "GuidedNextButton", "skillLevel", "isPulse", "markTouched", "ClusterContinue"]);
   const {
   T, isDesktop, calc, fmt, fmt2,
-  isRefi, downPct,
+  isRefi,
   underwritingFee, setUnderwritingFee,
   processingFee, setProcessingFee,
   adminFee, setAdminFee,
@@ -903,12 +903,10 @@ export default function CostsContent(props) {
   notaryFee, setNotaryFee,
   envProtectionLien, setEnvProtectionLien,
   titleInsurance, setTitleInsurance,
-  titleSearch, setTitleSearch,
-  settlementFee, setSettlementFee,
   transferTaxCity, setTransferTaxCity,
   transferTaxSplit, setTransferTaxSplit,
   transferTaxCountySplit, setTransferTaxCountySplit,
-  city, propertyState, propertyCounty, salesPrice,
+  propertyState, salesPrice,
   getTTCitiesForState, getTTForCity,
   recordingFee, setRecordingFee,
   ownersTitleIns, setOwnersTitleIns,
@@ -926,18 +924,17 @@ export default function CostsContent(props) {
   emdFlat, setEmdFlat,
   propertyTaxesInstallment, setPropertyTaxesInstallment,
   sellersProratedTaxCredit, setSellersProratedTaxCredit,
-  setAnnualIns,
   includeEscrow, setIncludeEscrow,
   setRefiNewEscrowTax, setRefiNewEscrowIns,
   lenderCredit, setLenderCredit,
   sellerCredit, setSellerCredit,
   sellerCreditPct = null, setSellerCreditPct = () => {},
   realtorCredit, setRealtorCredit,
-  emd, setEmd, emdPct, setEmdPct, emdPaid, setEmdPaid,
-  Hero, Card, Sec, Inp, Sel, Note, MRow,
+  emdPct, setEmdPct, emdPaid, setEmdPaid,
+  Inp, Sel,
   GuidedNextButton,
   // Guided-mode wiring (forwarded by OverviewTab / the standalone costs site).
-  skillLevel, isPulse, markTouched, ClusterContinue,
+  skillLevel, isPulse, ClusterContinue,
 } = props;
 
   const isGuided = skillLevel === "guided";
@@ -1095,7 +1092,6 @@ export default function CostsContent(props) {
   const gMonthlyIns = isRefi ? (calc.refiNewMonthlyIns || 0) : (calc.ins || 0);
   const escrowHOI_reserve = gEscIns ? gMonthlyIns * calc.escrowInsMonths : 0;
   const escrowTax_reserve = gEscTax ? gMonthlyTax * calc.escrowTaxMonths : 0;
-  const proposedTax_atClosing = includeEscrow ? calc.monthlyTax * calc.escrowTaxMonths : 0;
 
   // H. Other (purchase only) — Owner's Title, Warranty, HOA Transfer, Buyer Comm
   const otherCostsTotal = calc.sectionH || 0;
@@ -1108,8 +1104,6 @@ export default function CostsContent(props) {
 
   // Monthly pieces (used inside Prepaids labels)
   const monthlyMI = calc.monthlyMI || 0;
-  const monthlyTax = calc.monthlyTax || 0;
-  const monthlyIns = calc.ins || 0;
 
   // monthNames feeds the EscrowCalendar labels. The old month/day pill option
   // arrays were removed 2026-07-05 — the Prepaid Interest row now uses a

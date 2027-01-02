@@ -808,7 +808,7 @@ const marketsSlice = createSlice({
      * Award practice capital (for rewards, bonuses, etc.).
      */
     earnPracticeCapital(state, action) {
-      const { amount, reason } = action.payload;
+      const { amount } = action.payload;
       state.userPortfolio.balance += amount;
       state.userPortfolio.totalEarnings += amount;
       state.practiceMode.practiceEarnings += amount;
@@ -1014,7 +1014,7 @@ const marketsSlice = createSlice({
     // ── sellShares ──
     builder
       .addCase(sellShares.fulfilled, (state, action) => {
-        const { marketId, bucketId, sharesToSell, saleProceeds, currentPrice, timestamp } = action.payload;
+        const { marketId, bucketId, sharesToSell, saleProceeds, timestamp } = action.payload;
 
         const positionKey = `${marketId}_${bucketId}`;
         const position = state.userPortfolio.activePositions[positionKey];
@@ -1067,7 +1067,7 @@ const marketsSlice = createSlice({
     // ── resolveMarket ──
     builder
       .addCase(resolveMarket.fulfilled, (state, action) => {
-        const { marketId, salePrice, winningBucketId, totalMarketVolume, payoutPerShare, closedAt } = action.payload;
+        const { marketId, salePrice, winningBucketId, payoutPerShare, closedAt } = action.payload;
 
         // Update market
         const market = state.liveMarkets.find((m) => m.id === marketId);

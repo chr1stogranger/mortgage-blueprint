@@ -12,7 +12,7 @@ export default function AssetsContent(props) {
   if (import.meta.env.DEV) devCheckProps("AssetsContent", props, ["T", "isDesktop", "calc", "fmt", "assets", "addAsset", "updateAsset", "removeAsset", "Hero", "Card", "Progress", "Sec", "TextInp", "Inp", "Sel", "Note", "RESERVE_FACTORS", "ASSET_TYPES", "getReserveFactor", "loanType", "guideField", "isPulse", "markTouched", "GuidedNextButton", "ClusterContinue", "openMismoImport", "borrowerNames", "numBorrowers", "assetClientName", "teamCoBorrower", "setAllAssetsClosing", "reserveReq", "setReserveReq", "reserveLo"]);
   const {
   T, isDesktop, calc, fmt, assets, addAsset, updateAsset, removeAsset,
-  Hero, Card, Progress, Sec, TextInp, Inp, Sel, Note,
+  Card, Sec, TextInp, Inp, Sel, Note,
   RESERVE_FACTORS, ASSET_TYPES, getReserveFactor, loanType,
   guideField, isPulse, markTouched, GuidedNextButton, ClusterContinue,
   openMismoImport, openMismoExport, borrowerNames, numBorrowers, assetClientName, teamCoBorrower, setAllAssetsClosing,

@@ -29,7 +29,6 @@
 
 // Annual MI rate in percent, by FICO band. Columns: LTV 85, 90, 95, 97.
 const FICO_BANDS = [760, 740, 720, 700, 680, 660, 640, 620];
-const LTV_BANDS = [85, 90, 95, 97];
 
 const BASE = {
   760: [0.10, 0.15, 0.19, 0.31],
@@ -72,8 +71,6 @@ const ADD_ON = {
   investment:   { 760: 0.31, 740: 0.34, 720: 0.34, 700: 0.47, 680: 0.50, 660: 0.57, 640: 0.65, 620: 0.75 },
   manufactured: { 760: 0.18, 740: 0.20, 720: 0.20, 700: 0.25, 680: 0.30, 660: 0.50, 640: 0.55, 620: 0.60 },
 };
-
-export const UWM_PMI_TABLES = { FICO_BANDS, LTV_BANDS, BASE, SHORT_TERM, MULTI_BORROWER, ADD_ON };
 
 /** LTV percent → band column index, or -1 at 80% and under. */
 export function ltvBandIndex(ltvPct) {

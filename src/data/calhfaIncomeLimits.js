@@ -7,7 +7,7 @@
 // [all, dreamForAll]: "all" is every CalHFA first and subordinate loan except
 // Dream For All; Dream For All has its own, lower table. Income counted is the
 // lender's credit-qualifying income of the borrowers.
-export const CALHFA_INCOME_EFFECTIVE = "2026-06-30";
+// Effective 2026-06-30.
 export const CALHFA_INCOME_LIMITS = {
   "Alameda": [322000, 257000],
   "Alpine": [256000, 205000],

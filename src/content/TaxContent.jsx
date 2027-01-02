@@ -23,13 +23,11 @@ export default function TaxContent(props) {
   rentalSharePctOverride, setRentalSharePctOverride,
   schedEVacancyPct, setSchedEVacancyPct, schedEMgmtPct, setSchedEMgmtPct, propType,
   occupiedUnits = 1, setOccupiedUnits = null,
-  married, setMarried, FILING_STATUSES,
-  taxState, setTaxState, STATE_NAMES,
-  STATE_TAX, FED_BRACKETS, FED_STD_DEDUCTION,
-  showFedBrackets, setShowFedBrackets,
-  showStateBrackets, setShowStateBrackets,
+  married, setMarried,
+  taxState,
+  STATE_TAX, FED_BRACKETS,
   isPulse, markTouched, setTab,
-  Hero, Card, Inp, Sel, Note, MRow, InfoTip,
+  Hero, Card, Inp, Note, MRow, InfoTip,
   GuidedNextButton,
 } = props;
   // A refinance lays its own run of the tax engine over calc: the current loan

@@ -1580,7 +1580,7 @@ html[data-bp-still] .bp-pl-plate.fresh::after { display: none; }
 [data-tight] .bp-sn-label { display: none; }
 
 /* Cents in small type, lifted off the line (Chris 2026-12-15). components/Pennies.jsx sets the same inline; this covers the HTML copies (PaymentShow). */
-/* Cents: tops flush with the dollars' tops at any sizes (Pennies.jsx, DIGIT_H). */
+/* Cents: tops flush with the dollars' tops at any sizes (Pennies.jsx). */
 .bp-cents { vertical-align: .739em; line-height: 0; white-space: nowrap; }
 .bp-cents-i { font-size: .6em; font-weight: 600; letter-spacing: 0; vertical-align: -.739em; line-height: 0; }
 

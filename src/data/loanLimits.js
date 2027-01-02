@@ -386,14 +386,3 @@ export function scenarioLimits(state, county, propType) {
   return { ...r, highBalance: r.ceiling, assumedCeiling: true,
     source: state === "Connecticut" ? "national ceiling assumed: FHFA publishes CT by planning region" : "national ceiling assumed: county not set" };
 }
-
-export default {
-  LIMIT_YEAR,
-  CONF_BASELINE,
-  CONF_CEILING,
-  STATE_BASELINE,
-  COUNTY_LIMITS,
-  getCountyLimits,
-  normalizeCounty,
-  normalizeState,
-};

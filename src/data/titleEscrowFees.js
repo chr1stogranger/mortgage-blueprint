@@ -20,8 +20,6 @@
 // Excludes government recording fees and CA transfer/SB2 charges, which
 // Blueprint already models separately in section E.
 
-export const TITLE_ESCROW_REGION = "California";
-
 // upTo = policy amount up to AND INCLUDING this figure.
 export const TIERS = [
   { upTo: 250000, loanPolicy: 505, escrow: 605 },

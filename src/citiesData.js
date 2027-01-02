@@ -169,17 +169,6 @@ export const NV_CITY_TAX_RATES = {
  "Ely": 0.012810,
 };
 
-// Representative effective rate per NV county (largest population center),
-// same FY 2025-26 Redbook source — fallback when a city isn't in the map above.
-export const NV_COUNTY_TAX_RATES = {
- "Carson City": 0.012495, "Churchill": 0.012810, "Clark": 0.011474,
- "Douglas": 0.012810, "Elko": 0.012810, "Esmeralda": 0.010917,
- "Eureka": 0.008014, "Humboldt": 0.011451, "Lander": 0.011918,
- "Lincoln": 0.011524, "Lyon": 0.012803, "Mineral": 0.012810,
- "Nye": 0.011932, "Pershing": 0.012807, "Storey": 0.012112,
- "Washoe": 0.012810, "White Pine": 0.012810,
-};
-
 // ═══ CITIES BY STATE (non-CA) ═══
 // Major cities per state for the city dropdown. Users can also type custom city names.
 export const STATE_CITIES = {

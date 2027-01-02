@@ -25,5 +25,3 @@ export function lazyWithRetry(factory) {
       })
   );
 }
-
-export default lazyWithRetry;

@@ -612,7 +612,6 @@ function ComponentRow({
   const stated = isVar && sel === "Amount";
   const methodLabel = stated ? "Stated, no history yet" : (SELECTION_METHODS.find(m => m.value === sel) || {}).label;
   const decline = isVar ? declineOf(inc) : null;
-  const declining = !!decline;
 
   // When the pay type is changed by hand, start the row on that type's
   // default: averaging for variable pay, amount × frequency for fixed. Not on
@@ -673,7 +672,6 @@ function ComponentRow({
 
   // Subline removed (2026-05-05) — was redundant with the inline
   // averaging-method chip and the pay-type dropdown right below.
-  const dotColor = isVar ? T.orange : ACCENT;
 
   // V2 redesign (2026-05-05) — Assets-style tabular pill row.
   // Uniform 8-column grid for both variable and non-variable rows so
@@ -1657,8 +1655,8 @@ export default function IncomeContent(props) {
   borrowerNames = {}, setBorrowerNames,
   otherIncomeByBorrower = {}, setOtherIncomeByBorrower,
   otherIncomeItems = {}, setOtherIncomeItems,
-  Hero, Card, Sec, TextInp, Inp, Sel, Note, Progress,
-  VARIABLE_PAY_TYPES, PAY_TYPES, loanType,
+  Note,
+  loanType,
   isPulse, GuidedNextButton, ClusterContinue,
   isBorrower = false,
   assets = [], term = 30, nonQm = null, isRefi = false,
@@ -1892,7 +1890,6 @@ export default function IncomeContent(props) {
         const otherMo = getOther(n);
         const totalForBorrower = subtotalMo + otherMo;
         const accent = borrowerAccent(n);
-        const isLast = n === numBorrowers;
         const canRemove = numBorrowers > 1;
         // Initials for the slim-header disc: first letters of up to two
         // words of the borrower's name, else "B1"/"B2".

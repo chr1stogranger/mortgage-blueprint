@@ -196,7 +196,7 @@ export default function DebtsContent(props) {
   reos, setReos,
   syncDebtBalance, syncDebtPayment,
   guideTouched, markTouched, isPulse,
-  Card, TextInp, Inp, Sel, Note, Progress,
+  Card, TextInp, Inp, Sel, Note,
   DEBT_TYPES, GuidedNextButton, ClusterContinue,
   openMismoImport, openMismoExport,
   Sec, creditReport = null, setCreditReport, canEditCredit = false, creditScore, setCreditScore, creditScoreFrom = null, loanType, borrowerNames, numBorrowers, assetClientName, teamCoBorrower,
