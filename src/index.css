@@ -1365,6 +1365,12 @@ html[data-bp-still] .bp-rate-sweep::after, html[data-bp-still] .bp-tick { displa
 /* Goes by the card's own width: a phone, or a narrow Ops panel. The name and
    its line number share one line, the two years' boxes split the next. */
 .bp-se-wrap { container-type: inline-size; min-width: 0; }
+/* The tax return calculators on Income (BizIncome.jsx): the same rows. Goes by
+   its own width, so the Ops panel and the split pane stack. */
+.bp-biz-liq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+@container (max-width: 780px) {
+  .bp-biz.two, .bp-biz-liq { grid-template-columns: minmax(0, 1fr); }
+}
 @container (max-width: 480px) {
   .bp-se-head { padding: 12px 14px; }
   .bp-se { padding: 10px 14px 14px; }

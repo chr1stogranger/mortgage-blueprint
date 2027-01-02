@@ -10,13 +10,15 @@ import { devCheckProps } from "../lib/devPropCheck.js";
 import Icon from "../Icon";
 import { useShown, CountUp } from "../components/Motion.jsx";
 import { SumFrame, SumHero } from "../components/SummaryCard.jsx";
+import BizIncome from "../components/BizIncome.jsx";
+import { bizOf, isBizPay } from "../lib/bizIncome.js";
 import Pennies from "../components/Pennies.jsx";
 // The shared income-row engine: what a row counts for is decided there, once,
 // for this tab, the DTI total, Compare and the saved summary.
 import {
   isLumpSumIncome, isVariablePay, incomeMethodsFor, defaultIncomeMethod,
   incomeMethodOf, ytdMonthsOf, incomeRowDecline, incomeRowMethods, incomeRowMonthly,
-  rawIncomeMethods, ytdAverageMonths, incomeRowYearsUsed, lumpSumPaid,
+  rawIncomeMethods, ytdAverageMonths, incomeRowYearsUsed, lumpSumPaid, incomeRowHasValue, isSelfEmployedPay,
 } from "../lib/finance.js";
 import { RSU_VEST_OPTIONS, RSU_GRANT_OPTIONS, RSU_YEARS_LEFT, rsuYearsLabel, rsuTag, rsuCheck } from "../lib/rsuVesting.js";
 
@@ -85,6 +87,7 @@ function payTypeLabel(payType) {
     "Sch-C":      { label: "Self-employment",   jargon: "Sch C", variable: true  },
     "1120-S":     { label: "S-Corp income",     jargon: "1120-S", variable: true },
     "1065":       { label: "Partnership",       jargon: "1065",  variable: true  },
+    "1120":       { label: "Corporation",       jargon: "1120",  variable: true  },
     "Self-Emp":   { label: "Self-employment",   jargon: null,    variable: true  },
     "Self-Employment": { label: "Self-employment", jargon: null, variable: true  },
     // ── Fixed / award income (current amount, not averaged) ─────
@@ -120,6 +123,9 @@ const PAY_TYPE_OPTIONS = [
     { value: "Sch-C",        label: "Schedule C" },
     { value: "1120-S",       label: "S-Corp (1120-S)" },
     { value: "1065",         label: "Partnership (1065)" },
+    { value: "1120",         label: "Corporation (1120)" },
+    // What an Arive import says before anyone picks the return.
+    { value: "Self-Employment", label: "Self-employed" },
   ]},
   { group: "Fixed / award income", items: [
     { value: "Pension",        label: "Pension" },
@@ -219,10 +225,14 @@ const shortDate = (iso) => {
 // groups WITHOUT one (e.g. a freshly added employer) auto-expand into edit
 // mode so the broker can start typing immediately.
 function groupHasValue(components) {
-  return components.some(c =>
-    (Number(c.amount) || 0) > 0 || (Number(c.py1) || 0) > 0 ||
-    (Number(c.py2) || 0) > 0 || (Number(c.ytd) || 0) > 0);
+  return components.some(incomeRowHasValue);
 }
+
+/** The most recent full year a row counts: the return's own year once its calculator is in use. */
+const firstYearOf = (inc) => {
+  const b = bizOf(inc);
+  return b && (b.on || !((Number(inc.py1) || 0) > 0 || (Number(inc.py2) || 0) > 0)) ? b.year : inc.py1Year || (new Date().getFullYear() - 1);
+};
 
 const isoToDate = (iso) => {
   const [y, m, d] = String(iso || "").split("-").map(Number);
@@ -272,7 +282,7 @@ function countedAsBase(inc) {
     return { text: `declining · ${ytdYear} only`, warn: true };
   }
   // Last year below the year before: the 2-year methods count as their 1-year twin.
-  const py1Year = inc.py1Year || (thisYear - 1);
+  const py1Year = firstYearOf(inc);
   if (method === "2Y+") return { text: `declining · ${py1Year} only`, warn: true };
   if (method === "2Y_YTD") return { text: "declining · 1-yr + YTD", warn: true };
   return { text: `declining · ${label}`, warn: true };
@@ -619,7 +629,8 @@ function ComponentRow({
     // Switched to averaged pay with nothing entered yet: open the years panel,
     // the only place its figures go (Gina 2026-12-03 couldn't find it behind
     // the arrow and the row's "computed" cell).
-    if (isVar && !isExpanded && !groupHasValue([inc])) onToggleExpand();
+    // A tax return pay type always opens onto its calculator (Chris 2027-01-01).
+    if (isVar && !isExpanded && (isBizPay(inc.payType) || !groupHasValue([inc]))) onToggleExpand();
   }, [inc.payType]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Year-span suffix for the method chip — e.g. "· '24–'25" for a
@@ -627,8 +638,8 @@ function ComponentRow({
   // which calendar years are in the qualifying calc without
   // expanding the panel. Audit-trail visibility per the LLM Council.
   const cy = new Date().getFullYear();
-  const py1Y = inc.py1Year || (cy - 1);
-  const py2Y = inc.py2Year || (cy - 2);
+  const py1Y = firstYearOf(inc);
+  const py2Y = py1Y === (inc.py1Year || (cy - 1)) && !bizOf(inc)?.on ? inc.py2Year || (cy - 2) : py1Y - 1;
   const yy = (y) => String(y).slice(-2);
   let yearSpan = "";
   const prevDecline = decline?.kind === "prior";
@@ -925,7 +936,18 @@ function ComponentRow({
       )}
 
       {/* Inline averaging panel for variable pay (under the row). */}
-      {isVar && isExpanded && (
+      {isVar && isExpanded && inc.payType === "Self-Employment" && (
+        <div style={{ borderTop: `1px solid ${T.separator}`, padding: isDesktop ? "12px 18px 12px 48px" : "12px 14px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: T.text, fontFamily: FONT, marginRight: 4, flexBasis: isDesktop ? "auto" : "100%" }}>Which return is it on?</span>
+          {[["Sch-C", "Schedule C"], ["1120-S", "S-Corp (1120-S)"], ["1065", "Partnership (1065)"], ["1120", "Corporation (1120)"]].map(([v, l]) => (
+            <button key={v} type="button" onClick={() => updateIncome(inc.id, "payType", v)} style={{ padding: isDesktop ? "6px 14px" : "10px 14px", borderRadius: 9999, fontSize: 12, fontWeight: 600, fontFamily: FONT, cursor: "pointer", border: `1px solid ${T.inputBorder}`, background: T.inputBg, color: ACCENT, whiteSpace: "nowrap" }}>{l}</button>
+          ))}
+        </div>
+      )}
+      {isVar && isExpanded && isBizPay(inc.payType) && (
+        <BizIncome inc={inc} updateIncome={updateIncome} T={T} fmt={fmt} fmt2={fmt2} ACCENT={ACCENT} isDesktop={isDesktop} override={moOverrideOf(inc)} Note={Note} />
+      )}
+      {isVar && isExpanded && !isBizPay(inc.payType) && (
         <VariableCalcPanel
           inc={inc} updateIncome={updateIncome} setPaystubThru={setPaystubThru}
           T={T} fmt={fmt} fmt2={fmt2} ACCENT={ACCENT} isDesktop={isDesktop} Note={Note}
@@ -934,6 +956,10 @@ function ComponentRow({
     </div>
   );
 }
+
+// A tax return row shows its calculator until someone folds it (Chris
+// 2027-01-01); any other pay row stays folded until opened.
+const componentOpen = (state, c) => state[c.id] ?? isBizPay(c.payType);
 
 // ─── Employer group (top-level row + chevron-expand component list) ──
 function EmployerGroup({
@@ -1214,7 +1240,10 @@ function EmployerGroup({
           {(() => {
             const start = firstStart;
             const end = endDate;
-            const hasYtdPay = components.some(c => payTypeLabel(c.payType).variable && !isLumpSumIncome(c));
+            // Tax returns have no paystub: the date is asked only when some
+            // other kind of pay is on this employer.
+            const returnsOnly = components.every(c => isSelfEmployedPay(c.payType));
+            const hasYtdPay = components.some(c => payTypeLabel(c.payType).variable && !isLumpSumIncome(c) && !isSelfEmployedPay(c.payType));
             const setAll = (field, v) => components.forEach(c => updateIncome(c.id, field, v));
             const toDate = (v) => { const [y, m, d] = String(v).split("-").map(Number); return y ? new Date(y, (m || 1) - 1, d || 1) : null; };
             const sd = toDate(start), ed = end ? toDate(end) : new Date();
@@ -1249,14 +1278,14 @@ function EmployerGroup({
                     is annualized over January 1 to this date, so overtime at
                     $40k through Nov 15 is not read as a full 12 months. One
                     date per employer, kept on every row of it. */}
-                {!end && (
+                {!end && !returnsOnly && (
                   <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span style={lbl}>Paystub through</span>
                     <input type="date" aria-label="Most recent paystub date" value={paystubThru} max={todayLocal()}
                       onChange={(e) => setAll("ytdThru", e.target.value)} style={dateInp} />
                   </label>
                 )}
-                {!end && paystubThru && (
+                {!end && paystubThru && !returnsOnly && (
                   <span style={{ fontSize: 12, color: T.textSecondary, fontFamily: FONT, fontVariantNumeric: "tabular-nums" }}>
                     {monthsLabel(ytdMonthsOf({ ytdThru: paystubThru }))} mo of year-to-date
                   </span>
@@ -1295,8 +1324,8 @@ function EmployerGroup({
             <ComponentRow
               key={c.id}
               inc={c}
-              isExpanded={!!componentExpandState[c.id]}
-              onToggleExpand={() => toggleComponentExpand(c.id)}
+              isExpanded={componentOpen(componentExpandState, c)}
+              onToggleExpand={() => toggleComponentExpand(c.id, componentOpen(componentExpandState, c))}
               updateIncome={updateIncome}
               removeIncome={removeIncome}
               setPaystubThru={(v) => components.forEach(x => updateIncome(x.id, "ytdThru", v))}
@@ -1724,9 +1753,17 @@ export default function IncomeContent(props) {
   const toggleEmployer = (key) => {
     setExpandedEmployers(prev => ({ ...prev, [key]: !prev[key] }));
   };
-  const toggleComponent = (id) => {
-    setExpandedComponents(prev => ({ ...prev, [id]: !prev[id] }));
+  const toggleComponent = (id, open) => {
+    setExpandedComponents(prev => ({ ...prev, [id]: !(open ?? prev[id]) }));
   };
+  // Calculators that open by themselves are marked open, so a follower sees
+  // them fold when the presenter folds one.
+  useEffect(() => {
+    setExpandedComponents(prev => {
+      const fresh = incomes.filter(i => isBizPay(i.payType) && prev[i.id] == null);
+      return fresh.length ? { ...prev, ...Object.fromEntries(fresh.map(i => [i.id, true])) } : prev;
+    });
+  }, [incomes]);
 
   // Engine figure for the total card. The employment / other / rental split
   // and the DTI math live in the Debt-to-Income section, not here.

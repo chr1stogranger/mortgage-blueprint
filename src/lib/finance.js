@@ -12,6 +12,7 @@
 //   - JSDoc types on everything (the "minimal path to type-checking the
 //     calculation layer" from the audit, M-2).
 
+import { bizOf, bizEntered } from "./bizIncome.js";
 import { STATE_HOME, stateHomeSide, minnesotaCut } from "./stateHome.js";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -663,7 +664,7 @@ export function rawIncomeMethods({ ytd, py1, py2, monthsElapsed, lumpSum = false
 // single answer; nothing else decides what a row is worth.
 
 /** Self-employment goes off tax returns only: no YTD methods. */
-const SELF_EMPLOYED_PAY = new Set(["Sch-C", "1120-S", "1065", "Self-Emp", "Self-Employment"]);
+const SELF_EMPLOYED_PAY = new Set(["Sch-C", "1120-S", "1065", "1120", "Self-Emp", "Self-Employment"]);
 /** Pay that is averaged from history instead of amount × frequency. */
 const VARIABLE_PAY = new Set(["Overtime", "Bonus", "Commission", "RSU", "Tips", "Other", ...SELF_EMPLOYED_PAY]);
 export const isVariablePay = (payType) => VARIABLE_PAY.has(payType);
@@ -702,7 +703,13 @@ export function defaultIncomeMethod(payType, frequency) {
 // type no longer allows moves to its twin, so a 2-year bonus stays 2-year.
 const METHOD_TWIN = { "1Y+": "1Y_YTD", "1Y_YTD": "1Y+", "2Y+": "2Y_YTD", "2Y_YTD": "2Y+" };
 
-const hasIncomeHistory = (inc) => (Number(inc?.ytd) || 0) > 0 || (Number(inc?.py1) || 0) > 0 || (Number(inc?.py2) || 0) > 0;
+const hasIncomeHistory = (inc) => bizEntered(inc) || (Number(inc?.ytd) || 0) > 0 || (Number(inc?.py1) || 0) > 0 || (Number(inc?.py2) || 0) > 0;
+
+/** The row's tax return calculator (lib/bizIncome.js), once something is typed into it. */
+const bizFigure = (inc, now) => { const b = bizOf(inc, now); return b?.on ? b : null; };
+
+/** Does this row have any figure on it yet? */
+export const incomeRowHasValue = (inc) => (Number(inc?.amount) || 0) > 0 || hasIncomeHistory(inc);
 
 /**
  * How a row is counted: "Amount" (amount × frequency), legacy "YTD", or one of
@@ -714,6 +721,8 @@ const hasIncomeHistory = (inc) => (Number(inc?.ytd) || 0) > 0 || (Number(inc?.py
 export function incomeMethodOf(inc) {
  const payType = inc?.payType;
  if (!isVariablePay(payType)) return "Amount";
+ const biz = bizFigure(inc);
+ if (biz) return biz.method;
  const sel = inc?.selection;
  if (sel === "Amount" && (Number(inc?.amount) || 0) > 0 && !hasIncomeHistory(inc)) return "Amount";
  if (sel === "YTD") return "YTD";
@@ -744,6 +753,8 @@ export function ytdMonthsOf(inc, now = new Date()) {
 /** Declining-income check for one row (see incomeDecline). */
 export function incomeRowDecline(inc, now = new Date()) {
  if (!isVariablePay(inc?.payType) || incomeMethodOf(inc) === "Amount") return null;
+ const biz = bizFigure(inc, now);
+ if (biz) return biz.declining ? { kind: "prior", fromAnnual: biz.annual.p2, toAnnual: biz.annual.p1 } : null;
  return incomeDecline({ ytd: inc.ytd, py1: inc.py1, py2: inc.py2, monthsElapsed: ytdMonthsOf(inc, now), lumpSum: isLumpSumIncome(inc) });
 }
 
@@ -761,6 +772,8 @@ export function incomeRowMethods(inc, now = new Date()) {
 export function incomeRowMonthly(inc, now = new Date()) {
  if (!inc) return 0;
  if (inc.moOverride !== undefined && inc.moOverride !== null && inc.moOverride !== "") return Number(inc.moOverride) || 0;
+ const biz = bizFigure(inc, now);
+ if (biz) return biz.monthly;
  const method = incomeMethodOf(inc);
  if (method === "Amount") return toMonthly(Number(inc.amount) || 0, inc.frequency);
  if (method === "YTD") {

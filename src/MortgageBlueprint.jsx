@@ -41,7 +41,7 @@ import {
  calcPI, calcBalance, balanceAfter, calcAPR, calcTempBuydown, computeLTV, computeDTI,
  getPMIRate, conventionalPmiRate, getFHAMipRate, vaFundingFeeRate, incomeRowMonthly, incomeMethodOf, progressiveTax,
  computeTaxSavings, computeRentalTaxEffect, computePassiveLossAllowance, buildAmortization, firstYearInterest, computeProp19,
- VA_FUNDING_FEES, FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax, longTermGainFedTax, gainNIIT, fedTaxTable,
+ VA_FUNDING_FEES, FED_BRACKETS, FED_STD_DEDUCTION, STATE_TAX, STATE_NAMES, stateGainTax, stateGainBreakNote, shortTermGainFedTax, longTermGainFedTax, gainNIIT, fedTaxTable, incomeRowHasValue
 } from "./lib/finance.js";
 import { mergeBook } from "./lib/clientSearch.js";
 import { bookHeader, bookKey, bookUrl, booksFrom, inOtherBook, loanOfficerOf, pickBook, pickedBook, settleBook } from "./lib/book.js";
@@ -7576,11 +7576,11 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   }
   // calc and costs tabs folded into Overview — no longer standalone
   if (t === "calc" || t === "costs") return true;
-  if (t === "income") return incomes.length > 0 && incomes.some(i => i.amount > 0 || i.py1 > 0);
+  if (t === "income") return incomes.length > 0 && incomes.some(incomeRowHasValue);
   if (t === "assets") return assets.length > 0 && assets.some(a => a.value > 0 && a.forClosing > 0);
   if (t === "debts") return (debtFree || debts.length > 0) && (guideTouched.has("owns-properties-toggle") || (ownsProperties && reos.length > 0));
-  if (t === "qualify") return creditScore > 0 && incomes.length > 0 && incomes.some(i => i.amount > 0 || i.py1 > 0);
-  if (t === "tax") return incomes.length > 0 && incomes.some(i => i.amount > 0 || i.py1 > 0);
+  if (t === "qualify") return creditScore > 0 && incomes.length > 0 && incomes.some(incomeRowHasValue);
+  if (t === "tax") return incomes.length > 0 && incomes.some(incomeRowHasValue);
   if (t === "amort") return true; // display-only, always complete
   if (t === "reo") return true; // optional tab
   if (t === "learn") return true; // display-only
@@ -8042,7 +8042,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   // keys: the guideTouched entries that mark the step done (Continue/Skip
   // add them, Back removes them). ready: Continue is allowed. skip: offer
   // "Skip for now" while there's nothing entered.
-  const hasIncome = incomes.some(i => i.amount > 0 || i.py1 > 0);
+  const hasIncome = incomes.some(incomeRowHasValue);
   const ladder = [
    { id: "transaction-type", label: "Buy or refinance", on: true, keys: ["transaction-type-done"], ready: true,
      hint: "Are you buying a home, or refinancing one you own? Pick one above." },

@@ -18,7 +18,7 @@ const LABELS = {
   emdPaid: "Earnest money paid", appraisalPaid: "Appraisal paid outside closing", closingYear: "Closing year", closingDate: "Closing date",
   creditScore: "Credit score", fico: "Credit score", married: "Marital status",
   numBorrowers: "Number of borrowers", borrowerNames: "Borrower names",
-  firstTimeBuyer: "First-time buyer", incomes: "Income", otherIncomeItems: "Other income",
+  firstTimeBuyer: "First-time buyer", incomes: "Income", biz: "Tax return figures", otherIncomeItems: "Other income",
   otherIncome: "Other income", debts: "Debts", assets: "Assets", reos: "Properties owned", freeClear: "Free and clear", helocPayment: "HELOC payment", helocBalance: "HELOC balance", payIncludesTax: "Property tax in the payment", payIncludesIns: "Insurance in the payment", lienPos: "Lien position",
   unitRents: "Unit rents", sideNotes: "Side notes", creditReport: "Credit report",
   discountPts: "Discount points %", discountAmt: "Discount points amount", originatorComp: "Origination fee", originatorPct: "Origination fee %",

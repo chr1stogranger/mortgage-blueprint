@@ -947,6 +947,14 @@
   current employers, other income, rental income), drawn only when there is
   more than one piece; on the Plaid band the pieces are steps of white.
 
+## Tax return calculators on Income (Chris 2027-01-01)
+- "When you have 1120-S income, it should give you the 1120-S calculator, just like Schedule E does." Schedule C, 1065, 1120-S and 1120 are pay types that **open onto their own calculator by themselves** and stay open until someone folds them. One component, `src/components/BizIncome.jsx` (the `.bp-se` look); one engine, `src/lib/bizIncome.js`, pinned in its test to his sheet ($284,351 / $313,377, $23,696 a month). Stored on the income row as `biz`; which years count is the row's own `selection`.
+- **`incomeRowMonthly` reads it**, so the row, DTI, Compare, Side Notes and the 3.4 file agree. "Does this row have a figure?" is `incomeRowHasValue`, never `amount > 0 || py1 > 0`. Yearly totals typed before the calculator still count until something is typed into it.
+- 1065 / 1120-S: **Business income** (W-2 + K-1 + the return's adjustments × ownership) or **Distributions** (W-2 + what was paid out, no adjustments: the sheet's way). Only the adjustments are scaled by ownership. Business income past distributions in any year shown asks for the liquidity test (Schedule L, no inventory, 1 or more). An 1120's earnings count only at 100% ownership; a loss always counts.
+- A blank second year is never averaged in as $0; declining always goes off the most recent year. A blank box is null, a typed 0 is 0. Loss lines take a minus or a bracket.
+- Rules are Fannie Mae's (B3-3.5-01, B3-3.6-03, B3-3.6-07, B3-3.7-01 to -03, read 2027-01-01). Form 1084 itself could not be read: the signs follow the guide and his sheet. Line numbers are the IRS 2025 forms'. **Each January** check the forms and add the year to `MILE_DEPRECIATION` from the IRS mileage notice.
+- "Self-Employment" (what an Arive import says) asks which return it is on.
+
 ## Section-ending summary is one card (Chris 2026-12-03)
 - REO, Debts and Assets each end on ONE card, the same shape as Income's
   Total Monthly Income: the headline total on the left (36px), its two
