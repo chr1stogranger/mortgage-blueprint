@@ -1,3 +1,4 @@
+import { reoMirrorLiens } from "../lib/reoDti.js";
 import { FONT, MONO } from "../lib/fonts.js";
 import React, { useState } from "react";
 import TabCard from "../components/TabCard.jsx";
@@ -240,20 +241,10 @@ export default function DebtsContent(props) {
   const linkReo = (d, v) => {
     const oldReoId = d.linkedReoId;
     calc.updateDebt(d.id, "linkedReoId", v);
-    const pmt = Number(d.monthly) || 0;
-    const balN = Number(d.balance) || 0;
-    if (oldReoId) {
-      const otherLinkedOld = debts.filter(dd => dd.linkedReoId === oldReoId && dd.id !== d.id && isLienType(dd));
-      const oldTotal = otherLinkedOld.reduce((s, dd) => s + (Number(dd.monthly) || 0), 0);
-      const oldBalTotal = otherLinkedOld.reduce((s, dd) => s + (Number(dd.balance) || 0), 0);
-      setReos(prev => prev.map(r => r.id === Number(oldReoId) ? { ...r, payment: oldTotal, mortgageBalance: oldBalTotal } : r));
-    }
-    if (v) {
-      const otherLinkedNew = debts.filter(dd => dd.linkedReoId === v && dd.id !== d.id && isLienType(dd));
-      const newTotal = otherLinkedNew.reduce((s, dd) => s + (Number(dd.monthly) || 0), 0) + pmt;
-      const newBalTotal = otherLinkedNew.reduce((s, dd) => s + (Number(dd.balance) || 0), 0) + balN;
-      setReos(prev => prev.map(r => r.id === Number(v) ? { ...r, payment: newTotal, mortgageBalance: newBalTotal } : r));
-    }
+    // The rows follow their linked liens; a mortgage typed on one is kept
+    // while only a HELOC is linked (reoMirrorLiens).
+    const after = debts.map(x => x.id === d.id ? { ...x, linkedReoId: v } : x);
+    setReos(prev => prev.map(r => [oldReoId, v].filter(Boolean).includes(String(r.id)) ? reoMirrorLiens(r, debts, after) : r));
   };
 
   const onAdd = () => {

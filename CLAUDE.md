@@ -1038,6 +1038,10 @@
   `reoTypedHeloc`). `reoExtra` carries the payment, so never add it again. A
   HELOC linked from Debts takes its place. It is a loan, so typing one turns
   Free and clear off, but it never carries taxes or insurance (`noMortgage`).
+- **A typed mortgage counts beside a linked HELOC.** `reoTypedMortgage` says
+  what is typed (0 once a mortgage is linked); add it to the linked liens,
+  never `r.payment` alone. Linking, unlinking or editing a lien updates the row
+  through `reoMirrorLiens`, which never writes over a typed mortgage.
 - The table's columns are Gross rent · Total PITIA · Counts in DTI. Rent is
   always typed gross; the 75% is shown, never typed. A primary or second home
   shows the full PITIA as debt and says rent is not counted.

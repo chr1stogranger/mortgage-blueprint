@@ -9,7 +9,7 @@
 // Years Owned is 2 or more. The purchase price comes over only when the row
 // has one: a blank row never wipes a figure already typed into Seller Net.
 
-import { reoTypedHeloc } from "./reoDti.js";
+import { reoTypedHeloc, reoTypedMortgage } from "./reoDti.js";
 
 const num = (v) => Number(v) || 0;
 const isLien = (d) => d.type === "Mortgage" || d.type === "HELOC";
@@ -28,7 +28,7 @@ export const reoIsSellersHome = (r) => {
  */
 export function sellFillFromReo(reo, debts = []) {
   const linked = (debts || []).filter((d) => d.linkedReoId === String(reo.id) && isLien(d));
-  const payoff = (linked.length > 0 ? linked.reduce((s, d) => s + num(d.balance), 0) : num(reo.mortgageBalance)) + reoTypedHeloc(reo, debts).balance;
+  const payoff = linked.reduce((s, d) => s + num(d.balance), 0) + reoTypedMortgage(reo, debts).balance + reoTypedHeloc(reo, debts).balance;
   const paid = num(reo.purchasePrice);
   return { price: num(reo.value), payoff, primaryRes: reoIsSellersHome(reo), costBasis: paid > 0 ? paid : null };
 }

@@ -1,5 +1,6 @@
 import { FONT } from "./lib/fonts.js";
 import React from "react";
+import { reoMirrorLiens } from "./lib/reoDti.js";
 
 const DEBT_TYPES = ["Mortgage", "HELOC", "Auto Loan", "Auto Lease", "Student Loan", "Revolving", "Installment", "Collection", "Other"];
 const PAYOFF_OPTIONS = ["No", "Yes - at Escrow", "Yes - POC", "Omit"];
@@ -111,20 +112,9 @@ export default function DebtsSheet({
                 <Sel label="Linked REO Property" value={d.linkedReoId || ""} onChange={v => {
                   const oldReoId = d.linkedReoId;
                   updateDebt(d.id, "linkedReoId", v);
-                  const pmt = Number(d.monthly) || 0;
-                  const bal = Number(d.balance) || 0;
-                  if (oldReoId) {
-                    const otherLinkedOld = debts.filter(dd => dd.linkedReoId === oldReoId && dd.id !== d.id && (dd.type === "Mortgage" || dd.type === "HELOC"));
-                    const oldTotal = otherLinkedOld.reduce((s, dd) => s + (Number(dd.monthly) || 0), 0);
-                    const oldBalTotal = otherLinkedOld.reduce((s, dd) => s + (Number(dd.balance) || 0), 0);
-                    setReos(prev => prev.map(r => r.id === Number(oldReoId) ? { ...r, payment: oldTotal, mortgageBalance: oldBalTotal } : r));
-                  }
-                  if (v) {
-                    const otherLinkedNew = debts.filter(dd => dd.linkedReoId === v && dd.id !== d.id && (dd.type === "Mortgage" || dd.type === "HELOC"));
-                    const newTotal = otherLinkedNew.reduce((s, dd) => s + (Number(dd.monthly) || 0), 0) + pmt;
-                    const newBalTotal = otherLinkedNew.reduce((s, dd) => s + (Number(dd.balance) || 0), 0) + bal;
-                    setReos(prev => prev.map(r => r.id === Number(v) ? { ...r, payment: newTotal, mortgageBalance: newBalTotal } : r));
-                  }
+                  // Same rule as the Debts section: a typed mortgage is never written over.
+                  const after = debts.map(x => x.id === d.id ? { ...x, linkedReoId: v } : x);
+                  setReos(prev => prev.map(r => [oldReoId, v].filter(Boolean).includes(String(r.id)) ? reoMirrorLiens(r, debts, after) : r));
                 }} options={[{value: "", label: "\u2014 Not linked \u2014"}, ...reos.map((r, i) => ({value: String(r.id), label: r.address || `Property ${i + 1}`}))]} sm />
               )}
               {(d.type === "Mortgage" || d.type === "HELOC") && reos.length === 0 && ownsProperties && (

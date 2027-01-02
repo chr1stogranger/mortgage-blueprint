@@ -4,7 +4,7 @@ import TabCard from "../components/TabCard.jsx";
 import { useSharedOpenMap } from "../lib/sharedOpen.js";
 import PlacesAddressInput from "../components/AddressAutocomplete.jsx";
 import { devCheckProps } from "../lib/devPropCheck.js";
-import { reoRow } from "../lib/reoDti.js";
+import { reoRow, reoMirrorLiens } from "../lib/reoDti.js";
 import { ReoPayment, ReoCounts, ReoChips } from "../components/ReoProperty.jsx";
 import ReoSchedE from "../components/ReoSchedE.jsx";
 import { useWidth } from "../lib/useWidth.js";
@@ -90,6 +90,14 @@ export default function ReoContent(props) {
     if (on) beforeFree.current[r.id] = Object.fromEntries(keys.map((k) => [k, r[k]]));
     const was = on ? {} : beforeFree.current[r.id];
     if (was) keys.forEach((k) => updateReo(r.id, k, was[k] || 0));
+  };
+  // Linking or unlinking a debt keeps the row in step with it, without writing
+  // over a mortgage typed here (the same rule as linking from Debts).
+  const linkDebt = (r, d, on) => {
+    const to = on ? String(r.id) : "";
+    const next = reoMirrorLiens(r, debts, debts.map(x => x.id === d.id ? { ...x, linkedReoId: to } : x));
+    calc.updateDebt(d.id, "linkedReoId", to);
+    updateReo(r.id, "payment", next.payment); updateReo(r.id, "mortgageBalance", next.mortgageBalance);
   };
   // The payment is typed on the row, or follows the one linked mortgage. With
   // several linked liens it is their sum and is changed in Debts.
@@ -182,13 +190,13 @@ export default function ReoContent(props) {
   // A HELOC typed on the property has its own balance box, so the Liens box
   // stays the first mortgage and says what is on top of it.
   const liensInput = (r, c, label) => (<div style={{ minWidth: 0 }}>{liensBox(r, c, label)}
-    {c.helocBal > 0 && c.helocLinked.length === 0 && <div style={{ fontSize: 10.5, color: T.textTertiary, marginTop: 3 }}>+ {fmt(c.helocBal)} HELOC</div>}
+    {c.helocBal > 0 && !(c.hasLinked && c.helocLinked.length) && <div style={{ fontSize: 10.5, color: T.textTertiary, marginTop: 3 }}>+ {fmt(c.helocBal)} HELOC</div>}
   </div>);
   const liensBox = (r, c, label) => c.hasLinked && c.helocBal > 0 && c.helocLinked.length === 0
     ? <Inp label={label} value={c.liens - c.helocBal} onChange={v => syncReoBalance(r.id, v)} sm />
     : c.hasLinked
     ? <Inp label={label} value={c.liens} onChange={v => syncReoBalance(r.id, v)} sm />
-    : <Inp label={label} value={r.mortgageBalance} onChange={v => updateReo(r.id, "mortgageBalance", v)} sm />;
+    : <Inp label={label} value={c.liens - c.helocBal} onChange={v => updateReo(r.id, "mortgageBalance", v)} sm />;
 
   // What the Total PITIA column is made of, in a few words.
   const pitiaNote = (c) => {
@@ -326,14 +334,13 @@ export default function ReoContent(props) {
                       {c.linked.map(d => (
                         <div key={d.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 0", fontSize: 12, color: T.textSecondary }}>
                           <span>{d.type}{d.name ? `: ${d.name}` : ""} · <span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(d.monthly)}/mo</span></span>
-                          <button onClick={() => calc.updateDebt(d.id, "linkedReoId", "")} style={{
+                          <button onClick={() => linkDebt(r, d, false)} style={{
                             background: `${T.red}15`, border: "none", borderRadius: 6, padding: "3px 8px",
                             fontSize: 10, color: T.red, cursor: "pointer", fontWeight: 700, fontFamily: FONT,
                           }}>Unlink</button>
                         </div>
                       ))}
                       {(() => {
-                        const reoIdStr = String(r.id);
                         const unlinkable = debts.filter(d => (d.type === "Mortgage" || d.type === "HELOC") && !d.linkedReoId);
                         if (unlinkable.length === 0) return null;
                         return (
@@ -342,7 +349,7 @@ export default function ReoContent(props) {
                             {unlinkable.map(d => (
                               <div key={d.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 0", fontSize: 12, color: T.textSecondary }}>
                                 <span>{d.type}{d.name ? `: ${d.name}` : ""} · <span style={{ fontFamily: FONT, fontWeight: 600 }}>{fmt(d.monthly)}/mo</span></span>
-                                <button onClick={() => calc.updateDebt(d.id, "linkedReoId", reoIdStr)} style={{
+                                <button onClick={() => linkDebt(r, d, true)} style={{
                                   background: `${ACCENT}20`, border: "none", borderRadius: 6, padding: "3px 8px",
                                   fontSize: 10, color: ACCENT, cursor: "pointer", fontWeight: 700, fontFamily: FONT,
                                 }}>Link</button>

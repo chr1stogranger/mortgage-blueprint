@@ -148,7 +148,7 @@ import RefiPdfPagesPreview from "./components/RefiPdfPagesPreview";
 import StatementIntake from "./components/StatementIntake.jsx";
 import ArmViewToggle from "./components/ArmViewToggle.jsx";
 import { syncSubjectLiens, isRefiSubjectLien, isSubjectReo, keptLienOnDebts } from "./lib/subjectLiens.js";
-import { reoDti, reoNetsRent, reoExtra, reoRentCounted, reoTypedHeloc } from "./lib/reoDti.js";
+import { reoDti, reoNetsRent, reoExtra, reoRentCounted, reoTypedMortgage, reoMirrorLiens, reoRow } from "./lib/reoDti.js";
 import { currentHomeForTax } from "./lib/currentHome.js";
 import { refiTaxInputs } from "./lib/refiTax.js";
 import { reoIsSellersHome, sellTTCityFromReo } from "./lib/sellFromReo.js";
@@ -2820,20 +2820,16 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const debt = debts.find(d => d.id === debtId);
   setDebts(prev => prev.map(d => d.id === debtId ? { ...d, monthly: newPayment } : d));
   if (debt && debt.linkedReoId) {
-   const reoId = Number(debt.linkedReoId);
-   const otherLinked = debts.filter(d => d.linkedReoId === debt.linkedReoId && d.id !== debtId);
-   const total = otherLinked.reduce((s, d) => s + (Number(d.monthly) || 0), 0) + newPayment;
-   setReos(prev => prev.map(r => r.id === reoId ? { ...r, payment: total } : r));
+   const after = debts.map(d => d.id === debtId ? { ...d, monthly: newPayment } : d);
+   setReos(prev => prev.map(r => String(r.id) === debt.linkedReoId ? { ...r, payment: reoMirrorLiens(r, debts, after).payment } : r));
   }
  };
  const syncDebtBalance = (debtId, newBalance) => {
   const debt = debts.find(d => d.id === debtId);
   setDebts(prev => prev.map(d => d.id === debtId ? { ...d, balance: newBalance } : d));
   if (debt && debt.linkedReoId) {
-   const reoId = Number(debt.linkedReoId);
-   const otherLinked = debts.filter(d => d.linkedReoId === debt.linkedReoId && d.id !== debtId);
-   const total = otherLinked.reduce((s, d) => s + (Number(d.balance) || 0), 0) + newBalance;
-   setReos(prev => prev.map(r => r.id === reoId ? { ...r, mortgageBalance: total } : r));
+   const after = debts.map(d => d.id === debtId ? { ...d, balance: newBalance } : d);
+   setReos(prev => prev.map(r => String(r.id) === debt.linkedReoId ? { ...r, mortgageBalance: reoMirrorLiens(r, debts, after).mortgageBalance } : r));
   }
  };
  const removeReo = (id) => {
@@ -6302,7 +6298,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   reoArr.filter(reoNetsRent).forEach(r => {
    const linked = debtArr.filter(d => d.linkedReoId === String(r.id));
    const linkedPmt = linked.reduce((sum, d) => sum + (Number(d.monthly || d.payment) || 0), 0);
-   const pitia = linked.length > 0 ? linkedPmt + reoExtra(r, debtArr) : (Number(r.payment) || 0) + reoExtra(r, debtArr);
+   const pitia = linked.length > 0 ? linkedPmt + reoTypedMortgage(r, debtArr).payment + reoExtra(r, debtArr) : (Number(r.payment) || 0) + reoExtra(r, debtArr);
    reoInvNet += reoRentCounted(r) - pitia;
   });
   // Primary/Second Home: full PITIA as debt
@@ -6310,7 +6306,7 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   reoArr.filter(r => !reoNetsRent(r)).forEach(r => {
    const linked = debtArr.filter(d => d.linkedReoId === String(r.id));
    const extraTI = reoExtra(r, debtArr);
-   if (linked.length > 0) { reoPrimDebt += extraTI; }
+   if (linked.length > 0) { reoPrimDebt += reoTypedMortgage(r, debtArr).payment + extraTI; }
    else { reoPrimDebt += (Number(r.payment) || 0) + extraTI; }
   });
   const reoIncAdd = reoInvNet > 0 ? reoInvNet : 0;
@@ -9591,9 +9587,9 @@ export default function MortgageBlueprint({ initialState, borrowerMode }) {
   const refiTest3Pass = refiGap ? null : isRefi && refiAccelPayoff.yearsFaster > 0 ? refiAccelPayoff.yearsFaster >= 1 : isRefi && refiPiMiSavings > 0 ? false : null;
   const refiTestScore = [refiTest1Pass, refiTest2Pass, refiTest3Pass].filter(t => t === true).length;
   const reoTotalValue = reos.reduce((s, r) => s + (Number(r.value) || 0), 0);
-  const reoTotalDebt = reos.reduce((s, r) => s + (Number(r.mortgageBalance) || 0) + reoTypedHeloc(r, debts).balance, 0);
+  const reoTotalDebt = reos.reduce((s, r) => s + reoRow(r, debts).liens, 0);
   const reoTotalEquity = reoTotalValue - reoTotalDebt;
-  const reoTotalPayments = reos.reduce((s, r) => s + (Number(r.payment) || 0) + reoTypedHeloc(r, debts).payment, 0);
+  const reoTotalPayments = reos.reduce((s, r) => s + reoRow(r, debts).pi + reoRow(r, debts).helocPmt, 0);
   const reoTotalIncome = reos.reduce((s, r) => s + (Number(r.rentalIncome) || 0), 0);
   const reoNetCashFlow = reoTotalIncome - reoTotalPayments;
   const sellTTEntry = getTTForCity(sellTTCity, sellPrice);

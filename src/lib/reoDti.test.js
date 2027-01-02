@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { reoDti, reoNetsRent, reoPayIncludes, reoExtra, reoRow } from "./reoDti.js";
+import { reoDti, reoNetsRent, reoPayIncludes, reoExtra, reoRow, reoMirrorLiens } from "./reoDti.js";
 
 const mortgage = (over = {}) => ({ id: "m1", type: "Mortgage", monthly: 4501, linkedReoId: "1", ...over });
 const home = (over = {}) => ({
@@ -104,6 +104,25 @@ describe("separate tax and insurance switches (reoPayIncludes / reoExtra / reoRo
     const l = reoRow({ ...r, payment: 300, mortgageBalance: 50000 }, h);
     expect(l).toMatchObject({ pi: 0, helocPmt: 300, liens: 50000, expenses: 590 });
     expect(reoDti([{ ...r, payment: 300, mortgageBalance: 50000 }], h).reoInvestmentNet).toBeCloseTo(l.dti, 6);
+  });
+
+  it("counts a typed mortgage beside a linked HELOC, in the row and in DTI", () => {
+    const h = [{ id: "h", type: "HELOC", monthly: 300, balance: 50000, linkedReoId: "1" }];
+    const r = { id: 1, occupancy: "Invest.", propUse: "Investment", rentalIncome: 4000, payment: 2000, mortgageBalance: 250000, payIncludesTax: true, payIncludesIns: true };
+    expect(reoRow(r, h)).toMatchObject({ pi: 2000, helocPmt: 300, liens: 300000, expenses: 2300, dti: 700 });
+    expect(reoDti([r], h).reoInvestmentNet).toBe(700);
+    const home2 = { ...r, occupancy: "Second", propUse: "Second Home" };
+    expect(reoDti([home2], h).reoPrimaryDebt).toBe(2000); // the HELOC is in the debt list
+    // Linking, editing and unlinking the HELOC leave the typed mortgage alone.
+    const off = [{ ...h[0], linkedReoId: "" }];
+    expect(reoMirrorLiens(r, off, h)).toMatchObject({ payment: 2000, mortgageBalance: 250000 });
+    expect(reoMirrorLiens(r, h, [{ ...h[0], monthly: 350 }])).toMatchObject({ payment: 2000 });
+    expect(reoMirrorLiens(r, h, off)).toMatchObject({ payment: 2000, mortgageBalance: 250000 });
+    // A linked mortgage is the record; unlinked, its copy goes with it.
+    const m = [{ id: "m", type: "Mortgage", monthly: 1900, balance: 240000, linkedReoId: "1" }];
+    const on = reoMirrorLiens(r, [], m);
+    expect(on).toMatchObject({ payment: 1900, mortgageBalance: 240000 });
+    expect(reoMirrorLiens(on, m, [])).toMatchObject({ payment: 0, mortgageBalance: 0 });
   });
 
   it("assumes nothing about a payment typed on the row, and keeps an older row's answer", () => {

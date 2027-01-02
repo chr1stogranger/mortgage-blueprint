@@ -14,7 +14,7 @@
 // and the recast fee stay blank until someone types them, and a blank cost
 // is shown as "not entered", never as $0.
 
-import { reoExtra } from "./reoDti.js";
+import { reoExtra, reoTypedMortgage } from "./reoDti.js";
 
 const num = (v) => Number(v) || 0;
 
@@ -62,7 +62,7 @@ export function oldHomePayment(reo, debts = []) {
   if (!reo) return null;
   const gone = (d) => d.payoff === "Yes - at Escrow" || d.payoff === "Yes - POC" || d.payoff === "Omit";
   const linked = (debts || []).filter((d) => d.linkedReoId === String(reo.id) && (d.type === "Mortgage" || d.type === "HELOC") && !gone(d));
-  const liens = linked.length > 0 ? linked.reduce((t, d) => t + num(d.monthly), 0) : num(reo.payment);
+  const liens = linked.length > 0 ? linked.reduce((t, d) => t + num(d.monthly), 0) + reoTypedMortgage(reo, debts).payment : num(reo.payment);
   const extra = reoExtra(reo, debts);
   return liens + extra > 0 ? liens + extra : null;
 }

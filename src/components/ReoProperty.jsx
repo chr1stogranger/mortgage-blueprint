@@ -177,7 +177,7 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setFree, set
             {c.freeClear
               ? <div className="bp-reo-in" style={{ color: T.textSecondary, borderColor: T.separator, background: T.inputBg }}>No mortgage</div>
               : setPayment
-              ? <Inp value={round2(c.hasLinked ? c.pi : r.payment)} onChange={setPayment} sm />
+              ? <Inp value={round2(c.pi)} onChange={setPayment} sm />
               : <Inp value={round2(c.pi)} onChange={() => {}} sm readOnly />}
           </div>
         </div>

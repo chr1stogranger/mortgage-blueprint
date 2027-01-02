@@ -34,7 +34,7 @@
  *  - Arive writes no ROLE → LOAN relationship, so neither does this.
  */
 import { incomeRowMonthly } from "./finance.js";
-import { reoRow, reoPayIncludes, reoExtra, reoTypedHeloc } from "./reoDti.js";
+import { reoRow, reoPayIncludes, reoExtra, reoTypedHeloc, reoTypedMortgage } from "./reoDti.js";
 import { isRefiSubjectLien } from "./subjectLiens.js";
 import { ownerSlot } from "./assetOwners.js";
 import { lienToMismo } from "./lienPosition.js";
@@ -290,7 +290,8 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
   const lienOf = new Map();
   for (const r of reos) {
     const linked = debts.filter((d) => String(d.linkedReoId || "") === String(r.id) && (d.type === "Mortgage" || d.type === "HELOC"));
-    const first = linked.find((d) => d.type === "Mortgage") || linked[0];
+    const typed = reoTypedMortgage(r, debts);
+    const first = linked.find((d) => d.type === "Mortgage") || (typed.balance > 0 || typed.payment > 0 ? null : linked[0]);
     for (const d of linked) lienOf.set(d.id, d === first ? "FirstLien" : "SecondLien");
   }
   let debtCount = 0;
@@ -344,9 +345,10 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
     for (const o of allLabels) rel(lab, o, "ASSET_IsAssociatedWith_ROLE");
     for (const d of row.linked) if (liabLabelOfDebt.has(d.id)) rel(lab, liabLabelOfDebt.get(d.id), "ASSET_IsAssociatedWith_LIABILITY");
     // A lien typed on the property itself, with no debt row behind it.
-    if (!row.linked.length && (Number(r.mortgageBalance) > 0 || Number(r.payment) > 0)) {
+    const own = reoTypedMortgage(r, debts);
+    if (own.balance > 0 || own.payment > 0) {
       const inc = reoPayIncludes(r, debts);
-      const l = addLiability({ name: "Mortgage", type: "Mortgage", balance: r.mortgageBalance, monthly: r.payment, payoff: "No", owner: "Joint", includesTI: inc.tax && inc.ins, lien: "FirstLien" });
+      const l = addLiability({ name: "Mortgage", type: "Mortgage", balance: own.balance, monthly: own.payment, payoff: "No", owner: "Joint", includesTI: inc.tax && inc.ins, lien: "FirstLien" });
       rel(lab, l, "ASSET_IsAssociatedWith_LIABILITY");
       debtCount += 1;
     }

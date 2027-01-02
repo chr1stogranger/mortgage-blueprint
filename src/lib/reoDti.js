@@ -39,7 +39,7 @@ export const reoNetsRent = (r) =>
  */
 export function reoPayIncludes(r, debts = []) {
   const linked = reoLinkedLiens(r, debts).some((d) => d.type === "Mortgage");
-  const own = typedMortgage(r, debts);
+  const own = reoTypedMortgage(r, debts);
   const typed = own.payment > 0 || own.balance > 0;
   const one = (pick, amount) => {
     if (!linked && !typed) return false;
@@ -54,14 +54,29 @@ const reoLinkedLiens = (r, debts) =>
   (debts || []).filter((d) => r && d.linkedReoId === String(r.id) && (d.type === "Mortgage" || d.type === "HELOC"));
 
 /**
- * The first mortgage typed on the row. Linking a HELOC from Debts copies its
- * payment and balance onto the row; that copy is the HELOC, not a mortgage.
+ * The first mortgage typed on the row. One linked from Debts takes its place.
+ * Beside a linked HELOC it still counts (Chris 2027-01-01: DTI left it out),
+ * except where the row only holds a copy of that HELOC, which linking from
+ * Debts used to write there.
  */
-function typedMortgage(r, debts) {
+export function reoTypedMortgage(r, debts = []) {
   const liens = reoLinkedLiens(r, debts);
-  const sum = (k) => liens.reduce((s, d) => s + num(d[k]), 0);
-  const copied = liens.length > 0 && num(r?.payment) === sum("monthly") && num(r?.mortgageBalance) === sum("balance");
-  return copied ? { payment: 0, balance: 0 } : { payment: num(r?.payment), balance: num(r?.mortgageBalance) };
+  if (!r || liens.some((d) => d.type === "Mortgage")) return { payment: 0, balance: 0 };
+  const own = (v, k) => (liens.length > 0 && num(v) === liens.reduce((s, d) => s + num(d[k]), 0) ? 0 : num(v));
+  return { payment: own(r.payment, "monthly"), balance: own(r.mortgageBalance, "balance") };
+}
+
+/**
+ * The row's payment and balance after its linked liens change from `before` to
+ * `after`. They mirror the linked liens, but never write over a mortgage typed
+ * on the row while only a HELOC is linked.
+ */
+export function reoMirrorLiens(r, before = [], after = []) {
+  const now = reoLinkedLiens(r, after);
+  const sum = (k) => now.reduce((s, d) => s + num(d[k]), 0);
+  if (now.some((d) => d.type === "Mortgage")) return { ...r, payment: sum("monthly"), mortgageBalance: sum("balance") };
+  const own = reoTypedMortgage(r, before);
+  return { ...r, payment: own.payment, mortgageBalance: own.balance };
 }
 
 /**
@@ -108,7 +123,7 @@ export function reoRow(r, debts = []) {
   const heloc = linked.filter((d) => d.type === "HELOC");
   const sum = (list, k) => list.reduce((s, d) => s + num(d[k]), 0);
   const hasLinked = mort.length > 0;
-  const own = typedMortgage(r, debts), ownHeloc = reoTypedHeloc(r, debts);
+  const own = reoTypedMortgage(r, debts), ownHeloc = reoTypedHeloc(r, debts);
   const helocPmt = sum(heloc, "monthly") + ownHeloc.payment;
   const helocBal = sum(heloc, "balance") + ownHeloc.balance;
   const liens = (hasLinked ? sum(mort, "balance") : own.balance) + helocBal;
@@ -170,12 +185,12 @@ export function reoDti(reos = [], debts = []) {
   rows.forEach((r) => {
     const linked = linkedTo(r);
     if (reoNetsRent(r)) {
-      const payment = linked.length > 0 ? linked.reduce((s, d) => s + num(d.monthly), 0) : num(r.payment);
+      const payment = linked.length > 0 ? linked.reduce((s, d) => s + num(d.monthly), 0) + reoTypedMortgage(r, debts).payment : num(r.payment);
       reoInvestmentNet += reoRentCounted(r) - (payment + extraTI(r));
     } else {
-      // Linked debts are already in the ordinary debt list: add only the
-      // taxes, insurance and HOA the payment leaves out.
-      reoPrimaryDebt += (linked.length > 0 ? 0 : num(r.payment)) + extraTI(r);
+      // Linked debts are already in the ordinary debt list: add only what is
+      // typed on the row, and the taxes, insurance and HOA left out.
+      reoPrimaryDebt += (linked.length > 0 ? reoTypedMortgage(r, debts).payment : num(r.payment)) + extraTI(r);
     }
   });
   return { reoLinkedDebtIds, reoInvestmentNet, reoPrimaryDebt };
