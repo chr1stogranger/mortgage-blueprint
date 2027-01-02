@@ -13,7 +13,7 @@
 //   source   "DU" | "LP" | "Lender" | "" (who said so; mode "aus")
 
 import { isSubjectReo } from "./subjectLiens.js";
-import { reoExtra } from "./reoDti.js";
+import { reoExtra, reoTypedHeloc } from "./reoDti.js";
 
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const optNum = (v, max) => {
@@ -55,9 +55,11 @@ export function otherFinancedHomes(reos = [], debts = [], skipId = null) {
     const linked = all.filter((d) => d.linkedReoId === String(r.id) && (d.type === "Mortgage" || d.type === "HELOC"));
     const liens = linked.filter((d) => !paidOff(d));
     // Liens on the debt list decide it: all paid off at closing = not financed.
-    if (linked.length > 0 && liens.length === 0) return;
-    const lienPmt = liens.length > 0 ? liens.reduce((s, d) => s + num(d.monthly), 0) : num(r.payment);
-    if (liens.length === 0 && !(num(r.payment) > 0 || num(r.mortgageBalance) > 0)) return;
+    const heloc = reoTypedHeloc(r, all);
+    const typedHeloc = heloc.payment > 0 || heloc.balance > 0;
+    if (linked.length > 0 && liens.length === 0 && !typedHeloc) return;
+    const lienPmt = liens.length > 0 ? liens.reduce((s, d) => s + num(d.monthly), 0) : linked.length > 0 ? 0 : num(r.payment);
+    if (liens.length === 0 && !typedHeloc && !(num(r.payment) > 0 || num(r.mortgageBalance) > 0)) return;
     const extra = reoExtra(r, all);
     out.push({ id: r.id, name: r.address || r.name || "Property", payment: lienPmt + extra });
   });

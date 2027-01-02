@@ -1033,6 +1033,11 @@
   typed payment and balance, and a loan added later outranks it
   (`reoRow().freeClear`, never the raw field). A blank tax or insurance that is
   paid separately says "add tax and insurance" in orange (`missing`).
+- **Every property has a HELOC line (Chris 2027-01-01):** payment in the box,
+  balance beside the name (`helocPayment` / `helocBalance`, read through
+  `reoTypedHeloc`). `reoExtra` carries the payment, so never add it again. A
+  HELOC linked from Debts takes its place. It is a loan, so typing one turns
+  Free and clear off, but it never carries taxes or insurance (`noMortgage`).
 - The table's columns are Gross rent · Total PITIA · Counts in DTI. Rent is
   always typed gross; the 75% is shown, never typed. A primary or second home
   shows the full PITIA as debt and says rent is not counted.

@@ -63,13 +63,13 @@ const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const money = (v) => round2(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 /** The yearly figure, typed beside the switch. It keeps what is typed while it has the cursor. */
-function YearBox({ T, value, onChange, what }) {
+function YearBox({ T, value, onChange, what, label = `${what} per year`, pre = "", post = "/yr", width }) {
   const [draft, setDraft] = useState(null);
   const shown = draft != null ? draft : (value ? money(value) : "");
   return (
-    <span className="bp-reo-yr" style={{ background: T.inputBg, borderColor: T.inputBorder || T.separator, color: T.textTertiary }}>
-      $
-      <input type="text" inputMode="decimal" aria-label={`${what} per year`} placeholder="0" value={shown}
+    <span className="bp-reo-yr" style={{ ...(width ? { minWidth: width, maxWidth: width, boxSizing: "border-box" } : null), background: T.inputBg, borderColor: T.inputBorder || T.separator, color: T.textTertiary }}>
+      {pre}$
+      <input type="text" inputMode="decimal" aria-label={label} placeholder="0" value={shown}
         style={{ color: T.text, fontFamily: FONT }}
         onFocus={(e) => { setDraft(value ? groupDigits(String(round2(value))) : ""); const el = e.target; setTimeout(() => el.select(), 0); }}
         onChange={(e) => {
@@ -81,7 +81,7 @@ function YearBox({ T, value, onChange, what }) {
           onChange(parseFloat(t) || 0);
         }}
         onBlur={() => setDraft(null)} />
-      /yr
+      {post}
     </span>
   );
 }
@@ -119,7 +119,7 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setFree, set
   const filled = useFilled();
   const insColor = T.purple || "#8B7BF0";
   const inside = [c.taxIn && "taxes", c.insIn && "insurance"].filter(Boolean);
-  const payHint = c.freeClear ? "No loan on this property" : c.noLien ? "Type it, or link the mortgage from Debts" : c.hasLinked
+  const payHint = c.freeClear ? "No loan on this property" : c.noMortgage ? "Type it, or link the mortgage from Debts" : c.hasLinked
     ? `From the linked mortgage${inside.length ? `, with ${inside.join(" and ")}` : ""}`
     : inside.length ? `Principal and interest, with ${inside.join(" and ")}` : "Principal and interest only";
   const segs = [
@@ -170,7 +170,7 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setFree, set
               <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 1 }}>{payHint}</div>
             </div>
           </div>
-          {setFree && (c.noLien || r.freeClear)
+          {setFree && (c.noMortgage || r.freeClear)
             ? <Switch T={T} on={c.freeClear} onChange={setFree} label="Free and clear: no loan on this property" words={["Free and clear", "Free and clear"]} />
             : (narrow ? null : <span />)}
           <div style={{ minWidth: 0 }}>
@@ -181,17 +181,24 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setFree, set
               : <Inp value={round2(c.pi)} onChange={() => {}} sm readOnly />}
           </div>
         </div>
-        {c.helocPmt > 0 && (
+        {c.helocLinked.length > 0 ? (
           <Line T={T} color={`${T.blue}99`} name="HELOC payment" hint="From the linked HELOC" narrow={narrow}>
             <Inp value={round2(c.helocPmt)} onChange={() => {}} sm readOnly />
           </Line>
+        ) : (
+          <Line T={T} color={`${T.blue}99`} name="HELOC payment" narrow={narrow}
+            tools={<span style={{ display: "inline-flex", marginTop: narrow ? 0 : 3 }}>
+              <YearBox T={T} value={r.helocBalance || 0} label="HELOC balance" pre="Balance " post="" width={narrow ? 176 : undefined} onChange={(v) => updateReo(r.id, "helocBalance", v)} />
+            </span>}>
+            <Inp value={round2(r.helocPayment)} onChange={(v) => updateReo(r.id, "helocPayment", v)} sm />
+          </Line>
         )}
         <Line T={T} color={T.orange} name="Property tax" narrow={narrow} tools={c.taxIn ? null : taxAmt.hint}
-          sw={c.noLien ? null : <Switch T={T} on={c.taxIn} onChange={(v) => setPays("tax", v)} label="Property tax is in the mortgage payment" />}>
+          sw={c.noMortgage ? null : <Switch T={T} on={c.taxIn} onChange={(v) => setPays("tax", v)} label="Property tax is in the mortgage payment" />}>
           {c.taxIn ? inPay : taxAmt.box}
         </Line>
         <Line T={T} color={insColor} name="Insurance" narrow={narrow} tools={c.insIn ? null : insAmt.hint}
-          sw={c.noLien ? null : <Switch T={T} on={c.insIn} onChange={(v) => setPays("ins", v)} label="Insurance is in the mortgage payment" />}>
+          sw={c.noMortgage ? null : <Switch T={T} on={c.insIn} onChange={(v) => setPays("ins", v)} label="Insurance is in the mortgage payment" />}>
           {c.insIn ? inPay : insAmt.box}
         </Line>
         <Line T={T} color={HOA_COLOR} name="HOA dues" hint="Never part of a mortgage payment" narrow={narrow}>
@@ -208,7 +215,7 @@ export function ReoPayment({ T, r, c, fmt, Inp, updateReo, setPays, setFree, set
           <div className="bp-reo-h" style={{ fontFamily: MONO, color: T.text }}>Total PITIA</div>
           <div style={{ fontSize: 11, color: T.textTertiary, marginTop: 3 }}>
             {c.missing.length ? <span style={{ color: T.orange, fontWeight: 600 }}>{`Add the ${c.missing.length === 2 ? "property tax and insurance" : c.missing[0] === "tax" ? "property tax" : "insurance"}`}</span>
-              : c.noLien ? "Taxes, insurance and HOA"
+              : c.noMortgage ? (c.helocPmt > 0 ? "HELOC, taxes, insurance and HOA" : "Taxes, insurance and HOA")
               : c.helocPmt > 0 ? "Mortgage, HELOC, taxes, insurance and HOA" : "Principal, interest, taxes, insurance and HOA"}
           </div>
         </div>

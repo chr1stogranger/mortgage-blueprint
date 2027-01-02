@@ -7,6 +7,8 @@
 // the Debts tab. Nothing is guessed: a row with no tax typed in, or a lien
 // with no rate, is reported as unknown and counted as $0.
 
+import { reoTypedHeloc } from "./reoDti.js";
+
 const num = (v) => Number(v) || 0;
 const isLien = (d) => d && (d.type === "Mortgage" || d.type === "HELOC");
 const isSubject = (r) => /\(Subj\)\s*$/.test(String(r.occupancy || ""));
@@ -29,7 +31,9 @@ export function currentHomeForTax(reos = [], debts = []) {
   const r = currentHomeRow(reos);
   if (!r) return null;
   const linked = (debts || []).filter((d) => isLien(d) && d.linkedReoId === String(r.id) && num(d.balance) > 0);
-  const loan = linked.length > 0 ? linked.reduce((s, d) => s + num(d.balance), 0) : num(r.mortgageBalance);
+  // A HELOC typed on the row has no rate to work interest from.
+  const typedHeloc = reoTypedHeloc(r, debts).balance;
+  const loan = (linked.length > 0 ? linked.reduce((s, d) => s + num(d.balance), 0) : num(r.mortgageBalance)) + typedHeloc;
   const rated = linked.filter((d) => num(d.rate) > 0);
   const mortInt = rated.reduce((s, d) => s + num(d.balance) * (num(d.rate) / 100), 0);
   const ratedBal = rated.reduce((s, d) => s + num(d.balance), 0);
@@ -42,7 +46,7 @@ export function currentHomeForTax(reos = [], debts = []) {
     mortInt,
     loan,
     // Free and clear is known ($0); a balance with no rate on every lien is not.
-    rateKnown: loan <= 0 || (linked.length > 0 && rated.length === linked.length),
+    rateKnown: loan <= 0 || (typedHeloc <= 0 && linked.length > 0 && rated.length === linked.length),
     rate: ratedBal > 0 ? (mortInt / ratedBal) * 100 : null,
   };
 }

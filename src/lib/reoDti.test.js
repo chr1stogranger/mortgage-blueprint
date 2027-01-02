@@ -90,6 +90,22 @@ describe("separate tax and insurance switches (reoPayIncludes / reoExtra / reoRo
     expect(reoRow({ ...free, freeClear: true }, [mortgage()])).toMatchObject({ freeClear: false, taxIn: true, insIn: true, missing: [] });
   });
 
+  it("counts a HELOC typed on the row, and lets a linked one take its place", () => {
+    const r = { id: 1, occupancy: "Invest.", propUse: "Investment", value: 400000, rentalIncome: 1650, includesTI: true, freeClear: true, reoTax: 200, reoIns: 90, helocPayment: 150, helocBalance: 30000 };
+    const c = reoRow(r);
+    expect(c).toMatchObject({ noMortgage: true, freeClear: false, helocPmt: 150, liens: 30000, equity: 370000, expenses: 440, pitia: 290, taxIn: false });
+    expect(reoDti([r]).reoInvestmentNet).toBeCloseTo(c.dti, 6);
+    // Beside a linked mortgage it is added to it.
+    const m = reoRow(r, [mortgage({ monthly: 1000, balance: 100000 })]);
+    expect(m.expenses).toBe(1000 + 150 + (m.taxIn ? 0 : 200) + (m.insIn ? 0 : 90));
+    expect(reoDti([r], [mortgage({ monthly: 1000, balance: 100000 })]).reoInvestmentNet).toBeCloseTo(m.dti, 6);
+    // Linked from Debts, which also copies it onto the row: counted once.
+    const h = [{ id: "h", type: "HELOC", monthly: 300, balance: 50000, linkedReoId: "1" }];
+    const l = reoRow({ ...r, payment: 300, mortgageBalance: 50000 }, h);
+    expect(l).toMatchObject({ pi: 0, helocPmt: 300, liens: 50000, expenses: 590 });
+    expect(reoDti([{ ...r, payment: 300, mortgageBalance: 50000 }], h).reoInvestmentNet).toBeCloseTo(l.dti, 6);
+  });
+
   it("assumes nothing about a payment typed on the row, and keeps an older row's answer", () => {
     const row = { id: 1, payment: 2000, includesTI: true };
     expect(reoPayIncludes(row)).toEqual({ tax: false, ins: false });

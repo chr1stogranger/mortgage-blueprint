@@ -39,7 +39,8 @@ export const reoNetsRent = (r) =>
  */
 export function reoPayIncludes(r, debts = []) {
   const linked = reoLinkedLiens(r, debts).some((d) => d.type === "Mortgage");
-  const typed = num(r?.payment) > 0 || num(r?.mortgageBalance) > 0;
+  const own = typedMortgage(r, debts);
+  const typed = own.payment > 0 || own.balance > 0;
   const one = (pick, amount) => {
     if (!linked && !typed) return false;
     if (pick != null) return !!pick;
@@ -52,11 +53,34 @@ export function reoPayIncludes(r, debts = []) {
 const reoLinkedLiens = (r, debts) =>
   (debts || []).filter((d) => r && d.linkedReoId === String(r.id) && (d.type === "Mortgage" || d.type === "HELOC"));
 
-/** Taxes, insurance and HOA paid on top of the mortgage payment, per month. */
+/**
+ * The first mortgage typed on the row. Linking a HELOC from Debts copies its
+ * payment and balance onto the row; that copy is the HELOC, not a mortgage.
+ */
+function typedMortgage(r, debts) {
+  const liens = reoLinkedLiens(r, debts);
+  const sum = (k) => liens.reduce((s, d) => s + num(d[k]), 0);
+  const copied = liens.length > 0 && num(r?.payment) === sum("monthly") && num(r?.mortgageBalance) === sum("balance");
+  return copied ? { payment: 0, balance: 0 } : { payment: num(r?.payment), balance: num(r?.mortgageBalance) };
+}
+
+/**
+ * The HELOC typed on the row itself (Chris 2027-01-01: every property has a
+ * HELOC line). One linked from Debts is the real record and takes its place.
+ */
+export function reoTypedHeloc(r, debts = []) {
+  if (!r || reoLinkedLiens(r, debts).some((d) => d.type === "HELOC")) return { payment: 0, balance: 0 };
+  return { payment: num(r.helocPayment), balance: num(r.helocBalance) };
+}
+
+/**
+ * What is paid on top of the mortgage payment, per month: taxes, insurance and
+ * HOA it leaves out, and a HELOC typed on the row (a linked one is a debt).
+ */
 export const reoExtra = (r, debts = []) => {
   if (!r) return 0;
   const inc = reoPayIncludes(r, debts);
-  return (inc.tax ? 0 : num(r.reoTax)) + (inc.ins ? 0 : num(r.reoIns)) + num(r.reoHoa);
+  return (inc.tax ? 0 : num(r.reoTax)) + (inc.ins ? 0 : num(r.reoIns)) + num(r.reoHoa) + reoTypedHeloc(r, debts).payment;
 };
 
 /** The share of gross rent a lender counts. */
@@ -84,15 +108,18 @@ export function reoRow(r, debts = []) {
   const heloc = linked.filter((d) => d.type === "HELOC");
   const sum = (list, k) => list.reduce((s, d) => s + num(d[k]), 0);
   const hasLinked = mort.length > 0;
-  const helocPmt = sum(heloc, "monthly");
-  const helocBal = sum(heloc, "balance");
-  const liens = (hasLinked ? sum(mort, "balance") : num(r.mortgageBalance)) + helocBal;
+  const own = typedMortgage(r, debts), ownHeloc = reoTypedHeloc(r, debts);
+  const helocPmt = sum(heloc, "monthly") + ownHeloc.payment;
+  const helocBal = sum(heloc, "balance") + ownHeloc.balance;
+  const liens = (hasLinked ? sum(mort, "balance") : own.balance) + helocBal;
   const value = num(r.value);
-  const pi = hasLinked ? sum(mort, "monthly") : num(r.payment);
+  const pi = hasLinked ? sum(mort, "monthly") : own.payment;
   const inc = reoPayIncludes(r, debts);
   // No loan on it at all: nothing linked, nothing typed. Marked free and clear
   // (`freeClear`) it says so; a loan linked or typed later outranks the mark.
-  const noLien = linked.length === 0 && !(num(r.payment) > 0) && !(num(r.mortgageBalance) > 0);
+  // `noMortgage` allows a HELOC, which never carries taxes or insurance.
+  const noMortgage = !hasLinked && !(own.payment > 0) && !(own.balance > 0);
+  const noLien = noMortgage && heloc.length === 0 && !(helocPmt > 0) && !(helocBal > 0);
   const tax = inc.tax ? 0 : num(r.reoTax);
   const ins = inc.ins ? 0 : num(r.reoIns);
   const hoa = num(r.reoHoa);
@@ -110,7 +137,7 @@ export function reoRow(r, debts = []) {
   return {
     linked, mortLinked: mort, helocLinked: heloc, hasLinked,
     liens, value, equity: value - liens, ltv: value > 0 ? (liens / value) * 100 : 0,
-    pi, tax, ins, hoa, taxIn: inc.tax, insIn: inc.ins, noLien, freeClear: noLien && !!r.freeClear, missing, helocPmt, helocBal,
+    pi, tax, ins, hoa, taxIn: inc.tax, insIn: inc.ins, noMortgage, noLien, freeClear: noLien && !!r.freeClear, missing, helocPmt, helocBal,
     pitia, expenses, rent, rentCounted, netsRent, isSubject, schedE,
     cashFlow: rent - expenses, dti,
   };

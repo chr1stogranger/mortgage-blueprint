@@ -34,7 +34,7 @@
  *  - Arive writes no ROLE → LOAN relationship, so neither does this.
  */
 import { incomeRowMonthly } from "./finance.js";
-import { reoRow, reoPayIncludes, reoExtra } from "./reoDti.js";
+import { reoRow, reoPayIncludes, reoExtra, reoTypedHeloc } from "./reoDti.js";
 import { isRefiSubjectLien } from "./subjectLiens.js";
 import { ownerSlot } from "./assetOwners.js";
 import { lienToMismo } from "./lienPosition.js";
@@ -326,7 +326,7 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
       box("OWNED_PROPERTY_DETAIL", [
         dp("OwnedPropertyDispositionStatusType", selling ? "PendingSale" : "Retain"),
         dp("OwnedPropertyLienUPBAmount", posMoney(row.liens)),
-        dp("OwnedPropertyMaintenanceExpenseAmount", posMoney(reoExtra(r, debts))),
+        dp("OwnedPropertyMaintenanceExpenseAmount", posMoney(reoExtra(r, debts) - reoTypedHeloc(r, debts).payment)),
         dp("OwnedPropertyRentalIncomeGrossAmount", posMoney(row.rent)),
         row.netsRent && (row.rent > 0 || row.schedE.on) && !row.isSubject ? dp("OwnedPropertyRentalIncomeNetAmount", money(row.rentCounted - row.expenses)) : "",
         dp("OwnedPropertySubjectIndicator", tf(row.isSubject)),
@@ -347,6 +347,12 @@ export function buildMismo34({ state = {}, people = [], figures = {}, email = ""
     if (!row.linked.length && (Number(r.mortgageBalance) > 0 || Number(r.payment) > 0)) {
       const inc = reoPayIncludes(r, debts);
       const l = addLiability({ name: "Mortgage", type: "Mortgage", balance: r.mortgageBalance, monthly: r.payment, payoff: "No", owner: "Joint", includesTI: inc.tax && inc.ins, lien: "FirstLien" });
+      rel(lab, l, "ASSET_IsAssociatedWith_LIABILITY");
+      debtCount += 1;
+    }
+    const heloc = reoTypedHeloc(r, debts);
+    if (heloc.payment > 0 || heloc.balance > 0) {
+      const l = addLiability({ name: "HELOC", type: "HELOC", balance: heloc.balance, monthly: heloc.payment, payoff: "No", owner: "Joint", lien: row.noMortgage ? "FirstLien" : "SecondLien" });
       rel(lab, l, "ASSET_IsAssociatedWith_LIABILITY");
       debtCount += 1;
     }

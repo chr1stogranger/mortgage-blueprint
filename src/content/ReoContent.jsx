@@ -86,9 +86,10 @@ export default function ReoContent(props) {
   const beforeFree = useRef({});
   const setFree = (r, c) => c.linked.length > 0 ? null : (on) => {
     updateReo(r.id, "freeClear", on);
-    if (on) beforeFree.current[r.id] = { payment: r.payment, mortgageBalance: r.mortgageBalance };
-    const was = on ? { payment: 0, mortgageBalance: 0 } : beforeFree.current[r.id];
-    if (was) { updateReo(r.id, "payment", was.payment || 0); updateReo(r.id, "mortgageBalance", was.mortgageBalance || 0); }
+    const keys = ["payment", "mortgageBalance", "helocPayment", "helocBalance"];
+    if (on) beforeFree.current[r.id] = Object.fromEntries(keys.map((k) => [k, r[k]]));
+    const was = on ? {} : beforeFree.current[r.id];
+    if (was) keys.forEach((k) => updateReo(r.id, k, was[k] || 0));
   };
   // The payment is typed on the row, or follows the one linked mortgage. With
   // several linked liens it is their sum and is changed in Debts.
@@ -178,7 +179,14 @@ export default function ReoContent(props) {
       inputStyle={{ width: "100%", boxSizing: "border-box", background: T.inputBg, borderRadius: 12, border: `1px solid ${T.inputBorder || T.cardBorder}`, padding: "10px 12px", paddingRight: 32, color: T.text, fontSize: 13, outline: "none", fontFamily: FONT, WebkitAppearance: "none" }}
     />
   );
-  const liensInput = (r, c, label) => c.hasLinked
+  // A HELOC typed on the property has its own balance box, so the Liens box
+  // stays the first mortgage and says what is on top of it.
+  const liensInput = (r, c, label) => (<div style={{ minWidth: 0 }}>{liensBox(r, c, label)}
+    {c.helocBal > 0 && c.helocLinked.length === 0 && <div style={{ fontSize: 10.5, color: T.textTertiary, marginTop: 3 }}>+ {fmt(c.helocBal)} HELOC</div>}
+  </div>);
+  const liensBox = (r, c, label) => c.hasLinked && c.helocBal > 0 && c.helocLinked.length === 0
+    ? <Inp label={label} value={c.liens - c.helocBal} onChange={v => syncReoBalance(r.id, v)} sm />
+    : c.hasLinked
     ? <Inp label={label} value={c.liens} onChange={v => syncReoBalance(r.id, v)} sm />
     : <Inp label={label} value={r.mortgageBalance} onChange={v => updateReo(r.id, "mortgageBalance", v)} sm />;
 
@@ -186,7 +194,7 @@ export default function ReoContent(props) {
   const pitiaNote = (c) => {
     if (c.missing.length) return <span style={{ color: T.orange }}>{c.missing.length === 2 ? "add tax and insurance" : `add ${c.missing[0]}`}</span>;
     const extra = [c.tax > 0 && "tax", c.ins > 0 && "ins", c.hoa > 0 && "HOA", c.helocPmt > 0 && "HELOC"].filter(Boolean);
-    if (c.noLien) return `${c.freeClear ? "free and clear: " : ""}${extra.join(", ")}`;
+    if (c.noMortgage) return `${c.freeClear ? "free and clear: " : ""}${extra.join(", ")}`;
     return extra.length ? `payment + ${extra.join(", ")}` : (c.taxIn && c.insIn ? "tax and ins in payment" : "payment only");
   };
   // The two cards of a property: Monthly payment | How it counts in DTI. Side
