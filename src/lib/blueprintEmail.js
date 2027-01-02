@@ -43,6 +43,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (ch) => (
   { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
 ));
 
+// **words** in the message are bold (and plain words in a plain-text copy).
+const BOLD_RE = /\*\*(?=\S)([^*\n]*[^*\s])\*\*/g;
+const boldHtml = (html) => html.replace(BOLD_RE, `<strong style="font-weight:700;color:${NAVY};">$1</strong>`);
+const unbold = (text) => text.replace(BOLD_RE, "$1");
+
 const isHtml = (s) => /<[a-z][\s\S]*>/i.test(String(s || ""));
 
 /** First name for the greeting. The app stores "First Last". */
@@ -141,20 +146,39 @@ export function preApprovedSubject({ firstName = "", now } = {}) {
   return firstName ? `${firstName}, your Blueprint is now an app for your home search` : "Your Blueprint is now an app for your home search";
 }
 
+// Short pieces, each under a bold line (Chris 2027-01-01: "not a big blurb of
+// sentences"). Keep it scannable: a new point gets its own bold line.
 export function preApprovedMessage({ firstName = "", now } = {}) {
   return [
     firstName ? `Hi ${firstName},` : "Hi there,",
     "",
     isNewYearSeason(now)
-      ? "Happy New Year! New year, new look: the Blueprint spreadsheet I built for you is now a real app, and your pre-approval numbers are already in it."
-      : "I have something new for your home search. The Blueprint spreadsheet I built for you is now a real app, and your pre-approval numbers are already in it.",
+      ? "**New year, new look!** The Blueprint spreadsheet I built for you is now a real app, and your pre-approval numbers are already in it."
+      : "I have something new for your home search. **The Blueprint spreadsheet I built for you is now a real app**, and your pre-approval numbers are already in it.",
     "",
-    `It works on the web, on any computer or phone, and there's an iPhone app too (get [Mortgage Blueprint on the App Store](${APP_STORE_URL})), so you can pull it up at an open house. Type in the price of any home you're looking at and you'll see your monthly payment and cash to close in a few taps. It follows today's rates, and we both see the same file, so when a home catches your eye, send me the address and I'll dial in the numbers.`,
+    "**Take it to an open house**",
+    "Type in the price of any home and you'll see your monthly payment and cash to close in a few taps. It follows today's rates.",
     "",
-    "Your Google Sheet isn't going anywhere. If you like it, keep using it.",
+    "**Found a home you like?**",
+    "Send me the address and I'll dial in the numbers. We both see the same file.",
     "",
-    "I'm really excited about this one and I hope you are too. Take a look and tell me what you think. And when you find a home you want to write an offer on, call me first so we can get your numbers and your pre-approval letter ready.",
+    "**Ready to write an offer?**",
+    "Call me first so we can get your numbers and your pre-approval letter ready.",
+    "",
+    "**Use it anywhere**",
+    `It works on the web, on any computer or phone, and there's an iPhone app too (get [Mortgage Blueprint on the App Store](${APP_STORE_URL})).`,
+    "",
+    "**Your Google Sheet isn't going anywhere**",
+    "If you like it, keep using it.",
+    "",
+    "I'm really excited about this one and I hope you are too. Take a look and tell me what you think.",
   ].join("\n");
+}
+
+/** The line under the button: a New Year wish in season, else nothing. */
+export function preApprovedClosing({ now = new Date() } = {}) {
+  if (!isNewYearSeason(now)) return "";
+  return `Happy New Year! Here's to a great ${now.getFullYear() + (now.getMonth() === 11 ? 1 : 0)}.`;
 }
 
 /** The wordings the composer offers. */
@@ -165,10 +189,10 @@ export const EMAIL_WORDINGS = [
   { key: "next", label: "Next steps" },
 ];
 
-/** Subject and built-in message for a wording. */
+/** Subject, built-in message and (Pre-approved over New Year) the line under the button. */
 export function wordingDefaults(kind, { firstName = "", isRefi = false, applyUrl = "", now } = {}) {
   if (kind === "past") return { subject: pastClientSubject({ firstName }), message: pastClientMessage({ firstName }) };
-  if (kind === "preapp") return { subject: preApprovedSubject({ firstName, now }), message: preApprovedMessage({ firstName, now }) };
+  if (kind === "preapp") return { subject: preApprovedSubject({ firstName, now }), message: preApprovedMessage({ firstName, now }), closing: preApprovedClosing({ now }) };
   if (kind === "next") return { subject: nextStepsSubject({ firstName }), message: nextStepsMessage({ firstName, applyUrl }) };
   return { subject: defaultBlueprintSubject({ firstName, isRefi }), message: defaultBlueprintMessage({ firstName }) };
 }
@@ -200,17 +224,19 @@ const httpsUrl = (url) => {
  * @param {object} o
  * @param {string} o.message        the LO's words (plain text; escaped here)
  * @param {string} o.buttonLabel    the pill's label
+ * @param {string} o.closing        one line under the button (plain text); "" = none
  * @param {string} o.shareUrl       the sign-in page
  * @param {string[]} o.signInEmails who it is going to (names the sign-in email)
  * @param {string} o.signature      Ops signature (HTML) or a plain-text one; "" = signer lines
  * @param {object} o.loInfo         { loanOfficer, loNmls, companyName, companyNmls, loPhone, loEmail }
  */
-export function buildBlueprintEmailHtml({ message = "", buttonLabel, shareUrl, signInEmails = [], signature = "", loInfo = {} } = {}) {
+export function buildBlueprintEmailHtml({ message = "", buttonLabel, closing = "", shareUrl, signInEmails = [], signature = "", loInfo = {} } = {}) {
   const href = esc(httpsUrl(shareUrl));
   const shown = esc(httpsUrl(shareUrl).replace(/^https:\/\//i, "").replace(/[/?].*$/, ""));
   const label = esc(String(buttonLabel || "").trim() || BLUEPRINT_EMAIL_BUTTON);
+  const closeText = String(closing || "").trim();
   const msgHtml = esc(String(message).replace(/\s+$/, "")).split("\n")
-    .map((ln) => (ln.trim() === "" ? '<div style="height:12px;line-height:12px;font-size:12px;">&nbsp;</div>' : `<div>${messageLineHtml(ln)}</div>`))
+    .map((ln) => (ln.trim() === "" ? '<div style="height:12px;line-height:12px;font-size:12px;">&nbsp;</div>' : `<div>${boldHtml(messageLineHtml(ln))}</div>`))
     .join("");
   const sigHtml = isHtml(signature)
     ? signature
@@ -236,7 +262,10 @@ export function buildBlueprintEmailHtml({ message = "", buttonLabel, shareUrl, s
 </td></tr>
 <tr><td align="center" style="padding:4px 28px 22px;">
 <div style="font-family:${SANS};font-size:12.5px;line-height:1.55;color:#6B7280;">${esc(signInLine(signInEmails))}</div>
-</td></tr>
+</td></tr>${closeText ? `
+<tr><td align="center" style="padding:0 28px 24px;">
+<div style="font-family:${SANS};font-size:15px;font-weight:700;line-height:1.4;color:${NAVY};">${esc(closeText)}</div>
+</td></tr>` : ""}
 <tr><td style="padding:0 20px;"><div style="height:1px;line-height:1px;font-size:1px;background:#E5E8EE;">&nbsp;</div></td></tr>
 <tr><td style="padding:18px 20px 22px;">${sigHtml}</td></tr>
 <tr><td align="center" bgcolor="#F6F8FB" style="background:#F6F8FB;padding:12px 28px;">
@@ -248,15 +277,16 @@ export function buildBlueprintEmailHtml({ message = "", buttonLabel, shareUrl, s
 }
 
 /** Plain-text twin for the mail-app fallback (a mailto: can't carry HTML). */
-export function buildBlueprintEmailText({ message = "", buttonLabel, shareUrl, signInEmails = [], loInfo = {} } = {}) {
+export function buildBlueprintEmailText({ message = "", buttonLabel, closing = "", shareUrl, signInEmails = [], loInfo = {} } = {}) {
   const label = String(buttonLabel || "").trim() || BLUEPRINT_EMAIL_BUTTON;
   return [
-    unlinkify(String(message).replace(/\s+$/, "")),
+    unbold(unlinkify(String(message).replace(/\s+$/, ""))),
     "",
     `${label}: ${httpsUrl(shareUrl)}`,
     "",
     signInLine(signInEmails),
     "",
+    ...(String(closing || "").trim() ? [String(closing).trim(), ""] : []),
     signerLines(loInfo).join("\n"),
   ].join("\n");
 }

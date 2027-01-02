@@ -137,15 +137,39 @@ describe("pre-approved wording over New Year", () => {
     for (const now of [new Date(2026, 11, 31), new Date(2027, 0, 1), new Date(2027, 0, 31, 23)]) {
       const { subject, message } = m.wordingDefaults("preapp", { firstName: "Dana", now });
       expect(subject).toBe("New Year, New Look: your Blueprint is now an app");
-      expect(message).toContain("Happy New Year! New year, new look: the Blueprint spreadsheet I built for you is now a real app");
+      expect(message).toContain("**New year, new look!** The Blueprint spreadsheet I built for you is now a real app");
       expect(message).toContain("Your Google Sheet isn't going anywhere");
       const words = message.replace(m.APP_STORE_URL, "");
       expect(/[$%–—]|\d{3}/.test(words)).toBe(false);
     }
     for (const now of [new Date(2026, 11, 30), new Date(2027, 1, 1)]) {
-      const { subject, message } = m.wordingDefaults("preapp", { firstName: "Dana", now });
+      const { subject, message, closing } = m.wordingDefaults("preapp", { firstName: "Dana", now });
+      expect(closing).toBe("");
       expect(subject + message).not.toMatch(/new year/i);
     }
+  });
+});
+
+describe("bold words and the line under the button", () => {
+  it("draws **words** bold, and as plain words in the plain-text copy", async () => {
+    const m = await import("./blueprintEmail.js");
+    const args = { ...m.wordingDefaults("preapp", { firstName: "Dana", now: new Date(2027, 0, 1) }), shareUrl: URL, loInfo: lo };
+    const html = m.buildBlueprintEmailHtml(args);
+    expect(html).toMatch(/<strong [^>]*>Take it to an open house<\/strong>/);
+    expect(html).not.toContain("**");
+    expect(m.buildBlueprintEmailText(args)).not.toContain("**");
+    expect(m.buildBlueprintEmailHtml({ message: "2 ** 3 and **<i>x</i>**", shareUrl: URL })).toContain("2 ** 3 and <strong");
+  });
+  it("puts the New Year line between the button and the signature, for the right year", async () => {
+    const m = await import("./blueprintEmail.js");
+    const line = "Happy New Year! Here's to a great 2027.";
+    expect(m.preApprovedClosing({ now: new Date(2026, 11, 31) })).toBe(line);
+    expect(m.preApprovedClosing({ now: new Date(2027, 0, 20) })).toBe(line);
+    const html = m.buildBlueprintEmailHtml({ message: "Hi", closing: line, shareUrl: URL, loInfo: lo });
+    const at = html.indexOf("Here&#39;s to a great 2027.");
+    expect(at).toBeGreaterThan(html.indexOf(BLUEPRINT_EMAIL_BUTTON));
+    expect(at).toBeLessThan(html.indexOf("NMLS #111"));
+    expect(m.buildBlueprintEmailText({ message: "Hi", closing: line, shareUrl: URL })).toContain(line);
   });
 });
 

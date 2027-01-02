@@ -64,6 +64,8 @@ export default function SendBlueprintModal({
   const [message, setMessage] = useState(seed.message);
   const messageRef = useRef(null);
   const [buttonLabel, setButtonLabel] = useState(seed.buttonLabel);
+  // One line under the button. Like the subject it comes with the wording, never from a saved default.
+  const [closing, setClosing] = useState("");
   const [usingSaved, setUsingSaved] = useState(seed.saved);
   // Which wording is in the fields: "new" (the first invite), "past" (the
   // past-client "your spreadsheet is now an app" email), "preapp" (the same
@@ -101,10 +103,10 @@ export default function SendBlueprintModal({
   const busy = phase === "sending";
   const ready = recipients.length > 0 && message.trim().length > 0;
 
-  const emailArgs = { message, buttonLabel, shareUrl, signInEmails: recipients, signature, loInfo };
+  const emailArgs = { message, buttonLabel, closing, shareUrl, signInEmails: recipients, signature, loInfo };
   const previewHtml = useMemo(
     () => buildBlueprintEmailHtml(emailArgs),
-    [message, buttonLabel, shareUrl, recipients, signature, loInfo], // eslint-disable-line react-hooks/exhaustive-deps
+    [message, buttonLabel, closing, shareUrl, recipients, signature, loInfo], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   if (!open) return null;
@@ -127,6 +129,7 @@ export default function SendBlueprintModal({
     setSubject(base.subject);
     setMessage(filled.message);
     setButtonLabel(filled.buttonLabel);
+    setClosing(base.closing || "");
     setUsingSaved(!!tpl);
     setSavedNote("");
   };
@@ -171,7 +174,7 @@ export default function SendBlueprintModal({
       to: recipients,
       subject: subject.trim() || fallbackSubject,
       cc, bcc: loInfo.loEmail,
-      message, buttonLabel, shareUrl, loInfo,
+      message, buttonLabel, closing, shareUrl, loInfo,
     }), "_self");
     onSent?.();
     if (!inline) onClose(true);
@@ -273,11 +276,17 @@ export default function SendBlueprintModal({
           <MessageLinkTools T={T} boxRef={messageRef} value={message} onChange={(v) => { setMessage(v); setSavedNote(""); }} disabled={busy} />
           <textarea ref={messageRef} id="bp-send-message" value={message} onChange={(e) => { setMessage(e.target.value); setSavedNote(""); }} rows={10}
             style={{ ...input, resize: "vertical", lineHeight: 1.5, minHeight: 190 }} />
+          <div style={{ fontSize: 12, color: T.textTertiary, fontFamily: FONT, marginTop: 6, lineHeight: 1.5 }}>Put **two stars** around words to make them bold.</div>
         </div>
 
         <div style={{ marginBottom: 12 }}>
           <label style={label} htmlFor="bp-send-button">Button label</label>
           <input id="bp-send-button" value={buttonLabel} onChange={(e) => { setButtonLabel(e.target.value); setSavedNote(""); }} maxLength={40} placeholder={BLUEPRINT_EMAIL_BUTTON} style={input} />
+        </div>
+
+        <div style={{ marginBottom: 12 }}>
+          <label style={label} htmlFor="bp-send-closing">Line under the button</label>
+          <input id="bp-send-closing" value={closing} onChange={(e) => setClosing(e.target.value)} maxLength={120} placeholder="Optional" style={input} />
         </div>
 
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 16px", marginBottom: 16 }}>

@@ -1786,6 +1786,13 @@
 - **Pre-approved opens as "New Year, New Look" December 31 through January 31
   (Chris 2026-12-31)**, then goes back by itself (`isNewYearSeason`). It is
   the same "your Google Sheet is now an app" news, so never its own wording.
+- **Short pieces under bold lines, and a line under the button (Chris
+  2027-01-01: "not a big blurb of sentences").** Pre-approved is a bold line
+  then a sentence or two per point. `**words**` in the live-Blueprint message
+  is bold (plain words in the mail-app copy). "Line under the button" is a box
+  of its own (`closing`): "Happy New Year! Here's to a great 2027." in season
+  on Pre-approved, blank otherwise; it comes with the wording like the
+  subject, never from a saved default.
 - **LO identity + email signature flow from Ops on every load** (marketing
   profile → roster → Signature Studio via `?_route=signatures`). Settings →
   Your profile shows them read-only with Edit in Ops; only the 1003 link,
