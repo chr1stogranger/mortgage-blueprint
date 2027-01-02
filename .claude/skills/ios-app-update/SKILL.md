@@ -125,7 +125,7 @@ Description, keywords, privacy answers and screenshots carry over from the last
 version, so don't touch them.
 
 **Screenshots:** refresh them only when the app's look or headline features
-changed a lot (last refresh: 1.5, 2026-10-19). Show the user the new set next to
+changed a lot (last refresh: 1.15, 2027-01-01). Show the user the new set next to
 the old one before uploading. The set lives in `app-store-screenshots/`
 (1290×2796, captions in `scripts/app-store-shots.py`, real simulator captures in
 `app-store-screenshots/raw/`). To refresh: capture with

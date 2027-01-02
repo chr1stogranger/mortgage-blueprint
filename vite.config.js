@@ -10,6 +10,11 @@ export default defineConfig({
     // Parallel Claude sessions leave git worktrees under .claude/worktrees/;
     // their duplicated test files resolve assets from the wrong root and fail.
     exclude: [...configDefaults.exclude, '**/.claude/**'],
+    // The refinance matrix and the PDF tests do seconds of real work each. On a
+    // busy Mac (other sessions building) they ran past the 5 s / 10 s defaults
+    // and stopped an iOS release with nothing actually wrong (2027-01-01).
+    testTimeout: 60000,
+    hookTimeout: 120000,
   },
   build: {
     // ── Performance: code splitting + minification ──

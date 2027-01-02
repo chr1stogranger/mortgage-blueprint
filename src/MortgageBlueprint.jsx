@@ -722,7 +722,7 @@ function StopLight({ checks, onPillarClick, hideBanner }) {
      {/* The light */}
      <div style={{ position: "relative", width: 44, height: 44, marginBottom: 10 }}>
       <div style={{ width: 44, height: 44, borderRadius: "50%", background: c.ok === true ? T.green : c.ok === null ? T.ringTrack : T.red, boxShadow: glow, transition: "all 0.5s", display: "flex", alignItems: "center", justifyContent: "center" }}>
-       <span style={{ fontSize: 20, filter: "brightness(1.5)" }}>{c.ok === true ? "✓" : c.ok === null ? "?" : "✕"}</span>
+       <span style={{ fontSize: 20, fontWeight: 700, color: c.ok === null ? T.textSecondary : "#fff" }}>{c.ok === true ? "✓" : c.ok === null ? "?" : "✕"}</span>
       </div>
       {c.ok === true && <div style={{ position: "absolute", top: -2, right: -2, width: 16, height: 16, borderRadius: "50%", background: T.green, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, color: "#fff", fontWeight: 800, border: `2px solid ${T.bg}` }}>✓</div>}
      </div>
